@@ -189,6 +189,7 @@ pnpm run test:e2e --reporter failures
 
 [codeql.yml](https://github.com/pitekusu/shittim-chest/blob/main/.github/workflows/codeql.yml)のadvanced setupでPython、JavaScript/TypeScript、GitHub Actions、Java/Kotlinを
 `security-extended`で解析する。Java/Kotlinは `manual` で `:app:assembleDebug` を実行し、実ソースを抽出する。他の3言語は `none` を使う。
+PythonとJavaScript/TypeScriptの抽出は、`.python-version`と`.node-version`が指定するCIと同じ実行環境を使う。
 Android抽出はキャッシュ済み出力や差分コンパイルに頼らず実行し、Kotlin更新時もPRと同じ変更のmainで4言語の解析・送信を確認する。
 
 PR、mainへのpush、定期実行、手動実行が対象。共通配信判定では `Analyze (java-kotlin)` を含む全4言語の成功が必要。
