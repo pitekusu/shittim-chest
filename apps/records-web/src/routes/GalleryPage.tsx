@@ -37,7 +37,7 @@ import styles from "../styles/gallery.module.css";
 const GalleryViewer = lazy(() => import("../components/GalleryViewer"));
 const emptySchoolLogos: Readonly<Record<string, string>> = {};
 const emptyEntries: readonly GalleryCollectionEntry[] = [];
-const filterKeys = ["q", "school", "rarity", "acquired"] as const;
+const filterKeys = ["q", "school", "rarity", "requester", "acquired", "duplicates"] as const;
 
 function isPlainClick(event: MouseEvent<HTMLAnchorElement>) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -56,13 +56,43 @@ const rarities = ([1, 2, 3, 4, 0] as const).map((rarity) => ({
   avatar: null,
 }));
 
+function GalleryCheckbox({
+  checked,
+  label,
+  onChange,
+}: {
+  readonly checked: boolean;
+  readonly label: string;
+  readonly onChange: (value: string) => void;
+}) {
+  const [input, setInput] = useState({ query: checked, checked });
+  if (input.query !== checked) setInput({ query: checked, checked });
+
+  return (
+    <label className={styles.acquiredFilter}>
+      <input
+        type="checkbox"
+        checked={input.checked}
+        onChange={(event) => {
+          const next = event.currentTarget.checked;
+          setInput({ query: checked, checked: next });
+          onChange(next ? "1" : "");
+        }}
+      />
+      {label}
+    </label>
+  );
+}
+
 function GalleryFilters({
   entries,
+  requesters,
   schoolLogos,
   filters,
   onChange,
 }: {
   readonly entries: readonly GalleryCollectionEntry[];
+  readonly requesters: readonly AvatarSelectOption<string>[];
   readonly schoolLogos: Readonly<Record<string, string>>;
   readonly filters: URLSearchParams;
   readonly onChange: (key: string, value: string) => void;
@@ -78,15 +108,6 @@ function GalleryFilters({
     // Replacing the URL during composition interrupts the IME's input session.
     if (!composingName.current && value !== nameQuery) onChange("q", value);
   };
-  const acquiredQuery = filters.get("acquired") === "1";
-  const [acquiredInput, setAcquiredInput] = useState({
-    query: acquiredQuery,
-    checked: acquiredQuery,
-  });
-  if (acquiredInput.query !== acquiredQuery) {
-    setAcquiredInput({ query: acquiredQuery, checked: acquiredQuery });
-  }
-
   const schools = new Set<string>();
   for (const entry of entries) {
     const name = galleryCollectionSchool(entry);
@@ -103,7 +124,13 @@ function GalleryFilters({
   const sections = [
     { key: "school", label: "学校", options: [allOption, ...schoolOptions] },
     { key: "rarity", label: "レア度", options: [allOption, ...rarities] },
-    { key: "sort", label: "並べ替え", options: sorts },
+    {
+      key: "requester",
+      label: "依頼者",
+      options: [allOption, ...requesters],
+      className: styles.requesterField,
+    },
+    { key: "sort", label: "並べ替え", options: sorts, className: styles.sortField },
   ];
   return (
     <fieldset className={styles.filters} aria-label="生徒図鑑の表示条件">
@@ -123,11 +150,11 @@ function GalleryFilters({
           placeholder="生徒名を入力"
         />
       </label>
-      {sections.map(({ key, label, options }) => {
+      {sections.map(({ key, label, options, className }) => {
         const selected = filters.get(key);
         const value = options.find((option) => option.value === selected)?.value;
         return (
-          <div key={key} className={key === "sort" ? styles.sortField : undefined}>
+          <div key={key} className={className}>
             <AvatarSelect
               label={label}
               options={options}
@@ -138,18 +165,18 @@ function GalleryFilters({
           </div>
         );
       })}
-      <label className={styles.acquiredFilter}>
-        <input
-          type="checkbox"
-          checked={acquiredInput.checked}
-          onChange={(event) => {
-            const { checked } = event.currentTarget;
-            setAcquiredInput({ query: acquiredQuery, checked });
-            onChange("acquired", checked ? "1" : "");
-          }}
+      <div className={styles.filterChecks}>
+        <GalleryCheckbox
+          checked={filters.get("acquired") === "1"}
+          label="獲得済みのみ表示"
+          onChange={(value) => onChange("acquired", value)}
         />
-        獲得済みのみ表示
-      </label>
+        <GalleryCheckbox
+          checked={filters.get("duplicates") === "1"}
+          label="2枚以上の生徒のみ表示"
+          onChange={(value) => onChange("duplicates", value)}
+        />
+      </div>
     </fieldset>
   );
 }
@@ -210,7 +237,28 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
     () => (fullyLoaded && roster.data ? galleryCollection(roster.data.items, cards) : undefined),
     [fullyLoaded, roster.data, cards],
   );
-  const selected = collection?.find(
+  const requesters = useMemo(() => {
+    const options = new Map<string, AvatarSelectOption<string>>();
+    for (const { collector } of cards) {
+      if (!collector || options.has(collector.id)) continue;
+      options.set(collector.id, {
+        value: collector.id,
+        label: collector.displayName,
+        avatar: collector.avatar ?? { kind: "placeholder", alt: "", fallbackVariant: "cyan" },
+      });
+    }
+    return [...options.values()].sort((left, right) => left.label.localeCompare(right.label, "ja"));
+  }, [cards]);
+  const requester = requesters.find((option) => option.value === filters.get("requester"))?.value;
+  const duplicatesOnly = filters.get("duplicates") === "1";
+  const scopedCollection = useMemo(() => {
+    if (!collection || !roster.data || !requester) return collection;
+    return galleryCollection(
+      roster.data.items,
+      cards.filter((card) => card.collector?.id === requester),
+    );
+  }, [collection, roster.data, cards, requester]);
+  const selected = scopedCollection?.find(
     (entry) => entry.studentId === studentId && entry.cards.length > 0,
   );
   const groupAvailable = selected !== undefined;
@@ -220,14 +268,19 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
     groupHeading.current?.focus({ preventScroll: true });
   }, [groupAvailable, studentId]);
 
-  const entries = useMemo(
-    () => (collection ? filterGallery(collection, filters) : emptyEntries),
-    [collection, filters],
-  );
+  const minimumCards = duplicatesOnly ? 2 : requester ? 1 : 0;
+  const entries = useMemo(() => {
+    if (!scopedCollection) return emptyEntries;
+    const matches = filterGallery(scopedCollection, filters);
+    return minimumCards ? matches.filter((entry) => entry.cards.length >= minimumCards) : matches;
+  }, [scopedCollection, filters, minimumCards]);
   const viewerCards = useMemo(
-    () => selected?.cards ?? entries.flatMap((entry) => entry.cards.slice(0, 1)),
-    [entries, selected],
+    () =>
+      selected?.cards ??
+      entries.flatMap((entry) => (duplicatesOnly ? entry.cards : entry.cards.slice(0, 1))),
+    [entries, selected, duplicatesOnly],
   );
+  const matchingSummary = `該当する生徒 ${entries.length.toLocaleString("ja-JP")}人・カード ${entries.reduce((total, entry) => total + entry.cards.length, 0).toLocaleString("ja-JP")}枚`;
   const retryCards = () => {
     if (query.error instanceof RecordsApiError && query.error.code === "CURSOR_INVALID") {
       void queryClient.resetQueries({ queryKey: listOptions.queryKey, exact: true });
@@ -276,6 +329,7 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
       ) : (
         <GalleryFilters
           entries={collection ?? emptyEntries}
+          requesters={requesters}
           schoolLogos={schoolLogos}
           filters={collectionSearch}
           onChange={setFilter}
@@ -285,7 +339,9 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
         <div className={styles.resultsBar}>
           <output>
             {collection
-              ? `獲得済み ${collection.filter((entry) => entry.cards.length > 0).length.toLocaleString("ja-JP")} / ${collection.length.toLocaleString("ja-JP")}体`
+              ? duplicatesOnly || requester
+                ? matchingSummary
+                : `獲得済み ${collection.filter((entry) => entry.cards.length > 0).length.toLocaleString("ja-JP")} / ${collection.length.toLocaleString("ja-JP")}体`
               : query.isError || roster.isError
                 ? "図鑑の読み込み中断"
                 : "図鑑を読み込み中…"}
@@ -337,8 +393,8 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
         collection &&
         (entries.length ? (
           <GalleryGrid
-            key="collection"
-            entries={entries}
+            key={duplicatesOnly ? "duplicates" : "collection"}
+            {...(duplicatesOnly ? { groups: entries } : { entries })}
             label="生徒図鑑"
             schoolLogos={schoolLogos}
             scope={scope}

@@ -57,8 +57,9 @@
 }
 
 .searchField,
+.requesterField,
 .sortField,
-.acquiredFilter {
+.filterChecks {
   grid-column: 1 / -1;
 }
 
@@ -81,6 +82,13 @@
   font: inherit;
   font-size: 1rem;
   font-weight: 400;
+}
+
+.filterChecks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  border-top: 1px solid var(--records-panel-border);
 }
 
 .acquiredFilter {
@@ -106,8 +114,8 @@
   cursor: inherit;
 }
 
-@container (min-width: 480px) {
-  .searchField,
+@container (min-width: 540px) {
+  .requesterField,
   .sortField {
     grid-column: auto;
   }
@@ -115,24 +123,23 @@
 
 @container (min-width: 700px) {
   .filters {
-    grid-template-columns: minmax(160px, 1.4fr) minmax(116px, 1fr) minmax(100px, 0.8fr) minmax(
-        210px,
-        1.3fr
+    grid-template-columns: minmax(116px, 1fr) minmax(96px, 0.74fr) minmax(120px, 1fr) minmax(
+        188px,
+        1.32fr
       );
   }
 }
 
 @container (min-width: 900px) {
   .filters {
-    grid-template-columns: minmax(205px, 1.75fr) minmax(138px, 1fr) minmax(106px, 0.75fr) minmax(
-        208px,
-        1.3fr
-      ) max-content;
+    grid-template-columns: minmax(164px, 1.3fr) minmax(100px, 1fr) minmax(96px, 0.74fr) minmax(
+        120px,
+        1fr
+      ) minmax(188px, 1.32fr);
   }
 
-  .acquiredFilter {
+  .searchField {
     grid-column: auto;
-    margin-inline-start: 4px;
   }
 }
 
@@ -187,6 +194,35 @@
   align-items: stretch;
   gap: clamp(10px, 1.6vw, 18px);
   padding-block-end: clamp(12px, 1.7vw, 20px);
+}
+
+.row[data-group-start] {
+  row-gap: 10px;
+}
+
+.row[data-group-start]:not([data-index="0"]) {
+  padding-block-start: 16px;
+}
+
+.duplicateHeading {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--records-ink-900);
+  font-size: 1.12rem;
+  line-height: 1.4;
+}
+
+.groupCount {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--records-panel-border);
+  border-radius: 999px;
+  background: var(--records-control-background-soft);
+  font-size: 0.8rem;
+  font-weight: 750;
 }
 
 .row > * {
@@ -625,12 +661,6 @@
 }
 
 @media (max-width: 520px) {
-  .filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .filters > :last-child {
-    grid-column: 1 / -1;
-  }
   .viewerStage {
     block-size: clamp(230px, 54dvh, 500px);
   }

@@ -296,8 +296,43 @@ function gridColumns(width: number) {
   return 1;
 }
 
+interface GalleryGridRow {
+  readonly start: number;
+  readonly end: number;
+  readonly group?: GalleryCollectionEntry;
+}
+
+function galleryGridRows(
+  count: number,
+  columns: number,
+  groups: readonly GalleryCollectionEntry[] | undefined,
+) {
+  const rows: GalleryGridRow[] = [];
+  const blocks = groups?.map((group) => ({ count: group.cards.length, group })) ?? [
+    { count, group: undefined },
+  ];
+  let start = 0;
+  for (const block of blocks) {
+    const end = start + block.count;
+    for (let index = start; index < end; index += columns) {
+      rows.push({
+        start: index,
+        end: Math.min(index + columns, end),
+        ...(index === start && block.group ? { group: block.group } : {}),
+      });
+    }
+    start = end;
+  }
+  return rows;
+}
+
+type GalleryGridContent =
+  | { readonly entries: readonly GalleryGridEntry[]; readonly groups?: never }
+  | { readonly entries?: never; readonly groups: readonly GalleryCollectionEntry[] };
+
 export function GalleryGrid({
-  entries,
+  entries: ungroupedEntries,
+  groups,
   schoolLogos,
   scope,
   search,
@@ -308,8 +343,7 @@ export function GalleryGrid({
   onRestoreFocus,
   onOpen,
   onOpenGroup,
-}: {
-  readonly entries: readonly GalleryGridEntry[];
+}: GalleryGridContent & {
   readonly schoolLogos: Readonly<Record<string, string>>;
   readonly scope: number;
   readonly search: string;
@@ -330,8 +364,18 @@ export function GalleryGrid({
   const [focusedCard, setFocusedCard] = useState(restoreFocus?.id);
   const reducedMotion = useGalleryReducedMotion();
   const columns = gridColumns(layout.width);
+  const entries = useMemo(
+    () => ungroupedEntries ?? groups?.flatMap((group) => group.cards) ?? [],
+    [ungroupedEntries, groups],
+  );
+  const layoutRows = useMemo(
+    () => galleryGridRows(entries.length, columns, groups),
+    [entries.length, columns, groups],
+  );
   const focusedIndex = entries.findIndex((entry) => entryId(entry) === focusedCard);
-  const focusedRow = focusedIndex < 0 ? -1 : Math.floor(focusedIndex / columns);
+  const focusedRow = layoutRows.findIndex(
+    ({ start, end }) => start <= focusedIndex && focusedIndex < end,
+  );
   const collection = entries[0] !== undefined && "cards" in entries[0];
   const firstAcquiredRow = collection ? Math.floor(entries.findIndex(entryCard) / columns) : -1;
   const lastAcquiredRow = collection ? Math.floor(entries.findLastIndex(entryCard) / columns) : -1;
@@ -357,8 +401,10 @@ export function GalleryGrid({
   }, []);
   // oxlint-disable-next-line react/incompatible-library -- The virtualizer stays inside this un-memoized component.
   const virtual = useWindowVirtualizer({
-    count: Math.ceil(entries.length / columns),
-    estimateSize: () => Math.max(210, (layout.width / columns) * 0.462 + 120),
+    count: layoutRows.length,
+    estimateSize: (index) =>
+      Math.max(210, (layout.width / columns) * 0.462 + 120) +
+      (layoutRows[index]?.group ? (index === 0 ? 36 : 52) : 0),
     ...(restoreFocus && {
       initialOffset: restoreFocus.scrollY,
       initialMeasurementsCache: restoreFocus.measurements,
@@ -403,7 +449,10 @@ export function GalleryGrid({
     event.preventDefault();
     pendingFocus.current = { id };
     setFocusedCard(id);
-    virtual.scrollToIndex(Math.floor(target / columns), { align: "auto" });
+    virtual.scrollToIndex(
+      layoutRows.findIndex(({ start, end }) => start <= target && target < end),
+      { align: "auto" },
+    );
   };
   const batches = useMemo(() => {
     const result: string[][] = [];
@@ -421,11 +470,10 @@ export function GalleryGrid({
   }, [entries]);
   const activeBatches = new Set<number>();
   for (const row of rows) {
-    const firstCard = row.index * columns;
-    activeBatches.add(Math.floor(firstCard / galleryThumbnailBatchSize));
-    activeBatches.add(
-      Math.floor(Math.min(firstCard + columns - 1, entries.length - 1) / galleryThumbnailBatchSize),
-    );
+    const cells = layoutRows[row.index];
+    if (!cells) continue;
+    activeBatches.add(Math.floor(cells.start / galleryThumbnailBatchSize));
+    activeBatches.add(Math.floor((cells.end - 1) / galleryThumbnailBatchSize));
   }
   const requestedBatches = [...activeBatches]
     .map((batchIndex) => batches[batchIndex] ?? [])
@@ -467,62 +515,76 @@ export function GalleryGrid({
         ref={grid}
         style={{ height: virtual.getTotalSize() }}
       >
-        {rows.map((row) => (
-          <li
-            className={styles.row}
-            data-index={row.index}
-            key={row.key}
-            ref={virtual.measureElement}
-            role="none"
-            style={{
-              gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-              transform: `translateY(${row.start - layout.top}px)`,
-            }}
-          >
-            {entries.slice(row.index * columns, (row.index + 1) * columns).map((entry, offset) => {
-              const card = entryCard(entry);
-              const id = entryId(entry);
-              return (
-                <article
-                  aria-label={
-                    "cards" in entry && !card
-                      ? `${galleryCollectionName(entry) ?? hiddenStudentName}、${galleryRarityAriaLabel(entry.rarity)}、未入手`
-                      : undefined
-                  }
-                  aria-posinset={row.index * columns + offset + 1}
-                  aria-setsize={entries.length}
-                  key={id}
-                  // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- A virtual row groups the native list items.
-                  role="listitem"
-                >
-                  <GalleryGridCard
-                    entry={entry}
-                    schoolLogos={schoolLogos}
-                    image={card ? thumbnails.get(card.cardId) : undefined}
-                    thumbnailSettled={card ? settled.has(card.cardId) : false}
-                    scope={scope}
-                    search={search}
-                    first={firstCardId !== undefined && firstCardId === card?.cardId}
-                    previewEnabled={!viewerOpen && !reducedMotion}
-                    onOpen={onOpen}
-                    onOpenGroup={
-                      onOpenGroup &&
-                      ((event, id) =>
-                        onOpenGroup(event, {
-                          id,
-                          scrollY: window.scrollY,
-                          layout,
-                          measurements: virtual.takeSnapshot(),
-                        }))
+        {rows.map((row) => {
+          const cells = layoutRows[row.index];
+          if (!cells) return null;
+          const { start, end, group } = cells;
+          return (
+            <li
+              className={styles.row}
+              data-index={row.index}
+              data-group-start={group ? "" : undefined}
+              key={row.key}
+              ref={virtual.measureElement}
+              role="none"
+              style={{
+                gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                transform: `translateY(${row.start - layout.top}px)`,
+              }}
+            >
+              {group && (
+                <h2 className={styles.duplicateHeading}>
+                  {galleryCollectionName(group)}
+                  <span className={styles.groupCount}>
+                    {group.cards.length.toLocaleString("ja-JP")}枚
+                  </span>
+                </h2>
+              )}
+              {entries.slice(start, end).map((entry, offset) => {
+                const card = entryCard(entry);
+                const id = entryId(entry);
+                return (
+                  <article
+                    aria-label={
+                      "cards" in entry && !card
+                        ? `${galleryCollectionName(entry) ?? hiddenStudentName}、${galleryRarityAriaLabel(entry.rarity)}、未入手`
+                        : undefined
                     }
-                    onFocus={() => setFocusedCard(id)}
-                    onTab={(event) => handleTab(event, row.index * columns + offset)}
-                  />
-                </article>
-              );
-            })}
-          </li>
-        ))}
+                    aria-posinset={start + offset + 1}
+                    aria-setsize={entries.length}
+                    key={id}
+                    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- A virtual row groups the native list items.
+                    role="listitem"
+                  >
+                    <GalleryGridCard
+                      entry={entry}
+                      schoolLogos={schoolLogos}
+                      image={card ? thumbnails.get(card.cardId) : undefined}
+                      thumbnailSettled={card ? settled.has(card.cardId) : false}
+                      scope={scope}
+                      search={search}
+                      first={firstCardId !== undefined && firstCardId === card?.cardId}
+                      previewEnabled={!viewerOpen && !reducedMotion}
+                      onOpen={onOpen}
+                      onOpenGroup={
+                        onOpenGroup &&
+                        ((event, id) =>
+                          onOpenGroup(event, {
+                            id,
+                            scrollY: window.scrollY,
+                            layout,
+                            measurements: virtual.takeSnapshot(),
+                          }))
+                      }
+                      onFocus={() => setFocusedCard(id)}
+                      onTab={(event) => handleTab(event, start + offset)}
+                    />
+                  </article>
+                );
+              })}
+            </li>
+          );
+        })}
       </ul>
     </>
   );

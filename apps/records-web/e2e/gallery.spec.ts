@@ -47,7 +47,7 @@ const collectors = {
     },
   },
   second: { id: "b".repeat(43), displayName: "秋の先生" },
-};
+} as const;
 
 function studentId(index: number) {
   return index.toString(16).padStart(43, "a");
@@ -401,6 +401,123 @@ test("filters the full roster and sorts by rarity and first acquisition", async 
   await expect(slots).toHaveCount(1);
   await expect(slots.first()).toHaveAccessibleName("？？？？？、星4つ、未入手");
   await expect(progress).toHaveText("獲得済み 2 / 5体");
+});
+
+test("lists every duplicate card and counts copies within the chosen requester", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const secondRequester = {
+    ...collectors.first,
+    id: collectors.second.id,
+    avatar: { ...collectors.first.avatar, url: `${media}/second-avatar.webp` },
+  };
+  const names = ["ひなた", "しおり", "あおい", "みなと"];
+  const card = (
+    index: number,
+    student: number,
+    collector: GalleryCollectionCard["collector"],
+    performer: GalleryCollectionCard["performer"] = "participant-a",
+  ): GalleryCollectionCard => ({
+    ...cardFixture(index, 10),
+    studentId: studentId(student),
+    studentName: names[student]!,
+    rarity: 1,
+    collector,
+    performer,
+  });
+  const hinataOther = card(0, 0, secondRequester);
+  const hinataNewest = card(1, 0, collectors.first);
+  const shioriNewest = card(2, 1, collectors.first);
+  const aoiOther = card(3, 2, secondRequester);
+  const hinataSecond = card(4, 0, collectors.first, "participant-b");
+  const shioriFirst = card(5, 1, collectors.first, "participant-b");
+  const aoiFirst = card(6, 2, collectors.first);
+  const hinataFirst = card(7, 0, collectors.first);
+  const unknownOwner = card(8, 3, null);
+  await mockGallery(page, 0, {
+    cards: () => [
+      hinataOther,
+      hinataNewest,
+      shioriNewest,
+      aoiOther,
+      hinataSecond,
+      shioriFirst,
+      aoiFirst,
+      hinataFirst,
+      unknownOwner,
+    ],
+    roster: [hinataFirst, shioriFirst, aoiFirst, unknownOwner].map(rosterEntry),
+  });
+  await page.route(secondRequester.avatar.url, (route) =>
+    route.fulfill({ path: thumbnailPath, contentType: "image/webp" }),
+  );
+  await page.goto("/gallery");
+  await expect(page.getByRole("status")).toHaveText("獲得済み 4 / 4体");
+
+  const duplicates = page.getByRole("checkbox", { name: "2枚以上の生徒のみ表示" });
+  await duplicates.click();
+  await expect(duplicates).toBeChecked();
+  await expect(page.getByRole("status")).toHaveText("該当する生徒 3人・カード 8枚");
+  const collection = page.getByRole("list", { name: "生徒図鑑", exact: true });
+  await expect(page.getByRole("heading", { name: /ひなた.*4枚/u })).toBeVisible();
+
+  const requester = page.getByRole("combobox", { name: "依頼者" });
+  await requester.click();
+  const sameName = page.getByRole("option", { name: collectors.first.displayName, exact: true });
+  await expect(sameName).toHaveCount(2);
+  const option = sameName.filter({
+    has: page.locator(`img[src="${collectors.first.avatar.url}"]`),
+  });
+  await expect(option.locator("img")).toBeVisible();
+  await expect
+    .poll(() => option.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  await expect(sameName.locator(`img[src="${secondRequester.avatar.url}"]`)).toBeVisible();
+  await option.click();
+  await expect(requester.locator("img")).toHaveAttribute("src", collectors.first.avatar.url);
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("requester") === collectors.first.id &&
+      url.searchParams.get("duplicates") === "1",
+  );
+  await expect(page.getByRole("status")).toHaveText("該当する生徒 2人・カード 5枚");
+  await expect(page.getByRole("heading", { name: /ひなた.*3枚/u })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /あおい/u })).toHaveCount(0);
+  const firstLink = collection.locator(`a[href^="/gallery/${hinataFirst.cardId}?"]`);
+  await expect(collection.getByRole("link").first()).toHaveAttribute(
+    "href",
+    new RegExp(hinataFirst.cardId, "u"),
+  );
+  await firstLink.click();
+
+  const viewer = page.getByRole("dialog");
+  await expect(viewer.getByText("1 / 5", { exact: true })).toBeVisible();
+  const next = viewer.getByRole("button", { name: "次のカード" });
+  for (const [index, match] of [hinataSecond, hinataNewest, shioriFirst, shioriNewest].entries()) {
+    await next.press("Enter");
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === `/gallery/${match.cardId}` &&
+        url.searchParams.get("requester") === collectors.first.id &&
+        url.searchParams.get("duplicates") === "1",
+    );
+    await expect(viewer.getByText(`${index + 2} / 5`, { exact: true })).toBeVisible();
+  }
+  await expect(next).toHaveAttribute("aria-disabled", "true");
+  await viewer.getByRole("button", { name: "拡大表示を閉じる" }).click();
+  await expect(firstLink).toBeFocused();
+  await expect(duplicates).toBeChecked();
+  await expect(requester.locator("img")).toHaveAttribute("src", collectors.first.avatar.url);
+
+  await duplicates.click();
+  await expect(duplicates).not.toBeChecked();
+  await expect(collection.getByRole("link")).toHaveCount(3);
+  await expect(collection.getByRole("link", { name: /みなと/u })).toHaveCount(0);
+  await page.getByRole("button", { name: "絞り込みを解除" }).click();
+  await expect(page).toHaveURL((url) => url.search === "");
+  await expect(requester).toContainText("すべて");
+  await expect(page.getByRole("status")).toHaveText("獲得済み 4 / 4体");
 });
 
 test("commits a Japanese IME search after composition ends", async ({ page }, testInfo) => {
