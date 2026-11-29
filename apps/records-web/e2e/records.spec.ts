@@ -3755,15 +3755,17 @@ test("record attachments are visible in cards and the question and recover expir
   expect(bounds!.width).toBeLessThanOrEqual(80);
   expect(bounds!.height).toBeGreaterThanOrEqual(48);
   expect(bounds!.height).toBeLessThanOrEqual(80);
-  for (const theme of ["light", "dark"]) {
+  for (const theme of ["dark", "light"]) {
     await page.evaluate(
       (value) => document.documentElement.setAttribute("data-theme", value),
       theme,
     );
+    // The document color updates before the app shell's inherited color transition ends.
+    const themeColor = await page.locator("body").evaluate((body) => getComputedStyle(body).color);
+    await expect(page.getByRole("main")).toHaveCSS("color", themeColor);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath(`attachments-${theme}.png`) });
   }
-  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
   await trigger.focus();
   await page.keyboard.press("Enter");
   let dialog = page.getByRole("dialog", { name: "添付画像 2", exact: true });
