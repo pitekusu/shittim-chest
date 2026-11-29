@@ -60,6 +60,7 @@ export function useMemorialController(csrfToken: string) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [dialog, setDialog] = useState<MemorialConfirmation | null>(null);
+  const [resetCompleted, setResetCompleted] = useState(false);
   const [localProgress, setLocalProgress] = useState<LocalProgress>("idle");
   const [selectedCycle, setSelectedCycle] = useState<number | null>(
     () => client.getQueryData<MemorialStateResponse>(["memorial"])?.latestReadyCycle ?? null,
@@ -342,6 +343,7 @@ export function useMemorialController(csrfToken: string) {
       if (cached.cycle < next.cycle) {
         client.setQueryData(["memorial"], next);
       }
+      setResetCompleted(true);
       void client.invalidateQueries({ queryKey: ["affection-rankings"] });
     },
     onError: (error, request) => {
@@ -440,6 +442,8 @@ export function useMemorialController(csrfToken: string) {
     cancelConfirmation,
     confirmGeneration,
     confirmReset,
+    resetCompleted,
+    dismissResetCompleted: () => setResetCompleted(false),
     discardAttempt,
     retryAttempt,
     resumeGeneration,

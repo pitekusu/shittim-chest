@@ -2828,13 +2828,27 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
 
   await page.getByRole("button", { name: "親愛度をリセット" }).click();
   const dialog = page.getByRole("dialog", { name: "親愛度をリセットしますか？" });
+  const completed = page.getByRole("dialog", { name: "親愛度をリセットしました" });
   await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
   for (let press = 0; press < 3; press += 1) await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
+  await expect(completed).toHaveCount(0);
   await expect(page.getByText(memorialMemory.narrative)).toBeVisible();
   await page.getByRole("button", { name: "親愛度をリセット" }).click();
   await expect(dialog).toContainText("3人の親愛度をすべて500点に戻します。");
   await dialog.getByRole("button", { name: "500点にリセット" }).click();
+  await expect(completed).toBeVisible();
+  await expect(completed).toHaveAccessibleDescription("3人の親愛度が500点に戻りました。");
+  const close = completed.getByRole("button", { name: "閉じる" });
+  await expect(close).toBeFocused();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  if (testInfo.project.name === "mobile-chromium") {
+    await close.click();
+  } else {
+    await page.keyboard.press("Escape");
+  }
+  await expect(completed).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "メモリアルロビー", exact: true })).toBeFocused();
   await expect(
     page.getByRole("heading", {
       name: "次のメモリアルロビーはまだ開放されていません",
