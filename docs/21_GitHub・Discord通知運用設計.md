@@ -25,6 +25,9 @@ GitHub ActionsはPR、対象ワークフロー、セキュリティ情報を専�
 | [discord-workflow-run.yml](https://github.com/pitekusu/shittim-chest/blob/main/.github/workflows/discord-workflow-run.yml) | 許可リスト内のワークフロー完了 | 結果、実行ID、SHA、実行者、URLを用途別投稿へ振分け |
 | [discord-security-digest.yml](https://github.com/pitekusu/shittim-chest/blob/main/.github/workflows/discord-security-digest.yml) | 日次、または`main`から手動実行 | Dependabot、CodeQL、シークレット検査状態の集約 |
 
+[リポジトリの Actions ポリシー](https://github.com/pitekusu/shittim-chest/settings/actions/rules/18292)で、
+`.github/workflows/discord-repository-events.yml`だけを対象に`pull_request_target`と`push`を許可する。
+
 PRに由来するmainへのプッシュは関連PRを調べて重複通知を抑止する。
 直接プッシュまたは由来を確認できないプッシュは、その区別を付けて通知する。
 IssueやGitHub Releaseのライフサイクルを直接通知する設定は持たない。
