@@ -33,41 +33,31 @@ from shittim_records.momotalk_generation import MomotalkGenerationService, colle
 from shittim_records.momotalk_read import MomotalkReadService
 
 
-@pytest.mark.parametrize("failure,existing", [(False, False), (True, False), (False, True)])
-def test_operator_image_repair_is_one_attempt_and_preserves_published_chat(failure, existing):
-    state = State(legacy_images=True)
-    state.image_failures.add("unhappy")
-    boundary = cast(Any, state)
-    collect_week(WEEK, boundary, boundary, boundary, boundary)
-    service = MomotalkGenerationService(boundary, boundary, boundary, boundary)
-    for _ in range(30):
+@pytest.mark.parametrize("existing", [False, True])
+def test_old_photo_repair_only_reuses_existing_media(existing):
+    state = cast(Any, State(legacy_images=True))
+    collect_week(WEEK, state, state, state, state)
+    service = MomotalkGenerationService(state, state, state, state)
+    for _ in range(20):
         service.run(WEEK.week_id, ROOM_ID, now=START)
-        assert state.room is not None
         if state.room.complete:
             break
-    assert state.room is not None
+    assert all(image.state == "failed" for image in state.room.images)
     before = state.room.model_copy(deep=True)
-    state.calls.clear()
-    state.jobs.clear()
-    if not failure:
-        state.image_failures.clear()
     if existing:
-        boundary.image_exists = lambda *_: True
-    succeeded = service.retry_failed_image(WEEK.week_id, ROOM_ID, "unhappy", boundary, now=START)
-    assert succeeded is (not failure)
-    assert state.calls == ([] if existing else ["unhappy"])
-    assert state.jobs == []
-    assert state.room is not None
-    assert state.room.messages == before.messages
-    assert state.room.plan == before.plan
-    assert state.room.images[0] == before.images[0]
-    assert state.room.images[1].state == ("failed" if failure else "ready")
-    assert state.room.complete and state.room.state == "ready" and state.room.attempts == 0
+        state.stored_images.add(image_key(state.room, state.room.images[1]))
+    state.snapshot.requesters[0].questions.clear()
+    assert (
+        service.retry_failed_image(WEEK.week_id, ROOM_ID, "unhappy", state, now=START) is existing
+    )
+    assert state.image_participant_calls == []
+    assert state.room.messages == before.messages and state.room.plan == before.plan
+    assert state.room.images[1].state == ("ready" if existing else "failed")
 
 
 def test_image_repair_rejects_missing_original_question_before_generating():
-    state = State(legacy_images=True)
-    state.image_failures.add("unhappy")
+    state = State()
+    state.image_failures.add("happy")
     boundary = cast(Any, state)
     collect_week(WEEK, boundary, boundary, boundary, boundary)
     service = MomotalkGenerationService(boundary, boundary, boundary, boundary)
@@ -82,10 +72,10 @@ def test_image_repair_rejects_missing_original_question_before_generating():
         service.retry_failed_image(WEEK.week_id, ROOM_ID, "unhappy", boundary, now=START)
     assert state.calls == []
     assert state.room is not None
-    assert state.room.images[1].state == "failed"
+    assert state.room.images[0].state == "failed"
 
 
-START = datetime(2026, 9, 13, 9, tzinfo=UTC)
+START = datetime(2026, 12, 6, 9, tzinfo=UTC)
 WEEK = week_for_schedule(START)
 ROOM_ID = "a" * 43
 
@@ -171,7 +161,9 @@ class State:
                 historical = []
                 for target in targets:
                     for subject in target.image_subjects:
-                        if not any(image.mood == subject.mood for image in historical):
+                        if subject.mood != "neutral" and not any(
+                            image.mood == subject.mood for image in historical
+                        ):
                             historical.append(SavedImage(**subject.model_dump()))
                 targets = historical
             self.room = Room(
@@ -238,31 +230,10 @@ class State:
 
 
 @pytest.mark.parametrize(
-    "scores,moods",
-    [
-        ((799, 201, 500), []),
-        ((800, 500, 500), ["happy"]),
-        ((500, 200, 500), ["unhappy"]),
-        ((800, 200, 500), ["happy", "unhappy"]),
-        ((800, 800, 800), ["happy", "happy", "happy"]),
-        ((200, 200, 200), ["unhappy", "unhappy", "unhappy"]),
-        ((800, 800, 200), ["happy", "happy", "unhappy"]),
-        ((0, 1000, 201), ["happy", "unhappy"]),
-    ],
-)
-def test_thresholds_and_zero_questions(scores, moods):
-    requester = snapshot(scores=scores).requesters[0]
-    targets = image_targets(requester, WEEK.week_id)
-    assert len(targets) == (1 if moods else 0)
-    assert [subject.mood for image in targets for subject in image.image_subjects] == moods
-    assert image_targets(requester.model_copy(update={"questions": []}), WEEK.week_id) == []
-
-
-@pytest.mark.parametrize(
     "scores,slots",
     [
         ((850, 900, 800), ["participant-b", "participant-a", "participant-c"]),
-        ((200, 100, 0), ["participant-c", "participant-b", "participant-a"]),
+        ((200, 100, 0), ["participant-a", "participant-b", "participant-c"]),
         ((800, 100, 900), ["participant-c", "participant-a", "participant-b"]),
     ],
 )
@@ -320,7 +291,9 @@ def test_group_image_is_generated_once_and_late_failure_preserves_chat_and_roste
     assert len(state.room.messages) == 9
     assert len(state.room.images) == 1
     assert state.room.images[0].state == ("failed" if failed else "ready")
-    expected = [{"participant": slot, "mood": "happy"} for slot in PARTICIPANTS]
+    expected = [
+        {"participant": slot, "mood": "happy", "affection_score": 800} for slot in PARTICIPANTS
+    ]
     assert state.generated_subjects == [expected] * (3 if failed else 1)
     before = state.image_participant_calls.copy()
     service.run(WEEK.week_id, ROOM_ID, now=START)
@@ -342,7 +315,8 @@ def test_existing_checkpoint_keeps_its_original_image_roster_and_reuses_saved_im
         ("participant-c", "unhappy"),
     ]
     assert all(image.subjects is None for image in state.room.images)
-    assert state.image_participant_calls == ["participant-c"]
+    assert state.image_participant_calls == []
+    assert [image.state for image in state.room.images] == ["ready", "failed"]
 
 
 def test_saved_image_is_reused_after_its_checkpoint_save_fails(monkeypatch):
@@ -452,8 +426,8 @@ def test_all_questions_are_chunked_and_image_subject_must_exist():
 
 @pytest.mark.parametrize("questions", [True, False])
 def test_restart_each_turn_and_late_image_failure_preserves_chat(questions):
-    state = State(snapshot(questions=questions), legacy_images=True)
-    state.image_failures.add("unhappy")
+    state = State(snapshot(questions=questions))
+    state.image_failures.add("happy")
     boundary = cast(Any, state)
     assert collect_week(WEEK, boundary, boundary, boundary, boundary) == 1
     assert state.room is not None
@@ -468,9 +442,9 @@ def test_restart_each_turn_and_late_image_failure_preserves_chat(questions):
     assert (
         state.room.images == []
         if not questions
-        else [i.state for i in state.room.images] == ["ready", "failed"]
+        else [i.state for i in state.room.images] == ["failed"]
     )
-    assert state.calls.count("unhappy") == (3 if questions else 0)
+    assert state.calls.count("happy") == (3 if questions else 0)
     calls = state.calls.copy()
     service.run(WEEK.week_id, ROOM_ID, now=START)
     assert state.calls == calls

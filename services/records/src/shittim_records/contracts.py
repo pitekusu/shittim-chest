@@ -474,6 +474,18 @@ class RecordAttachmentImage(DebateAttachmentImage):
     url_expires_at: AwareDatetime
 
 
+class WinnerIllustration(PublicModel):
+    url: str = Field(
+        max_length=4096,
+        pattern=r"^https://shittim-chest-production-records-media-[0-9]{12}\.s3\.ap-northeast-1\.amazonaws\.com/winner-illustrations/[A-Za-z0-9_-]{43}\.webp\?",
+    )
+    url_expires_at: AwareDatetime
+    width: Literal[1024, 1536]
+    height: Literal[1024, 1536]
+    size_bytes: int = Field(ge=1, le=20 * 1024 * 1024)
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class RecordDetailResponse(PublicModel):
     schema_version: Literal[2]
     record_id: RecordId
@@ -488,6 +500,7 @@ class RecordDetailResponse(PublicModel):
     final_decision: FinalDecisionView
     affection: AffectionView | None
     attachments: Annotated[tuple[RecordAttachmentImage, ...], Field(max_length=3)] | None = None
+    winner_illustration: WinnerIllustration | None = None
     voting: VotingSummary | None = None
     parent_record_id: RecordId | None = None
     parent_question_preview: Annotated[str, Field(min_length=1, max_length=160)] | None = None

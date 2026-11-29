@@ -46,7 +46,9 @@ internal fun RecordPreviewPanel(state: RecordPreviewState, onEvent: (BootstrapSc
           R.string.record_save_failed else R.string.record_refresh_failed))
         when (section) {
           RecordDetailSection.Result ->
-            RecordResultContent(state.preview, recordId, motionActive, playedSections, onSectionSeen, decisionMarkdown)
+            RecordResultContent(state.preview, recordId, motionActive, playedSections, onSectionSeen, decisionMarkdown,
+              illustration = state.images.firstOrNull { it.image is WinnerIllustration },
+              onImageRetry = { onEvent(BootstrapScreen.Event.RetryRecordImages) })
           RecordDetailSection.Opinions ->
             if (opinion != null && opinionMarkdown != null) RecordOpinionContent(opinion, finalOpinion, opinionMarkdown)
             else Text(stringResource(R.string.detail_opinions_missing))

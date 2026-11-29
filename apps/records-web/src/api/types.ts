@@ -311,6 +311,10 @@ export interface RecordAttachment {
 
 export interface RecordDetailResponse {
   readonly attachments?: readonly RecordAttachment[] | null;
+  readonly winnerIllustration?: Pick<
+    RecordAttachment,
+    "sizeBytes" | "sha256" | "width" | "height" | "url" | "urlExpiresAt"
+  > | null;
   readonly ogImageUrl?: string | null;
   readonly parentRecordId?: string | null;
   readonly parentQuestionPreview?: string | null;

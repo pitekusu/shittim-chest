@@ -8,5 +8,5 @@ internal interface RecordsReader : Closeable {
   suspend fun cachedRecord(accountId: String, recordId: String): RecordPreview?
   suspend fun queryCachedRecords(accountId: String, entries: List<RecordListEntry>,
     query: RecordListQuery): List<RecordListEntry>
-  suspend fun cachedAttachment(accountId: String, recordId: String, image: RecordAttachment): ByteArray?
+  suspend fun cachedAttachment(accountId: String, recordId: String, image: RecordImageDescriptor): ByteArray?
 }

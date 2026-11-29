@@ -29,7 +29,12 @@ describe("RecordsStatefulStack", () => {
   test("retains isolated encrypted FIFO notification queues with bounded delivery retries", () => {
     const { template } = synthesize();
     template.resourceCountIs("AWS::DynamoDB::Table", 3);
-    template.resourceCountIs("AWS::SQS::Queue", 7);
+    template.resourceCountIs("AWS::SQS::Queue", 9);
+    template.hasResourceProperties("AWS::SQS::Queue", {
+      QueueName: "shittim-chest-production-records-illustration.fifo", FifoQueue: true,
+      SqsManagedSseEnabled: true, VisibilityTimeout: 2160,
+      RedrivePolicy: { deadLetterTargetArn: Match.anyValue(), maxReceiveCount: 4 },
+    });
     template.hasResource("AWS::SQS::Queue", {
       DeletionPolicy: "Retain",
       UpdateReplacePolicy: "Retain",

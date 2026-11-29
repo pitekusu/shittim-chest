@@ -2,6 +2,8 @@ package dev.pitekusu.shittim.records
 
 import android.animation.ValueAnimator
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.view.KeyEvent
 import android.view.ViewGroup
 import androidx.activity.compose.setContent
@@ -41,6 +43,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.pitekusu.shittim.records.ui.ShittimBackdrop
 import dev.pitekusu.shittim.records.ui.ShittimTheme
 import java.io.File
+import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -240,6 +243,59 @@ class RecordDetailVisualTest {
     InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
     compose.waitUntil(5_000) { !compose.onNodeWithTag("detail-question-sheet").isDisplayed() }
     compose.onNodeWithTag("detail-section-Opinions").assertIsSelected()
+  }
+
+  @Test fun winnerIllustrationFitsTheResultInBothOrientations() {
+    // Optional review files are staged under the debug app's private cache, outside the APK.
+    val capture = InstrumentationRegistry.getArguments().getString("shittimCaptureWinner") == "true"
+    val review = File(compose.activity.cacheDir, "winner-preview")
+    val names = listOf("アロナ", "プラナ", "安倍晋三")
+    for ((index, name) in names.withIndex()) {
+      val slot = "participant-${'a' + index}"
+      val width = if (index == 2) 1024 else 1536
+      val height = if (index == 2) 1536 else 1024
+      val bytes = if (capture) File(review, "$slot.webp").readBytes() else {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.BLUE)
+        ByteArrayOutputStream().use { out ->
+          bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSLESS, 100, out)
+          bitmap.recycle()
+          out.toByteArray()
+        }
+      }
+      val art = WinnerIllustration(bytes.size, attachmentDigest(bytes), width, height)
+      validateAttachmentBytes(bytes, art)
+      val preview = RecordPreview(if (capture) File(review, "question.txt").readText().trim() else "架空の議題",
+        if (capture) File(review, "$slot.txt").readText().trim() else "休日の催しで看板を描きます。",
+        name, winnerSlot = slot, winnerIllustration = art)
+      compose.activityRule.scenario.onActivity { activity -> activity.setContent {
+        ShittimTheme(false) { ShittimBackdrop {
+          Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            RecordDetailScreen(RecordPreviewState.Ready(preview,
+              images = listOf(RecordImagePresentation(art, bytes))), slot, {}, motionAllowed = false)
+          }
+        } }
+      } }
+      compose.onNodeWithTag("detail-section-Result").performClick()
+      val node = compose.onNodeWithTag("detail-winner-illustration")
+      node.performScrollTo().assertIsDisplayed()
+      val bounds = node.getUnclippedBoundsInRoot()
+      assertEquals(width.toFloat() / height, (bounds.right - bounds.left) / (bounds.bottom - bounds.top), 0.015f)
+      val source = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+      val reference = source.getPixel(width / 2, height / 2)
+      source.recycle()
+      // Wait for Coil to draw pixels before capturing the result screen.
+      compose.waitUntil(12_000) {
+        val image = node.captureToImage().asAndroidBitmap()
+        val pixel = image.getPixel(image.width / 2, image.height / 2)
+        listOf(16, 8, 0).all { shift ->
+          kotlin.math.abs(((pixel shr shift) and 255) - ((reference shr shift) and 255)) < 48
+        }
+      }
+      if (capture) File(review, "$slot.png").outputStream().use {
+        compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+      }
+    }
   }
 
   /** Optional, synthetic-only preview used for screenshots and the short interaction recording. */

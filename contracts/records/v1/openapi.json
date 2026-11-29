@@ -5039,6 +5039,17 @@
               }
             ],
             "default": null
+          },
+          "winnerIllustration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WinnerIllustration"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           }
         },
         "required": [
@@ -6062,6 +6073,59 @@
           "decidedBy"
         ],
         "title": "VotingSummary",
+        "type": "object"
+      },
+      "WinnerIllustration": {
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "enum": [
+              1024,
+              1536
+            ],
+            "title": "Height",
+            "type": "integer"
+          },
+          "sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "sizeBytes": {
+            "maximum": 20971520,
+            "minimum": 1,
+            "title": "Sizebytes",
+            "type": "integer"
+          },
+          "url": {
+            "maxLength": 4096,
+            "pattern": "^https://shittim-chest-production-records-media-[0-9]{12}\\.s3\\.ap-northeast-1\\.amazonaws\\.com/winner-illustrations/[A-Za-z0-9_-]{43}\\.webp\\?",
+            "title": "Url",
+            "type": "string"
+          },
+          "urlExpiresAt": {
+            "format": "date-time",
+            "title": "Urlexpiresat",
+            "type": "string"
+          },
+          "width": {
+            "enum": [
+              1024,
+              1536
+            ],
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "url",
+          "urlExpiresAt",
+          "width",
+          "height",
+          "sizeBytes",
+          "sha256"
+        ],
+        "title": "WinnerIllustration",
         "type": "object"
       }
     },
@@ -10913,7 +10977,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "record-followups-v1"
+                "record-followups-v1",
+                "record-illustration-v1"
               ],
               "type": "string"
             }
@@ -11023,7 +11088,7 @@
     },
     "/api/v1/records/{recordId}": {
       "get": {
-        "description": "contract=affection-reasons-v1 includes question assessment reasons; omitting it preserves the legacy affection participant fields.",
+        "description": "contract=record-illustration-v1 includes the signed winner illustration when available, follow-ups, attachments and affection reasons.",
         "operationId": "getRecord",
         "parameters": [
           {
@@ -11043,7 +11108,8 @@
               "enum": [
                 "affection-reasons-v1",
                 "record-images-v1",
-                "record-followups-v1"
+                "record-followups-v1",
+                "record-illustration-v1"
               ],
               "type": "string"
             }

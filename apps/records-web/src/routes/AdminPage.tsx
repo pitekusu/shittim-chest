@@ -138,6 +138,7 @@ const STUDENT_GACHA_ASSETS = [
 ] as const;
 
 const SQS_QUEUES = [
+  { prefix: "illustration_", label: "勝者イラスト", dlq: false, waiting: "illustration_visible_messages" },
   { prefix: "memorial_", label: "メモリアル", dlq: false, waiting: "memorial_queued_messages" },
   { prefix: "momotalk_", label: "モモトーク", dlq: false, waiting: "momotalk_visible_messages" },
   {
@@ -147,6 +148,7 @@ const SQS_QUEUES = [
     waiting: "mobile_push_visible_messages",
   },
   { prefix: "", label: "記録・親愛度投影", dlq: true, waiting: "visible_messages" },
+  { prefix: "illustration_dlq_", label: "勝者イラスト", dlq: true, waiting: "illustration_dlq_visible_messages" },
   {
     prefix: "memorial_dlq_",
     label: "メモリアル",
@@ -180,6 +182,7 @@ const LAMBDA_RESOURCES = [
   { key: "image_admission", label: "イメージ審査" },
   { key: "runtime_reconciler", label: "Runtime調整" },
   { key: "records_projector", label: "記録・親愛度投影" },
+  { key: "records_illustration_worker", label: "勝者イラスト生成・議事録公開" },
   { key: "records_backfill", label: "過去記録取込" },
   { key: "records_auth", label: "認証API" },
   { key: "records_read", label: "閲覧API" },

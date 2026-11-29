@@ -84,6 +84,26 @@ describe("record images", () => {
     expect(screen.getByRole("heading", { name: "最終決定" })).toBeVisible();
   });
 
+  it("refreshes a winner illustration from the final decision without adding an attachment", async () => {
+    const winnerIllustration = { ...image, width: 1536, height: 1024 };
+    const refreshed = { ...winnerIllustration, url: "https://example.test/winner.webp?new" };
+    vi.mocked(getRecord).mockResolvedValue({ ...recordDetail(), winnerIllustration: refreshed });
+    renderRoute(<RecordDocument record={{ ...recordDetail(), winnerIllustration }} />);
+    const decision = within(screen.getByRole("region", { name: "最終決定" }));
+    const art = decision.getByRole("img", { name: /アロナが「最終案」を実行する/ });
+    expect(art).toHaveAttribute("width", "1536");
+    expect(screen.queryByRole("region", { name: /添付画像/ })).not.toBeInTheDocument();
+    fireEvent.error(art);
+    expect(decision.getByText("実行する")).toBeVisible();
+    fireEvent.click(decision.getByRole("button", { name: "イラストを再読込" }));
+    await waitFor(() =>
+      expect(decision.getByRole("img", { name: /を実行するイラスト/ })).toHaveAttribute(
+        "src",
+        refreshed.url,
+      ),
+    );
+  });
+
   it("refreshes an expired URL without hiding the debate body", async () => {
     const updated = { ...image, url: "https://example.test/original.png?signature=new" };
     vi.mocked(getRecord).mockResolvedValue({ ...recordDetail(), attachments: [updated] });

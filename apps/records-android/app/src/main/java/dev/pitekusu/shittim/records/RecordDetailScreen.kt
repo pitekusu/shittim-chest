@@ -122,7 +122,7 @@ internal fun RecordDetailScreen(state: RecordPreviewState, recordId: String,
       val imageOpen = imageIndex >= 0
       // Preserve attachment order and make unavailable images reachable without dropping a page.
       val recordImages = state.preview.attachments.map { attachment ->
-        state.images.firstOrNull { it.image.attachmentId == attachment.attachmentId }
+        state.images.firstOrNull { it.image.imageId == attachment.attachmentId }
           ?: RecordImagePresentation(attachment, loading = true)
       }
       LaunchedEffect(state.preview.attachments.isEmpty()) {

@@ -956,7 +956,7 @@ async function mockAuthenticatedApi(
       },
     }),
   );
-  await page.route(`**/api/v1/records/${RECORD_ID}?contract=record-followups-v1`, (route) =>
+  await page.route(`**/api/v1/records/${RECORD_ID}?contract=record-illustration-v1`, (route) =>
     route.fulfill({ json: recordDetail }),
   );
   await page.route("**/api/v1/insights/rankings", (route) => route.fulfill({ json: rankings }));
@@ -2972,7 +2972,9 @@ test("service status page presents localized visual status", async ({ page }, te
   await expect(page.getByRole("rowheader", { name: /^ランキング・親愛度集計/ })).toHaveCount(2);
   await expect(page.getByText("非同期処理・失敗イベント", { exact: true })).toBeVisible();
   const queues = page.getByRole("region", { name: "SQSキュー一覧" });
-  await expect(queues.getByRole("row")).toHaveCount(8);
+  await expect(
+    queues.getByRole("rowheader", { name: "勝者イラスト 生成キュー", exact: true }),
+  ).toBeVisible();
   await expect(
     queues.getByRole("rowheader", { name: "Android通知 通知キュー", exact: true }),
   ).toBeVisible();
@@ -3414,7 +3416,7 @@ test("follow-up links open related records and restore their originating archive
     }),
   );
   const followUpsPattern = `**/api/v1/records/${RECORD_ID}/follow-ups*`;
-  await page.route(`**/api/v1/records/${RECORD_ID}?contract=record-followups-v1`, (route) =>
+  await page.route(`**/api/v1/records/${RECORD_ID}?contract=record-illustration-v1`, (route) =>
     route.fulfill({ json: { ...detail, question: parentQuestion, hasFollowUps: true } }),
   );
   await page.route(followUpsPattern, (route) => {
@@ -3434,7 +3436,7 @@ test("follow-up links open related records and restore their originating archive
       },
     });
   });
-  await page.route(`**/api/v1/records/${childId}?contract=record-followups-v1`, (route) =>
+  await page.route(`**/api/v1/records/${childId}?contract=record-illustration-v1`, (route) =>
     route.fulfill({
       json: {
         ...detail,
@@ -3779,7 +3781,7 @@ test("record attachments are visible in cards and the question and recover expir
   await expect(dialog).not.toBeVisible();
   await expect(trigger).toBeFocused();
   await page.route(images[2]!.url, (route) => route.fulfill({ status: 403 }));
-  await page.route(`**/api/v1/records/${RECORD_ID}?contract=record-followups-v1`, (route) =>
+  await page.route(`**/api/v1/records/${RECORD_ID}?contract=record-illustration-v1`, (route) =>
     route.fulfill({
       json: {
         ...detail,

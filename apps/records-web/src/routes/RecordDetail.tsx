@@ -505,6 +505,14 @@ export function RecordDocument({
         <p className={`${detailStyles.decisionText} ${READABLE_JAPANESE_PROSE_CLASS}`}>
           {record.finalDecision.decision}
         </p>
+        {record.winnerIllustration && (
+          <WinnerIllustration
+            key={record.recordId}
+            recordId={record.recordId}
+            image={record.winnerIllustration}
+            alt={`${winner.displayName}が「${record.finalProposals.find((proposal) => proposal.participant === winner.slot)!.title}」を実行するイラスト`}
+          />
+        )}
         <div className={detailStyles.decisionColumns}>
           <div>
             <h3>実行案</h3>
@@ -526,5 +534,58 @@ export function RecordDocument({
       </section>
       {hasFollowUps && <RecordFollowUps record={record} />}
     </article>
+  );
+}
+
+function WinnerIllustration({
+  recordId,
+  image,
+  alt,
+}: {
+  readonly recordId: string;
+  readonly image: NonNullable<RecordDetailResponse["winnerIllustration"]>;
+  readonly alt: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  const renewed = useQuery({
+    queryKey: ["record", recordId, "winnerIllustration", image.sha256],
+    enabled: false,
+    queryFn: async ({ signal }) => {
+      const record = await getRecord(recordId, signal);
+      if (record.recordId !== recordId || record.winnerIllustration?.sha256 !== image.sha256) {
+        throw new Error("winner illustration changed");
+      }
+      return record.winnerIllustration;
+    },
+  });
+  useAuthenticationRecovery(renewed.error);
+  if (failed) {
+    return (
+      <div className={detailStyles.imageError}>
+        <output>イラストを読み込めませんでした。</output>
+        <button
+          type="button"
+          disabled={renewed.isFetching}
+          onClick={async () => {
+            if ((await renewed.refetch()).isSuccess) setFailed(false);
+          }}
+        >
+          イラストを再読込
+        </button>
+      </div>
+    );
+  }
+  return (
+    <img
+      className={detailStyles.winnerIllustration}
+      src={renewed.data?.url ?? image.url}
+      alt={alt}
+      width={image.width}
+      height={image.height}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+    />
   );
 }

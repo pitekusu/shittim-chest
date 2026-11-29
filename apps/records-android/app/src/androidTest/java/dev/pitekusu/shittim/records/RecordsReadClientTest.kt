@@ -60,7 +60,7 @@ class RecordsReadClientTest {
     RecordsReadClient(MockEngine { request ->
       calls++
       if (request.url.host == "shittim.pitekusu.dev") {
-        assertEquals("record-followups-v1", request.url.parameters["contract"])
+        assertEquals("record-illustration-v1", request.url.parameters["contract"])
         respond(payload, headers = jsonHeader)
       } else {
         assertFalse(request.headers.contains(HttpHeaders.Authorization))
@@ -73,7 +73,7 @@ class RecordsReadClientTest {
       val preview = result.preview
       val image = preview.attachments.single()
       assertEquals(discordId, image.attachmentId)
-      org.junit.Assert.assertArrayEquals(bytes, client.attachment(image))
+      org.junit.Assert.assertArrayEquals(bytes, client.recordImage(id, image))
       val cached = preview.cachedImages().attachments.single()
       assertEquals(discordId, cached.attachmentId)
       assertEquals(null, cached.url)
@@ -81,6 +81,42 @@ class RecordsReadClientTest {
       cached.validate()
     }
     assertEquals(2, calls)
+  }
+
+  @Test fun winnerIllustrationUsesBoundPrivateMediaAndKeepsDecisionsReadableWhenUnavailable() = runBlocking {
+    val bitmap = Bitmap.createBitmap(1536, 1024, Bitmap.Config.ARGB_8888)
+    val bytes = ByteArrayOutputStream().use { output ->
+      bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSLESS, 100, output)
+      output.toByteArray()
+    }
+    bitmap.recycle()
+    val signedUrl = "https://shittim-chest-production-records-media-000000000000.s3.ap-northeast-1.amazonaws.com/winner-illustrations/$id.webp?versionId=test&X-Amz-Signature=synthetic"
+    val expires = java.time.Instant.now().plusSeconds(290)
+    var url = signedUrl
+    RecordsReadClient(MockEngine { request ->
+      if (request.url.host == "shittim.pitekusu.dev") {
+        assertEquals("record-illustration-v1", request.url.parameters["contract"])
+        respond(detail(id).replaceFirst("{", """{"winnerIllustration":{"width":1536,"height":1024,"sizeBytes":${bytes.size},"sha256":"${attachmentDigest(bytes)}","url":"$url","urlExpiresAt":"$expires"},"""), headers = jsonHeader)
+      } else {
+        assertFalse(request.headers.contains(HttpHeaders.Authorization))
+        assertFalse(request.headers.contains(HttpHeaders.Cookie))
+        respond(bytes, headers = headersOf(HttpHeaders.ContentType, "image/webp"))
+      }
+    }).use { client ->
+      suspend fun preview() = (client.firstRecord(token, "/records/$id") as RecordReadResult.Found).preview
+      val record = preview()
+      val art = checkNotNull(record.winnerIllustration)
+      org.junit.Assert.assertArrayEquals(bytes, client.recordImage(id, art))
+      val cached = checkNotNull(record.cachedImages().winnerIllustration)
+      assertTrue(art.sameImage(cached))
+      assertEquals(null, cached.url)
+      assertEquals(null, cached.urlExpiresAt)
+      assertTrue(record.attachments.isEmpty())
+      url = signedUrl.replace("/$id.webp", "/${"b".repeat(43)}.webp")
+      val otherRecordImage = preview()
+      assertEquals(record.decision, otherRecordImage.decision)
+      assertEquals(null, otherRecordImage.winnerIllustration)
+    }
   }
 
   @Test fun avatarTransportNeverSendsCredentialsAndRejectsOversizeOrRedirectedImages() = runBlocking {
@@ -133,7 +169,7 @@ class RecordsReadClientTest {
       assertTrue(result.preview.actions.isEmpty())
     }
     assertEquals(listOf("/api/v1/records?limit=1&sort=newest",
-      "/api/v1/records/$id?contract=record-followups-v1"), paths)
+      "/api/v1/records/$id?contract=record-illustration-v1"), paths)
   }
 
   @Test
@@ -236,7 +272,7 @@ class RecordsReadClientTest {
   fun affectionReasonsKeepScoresWhenOnlyFeelingsAreUnavailableAndUseUnicodeLimits() = runBlocking {
     for (reason in listOf("具体的な感想", "😀".repeat(500))) {
       RecordsReadClient(MockEngine { request ->
-        assertEquals("record-followups-v1", request.url.parameters["contract"])
+        assertEquals("record-illustration-v1", request.url.parameters["contract"])
         respond(detail(id).replace("\"affection\":null",
           "\"affection\":${affectionWithReasons(reason)}"), headers = jsonHeader)
       }).use { client ->

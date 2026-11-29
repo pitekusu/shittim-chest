@@ -153,6 +153,7 @@
     <string name="record_winner">勝者</string>
     <string name="record_decision">結論</string>
     <string name="record_victory_message">勝利のひとこと</string>
+    <string name="winner_illustration">%1$sが採用案を実行しているイラスト</string>
     <string name="record_actions">実行案</string>
     <string name="record_caveats">注意点</string>
     <string name="record_list_item">• %1$s</string>

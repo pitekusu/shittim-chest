@@ -391,6 +391,16 @@ class DynamoRecordsReader:
             expires_in=300,
         )
 
+    def winner_illustration_url(self, *, record_id: str, version: str) -> str:
+        return sign_private_image(
+            self._s3,
+            bucket=self._media_bucket,
+            key=f"winner-illustrations/{record_id}.webp",
+            version=version,
+            content_type="image/webp",
+            expires_in=300,
+        )
+
     def avatar_url(self, *, asset_key: str) -> str:
         if not asset_key.startswith(("participants/", "requesters/")):
             raise ReadFailure("ARCHIVE_UNAVAILABLE", 503)

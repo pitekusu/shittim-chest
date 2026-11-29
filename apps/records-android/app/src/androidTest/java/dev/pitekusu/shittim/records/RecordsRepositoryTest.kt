@@ -471,7 +471,7 @@ class RecordsRepositoryTest {
         calls += if (id == "sync-index") "index:${cursor ?: "head"}" else id
         if (id == ids[1] && failMiddle) throw IOException("synthetic_failure")
         val body = if (id != "sync-index") {
-          assertEquals("record-followups-v1", request.url.parameters["contract"])
+          assertEquals("record-illustration-v1", request.url.parameters["contract"])
           detailWithReasons(id)
         } else when (cursor) {
           null -> index(listOf(ids[0]), "middle.signature")
@@ -486,7 +486,7 @@ class RecordsRepositoryTest {
         catch (error: RecordReadException) { assertEquals(RecordReadFailure.UNAVAILABLE, error.failure) }
         assertEquals(listOf("index:head", ids[0], "index:middle.signature", ids[1]), calls)
         val checkpoint = records.syncCheckpoint(accountId)!!
-        assertEquals(3, checkpoint.readContractVersion)
+        assertEquals(4, checkpoint.readContractVersion)
         assertEquals(setOf(ids[0]), checkpoint.committedRevisions.keys)
         if (!wasComplete) {
           assertTrue(ids[1] in checkpoint.pendingAvatars)
@@ -501,7 +501,7 @@ class RecordsRepositoryTest {
         records.synchronize(token, accountId)
         assertEquals(listOf("index:head", ids[1], "index:tail.signature", ids[2]), calls)
         assertTrue(records.syncCheckpoint(accountId)!!.complete)
-        assertEquals(3, records.syncCheckpoint(accountId)!!.readContractVersion)
+        assertEquals(4, records.syncCheckpoint(accountId)!!.readContractVersion)
         for (id in ids) assertEquals("架空の率直な感想",
           records.cachedRecord(accountId, id)!!.affection!!.changes.first().reason)
         calls.clear()
@@ -577,7 +577,7 @@ class RecordsRepositoryTest {
       // Detail already exists, so the restart will enumerate it but must not request it again.
       repository(MockEngine { respond(detail(), headers = headersOf(HttpHeaders.ContentType, "application/json")) })
         .use { it.record(token, accountId, recordId) }
-      records.saveSyncCheckpoint(accountId, RecordSyncCheckpoint(readContractVersion = 3,
+      records.saveSyncCheckpoint(accountId, RecordSyncCheckpoint(readContractVersion = 4,
         cursor = "old.signature", removalCandidates = emptySet(), indexBased = true,
         committedRevisions = mapOf(recordId to "z".repeat(43))))
       try { records.synchronize(token, accountId); fail("a second invalid cursor must stop sync") }
@@ -606,7 +606,7 @@ class RecordsRepositoryTest {
       val id = request.url.encodedPath.substringAfterLast('/')
       calls += id
       val response = if (id == "sync-index") {
-        assertEquals("record-followups-v1", request.url.parameters["contract"])
+        assertEquals("record-illustration-v1", request.url.parameters["contract"])
         index(listOf(recordId, child)).replace(
           """"recordId":"$child","revision":"$legacyVersion"""",
           """"recordId":"$child","revision":"$currentChildVersion"""")
@@ -763,7 +763,7 @@ class RecordsRepositoryTest {
       respond(avatarDetail("expired"), headers = headersOf(HttpHeaders.ContentType, "application/json"))
     }).use { records ->
       records.record(token, accountId, recordId, avatarRevision)
-      records.saveSyncCheckpoint(accountId, RecordSyncCheckpoint(readContractVersion = 3,
+      records.saveSyncCheckpoint(accountId, RecordSyncCheckpoint(readContractVersion = 4,
         committedRevisions = mapOf(recordId to revision), pendingAvatars = setOf(recordId),
         removalCandidates = emptySet(), indexBased = true))
     }
@@ -1183,7 +1183,7 @@ class RecordsRepositoryTest {
       respond(detailWithAvatar(id, urls[id]), headers = headersOf(HttpHeaders.ContentType, "application/json"))
     }).use { records ->
       for (id in ids) records.record(token, accountId, id, "i".repeat(43))
-      records.saveSyncCheckpoint(accountId, RecordSyncCheckpoint(readContractVersion = 3,
+      records.saveSyncCheckpoint(accountId, RecordSyncCheckpoint(readContractVersion = 4,
         pageLoaded = true, committedRevisions = ids.associateWith { "z".repeat(43) },
         pendingAvatars = urls.keys, removalCandidates = emptySet(), indexBased = true))
     }

@@ -133,22 +133,22 @@ internal class RecordsRepository(
     return result
   }
 
-  override suspend fun cachedAttachment(accountId: String, recordId: String, image: RecordAttachment): ByteArray? = accountLock.withLock {
+  override suspend fun cachedAttachment(accountId: String, recordId: String, image: RecordImageDescriptor): ByteArray? = accountLock.withLock {
     prepareRead(accountId)
     val bytes = imageStore?.read(accountId, recordId, image)
     try { requireActive(accountId) } catch (error: Exception) { bytes?.fill(0); throw error }
     bytes
   }
 
-  suspend fun cacheAttachment(token: String, accountId: String, recordId: String, image: RecordAttachment): ByteArray {
+  suspend fun cacheAttachment(token: String, accountId: String, recordId: String, image: RecordImageDescriptor): ByteArray {
     requireActive(accountId)
     // Renew the authorization and URL immediately before download, without changing the saved body.
     val detail = remote.firstRecord(token, "/records/$recordId") as? RecordReadResult.Found
       ?: throw RecordImageException(RecordImageFailure.INVALID)
-    val current = detail.preview.attachments.singleOrNull { it.attachmentId == image.attachmentId && it.sameImage(image) }
+    val current = detail.preview.privateImages().singleOrNull { it.sameImage(image) }
       ?: throw RecordImageException(RecordImageFailure.INVALID)
     requireActive(accountId)
-    val bytes = remote.attachment(current)
+    val bytes = remote.recordImage(recordId, current)
     try {
       accountLock.withLock {
         prepareRead(accountId)
@@ -159,7 +159,7 @@ internal class RecordsRepository(
     } catch (error: Exception) { bytes.fill(0); throw error }
   }
 
-  suspend fun pruneAttachments(accountId: String, recordId: String, images: List<RecordAttachment>) = accountLock.withLock {
+  suspend fun pruneAttachments(accountId: String, recordId: String, images: List<RecordImageDescriptor>) = accountLock.withLock {
     prepareRead(accountId)
     imageStore?.retain(accountId, recordId, images)
     requireActive(accountId)

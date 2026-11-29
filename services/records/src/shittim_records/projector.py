@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Protocol
 
@@ -36,6 +37,10 @@ PARTICIPANT_SLOTS = ("participant-a", "participant-b", "participant-c")
 OPAQUE_KEY_LENGTH = 43
 
 
+class IllustrationInProgress(Exception):
+    """An earlier invocation still owns its bounded generation window."""
+
+
 class MobileNotificationQueue(Protocol):
     def enqueue(self, record_id: str) -> None: ...
 
@@ -56,15 +61,55 @@ class ProjectorService:
         configuration: ConfigurationRepository,
         record_link_notifications: RecordLinkNotificationService | None = None,
         mobile_notifications: MobileNotificationQueue | None = None,
+        illustration_start: datetime | None = None,
+        enqueue_illustration: Callable[[str], None] | None = None,
+        illustrate: Callable[[ArchiveProjection, DebateSnapshot], DynamoItem | None] | None = None,
     ) -> None:
         self._source = source
         self._archive = archive
         self._configuration = configuration
         self._record_link_notifications = record_link_notifications
         self._mobile_notifications = mobile_notifications
+        self._illustration_start = illustration_start
+        self._enqueue_illustration = enqueue_illustration
+        self._illustrate = illustrate
 
-    def project_partition(self, partition_key: str, *, now: datetime) -> ProjectionResult:
+    def project_partition(
+        self, partition_key: str, *, now: datetime, last_art_attempt: bool = False
+    ) -> ProjectionResult:
         projection, snapshot = self._prepare_partition(partition_key, now=now)
+        if (
+            self._illustration_start is not None
+            and snapshot.state.updated_at >= self._illustration_start
+            and not self._archive.is_published(projection)
+        ):
+            if self._illustrate is None:
+                # A live event is durably handed to SQS. The historical backfill shares
+                # the cutoff, so it cannot race a live record into the public index.
+                if self._enqueue_illustration is not None:
+                    self._enqueue_illustration(partition_key)
+                return ProjectionResult(created=False)
+            try:
+                image = self._illustrate(projection, snapshot)
+            except IllustrationInProgress:
+                raise
+            except Exception:
+                if not last_art_attempt:
+                    raise
+                # Exhausting media recovery must not strand a validated decision in
+                # the DLQ. Archive/notification failures below remain retryable.
+                logging.getLogger(__name__).warning("winner_illustration_recovery_unavailable")
+                image = None
+            if image is not None:
+                items = tuple(
+                    {**item, "illustration": image}
+                    if item["SK"] == "DECISION"
+                    else {**item, "illustration_sha256": image["sha256"]}
+                    if item["SK"] == "META"
+                    else item
+                    for item in projection.items
+                )
+                projection = replace(projection, items=items)
         created = self._archive.put_projection(
             projection,
             notification_created_at=(now if self._record_link_notifications is not None else None),

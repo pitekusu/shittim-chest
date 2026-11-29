@@ -273,47 +273,19 @@ def validate_week_id(value: str) -> date:
 
 
 def image_targets(requester: RequesterInput, week_id: date) -> list[SavedImage]:
-    if not requester.questions:
+    if not requester.questions or week_id < ANIMATION_FIRST_WEEK:
         return []
     rotation = (week_id - date(2026, 1, 4)).days // 7 % 3
     order = (*PARTICIPANTS[rotation:], *PARTICIPANTS[:rotation])
-    if week_id >= ANIMATION_FIRST_WEEK:
-        subjects = []
-        for slot in sorted(order, key=lambda slot: -requester.scores[slot]):
-            score = requester.scores[slot]
-            subjects.append(
-                ImageSubject(participant=slot, mood=image_mood(score), affection_score=score)
-            )
-        lead = subjects[0]
-        return [
-            SavedImage(
-                participant=lead.participant,
-                mood=lead.mood,
-                subjects=subjects,
-                animated=True,
-            )
-        ]
-    # Keep the original selection for pre-cutover rooms that have yet to be created.
-    subjects = [
-        *(
-            ImageSubject(participant=slot, mood="happy")
-            for slot in sorted(order, key=lambda slot: -requester.scores[slot])
-            if requester.scores[slot] >= 800
-        ),
-        *(
-            ImageSubject(participant=slot, mood="unhappy")
-            for slot in sorted(order, key=lambda slot: requester.scores[slot])
-            if requester.scores[slot] <= 200
-        ),
-    ]
-    if not subjects:
-        return []
-    return [
-        SavedImage(
-            participant=subjects[0].participant,
-            mood=subjects[0].mood,
-            subjects=subjects,
+    subjects = []
+    for slot in sorted(order, key=lambda slot: -requester.scores[slot]):
+        score = requester.scores[slot]
+        subjects.append(
+            ImageSubject(participant=slot, mood=image_mood(score), affection_score=score)
         )
+    lead = subjects[0]
+    return [
+        SavedImage(participant=lead.participant, mood=lead.mood, subjects=subjects, animated=True)
     ]
 
 

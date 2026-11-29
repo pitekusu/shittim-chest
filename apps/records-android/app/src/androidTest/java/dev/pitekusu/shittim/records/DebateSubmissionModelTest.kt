@@ -38,7 +38,7 @@ class DebateSubmissionModelTest {
       release.complete(Unit)
       await { model.images.value.size == 1 }
       assertEquals("架空の編集済み議題", model.state.value.workspace!!.draft)
-      assertEquals(image.attachmentId, model.images.value.single().image.attachmentId)
+      assertEquals(image.attachmentId, model.images.value.single().image.imageId)
       assertArrayEquals(byteArrayOf(1, 2), model.images.value.single().bytes)
       withContext(Dispatchers.Main) { model.removeImage(image.attachmentId) }
       await { model.images.value.isEmpty() && !model.state.value.saving }

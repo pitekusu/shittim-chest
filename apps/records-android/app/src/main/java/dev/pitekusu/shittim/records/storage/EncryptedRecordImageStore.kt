@@ -3,8 +3,7 @@ package dev.pitekusu.shittim.records.storage
 import android.content.Context
 import android.util.AtomicFile
 import dev.pitekusu.shittim.records.GalleryImageFormat
-import dev.pitekusu.shittim.records.MAX_ATTACHMENT_BYTES
-import dev.pitekusu.shittim.records.RecordAttachment
+import dev.pitekusu.shittim.records.RecordImageDescriptor
 import dev.pitekusu.shittim.records.RecordImageException
 import dev.pitekusu.shittim.records.RecordImageFailure
 import dev.pitekusu.shittim.records.attachmentDigest
@@ -30,14 +29,14 @@ internal class EncryptedRecordImageStore(context: Context,
   private val root = File(context.noBackupFilesDir, namespace.name(DIRECTORY))
   init { check(!context.isDeviceProtectedStorage) }
 
-  suspend fun save(accountId: String, binding: String, image: RecordAttachment, bytes: ByteArray): Unit = guarded {
-    image.validate()
+  suspend fun save(accountId: String, binding: String, image: RecordImageDescriptor, bytes: ByteArray): Unit = guarded {
+    image.validate(binding)
     check(bytes.size == image.sizeBytes && attachmentDigest(bytes) == image.sha256)
     writeBytes(accountId, attachmentLocation(accountId, binding, image), bytes)
   }
 
-  suspend fun read(accountId: String, binding: String, image: RecordAttachment): ByteArray? = guarded {
-    image.validate()
+  suspend fun read(accountId: String, binding: String, image: RecordImageDescriptor): ByteArray? = guarded {
+    image.validate(binding)
     val bytes = readBytes(accountId, attachmentLocation(accountId, binding, image)) ?: return@guarded null
     if (bytes.size != image.sizeBytes || attachmentDigest(bytes) != image.sha256) {
       bytes.fill(0)
@@ -93,7 +92,7 @@ internal class EncryptedRecordImageStore(context: Context,
     } finally { key.fill(0) }
   }
 
-  suspend fun retain(accountId: String, binding: String, images: List<RecordAttachment>): Unit = guarded {
+  suspend fun retain(accountId: String, binding: String, images: List<RecordImageDescriptor>): Unit = guarded {
     val group = group(accountId, binding)
     val wanted = images.map { identity(accountId, binding, it) }.toSet()
     group.listFiles().orEmpty().forEach { entry ->
@@ -111,11 +110,11 @@ internal class EncryptedRecordImageStore(context: Context,
     val maximumBytes: Int,
   )
 
-  private fun attachmentLocation(account: String, binding: String, image: RecordAttachment): ImageLocation {
+  private fun attachmentLocation(account: String, binding: String, image: RecordImageDescriptor): ImageLocation {
     val id = identity(account, binding, image)
-    val aad = "shittim-records|image|v1|$account|$binding|${image.attachmentId}|${image.sha256}"
+    val aad = "shittim-records|image|v1|$account|$binding|${image.imageId}|${image.sha256}"
     return ImageLocation(AtomicFile(File(group(account, binding), "$id.image")), id,
-      aad.toByteArray(Charsets.US_ASCII), MAX_ATTACHMENT_BYTES)
+      aad.toByteArray(Charsets.US_ASCII), image.maximumBytes)
   }
 
   private fun galleryLocation(account: String, cardId: String, thumbnail: Boolean): ImageLocation {
@@ -132,8 +131,8 @@ internal class EncryptedRecordImageStore(context: Context,
     check(account.matches(Regex("[A-Za-z0-9_-]{1,128}")) && binding.matches(Regex("[A-Za-z0-9_-]{1,128}")))
     return File(root, hash("group|$account|$binding"))
   }
-  private fun identity(account: String, binding: String, image: RecordAttachment): String =
-    hash("image|$account|$binding|${image.attachmentId}|${image.sha256}")
+  private fun identity(account: String, binding: String, image: RecordImageDescriptor): String =
+    hash("image|$account|$binding|${image.imageId}|${image.sha256}")
   private fun hash(value: String) = Base64.getUrlEncoder().withoutPadding().encodeToString(
     MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.US_ASCII)))
   private fun readEnvelope(location: ImageLocation): ByteArray = location.file.openRead().use { input ->

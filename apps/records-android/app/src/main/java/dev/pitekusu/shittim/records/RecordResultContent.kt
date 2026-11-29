@@ -10,6 +10,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,7 +49,8 @@ import com.mikepenz.markdown.model.rememberMarkdownState
 @Composable
 internal fun RecordResultContent(preview: RecordPreview, recordId: String?,
   motionActive: Boolean, playedSections: Set<String>, onSectionSeen: (String) -> Unit,
-  decisionMarkdown: MarkdownState = rememberMarkdownState(preview.decision)) {
+  decisionMarkdown: MarkdownState = rememberMarkdownState(preview.decision),
+  illustration: RecordImagePresentation? = null, onImageRetry: () -> Unit = {}) {
   val motionKey = recordId?.let { "result:$it" }
   val played = motionKey == null || motionKey in playedSections
   val animated = motionActive && ValueAnimator.areAnimatorsEnabled()
@@ -69,6 +75,24 @@ internal fun RecordResultContent(preview: RecordPreview, recordId: String?,
   Text(stringResource(R.string.record_decision), style = MaterialTheme.typography.titleMediumEmphasized,
     color = MaterialTheme.colorScheme.onSurface)
   RecordMarkdown(preview.decision, markdownState = decisionMarkdown)
+  preview.winnerIllustration?.let { art ->
+    val display = illustration?.takeIf { it.image.sameImage(art) }
+    Box(Modifier.fillMaxWidth().aspectRatio(art.width.toFloat() / art.height)
+      .testTag("detail-winner-illustration"), contentAlignment = Alignment.Center) {
+      when {
+        display?.bytes != null -> RecordImage(display, Modifier.fillMaxSize(),
+          maximum = maxOf(art.width, art.height), description = stringResource(R.string.winner_illustration, preview.winnerName))
+        display == null || display.loading -> CircularProgressIndicator()
+        else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          Text(stringResource(if (display.failure == RecordImageFailure.OFFLINE) R.string.attachment_offline
+            else R.string.attachment_unavailable))
+          if (display.failure != RecordImageFailure.OFFLINE) TextButton(onClick = onImageRetry) {
+            Text(stringResource(R.string.session_retry))
+          }
+        }
+      }
+    }
+  }
   preview.victoryMessage?.let { message ->
     Surface(color = accent.copy(alpha = 0.1f), shape = MaterialTheme.shapes.large) {
       Column(Modifier.padding(ShittimSpacing.Medium),

@@ -160,6 +160,8 @@ class RecordsReader(Protocol):
 
     def attachment_url(self, image: DebateImage, *, thumbnail: bool = False) -> str: ...
 
+    def winner_illustration_url(self, *, record_id: str, version: str) -> str: ...
+
 
 class CursorCodec:
     """HMAC-bind a cursor to its complete list query."""
@@ -641,7 +643,12 @@ class RecordsReadService:
         )
 
     def get_sync_index(
-        self, *, cursor: str | None, now: datetime, include_follow_ups: bool = False
+        self,
+        *,
+        cursor: str | None,
+        now: datetime,
+        include_follow_ups: bool = False,
+        include_illustration: bool = False,
     ) -> RecordSyncIndexResponse:
         # Enumerate the complete index, not "completed_at > last_sync": late Archive
         # projections and deletions must also converge. No question/profile text is sent.
@@ -691,6 +698,8 @@ class RecordsReadService:
                 version.update(_follow_up_parent(item))
                 if version["id"] in parents:
                     version["has_follow_ups"] = True
+            if include_illustration and "illustration_sha256" in item:
+                version["illustration_sha256"] = _required_text(item, "illustration_sha256")
             references.append(
                 RecordSyncReference(
                     record_id=version["id"],
@@ -711,7 +720,12 @@ class RecordsReadService:
         )
 
     def get_record(
-        self, *, record_id: str, now: datetime, include_follow_ups: bool = False
+        self,
+        *,
+        record_id: str,
+        now: datetime,
+        include_follow_ups: bool = False,
+        include_illustration: bool = False,
     ) -> RecordDetailResponse:
         if not _is_record_id(record_id):
             raise ReadFailure("REQUEST_INVALID", 400)
@@ -820,6 +834,28 @@ class RecordsReadService:
             else None,
         }
         images = _archive_images(meta)
+        if include_illustration and "illustration" in by_key["DECISION"]:
+            art = by_key["DECISION"]["illustration"]
+            if (
+                not isinstance(art, dict)
+                or art.get("key") != f"winner-illustrations/{record_id}.webp"
+                or not isinstance(art.get("sha256"), str)
+                or art["sha256"] != meta.get("illustration_sha256")
+                or (art.get("width"), art.get("height"))
+                != ((1024, 1536) if decision_winner == "participant-c" else (1536, 1024))
+            ):
+                raise ReadFailure("ARCHIVE_UNAVAILABLE", 503)
+            version = _required_text(art, "version_id")
+            if version == "null":
+                raise ReadFailure("ARCHIVE_UNAVAILABLE", 503)
+            payload["winnerIllustration"] = {
+                "url": self._reader.winner_illustration_url(record_id=record_id, version=version),
+                "urlExpiresAt": (_utc(now) + timedelta(seconds=300)).isoformat(),
+                "width": art.get("width"),
+                "height": art.get("height"),
+                "sizeBytes": art.get("size_bytes"),
+                "sha256": art["sha256"],
+            }
         payload["attachments"] = tuple(
             {
                 "attachmentId": image.attachment_id,

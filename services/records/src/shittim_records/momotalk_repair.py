@@ -30,24 +30,30 @@ def main() -> int:
         week_id = validate_week_id(args.week)
         store, assets, queue, reader, configuration, references = _components()
         candidates = [
-            room
+            (room, image)
             for room in store.all_rooms(week_id)
-            if room.complete
-            and room.state == "ready"
+            if room.complete and room.state == "ready"
+            for image in room.images
+            if image.state == "failed"
             and any(
-                image.state == "failed"
-                and any(
-                    subject.participant == args.participant and subject.mood == args.mood
-                    for subject in image.image_subjects
-                )
-                for image in room.images
+                subject.participant == args.participant and subject.mood == args.mood
+                for subject in image.image_subjects
             )
         ]
         if len(candidates) != 1:
             print(json.dumps({"state": "not_executed", "candidate_count": len(candidates)}))
             return 2
+        room, image = candidates[0]
         if not args.execute:
-            print(json.dumps({"state": "dry_run", "candidate_count": 1, "max_paid_attempts": 2}))
+            print(
+                json.dumps(
+                    {
+                        "state": "dry_run",
+                        "candidate_count": 1,
+                        "max_paid_attempts": 2 if image.animated else 0,
+                    }
+                )
+            )
             return 0
         source = MomotalkInputSource(
             store.client, os.environ["ARCHIVE_TABLE_NAME"], store.table_name, reader, configuration
@@ -58,7 +64,7 @@ def main() -> int:
                 store, assets, queue, generator
             ).retry_failed_image(
                 week_id,
-                candidates[0].room_id,
+                room.room_id,
                 args.mood,
                 source,
                 now=datetime.now(UTC),
