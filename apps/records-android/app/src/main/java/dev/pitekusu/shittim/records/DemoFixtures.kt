@@ -46,7 +46,7 @@ internal object DemoFixtures {
     } finally { bitmap.recycle() }
   }
 
-  fun sampleImageBytes(image: RecordAttachment = sampleImage): ByteArray {
+  fun sampleImageBytes(image: RecordImageDescriptor = sampleImage): ByteArray {
     val index = sampleImages.indexOfFirst { it.sameImage(image) }
     check(index >= 0)
     return samples[index].copyOf()

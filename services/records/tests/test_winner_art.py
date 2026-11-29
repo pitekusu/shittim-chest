@@ -1,0 +1,94 @@
+"""The real image adapter must send the winning proposal and accept only usable stills."""
+
+import base64
+import io
+import json
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+from PIL import Image, UnidentifiedImageError
+
+from shittim_records.winner_art import render_winner_art
+
+
+def image_result(size, *, animated=False, image_format="WEBP"):
+    buffer = io.BytesIO()
+    with Image.new("RGB", size, "white") as first, Image.new("RGB", size, "black") as second:
+        first.save(
+            buffer,
+            image_format,
+            **({"save_all": True, "append_images": [second], "duration": 100} if animated else {}),
+        )
+    return buffer.getvalue()
+
+
+def provider(raw):
+    return Mock(
+        images=Mock(
+            edit=Mock(
+                return_value=SimpleNamespace(
+                    data=[SimpleNamespace(b64_json=base64.b64encode(raw).decode("ascii"))]
+                )
+            )
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("slot", "size", "style"),
+    [
+        ("participant-a", (1536, 1024), "クレヨン"),
+        ("participant-b", (1536, 1024), "キュビスム"),
+        ("participant-c", (1024, 1536), "選挙ポスター"),
+    ],
+)
+def test_winner_and_canvas_follow_the_selected_proposal(slot, size, style):
+    art = image_result(size)
+    client = provider(art)
+    references = Mock()
+    references.load_participant_reference.return_value = b"portrait"
+    assert (
+        render_winner_art(
+            slot,
+            "海辺を歩く",
+            "灯台まで歩く",
+            "朝に行く",
+            ["地図を持つ"],
+            references=references,
+            client=client,
+        )
+        == art
+    )
+    references.load_participant_reference.assert_called_once_with(slot)
+    client.images.edit.assert_called_once()
+    request = client.images.edit.call_args.kwargs
+    assert request["image"] == [("winner.png", b"portrait", "image/png")]
+    assert request["size"] == f"{size[0]}x{size[1]}"
+    assert (request["n"], request["quality"], request["complexity"], request["output_format"]) == (
+        1,
+        "xhigh",
+        "high",
+        "webp",
+    )
+    instructions, material = request["prompt"].rsplit("\n", 1)
+    assert style in instructions
+    assert json.loads(material) == {
+        "title": "海辺を歩く",
+        "proposal": "灯台まで歩く",
+        "decision": "朝に行く",
+        "actions": ["地図を持つ"],
+    }
+
+
+@pytest.mark.parametrize("invalid", ["portrait", "animated", "png"])
+def test_incompatible_result_is_not_published(invalid):
+    art = image_result(
+        (1024, 1536) if invalid == "portrait" else (1536, 1024),
+        animated=invalid == "animated",
+        image_format="PNG" if invalid == "png" else "WEBP",
+    )
+    with pytest.raises((ValueError, UnidentifiedImageError)):
+        render_winner_art(
+            "participant-a", "案", "行動", None, [], references=Mock(), client=provider(art)
+        )

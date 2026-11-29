@@ -54,7 +54,7 @@ internal fun DebateComposeScreen(state: DebateSubmissionState, online: Boolean,
   var openedImage by remember { mutableStateOf<Int?>(null) }
   // Previews are separate transient state; only the current durable draft decides attachment membership.
   val selectedIds = state.workspace?.attachments.orEmpty().map { it.attachmentId }.toSet()
-  val selectedImages = images.filter { it.image.attachmentId in selectedIds }
+  val selectedImages = images.filter { it.image.imageId in selectedIds }
   if (openedImage != null && selectedImages.isNotEmpty()) AttachmentViewer(selectedImages, requireNotNull(openedImage), { openedImage = null })
   Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ShittimSpacing.Medium)
     .testTag("debate-compose"), verticalArrangement = Arrangement.spacedBy(ShittimSpacing.Medium)) {

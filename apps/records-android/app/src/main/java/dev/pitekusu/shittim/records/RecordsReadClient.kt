@@ -32,6 +32,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.decodeFromJsonElement
 import io.ktor.utils.io.readBuffer
 import kotlinx.io.readByteArray
 import okhttp3.CookieJar
@@ -57,10 +59,12 @@ internal class RecordPreview(
   val parentRecordId: String? = null,
   val parentQuestionPreview: String? = null,
   val hasFollowUps: Boolean = false,
+  val winnerIllustration: WinnerIllustration? = null,
 ) {
+  fun privateImages(): List<RecordImageDescriptor> = attachments + listOfNotNull(winnerIllustration)
   fun cachedImages() = RecordPreview(question, decision, winnerName, opinions, voting, victoryMessage,
     actions, caveats, affection, winnerSlot, attachments.map { it.cached() },
-    parentRecordId, parentQuestionPreview, hasFollowUps)
+    parentRecordId, parentQuestionPreview, hasFollowUps, winnerIllustration?.cached())
 }
 
 @Serializable
@@ -170,6 +174,7 @@ internal class RecordSyncIndex(val schemaVersion: Int, val items: List<RecordSyn
 internal class RecordListPage(val items: List<RecordListEntry>, val nextCursor: String?)
 
 private const val RECORD_FOLLOW_UP_CONTRACT = "record-followups-v1"
+private const val RECORD_ILLUSTRATION_CONTRACT = "record-illustration-v1"
 
 @Serializable
 internal class RecordFollowUpSummary(val recordId: String, val questionPreview: String, val completedAt: String) {
@@ -205,6 +210,7 @@ internal class RecordsReadClient(private val engine: HttpClientEngine = OkHttp.c
     cache(null)
   }
 }) : Closeable {
+  private val wireJson = Json { ignoreUnknownKeys = true }
   private val client = HttpClient(engine) {
     expectSuccess = false
     followRedirects = false
@@ -214,7 +220,7 @@ internal class RecordsReadClient(private val engine: HttpClientEngine = OkHttp.c
       requestTimeoutMillis = 20_000
     }
     install(ContentNegotiation) {
-      json(Json { ignoreUnknownKeys = true })
+      json(wireJson)
     }
   }
 
@@ -235,7 +241,7 @@ internal class RecordsReadClient(private val engine: HttpClientEngine = OkHttp.c
       requested
     }
     val detail: RecordDetail = read("/api/v1/records/$recordId", accessToken,
-      contract = RECORD_FOLLOW_UP_CONTRACT)
+      contract = RECORD_ILLUSTRATION_CONTRACT)
     if (detail.schemaVersion != 2 || detail.recordId != recordId ||
       !validRecordParent(recordId, detail.parentRecordId, detail.parentQuestionPreview) ||
       detail.question.isBlank() || detail.finalDecision.decision.isBlank() ||
@@ -258,6 +264,15 @@ internal class RecordsReadClient(private val engine: HttpClientEngine = OkHttp.c
     val winner = detail.participants.first { it.slot == detail.result.winner }
     if (winner.displayName.isBlank()) throw RecordReadException(RecordReadFailure.INVALID_RESPONSE)
     validateAttachments(detail.attachments)
+    // Optional art can fail independently while the validated decision stays readable.
+    val art = detail.winnerIllustration?.let { source ->
+      try {
+        wireJson.decodeFromJsonElement<WinnerIllustration>(source).also { image ->
+          image.validate(recordId)
+          check(image.url != null && (image.height > image.width) == (winner.slot == "participant-c"))
+        }
+      } catch (_: Exception) { null }
+    }
     val voting = mapVoting(detail)
     return RecordReadResult.Found(
       RecordPreview(detail.question, detail.finalDecision.decision, winner.displayName,
@@ -268,7 +283,7 @@ internal class RecordsReadClient(private val engine: HttpClientEngine = OkHttp.c
             final.title, final.proposal, participant.slot)
         }, voting, detail.finalDecision.victoryMessage, detail.finalDecision.actions,
         detail.finalDecision.caveats, mapAffection(detail), winner.slot, detail.attachments,
-        detail.parentRecordId, detail.parentQuestionPreview, detail.hasFollowUps),
+        detail.parentRecordId, detail.parentQuestionPreview, detail.hasFollowUps, art),
       if (detail.requester != null && detail.completedAt != null) {
         try {
           val question = detail.question.replace(Regex("[\\s\\p{Z}]+"), " ").trim()
@@ -285,7 +300,7 @@ internal class RecordsReadClient(private val engine: HttpClientEngine = OkHttp.c
   suspend fun syncIndex(accessToken: String, cursor: String?): RecordSyncIndex {
     if (!mobileOpaqueValue.matches(accessToken)) throw RecordReadException(RecordReadFailure.AUTH_REQUIRED)
     if (cursor != null && !validRecordCursor(cursor)) throw RecordReadException(RecordReadFailure.INVALID_RESPONSE)
-    val index: RecordSyncIndex = read("/api/v1/records/sync-index", accessToken, cursor, RECORD_FOLLOW_UP_CONTRACT)
+    val index: RecordSyncIndex = read("/api/v1/records/sync-index", accessToken, cursor, RECORD_ILLUSTRATION_CONTRACT)
     if (index.schemaVersion != 1 || index.items.size > 50 ||
       index.items.map { it.recordId }.distinct().size != index.items.size ||
       index.items.any { !mobileOpaqueValue.matches(it.recordId) || !mobileOpaqueValue.matches(it.revision) ||
@@ -359,16 +374,19 @@ internal class RecordsReadClient(private val engine: HttpClientEngine = OkHttp.c
     } catch (_: Exception) { throw RecordReadException(RecordReadFailure.INVALID_RESPONSE) }
   }
 
-  suspend fun attachment(image: RecordAttachment): ByteArray {
-    if (image.url == null || !validAttachmentS3Url(image.url, image.attachmentId))
-      throw RecordImageException(RecordImageFailure.INVALID)
+  suspend fun recordImage(recordId: String, image: RecordImageDescriptor): ByteArray {
+    val url = image.url ?: throw RecordImageException(RecordImageFailure.INVALID)
+    try {
+      image.validate(recordId)
+      if (image is WinnerIllustration) check(Instant.parse(image.urlExpiresAt).isAfter(Instant.now()))
+    } catch (_: Exception) { throw RecordImageException(RecordImageFailure.INVALID) }
     return try {
-      client.prepareGet(image.url) { header(HttpHeaders.CacheControl, "no-store") }.execute { response ->
+      client.prepareGet(url) { header(HttpHeaders.CacheControl, "no-store") }.execute { response ->
         if (response.status.value != 200) throw RecordImageException(RecordImageFailure.UNAVAILABLE)
         if (response.contentType()?.withoutParameters()?.toString() != image.contentType)
           throw RecordImageException(RecordImageFailure.INVALID)
-        val bytes = response.bodyAsChannel().readBuffer((MAX_ATTACHMENT_BYTES + 1).toLong()).readByteArray()
-        try { validateAttachmentBytes(bytes, image); bytes }
+        val bytes = response.bodyAsChannel().readBuffer((image.sizeBytes + 1).toLong()).readByteArray()
+        try { validateAttachmentBytes(bytes, image, recordId); bytes }
         catch (_: Exception) { bytes.fill(0); throw RecordImageException(RecordImageFailure.INVALID) }
       }
     } catch (error: CancellationException) { throw error }
@@ -845,6 +863,7 @@ internal class RecordsReadClient(private val engine: HttpClientEngine = OkHttp.c
     val affection: AffectionRef?,
     val voting: VotingRef? = null,
     val attachments: List<RecordAttachment> = emptyList(),
+    val winnerIllustration: JsonElement? = null,
     val parentRecordId: String? = null,
     val parentQuestionPreview: String? = null,
     val hasFollowUps: Boolean = false,

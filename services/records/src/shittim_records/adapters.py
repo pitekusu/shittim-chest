@@ -200,6 +200,19 @@ class ArchiveRepository:
         self._notification_table_name = notification_table_name
         self._write_follow_up_sources = write_follow_up_sources
 
+    def is_published(self, projection: ArchiveProjection) -> bool:
+        marker = self._get(
+            {
+                "PK": f"RECORD#{projection.record_id}",
+                "SK": f"PROJECTION#V{projection.schema_version}",
+            }
+        )
+        if marker is None:
+            return False
+        if marker.get("source_fingerprint") != projection.source_fingerprint:
+            raise ProjectionConflict("existing projection fingerprint does not match source")
+        return True
+
     def put_projection(
         self,
         projection: ArchiveProjection,
@@ -207,13 +220,8 @@ class ArchiveRepository:
         notification_created_at: datetime | None = None,
         mobile_notification_created_at: datetime | None = None,
     ) -> bool:
-        marker_key = {
-            "PK": f"RECORD#{projection.record_id}",
-            "SK": f"PROJECTION#V{projection.schema_version}",
-        }
-        marker = self._get(marker_key)
-        if marker is not None:
-            return self._classify_existing(marker, projection.source_fingerprint)
+        if self.is_published(projection):
+            return False
 
         marshaled_items = tuple(marshal_item(item) for item in projection.items)
         notification_item: dict[str, AttributeValueTypeDef] | None = None
@@ -286,10 +294,9 @@ class ArchiveRepository:
         except ClientError as error:
             if error.response.get("Error", {}).get("Code") != "TransactionCanceledException":
                 raise
-            marker = self._get(marker_key)
-            if marker is None:
+            if not self.is_published(projection):
                 raise
-            return self._classify_existing(marker, projection.source_fingerprint)
+            return False
         return True
 
     def backfill_follow_up_source(self, projection: ArchiveProjection, *, apply: bool) -> bool:
@@ -336,13 +343,6 @@ class ArchiveRepository:
         )
         item = response.get("Item")
         return None if item is None else unmarshal_item(item)
-
-    @staticmethod
-    def _classify_existing(marker: DynamoItem, expected_fingerprint: str) -> bool:
-        actual = marker.get("source_fingerprint")
-        if actual == expected_fingerprint:
-            return False
-        raise ProjectionConflict("existing projection fingerprint does not match source")
 
 
 class AffectionProjectionRepository:

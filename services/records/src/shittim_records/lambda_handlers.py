@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 from shittim_chest.adapters.aws import SsmParameterReader
 from shittim_chest.adapters.discord import create_discord_status_http_client
 from shittim_chest.adapters.dynamodb.codec import unmarshal_item
+from shittim_chest.domain import DebateId
 lazy from shittim_chest.adapters.openai.prompts import LEGACY_RUNTIME_SYSTEM_PROMPT
 
 from shittim_records.adapters import (
@@ -170,6 +171,27 @@ def projector_handler(event: Mapping[str, Any], _context: object) -> dict[str, o
         skipped=skipped,
         failed=len(failures),
     )
+    return {"batchItemFailures": failures}
+
+
+def illustration_handler(event: Mapping[str, Any], _context: object) -> dict[str, object]:
+    """Publish a validated completed debate after its single illustration attempt."""
+    for name in ("httpx", "httpx2", "httpcore", "openai", "boto3", "botocore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    failures = []
+    for job in event["Records"]:
+        try:
+            partition_key = job["body"]
+            debate_id = DebateId.parse(partition_key.removeprefix("DEBATE#"))
+            if f"DEBATE#{debate_id}" != partition_key:
+                raise ValueError("invalid illustration job")
+            receives = int(job["attributes"]["ApproximateReceiveCount"])
+            _projector_service().project_partition(
+                partition_key, now=datetime.now(UTC), last_art_attempt=receives >= 4
+            )
+        except Exception:
+            _log(event="winner_illustration_publication_failed")
+            failures.append({"itemIdentifier": job["messageId"]})
     return {"batchItemFailures": failures}
 
 
@@ -601,6 +623,7 @@ def _admin_status_controller() -> AdminStatusHttpController:
             functions=ADMIN_STATUS_FUNCTION_NAMES,
             records_public_hostname=_environment("RECORDS_PUBLIC_HOSTNAME"),
             projector_dlq_url=_environment("PROJECTOR_DLQ_URL"),
+            illustration_queue_url=_environment("ILLUSTRATION_QUEUE_URL"),
             memorial_generation_queue_url=_environment("MEMORIAL_GENERATION_QUEUE_URL"),
             memorial_generation_dlq_url=_environment("MEMORIAL_GENERATION_DLQ_URL"),
             momotalk_generation_queue_url=_environment("MOMOTALK_GENERATION_QUEUE_URL"),
@@ -800,7 +823,11 @@ def _build_projector(
     source: SourceDebateRepository | None = None,
     enable_record_link_notifications: bool = False,
 ) -> ProjectorService:
+    from shittim_records.illustration_jobs import illustration_queue, winner_illustrations
+
     statistics_table_name = _environment("STATISTICS_TABLE_NAME")
+    queue = illustration_queue()
+    is_illustration_worker = os.environ.get("ILLUSTRATION_API_KEY_PARAMETER") is not None
     record_link_notifications = (
         RecordLinkNotificationService(
             store=DynamoRecordLinkNotificationStore(
@@ -835,6 +862,9 @@ def _build_projector(
             identity_hmac_parameter_name=_environment("IDENTITY_HMAC_PARAMETER_NAME"),
             presentation_parameter_name=_environment("PRESENTATION_PARAMETER_NAME"),
         ),
+        illustration_start=queue.start,
+        enqueue_illustration=queue.enqueue if enable_record_link_notifications else None,
+        illustrate=winner_illustrations().prepare if is_illustration_worker else None,
         record_link_notifications=record_link_notifications,
         mobile_notifications=(
             SqsMobileNotificationQueue(

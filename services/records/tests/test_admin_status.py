@@ -1647,27 +1647,41 @@ def test_sqs_memorial_inflight_is_healthy_but_dlq_or_stale_work_warns() -> None:
 
 
 @pytest.mark.parametrize(
-    ("dlq_visible", "age", "expected"),
-    ((0, 300, "healthy"), (1, 30, "warning"), (0, 301, "warning")),
+    ("prefix", "dlq_visible", "age", "expected"),
+    (
+        ("mobile_push", 0, 300, "healthy"),
+        ("mobile_push", 1, 30, "warning"),
+        ("mobile_push", 0, 301, "warning"),
+        ("illustration", 0, 900, "healthy"),
+        ("illustration", 1, 30, "warning"),
+        ("illustration", 0, 901, "warning"),
+    ),
 )
-def test_sqs_android_notification_inflight_and_recovery_threshold(
+def test_sqs_publication_and_notification_inflight_and_recovery_threshold(
+    prefix: str,
     dlq_visible: int,
     age: int,
     expected: str,
 ) -> None:
+    name = "private-" + prefix.replace("_", "-")
+    base = f"https://sqs.ap-northeast-1.amazonaws.com/{AWS_ACCOUNT_ID}/{name}"
+
     class Sqs:
         def get_queue_attributes(self, *, QueueUrl: str, **_kwargs: Any) -> dict[str, Any]:
             dlq = QueueUrl.endswith("dlq") or QueueUrl.endswith("dlq.fifo")
-            mobile = QueueUrl.endswith("/private-mobile-push.fifo")
+            active = QueueUrl == base + ".fifo"
+            retention_days = 14 if dlq else 1
+            if active and prefix == "illustration":
+                retention_days = 4
             return {
                 "Attributes": {
                     "ApproximateNumberOfMessages": str(
-                        dlq_visible if QueueUrl.endswith("mobile-push-dlq.fifo") else 0
+                        dlq_visible if QueueUrl == base + "-dlq.fifo" else 0
                     ),
-                    "ApproximateNumberOfMessagesNotVisible": "1" if mobile else "0",
+                    "ApproximateNumberOfMessagesNotVisible": "1" if active else "0",
                     "ApproximateNumberOfMessagesDelayed": "0",
                     "SqsManagedSseEnabled": "true",
-                    "MessageRetentionPeriod": "1209600" if dlq else "86400",
+                    "MessageRetentionPeriod": str(retention_days * 86400),
                 }
             }
 
@@ -1676,23 +1690,22 @@ def test_sqs_android_notification_inflight_and_recovery_threshold(
             self.statistics_calls.append(kwargs)
             return {"Datapoints": [{"Timestamp": NOW, "Maximum": float(age)}]}
 
-    config = replace(
-        configuration(),
-        mobile_push_queue_url=(
-            f"https://sqs.ap-northeast-1.amazonaws.com/{AWS_ACCOUNT_ID}/private-mobile-push.fifo"
-        ),
-        mobile_push_dlq_url=(
-            f"https://sqs.ap-northeast-1.amazonaws.com/{AWS_ACCOUNT_ID}/private-mobile-push-dlq.fifo"
-        ),
-    )
+    if prefix == "illustration":
+        config = replace(configuration(), illustration_queue_url=base + ".fifo")
+    else:
+        config = replace(
+            configuration(),
+            mobile_push_queue_url=base + ".fifo",
+            mobile_push_dlq_url=base + "-dlq.fifo",
+        )
     section = source(
         configuration=config, sqs=Sqs(), cloudwatch=NotificationCloudWatch()
     )._sqs_section(NOW)
     values = metrics(section)
     assert section.state == expected
-    assert values["mobile_push_inflight_messages"] == 1
-    assert values["mobile_push_dlq_visible_messages"] == dlq_visible
-    assert "private-mobile-push" not in section.model_dump_json()
+    assert values[f"{prefix}_inflight_messages"] == 1
+    assert values[f"{prefix}_dlq_visible_messages"] == dlq_visible
+    assert name not in section.model_dump_json()
     assert AWS_ACCOUNT_ID not in section.model_dump_json()
 
 

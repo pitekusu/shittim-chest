@@ -675,6 +675,51 @@ def test_rankings_route_requires_authentication_and_rejects_query_parameters() -
     assert invalid["statusCode"] == 400
 
 
+def test_only_illustration_contract_returns_a_signed_image_for_this_record() -> None:
+    records, reader = affection_records()
+    controller = ReadHttpController(
+        store=cast(Any, FakeSessionStore(session())), session_key=SESSION_KEY, records=records
+    )
+    request = event(
+        "GET /api/v1/records/{recordId}",
+        query="contract=record-illustration-v1",
+        cookies=[f"{SESSION_COOKIE_NAME}=session-token"],
+        path={"recordId": reader.record_id},
+    )
+    without_art = controller.handle(request, now=NOW)
+    assert without_art["statusCode"] == 200
+    assert "winnerIllustration" not in json.loads(without_art["body"])
+
+    decision = next(item for item in reader.items if item["SK"] == "DECISION")
+    portrait = decision["winner"] == "participant-c"
+    key = f"winner-illustrations/{reader.record_id}.webp"
+    reader.meta["illustration_sha256"] = "a" * 64
+    decision["illustration"] = {
+        "key": key,
+        "version_id": "winner-image-version",
+        "width": 1024 if portrait else 1536,
+        "height": 1536 if portrait else 1024,
+        "size_bytes": 1234,
+        "sha256": "a" * 64,
+    }
+    result = controller.handle(request, now=NOW)
+    assert result["statusCode"] == 200
+    data = json.loads(result["body"])
+    assert "attachments" in data and "hasFollowUps" in data
+    image = data["winnerIllustration"]
+    assert set(image) == {"url", "urlExpiresAt", "width", "height", "sizeBytes", "sha256"}
+    assert f"/{key}?versionId=winner-image-version" in image["url"]
+    assert datetime.fromisoformat(image["urlExpiresAt"]) == NOW + timedelta(minutes=5)
+
+    request["rawQueryString"] = "contract=record-followups-v1"
+    assert "winnerIllustration" not in json.loads(controller.handle(request, now=NOW)["body"])
+    request["rawQueryString"] = "contract=record-illustration-v1"
+    art = decision["illustration"]
+    assert isinstance(art, dict)
+    art["key"] = "participants/unrelated.webp"
+    assert controller.handle(request, now=NOW)["statusCode"] == 503
+
+
 @pytest.mark.parametrize("contract", (False, True))
 def test_record_detail_negotiates_affection_reasons_without_changing_legacy_response(
     contract: bool,

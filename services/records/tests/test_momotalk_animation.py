@@ -54,7 +54,7 @@ def test_new_week_has_one_frozen_selfie_for_every_active_requester(scores, expec
 
 
 def test_cutover_and_existing_snapshot_keep_static_assets():
-    requester = snapshot(scores=(500, 500, 500)).requesters[0]
+    requester = snapshot(scores=(1000, 0, 500)).requesters[0]
     assert image_targets(requester, ANIMATION_FIRST_WEEK - timedelta(weeks=1)) == []
     image = SavedImage.model_validate(
         {"participant": "participant-a", "mood": "happy", "state": "ready"}
@@ -98,7 +98,7 @@ def test_generator_requests_native_animation_with_frozen_poses(scores, poses):
         ANIMATION_FRAME_MS,
         1,
     )
-    assert call["size"] == "480x720"
+    assert call["size"] == "480x720" and call["quality"] == "max"
     assert len(call["image"]) == 3
     for slot, pose in zip(requester.scores, poses, strict=True):
         line = next(line for line in call["prompt"].splitlines() if f"({slot}.png)" in line)

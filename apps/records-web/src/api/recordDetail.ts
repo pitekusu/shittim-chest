@@ -13,7 +13,7 @@ export async function getRecord(
   signal?: AbortSignal,
 ): Promise<RecordDetailResponse> {
   return requestJson(
-    `/api/v1/records/${encodeURIComponent(recordId)}?contract=record-followups-v1`,
+    `/api/v1/records/${encodeURIComponent(recordId)}?contract=record-illustration-v1`,
     isRecordDetailResponse,
     { signal },
   );

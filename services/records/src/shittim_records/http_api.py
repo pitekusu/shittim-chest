@@ -252,6 +252,7 @@ class ReadHttpController:
             include_attachments = False
             include_attachment_count = False
             include_follow_ups = False
+            include_illustration = False
             session = None
             mobile_session = None
             raw_token = _read_bearer_token(
@@ -311,12 +312,18 @@ class ReadHttpController:
                 if not set(query).issubset({"cursor", "contract"}) or contract not in {
                     None,
                     "record-followups-v1",
+                    "record-illustration-v1",
                 }:
                     raise ReadFailure("REQUEST_INVALID", 400)
                 result = self._records.get_sync_index(
                     cursor=_optional_single(query, "cursor"),
                     now=now,
                     **({"include_follow_ups": True} if contract is not None else {}),
+                    **(
+                        {"include_illustration": True}
+                        if contract == "record-illustration-v1"
+                        else {}
+                    ),
                 )
             elif request.route_key == "POST /api/v1/records/search":
                 if session is None:
@@ -370,15 +377,18 @@ class ReadHttpController:
                     "affection-reasons-v1",
                     "record-images-v1",
                     "record-followups-v1",
+                    "record-illustration-v1",
                 }:
                     raise ReadFailure("REQUEST_INVALID", 400)
-                include_follow_ups = contract == "record-followups-v1"
+                include_illustration = contract == "record-illustration-v1"
+                include_follow_ups = include_illustration or contract == "record-followups-v1"
                 include_affection_reasons = contract is not None
-                include_attachments = contract in {"record-images-v1", "record-followups-v1"}
+                include_attachments = include_follow_ups or contract == "record-images-v1"
                 result = self._records.get_record(
                     record_id=request.path_parameters.get("recordId", ""),
                     now=now,
                     **({"include_follow_ups": True} if include_follow_ups else {}),
+                    **({"include_illustration": True} if include_illustration else {}),
                 )
             elif request.route_key == "GET /api/v1/insights/rankings":
                 if request.raw_query:
@@ -446,6 +456,10 @@ class ReadHttpController:
                             record_payload.pop(field, None)
             if request.route_key == "GET /api/v1/records/{recordId}" and not include_attachments:
                 payload.pop("attachments", None)
+            if request.route_key == "GET /api/v1/records/{recordId}" and (
+                not include_illustration or payload.get("winnerIllustration") is None
+            ):
+                payload.pop("winnerIllustration", None)
             if (
                 request.route_key == "GET /api/v1/records/{recordId}"
                 and not include_affection_reasons

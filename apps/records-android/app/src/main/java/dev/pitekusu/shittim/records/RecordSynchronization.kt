@@ -19,12 +19,11 @@ internal suspend fun RecordsRepository.synchronize(token: String, accountId: Str
       readContractVersion = stored?.readContractVersion ?: 0,
       pendingAvatars = stored?.pendingAvatars.orEmpty(), needsAvatarPrune = stored?.needsAvatarPrune ?: false)
   val completeIds = cachedCompleteRecordIds(accountId).toMutableSet()
-  // Finish the index under one contract. The follow-up contract changes revisions only for
-  // linked records, so v2 commits for unrelated records still skip their detail reads.
-  if (progress.readContractVersion != 3) {
-    progress = progress.copy(readContractVersion = 3, cursor = null, pendingIds = emptyList(),
+  // A new index pass refreshes only records with changed lineage or a winner illustration.
+  if (progress.readContractVersion != 4) {
+    progress = progress.copy(readContractVersion = 4, cursor = null, pendingIds = emptyList(),
       pendingReferences = emptyList(), pageLoaded = false, cursorHashes = emptySet(), complete = false,
-      committedRevisions = if (progress.readContractVersion == 2) progress.committedRevisions else emptyMap(),
+      committedRevisions = if (progress.readContractVersion in 2..3) progress.committedRevisions else emptyMap(),
       removalCandidates = cachedRecordIds(accountId), indexBased = true)
     saveSyncCheckpoint(accountId, progress)
   }

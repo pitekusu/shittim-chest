@@ -63,7 +63,7 @@ internal fun AttachmentThumbnails(images: List<RecordImagePresentation>,
             .testTag(if (compact) "detail-attachment-$index" else "attachment-$index")
             .semantics { contentDescription = description }) {
           Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            if (image.bytes != null) AttachmentImage(image, Modifier.fillMaxSize(), maximum = 256,
+            if (image.bytes != null) RecordImage(image, Modifier.fillMaxSize(), maximum = 256,
               contentScale = if (compact) ContentScale.Crop else ContentScale.Fit, compact = compact)
             else {
               if (image.loading) CircularProgressIndicator(
@@ -78,7 +78,7 @@ internal fun AttachmentThumbnails(images: List<RecordImagePresentation>,
             }
           }
         }
-        if (onRemove != null) TextButton(onClick = { onRemove(image.image.attachmentId) }) {
+        if (onRemove != null) TextButton(onClick = { onRemove(image.image.imageId) }) {
           Text(stringResource(R.string.attachment_remove))
         }
       }
@@ -104,7 +104,7 @@ internal fun AttachmentViewer(images: List<RecordImagePresentation>, initial: In
           }
         }
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().testTag("attachment-viewer"),
-          key = { images[it].image.attachmentId }) { page ->
+          key = { images[it].image.imageId }) { page ->
           val image = images[page]
           Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (image.bytes != null) {
@@ -114,7 +114,7 @@ internal fun AttachmentViewer(images: List<RecordImagePresentation>, initial: In
               }
               // Match the drawn bounds to Telephoto's content location. Its default Fit
               // performs the initial upscaling; a second Fit here would crop small images.
-              AttachmentImage(image, Modifier.fillMaxSize().zoomable(zoom), maximum = 4096,
+              RecordImage(image, Modifier.fillMaxSize().zoomable(zoom), maximum = 4096,
                 contentScale = ContentScale.Inside, onSize = { contentSize = it })
             } else if (image.loading) CircularProgressIndicator()
             else Column(horizontalAlignment = Alignment.CenterHorizontally,
@@ -146,8 +146,9 @@ internal fun AttachmentViewer(images: List<RecordImagePresentation>, initial: In
 }
 
 @Composable
-private fun AttachmentImage(image: RecordImagePresentation, modifier: Modifier, maximum: Int,
-  contentScale: ContentScale = ContentScale.Fit, onSize: (Size) -> Unit = {}, compact: Boolean = false) {
+internal fun RecordImage(image: RecordImagePresentation, modifier: Modifier, maximum: Int,
+  contentScale: ContentScale = ContentScale.Fit, onSize: (Size) -> Unit = {}, compact: Boolean = false,
+  description: String = stringResource(R.string.attachment_image)) {
   val context = LocalContext.current
   var failed by remember(image.bytes, maximum) { mutableStateOf(false) }
   var attempt by remember(image.bytes, maximum) { mutableIntStateOf(0) }
@@ -160,7 +161,7 @@ private fun AttachmentImage(image: RecordImagePresentation, modifier: Modifier, 
     else if (failed) Column(horizontalAlignment = Alignment.CenterHorizontally) {
       Text(stringResource(R.string.attachment_unavailable))
       TextButton(onClick = { attempt++; failed = false }) { Text(stringResource(R.string.session_retry)) }
-    } else AsyncImage(request, contentDescription = stringResource(R.string.attachment_image),
+    } else AsyncImage(request, contentDescription = description,
       modifier = Modifier.fillMaxSize(), contentScale = contentScale,
       onSuccess = { success -> onSize(Size(success.result.image.width.toFloat(), success.result.image.height.toFloat())) },
       onError = { failed = true })

@@ -167,6 +167,14 @@ class FakeReader:
             f".s3.ap-northeast-1.amazonaws.com/{key}?signed=fixture"
         )
 
+    def winner_illustration_url(self, *, record_id: str, version: str) -> str:
+        assert record_id == self.record_id
+        return (
+            "https://shittim-chest-production-records-media-000000000000"
+            f".s3.ap-northeast-1.amazonaws.com/winner-illustrations/{record_id}.webp"
+            f"?versionId={version}&signed=fixture"
+        )
+
     def avatar_url(self, *, asset_key: str) -> str:
         return f"https://media.example.invalid/{asset_key}"
 
@@ -182,6 +190,7 @@ def test_sync_inventory_is_content_free_and_revisions_do_not_use_signed_urls(mon
         reader, "avatar_url", lambda **kwargs: pytest.fail("inventory must not sign images")
     )
     first = records.get_sync_index(cursor=None, now=NOW)
+    assert first == records.get_sync_index(cursor=None, now=NOW, include_illustration=True)
     assert first == records.get_sync_index(cursor=None, now=NOW + timedelta(minutes=10))
     payload = first.model_dump(by_alias=True, mode="json")
     assert set(payload["items"][0]) == {"recordId", "revision", "avatarRevision"}
@@ -1511,3 +1520,15 @@ def test_follow_up_navigation_and_selective_sync_revision() -> None:
     assert not web.follow_up_available and web.next_cursor is None and reader.cursor_after
     with pytest.raises(ReadFailure, match="CURSOR_INVALID"):
         records.get_follow_ups(record_id="x" * 43, cursor=mobile.next_cursor, now=NOW, mobile=True)
+
+
+def test_new_sync_contract_only_revises_entries_with_winner_art():
+    records, reader = service()
+    original = records.get_sync_index(cursor=None, now=NOW, include_follow_ups=True)
+    reader.meta["illustration_sha256"] = "a" * 64
+    assert original == records.get_sync_index(cursor=None, now=NOW, include_follow_ups=True)
+    refreshed = records.get_sync_index(
+        cursor=None, now=NOW, include_follow_ups=True, include_illustration=True
+    )
+    assert original.items[0].revision != refreshed.items[0].revision
+    assert original.items[0].avatar_revision == refreshed.items[0].avatar_revision

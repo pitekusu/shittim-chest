@@ -245,6 +245,22 @@ class MomotalkGenerationService:
             return True
         if room.images[index].state != "failed":
             raise MomotalkFailure("MOMOTALK_REPAIR_INVALID")
+        if not room.images[index].animated:
+            # Archived stills can recover a saved original and rebuild its thumbnail.
+            # This needs neither the historical questions nor a generation request.
+            claimed = self.store.claim(room, now)
+            if claimed is None:
+                raise MomotalkFailure("MOMOTALK_REPAIR_BUSY")
+            try:
+                image = claimed.images[index]
+                if not self.assets.image_exists(claimed, image):
+                    return False
+                image.state = "ready"
+                image.moderation_blocked = False
+                return True
+            finally:
+                claimed.attempts = 0
+                self.store.save(claimed)
         # Completed weeks have no frozen input. Recollect original Archive questions;
         # the saved plan and image own the subject, complete roster and expressions.
         stored_week = self.store.get_week(week_id)
@@ -339,6 +355,9 @@ class MomotalkGenerationService:
         if self.assets.image_exists(room, image):
             image.state = "ready"
             image.moderation_blocked = False
+            return True
+        if not image.animated:
+            image.state = "failed"
             return True
         if image.moderation_blocked:
             questions = self._alternative_questions(requester, choice)

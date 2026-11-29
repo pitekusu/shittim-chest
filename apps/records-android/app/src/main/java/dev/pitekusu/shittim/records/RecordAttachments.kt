@@ -15,22 +15,65 @@ internal fun validRecordAttachmentId(value: String): Boolean =
 internal enum class RecordImageFailure { OFFLINE, UNAVAILABLE, INVALID, STORAGE }
 internal class RecordImageException(val failure: RecordImageFailure) : Exception("record_image_${failure.name.lowercase()}")
 
-@Serializable
-internal class RecordAttachment(val attachmentId: String, val contentType: String,
-  val sizeBytes: Int, val sha256: String, val width: Int, val height: Int,
-  val url: String? = null, val urlExpiresAt: String? = null) {
-  fun validate() {
-    check(validRecordAttachmentId(attachmentId) && contentType in ATTACHMENT_TYPES)
-    check(sizeBytes in 1..MAX_ATTACHMENT_BYTES && sha256.matches(Regex("[a-f0-9]{64}")))
+/** Both private media types share transport and the account-scoped encrypted byte store. */
+internal sealed interface RecordImageDescriptor {
+  val imageId: String
+  val maximumBytes: Int get() = MAX_ATTACHMENT_BYTES
+  val contentType: String
+  val sizeBytes: Int
+  val sha256: String
+  val width: Int
+  val height: Int
+  val url: String?
+  val urlExpiresAt: String?
+  fun validate(recordId: String? = null)
+  fun validateDimensionsAndDigest() {
+    check(sizeBytes in 1..maximumBytes && sha256.matches(Regex("[a-f0-9]{64}")))
     check(width > 0 && height > 0 && width.toLong() * height <= 40_000_000)
+  }
+  fun sameImage(other: RecordImageDescriptor): Boolean = imageId == other.imageId &&
+    contentType == other.contentType && sizeBytes == other.sizeBytes && sha256 == other.sha256 &&
+    width == other.width && height == other.height
+}
+
+@Serializable
+internal class RecordAttachment(val attachmentId: String, override val contentType: String,
+  override val sizeBytes: Int, override val sha256: String, override val width: Int, override val height: Int,
+  override val url: String? = null, override val urlExpiresAt: String? = null) : RecordImageDescriptor {
+  override val imageId get() = attachmentId
+  override fun validate(recordId: String?) {
+    check(validRecordAttachmentId(attachmentId) && contentType in ATTACHMENT_TYPES)
+    validateDimensionsAndDigest()
     check(url == null || validAttachmentS3Url(url, attachmentId))
     if (urlExpiresAt != null) check(java.time.Instant.parse(urlExpiresAt).toString().endsWith("Z"))
   }
   fun cached() = RecordAttachment(attachmentId, contentType, sizeBytes, sha256, width, height)
-  fun sameImage(other: RecordAttachment): Boolean = attachmentId == other.attachmentId &&
-    contentType == other.contentType && sizeBytes == other.sizeBytes && sha256 == other.sha256 &&
-    width == other.width && height == other.height
   override fun toString(): String = "RecordAttachment(<redacted>)"
+}
+
+@Serializable
+internal class WinnerIllustration(override val sizeBytes: Int, override val sha256: String,
+  override val width: Int, override val height: Int, override val url: String? = null,
+  override val urlExpiresAt: String? = null) : RecordImageDescriptor {
+  override val maximumBytes get() = 20 * 1024 * 1024
+  override val imageId get() = "winner-illustration"
+  override val contentType get() = "image/webp"
+  override fun validate(recordId: String?) {
+    validateDimensionsAndDigest()
+    check((width == 1536 && height == 1024) || (width == 1024 && height == 1536))
+    check((url == null) == (urlExpiresAt == null))
+    if (url != null) {
+      check(recordId != null && dev.pitekusu.shittim.records.auth.mobileOpaqueValue.matches(recordId))
+      val uri = URI(url)
+      check(url.length <= 8192 && uri.scheme == "https" && uri.port in listOf(-1, 443) &&
+        uri.userInfo == null && uri.fragment == null && !uri.rawQuery.isNullOrEmpty() &&
+        Regex("shittim-chest-production-records-media-[0-9]{12}\\.s3\\.ap-northeast-1\\.amazonaws\\.com")
+          .matches(uri.host.orEmpty()) && uri.rawPath == "/winner-illustrations/$recordId.webp")
+      java.time.Instant.parse(urlExpiresAt)
+    }
+  }
+  fun cached() = WinnerIllustration(sizeBytes, sha256, width, height)
+  override fun toString(): String = "WinnerIllustration(<redacted>)"
 }
 
 @Serializable
@@ -45,7 +88,7 @@ internal class DraftAttachment(val attachmentId: String, val contentType: String
   override fun toString(): String = "DraftAttachment(<redacted>)"
 }
 
-internal class RecordImagePresentation(val image: RecordAttachment, val bytes: ByteArray? = null,
+internal class RecordImagePresentation(val image: RecordImageDescriptor, val bytes: ByteArray? = null,
   val loading: Boolean = false, val failure: RecordImageFailure? = null) {
   override fun toString(): String = "RecordImagePresentation(<redacted>)"
 }
@@ -54,14 +97,15 @@ internal fun attachmentDigest(bytes: ByteArray): String = MessageDigest.getInsta
   .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
 
 /** Decode bounds only: a 40M-pixel source must never allocate its full bitmap for validation. */
-internal fun validateAttachmentBytes(bytes: ByteArray, expected: RecordAttachment? = null): Pair<Int, Int> {
-  check(bytes.size in 1..MAX_ATTACHMENT_BYTES)
+internal fun validateAttachmentBytes(bytes: ByteArray, expected: RecordImageDescriptor? = null,
+  recordId: String? = null): Pair<Int, Int> {
+  check(bytes.size in 1..(expected?.maximumBytes ?: MAX_ATTACHMENT_BYTES))
   val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
   BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
   check(bounds.outMimeType in ATTACHMENT_TYPES && bounds.outWidth > 0 && bounds.outHeight > 0 &&
     bounds.outWidth.toLong() * bounds.outHeight <= 40_000_000)
   expected?.let {
-    it.validate()
+    it.validate(recordId)
     check(it.sizeBytes == bytes.size && it.sha256 == attachmentDigest(bytes) &&
       it.contentType == bounds.outMimeType && it.width == bounds.outWidth && it.height == bounds.outHeight)
   }

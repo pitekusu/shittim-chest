@@ -8,6 +8,7 @@ import { RecordsStatefulStack } from "../lib/records-stateful-stack";
 
 const recordsFunctionNames = [
   "projector",
+  "illustration-worker",
   "backfill",
   "auth",
   "ranking",
@@ -404,6 +405,27 @@ describe("RecordsApplicationStack", () => {
       expect(device?.Properties.Target).toEqual(session?.Properties.Target);
     }
     expect(JSON.stringify(authStatements)).not.toContain("firebase/");
+  });
+
+  test("isolates winner illustration generation from readers and historical backfill", () => {
+    const { template } = fixture;
+    const policies = Object.entries(template.findResources("AWS::IAM::Policy"));
+    const policyText = (role: string) =>
+      JSON.stringify(policies.filter(([id]) => id.startsWith(role)));
+    const worker = policyText("IllustrationWorkerFunctionRole");
+    expect(worker).toContain("WINNER_ILLUSTRATION");
+    expect(worker).toContain("winner-illustrations/*");
+    expect(worker).toContain("DEBATE#*");
+    expect(worker).toContain("memorial-api-key");
+    expect(worker).toContain("sqs:ReceiveMessage");
+    expect(worker).not.toContain("dynamodb:Scan");
+    expect(worker).not.toContain("s3:DeleteObject");
+    expect(worker).not.toContain("runtime-prompts");
+    expect(policyText("ReadFunctionRole")).toContain("winner-illustrations/*");
+    for (const role of ["ProjectorFunctionRole", "BackfillFunctionRole", "ReadFunctionRole"]) {
+      expect(policyText(role)).not.toContain("memorial-api-key");
+    }
+    expect(policyText("BackfillFunctionRole")).not.toContain("sqs:SendMessage");
   });
 
   test("isolates weekly MomoTalk generation and grants no affection or memorial access", () => {

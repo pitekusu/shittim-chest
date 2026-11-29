@@ -158,6 +158,28 @@ export class RecordsStatefulStack extends Stack {
       id: "AwsSolutions-SQS3",
       reason: "Terminal failure destination for bounded weekly MomoTalk generation retries.",
     });
+    const illustrationDlq = new sqs.Queue(this, "IllustrationDlq", {
+      queueName: "shittim-chest-production-records-illustration-dlq.fifo",
+      fifo: true,
+      encryption: sqs.QueueEncryption.SQS_MANAGED,
+      enforceSSL: true,
+      retentionPeriod: Duration.days(14),
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    new sqs.Queue(this, "IllustrationQueue", {
+      queueName: "shittim-chest-production-records-illustration.fifo",
+      fifo: true,
+      deadLetterQueue: { maxReceiveCount: 4, queue: illustrationDlq },
+      encryption: sqs.QueueEncryption.SQS_MANAGED,
+      enforceSSL: true,
+      retentionPeriod: Duration.days(4),
+      visibilityTimeout: Duration.minutes(36),
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    Validations.of(illustrationDlq).acknowledge({
+      id: "AwsSolutions-SQS3",
+      reason: "Terminal destination for exhausted winner illustration publication retries.",
+    });
     this.mobilePushDlq = new sqs.Queue(this, "MobilePushDlq", {
       queueName: "shittim-chest-production-records-mobile-push-dlq.fifo",
       fifo: true,

@@ -42,6 +42,7 @@ const RANKING_FUNCTION_NAME = "shittim-chest-production-records-ranking";
 const READ_FUNCTION_NAME = "shittim-chest-production-records-read";
 const OGP_FUNCTION_NAME = "shittim-chest-production-records-ogp";
 const MOBILE_PUSH_FUNCTION_NAME = "shittim-chest-production-records-mobile-push-worker";
+const ILLUSTRATION_WORKER_NAME = "shittim-chest-production-records-illustration-worker";
 const MOBILE_DEBATE_FUNCTION_NAME = "shittim-chest-production-records-mobile-debate-api";
 const DEBATE_ATTACHMENT_CLEANUP_FUNCTION_NAME = "shittim-chest-production-records-debate-attachment-cleanup";
 const FIREBASE_SERVICE_ACCOUNT_PARAMETER_NAME =
@@ -202,6 +203,12 @@ export class RecordsApplicationStack extends Stack {
     const momotalkQueue = sqs.Queue.fromQueueArn(this, "MomotalkGenerationQueue", this.formatArn({
       service: "sqs", resource: "shittim-chest-production-records-momotalk-generation",
     }));
+    const illustrationQueue = sqs.Queue.fromQueueArn(this, "IllustrationQueue", this.formatArn({
+      service: "sqs", resource: "shittim-chest-production-records-illustration.fifo",
+    }));
+    const illustrationDlq = sqs.Queue.fromQueueArn(this, "IllustrationDlq", this.formatArn({
+      service: "sqs", resource: "shittim-chest-production-records-illustration-dlq.fifo",
+    }));
     const momotalkDlq = sqs.Queue.fromQueueArn(this, "MomotalkGenerationDlq", this.formatArn({
       service: "sqs", resource: "shittim-chest-production-records-momotalk-generation-dlq",
     }));
@@ -290,6 +297,11 @@ export class RecordsApplicationStack extends Stack {
       },
     );
 
+    const recordLinkNotifications = {
+      publicHostname: recordsPublicHostname.valueAsString,
+      runtimeConfigParameterName: `/shittim-chest/production/runtime/${legacyRuntimeConfigVersion.valueAsString}`,
+      moderatorTokenParameterName: MODERATOR_TOKEN_PARAMETER_NAME,
+    };
     this.projectorFunction = this.functionWithRole({
       id: "ProjectorFunction",
       functionName: "shittim-chest-production-records-projector",
@@ -304,26 +316,71 @@ export class RecordsApplicationStack extends Stack {
       presentationParameter,
       allowScan: false,
       allowAffectionProjection: true,
-      recordLinkNotifications: {
-        publicHostname: recordsPublicHostname.valueAsString,
-        runtimeConfigParameterName: `/shittim-chest/production/runtime/${legacyRuntimeConfigVersion.valueAsString}`,
-        moderatorTokenParameterName: MODERATOR_TOKEN_PARAMETER_NAME,
-      },
+      recordLinkNotifications,
     });
-    this.projectorFunction.addEnvironment(
-      "RECORDS_DEBATE_FOLLOW_UPS_ENABLED", debateFollowUpsEnabled.valueAsString,
-    );
-    this.projectorFunction.addEnvironment("MOBILE_PUSH_QUEUE_URL", mobilePushQueue.queueUrl);
-    mobilePushQueue.grantSendMessages(this.projectorFunction);
-    this.projectorFunction.addToRolePolicy(new iam.PolicyStatement({
-      actions: ["dynamodb:PutItem"],
-      resources: [statisticsTable.tableArn],
+    const illustrationWorker = this.functionWithRole({
+      id: "IllustrationWorkerFunction", functionName: ILLUSTRATION_WORKER_NAME,
+      handler: "shittim_records.lambda_handlers.illustration_handler", code,
+      timeout: Duration.minutes(6), memorySize: 1024, reservedConcurrentExecutions: 2,
+      sourceTable, archiveTable, statisticsTable, identityParameter, presentationParameter,
+      onlyDebatePartitions: true,
+      allowScan: false, allowAffectionProjection: false, recordLinkNotifications,
+    });
+    illustrationQueue.grantSendMessages(this.projectorFunction);
+    illustrationWorker.addEventSource(new eventSources.SqsEventSource(illustrationQueue, {
+      batchSize: 1, maxConcurrency: 2, reportBatchItemFailures: true,
+    }));
+    illustrationWorker.addEnvironment("MEDIA_BUCKET_NAME", mediaBucket.bucketName);
+    illustrationWorker.addEnvironment("ILLUSTRATION_API_KEY_PARAMETER", memorialApiKeyParameter.parameterName);
+    illustrationWorker.addToRolePolicy(new iam.PolicyStatement({
+      actions: ["ssm:GetParameters"], resources: [memorialApiKeyParameter.parameterArn],
+    }));
+    illustrationWorker.addToRolePolicy(new iam.PolicyStatement({
+      actions: ["dynamodb:GetItem", "dynamodb:PutItem"], resources: [statisticsTable.tableArn],
       conditions: {
-        StringEquals: { "dynamodb:EnclosingOperation": "TransactWriteItems" },
-        "ForAllValues:StringEquals": { "dynamodb:LeadingKeys": ["MOBILE_PUSH_OUTBOX"] },
+        "ForAllValues:StringEquals": { "dynamodb:LeadingKeys": ["WINNER_ILLUSTRATION"] },
         Null: { "dynamodb:LeadingKeys": "false" },
       },
     }));
+    illustrationWorker.addToRolePolicy(new iam.PolicyStatement({
+      actions: ["s3:GetObject"], resources: [
+        mediaBucket.arnForObjects("participants/participant-a/memorial-reference.png"),
+        mediaBucket.arnForObjects("participants/participant-b/memorial-reference.webp"),
+        mediaBucket.arnForObjects("participants/participant-c/memorial-reference.webp"),
+      ],
+    }));
+    illustrationWorker.addToRolePolicy(new iam.PolicyStatement({
+      actions: ["s3:GetObject", "s3:PutObject"],
+      resources: [mediaBucket.arnForObjects("winner-illustrations/*")],
+    }));
+    illustrationWorker.addToRolePolicy(new iam.PolicyStatement({
+      actions: ["s3:ListBucket"], resources: [mediaBucket.bucketArn],
+      conditions: {
+        StringLike: { "s3:prefix": "winner-illustrations/*.webp" },
+        NumericLessThanEquals: { "s3:max-keys": 1 },
+      },
+    }));
+    illustrationWorker.role!.node.addMetadata(
+      Validations.ACKNOWLEDGED_RULES_METADATA_KEY,
+      Object.fromEntries(["arn:aws", "arn:<AWS::Partition>"].map(partition => [
+        `AwsSolutions-IAM5[Resource::${partition}:s3:::shittim-chest-production-records-media-${nagAccount}/winner-illustrations/*]`,
+        "The worker handles only immutable generated illustrations for validated records.",
+      ])),
+    );
+    for (const fn of [this.projectorFunction, illustrationWorker]) {
+      fn.addEnvironment("RECORDS_DEBATE_FOLLOW_UPS_ENABLED", debateFollowUpsEnabled.valueAsString);
+      fn.addEnvironment("MOBILE_PUSH_QUEUE_URL", mobilePushQueue.queueUrl);
+      mobilePushQueue.grantSendMessages(fn);
+      fn.addToRolePolicy(new iam.PolicyStatement({
+        actions: ["dynamodb:PutItem"],
+        resources: [statisticsTable.tableArn],
+        conditions: {
+          StringEquals: { "dynamodb:EnclosingOperation": "TransactWriteItems" },
+          "ForAllValues:StringEquals": { "dynamodb:LeadingKeys": ["MOBILE_PUSH_OUTBOX"] },
+          Null: { "dynamodb:LeadingKeys": "false" },
+        },
+      }));
+    }
     this.projectorFunction.addEventSource(
       new eventSources.DynamoEventSource(sourceTable, {
         startingPosition: lambda.StartingPosition.TRIM_HORIZON,
@@ -401,6 +458,12 @@ export class RecordsApplicationStack extends Stack {
       allowScan: true,
       allowAffectionProjection: false,
     });
+    for (const fn of [this.projectorFunction, illustrationWorker, this.backfillFunction]) {
+      fn.addEnvironment("ILLUSTRATION_QUEUE_URL", illustrationQueue.queueUrl);
+      fn.addToRolePolicy(new iam.PolicyStatement({
+        actions: ["sqs:GetQueueAttributes"], resources: [illustrationQueue.queueArn],
+      }));
+    }
     for (const worker of [this.projectorFunction, this.backfillFunction]) {
       worker.addEnvironment("MEDIA_BUCKET_NAME", mediaBucket.bucketName);
       worker.addEnvironment("OAUTH_CONFIG_PARAMETER_NAME", oauthConfigParameter.parameterName);
@@ -927,11 +990,13 @@ export class RecordsApplicationStack extends Stack {
         ]),
       )),
     );
-    this.projectorFunction.addEnvironment("OGP_FUNCTION_NAME", `${OGP_FUNCTION_NAME}:live`);
-    this.projectorFunction.addToRolePolicy(new iam.PolicyStatement({
-      actions: ["lambda:InvokeFunction"],
-      resources: [this.formatArn({ service: "lambda", resource: "function", resourceName: `${OGP_FUNCTION_NAME}:live`, arnFormat: ArnFormat.COLON_RESOURCE_NAME })],
-    }));
+    for (const fn of [this.projectorFunction, illustrationWorker]) {
+      fn.addEnvironment("OGP_FUNCTION_NAME", `${OGP_FUNCTION_NAME}:live`);
+      fn.addToRolePolicy(new iam.PolicyStatement({
+        actions: ["lambda:InvokeFunction"],
+        resources: [this.formatArn({ service: "lambda", resource: "function", resourceName: `${OGP_FUNCTION_NAME}:live`, arnFormat: ArnFormat.COLON_RESOURCE_NAME })],
+      }));
+    }
     this.readFunction = this.httpFunctionWithRole({
       id: "ReadFunction",
       functionName: READ_FUNCTION_NAME,
@@ -1067,7 +1132,7 @@ export class RecordsApplicationStack extends Stack {
       Validations.ACKNOWLEDGED_RULES_METADATA_KEY,
       Object.fromEntries(
         ["arn:aws", "arn:<AWS::Partition>"].flatMap((partition) =>
-          ["participants", "requesters", "momotalk/images", "debate-images", GALLERY_ORIGINAL_PREFIX, GALLERY_THUMBNAIL_PREFIX].map((prefix) => [
+          ["participants", "requesters", "momotalk/images", "debate-images", "winner-illustrations", GALLERY_ORIGINAL_PREFIX, GALLERY_THUMBNAIL_PREFIX].map((prefix) => [
             `AwsSolutions-IAM5[Resource::${partition}:s3:::` +
               `shittim-chest-production-records-media-${nagAccount}/${prefix}/*]`,
             "Authenticated reads are restricted to avatars, published images, and immutable debate attachments.",
@@ -1650,6 +1715,7 @@ export class RecordsApplicationStack extends Stack {
       account: "shittim-chest-production-account",
     } as const;
     const statusFunctionNames = {
+      records_illustration_worker: ILLUSTRATION_WORKER_NAME,
       records_mobile_debate_api: MOBILE_DEBATE_FUNCTION_NAME,
       records_debate_attachment_cleanup: DEBATE_ATTACHMENT_CLEANUP_FUNCTION_NAME,
       records_mobile_push_worker: MOBILE_PUSH_FUNCTION_NAME,
@@ -1674,6 +1740,7 @@ export class RecordsApplicationStack extends Stack {
       records_admin_status: ADMIN_STATUS_FUNCTION_NAME,
     } as const;
     const memorialStatusFunctionNames = [
+      ILLUSTRATION_WORKER_NAME,
       DEBATE_ATTACHMENT_CLEANUP_FUNCTION_NAME,
       MOBILE_DEBATE_FUNCTION_NAME,
       MEMORIAL_API_FUNCTION_NAME,
@@ -1735,6 +1802,7 @@ export class RecordsApplicationStack extends Stack {
         RELEASE_BUNDLE_BUCKET_NAME: bundleBucket.bucketName,
         RECORDS_PUBLIC_HOSTNAME: recordsPublicHostname.valueAsString,
         PROJECTOR_DLQ_URL: projectorDlq.queueUrl,
+        ILLUSTRATION_QUEUE_URL: illustrationQueue.queueUrl,
         MEMORIAL_GENERATION_QUEUE_URL: memorialGenerationQueue.queueUrl,
         MEMORIAL_GENERATION_DLQ_URL: memorialGenerationDlq.queueUrl,
         MOMOTALK_GENERATION_QUEUE_URL: momotalkQueue.queueUrl,
@@ -2071,7 +2139,11 @@ export class RecordsApplicationStack extends Stack {
           }),
           new iam.PolicyStatement({
             actions: ["sqs:GetQueueAttributes"],
-            resources: [memorialGenerationQueue.queueArn, memorialGenerationDlq.queueArn, momotalkQueue.queueArn, momotalkDlq.queueArn, mobilePushQueue.queueArn, mobilePushDlq.queueArn],
+            resources: [
+              memorialGenerationQueue.queueArn, memorialGenerationDlq.queueArn,
+              momotalkQueue.queueArn, momotalkDlq.queueArn, mobilePushQueue.queueArn,
+              mobilePushDlq.queueArn, illustrationQueue.queueArn, illustrationDlq.queueArn,
+            ],
           }),
         ],
       }),
@@ -2260,7 +2332,9 @@ export class RecordsApplicationStack extends Stack {
       ],
     });
     this.readFunction.addToRolePolicy(new iam.PolicyStatement({
-      actions: ["s3:GetObjectVersion"], resources: [`${mediaBucket.bucketArn}/debate-images/*`],
+      actions: ["s3:GetObjectVersion"], resources: [
+        mediaBucket.arnForObjects("debate-images/*"), mediaBucket.arnForObjects("winner-illustrations/*"),
+      ],
     }));
     this.mobileDebateFunction.addEnvironment("MEDIA_BUCKET_NAME", mediaBucket.bucketName);
     this.mobileDebateFunction.addEnvironment("MEMORIAL_UPLOAD_BUCKET_NAME", memorialUploadBucket.bucketName);
@@ -2611,7 +2685,9 @@ export class RecordsApplicationStack extends Stack {
     readonly code: lambda.Code;
     readonly timeout: Duration;
     readonly reservedConcurrentExecutions?: number;
+    readonly memorySize?: number;
     readonly sourceTable: dynamodb.ITable;
+    readonly onlyDebatePartitions?: boolean;
     readonly archiveTable: dynamodb.ITable;
     readonly statisticsTable: dynamodb.ITable;
     readonly identityParameter: ssm.IStringParameter;
@@ -2634,10 +2710,15 @@ export class RecordsApplicationStack extends Stack {
       description: `Least-privilege execution role for ${options.functionName}`,
     });
     logGroup.grantWrite(role);
+    const debateKeyCondition = (patterns: string[]) => options.onlyDebatePartitions ? {
+      "ForAllValues:StringLike": { "dynamodb:LeadingKeys": patterns },
+      Null: { "dynamodb:LeadingKeys": "false" },
+    } : {};
     role.addToPrincipalPolicy(
       new iam.PolicyStatement({
         actions: options.allowScan ? ["dynamodb:Query", "dynamodb:Scan"] : ["dynamodb:Query"],
         resources: [options.sourceTable.tableArn],
+        conditions: debateKeyCondition(["DEBATE#*"]),
       }),
     );
     if (options.allowAffectionProjection) {
@@ -2670,6 +2751,7 @@ export class RecordsApplicationStack extends Stack {
       new iam.PolicyStatement({
         actions: ["dynamodb:GetItem"],
         resources: [options.archiveTable.tableArn],
+        conditions: debateKeyCondition(["RECORD#*"]),
       }),
     );
     role.addToPrincipalPolicy(
@@ -2677,6 +2759,7 @@ export class RecordsApplicationStack extends Stack {
         actions: ["dynamodb:PutItem"],
         resources: [options.archiveTable.tableArn],
         conditions: {
+          ...debateKeyCondition(["RECORD#*", "RECORD-SOURCE#*", "RECORD-FOLLOWUPS#*"]),
           StringEquals: {
             "dynamodb:EnclosingOperation": "TransactWriteItems",
           },
@@ -2760,7 +2843,7 @@ export class RecordsApplicationStack extends Stack {
       runtime: lambda.Runtime.PYTHON_3_15,
       handler: options.handler,
       code: options.code,
-      memorySize: 512,
+      memorySize: options.memorySize ?? 512,
       timeout: options.timeout,
       reservedConcurrentExecutions: options.reservedConcurrentExecutions,
       role,

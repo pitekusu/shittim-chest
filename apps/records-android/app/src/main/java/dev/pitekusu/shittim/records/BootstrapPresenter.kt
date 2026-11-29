@@ -632,9 +632,9 @@ internal class BootstrapPresenter private constructor(
     DisposableEffect(cacheAccountId, selectedRecordId) {
       onDispose { currentImages.forEach { it.bytes?.fill(0) } }
     }
-    val imageReferences = (record as? RecordPreviewState.Ready)?.preview?.attachments.orEmpty()
+    val imageReferences = (record as? RecordPreviewState.Ready)?.preview?.privateImages().orEmpty()
     val imageRecordReady = record is RecordPreviewState.Ready
-    val imageIdentity = imageReferences.joinToString("|") { "${it.attachmentId}:${it.sha256}" }
+    val imageIdentity = imageReferences.joinToString("|") { "${it.imageId}:${it.sha256}" }
     LaunchedEffect(cacheAccountId, selectedRecordId, imageRecordReady, imageIdentity, signedIn, imageRetry) {
       val owner = cacheAccountId ?: return@LaunchedEffect
       val id = selectedRecordId ?: return@LaunchedEffect
@@ -642,9 +642,9 @@ internal class BootstrapPresenter private constructor(
       // prunes the saved originals before the local detail read can use them.
       if (!imageRecordReady) return@LaunchedEffect
       if (!runtime.isActive(owner)) return@LaunchedEffect
-      val previous = recordImages.associateBy { it.image.attachmentId }
+      val previous = recordImages.associateBy { it.image.imageId }
       var loaded = imageReferences.map { image ->
-        previous[image.attachmentId]?.takeIf { it.image.sameImage(image) && it.bytes != null }
+        previous[image.imageId]?.takeIf { it.image.sameImage(image) && it.bytes != null }
           ?: RecordImagePresentation(image, loading = true)
       }
       recordImages = loaded

@@ -177,7 +177,7 @@ internal class DemoSandbox(
   }
 
   override suspend fun cachedAttachment(accountId: String, recordId: String,
-    image: RecordAttachment): ByteArray? = recordOperation {
+    image: RecordImageDescriptor): ByteArray? = recordOperation {
     RecordCacheAccount.lock.withLock {
       guard(accountId)
       val fixture = DemoFixtures.records.firstOrNull { it.entry.recordId == recordId }

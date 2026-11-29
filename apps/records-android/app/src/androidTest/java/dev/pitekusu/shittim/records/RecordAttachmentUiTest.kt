@@ -62,7 +62,7 @@ class RecordAttachmentUiTest {
     val original = edgeImage(80, 40, 1)
     val images = mutableStateOf<List<RecordImagePresentation>>(emptyList())
     val preview = RecordPreview("架空の画像付き議題", "架空の結論", "架空の参加者",
-      attachments = listOf(original.image))
+      attachments = listOf(original.image as RecordAttachment))
     compose.activityRule.scenario.onActivity { activity -> activity.setContent {
       ShittimTheme { RecordDetailScreen(RecordPreviewState.Ready(preview, images = images.value),
         "r".repeat(43), {}) }

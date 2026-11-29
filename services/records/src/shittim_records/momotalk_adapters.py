@@ -589,12 +589,12 @@ class MomotalkAssets:
         thumbnail_only: bool = False,
     ) -> None:
         limit = ANIMATION_MAX_BYTES if image.animated else 20 * 1024 * 1024
-        if not 1 <= len(content) <= limit:
+        if not 1 <= len(content) <= limit or (not image.animated and not thumbnail_only):
             raise MomotalkFailure("MOMOTALK_IMAGE_INVALID")
-        if image.animated and not thumbnail_only:
+        if not thumbnail_only:
             content, decoded = decode_selfie_animation(content)
         else:
-            # An already stored, normalized GIF only needs its first frame for repair.
+            # Thumbnail repair uses the first frame of an existing original.
             with Image.open(
                 io.BytesIO(content), formats=["GIF"] if image.animated else None
             ) as source:
@@ -602,13 +602,12 @@ class MomotalkAssets:
                     raise MomotalkFailure("MOMOTALK_IMAGE_INVALID")
                 decoded = ImageOps.exif_transpose(source).convert("RGB")
         for thumbnail in (True,) if thumbnail_only else (False, True):
-            if image.animated and not thumbnail:
+            if not thumbnail:
                 body, content_type = content, "image/gif"
             else:
-                output = decoded.copy()
-                output.thumbnail((320, 480) if thumbnail else (1024, 1536))
+                decoded.thumbnail((320, 480))
                 with io.BytesIO() as buffer:
-                    output.save(buffer, format="WEBP", quality=84 if thumbnail else 94, method=4)
+                    decoded.save(buffer, format="WEBP", quality=84, method=4)
                     body = buffer.getvalue()
                 content_type = "image/webp"
             self.client.put_object(

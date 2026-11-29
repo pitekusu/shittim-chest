@@ -68,6 +68,7 @@ ADMIN_STATUS_FUNCTION_NAMES: Mapping[str, str] = MappingProxyType(
         "runtime_reconciler": "shittim-chest-production-runtime-reconciler",
         "discord_ingress": "shittim-chest-production-discord-ingress",
         "records_projector": "shittim-chest-production-records-projector",
+        "records_illustration_worker": "shittim-chest-production-records-illustration-worker",
         "records_backfill": "shittim-chest-production-records-backfill",
         "records_auth": "shittim-chest-production-records-auth",
         "records_ranking": "shittim-chest-production-records-ranking",
@@ -215,6 +216,7 @@ class AwsAdminStatusConfiguration:
     momotalk_generation_dlq_url: str = ""
     mobile_push_queue_url: str = ""
     mobile_push_dlq_url: str = ""
+    illustration_queue_url: str = ""
     alarm_prefix: str = _PRODUCTION_ALARM_PREFIX
 
     def __post_init__(self) -> None:
@@ -1799,20 +1801,30 @@ class AwsAdminStatusSource:
         )
         additional_metrics = []
         additional_warning = False
+        illustrations = self._config.illustration_queue_url
         for prefix, url, dlq in (
             ("momotalk", self._config.momotalk_generation_queue_url, False),
             ("momotalk_dlq", self._config.momotalk_generation_dlq_url, True),
             ("mobile_push", self._config.mobile_push_queue_url, False),
             ("mobile_push_dlq", self._config.mobile_push_dlq_url, True),
+            ("illustration", illustrations, False),
+            (
+                "illustration_dlq",
+                illustrations.removesuffix(".fifo") + "-dlq.fifo" if illustrations else "",
+                True,
+            ),
         ):
             if not url:
                 continue
             queue = self._queue_status(url, now=now)
             oldest = float(queue[5]) if queue[5] is not None else 0.0
-            stale_seconds = 300 if prefix == "mobile_push" else 7200
+            stale_seconds = {"mobile_push": 300, "illustration": 900}.get(prefix, 7200)
+            expected_retention_days = 14 if dlq else 1
+            if prefix == "illustration":
+                expected_retention_days = 4
             additional_warning |= (
                 not queue[3]
-                or queue[4] != (14 * 86400 if dlq else 86400)
+                or queue[4] != expected_retention_days * 86400
                 or (any(queue[:3]) if dlq else oldest > stale_seconds)
             )
             for name, value in zip(

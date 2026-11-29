@@ -822,7 +822,12 @@ def build_openapi() -> dict[str, Any]:
                     "security": [{"sessionCookie": []}, {"mobileBearer": []}],
                     "parameters": [
                         _parameter(
-                            "contract", "query", {"type": "string", "enum": ["record-followups-v1"]}
+                            "contract",
+                            "query",
+                            {
+                                "type": "string",
+                                "enum": ["record-followups-v1", "record-illustration-v1"],
+                            },
                         ),
                         _parameter(
                             "cursor", "query", {"type": "string", "minLength": 1, "maxLength": 4096}
@@ -857,13 +862,14 @@ def build_openapi() -> dict[str, Any]:
                                     "affection-reasons-v1",
                                     "record-images-v1",
                                     "record-followups-v1",
+                                    "record-illustration-v1",
                                 ],
                             },
                         ),
                     ],
                     "description": (
-                        "contract=affection-reasons-v1 includes question assessment reasons; "
-                        "omitting it preserves the legacy affection participant fields."
+                        "contract=record-illustration-v1 includes the signed winner illustration "
+                        "when available, follow-ups, attachments and affection reasons."
                     ),
                     "responses": {
                         "200": _response("RecordDetailResponse", "One completed debate"),

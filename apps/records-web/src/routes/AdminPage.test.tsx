@@ -94,6 +94,7 @@ describe("AdminPage", () => {
                 { name: "mobile_push_visible_messages", value: 1 },
                 { name: "mobile_push_oldest_message_age_seconds", value: "12.000" },
                 { name: "mobile_push_dlq_visible_messages", value: 0 },
+                { name: "illustration_dlq_visible_messages", value: 1 },
               ],
             },
           ],
@@ -103,7 +104,10 @@ describe("AdminPage", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderAdmin(false);
     const queues = within(await screen.findByRole("region", { name: "SQSキュー一覧" }));
-    expect(queues.getAllByRole("row")).toHaveLength(8);
+    expect(queues.getByRole("row", { name: /^勝者イラスト\s*失敗キュー/ })).toHaveAttribute(
+      "data-alert",
+      "true",
+    );
     expect(queues.getByRole("row", { name: /^Android通知\s*通知キュー/ })).toHaveAttribute(
       "data-alert",
       "false",

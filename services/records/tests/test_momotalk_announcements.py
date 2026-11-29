@@ -144,7 +144,7 @@ def test_publish_once_with_url_and_shared_announcement_safety(api, runtime):
     assert payload["allowed_mentions"] == {"parse": []}
     assert payload["enforce_nonce"] is True
     assert payload["nonce"] == notice.announcement_nonce(f"momotalk-{WEEK.week_id}")
-    assert "2026年9月13日公開分" in payload["content"]
+    assert "2026年12月6日公開分" in payload["content"]
     assert "https://shittim.pitekusu.dev/momotalk" in payload["content"]
     assert "\n\n" in payload["content"]
     assert store.load(WEEK.week_id).state == "sent"
