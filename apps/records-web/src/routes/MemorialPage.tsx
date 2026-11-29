@@ -363,6 +363,70 @@ function ConfirmationDialog({
   );
 }
 
+function ResetCompletedDialog({
+  completionFocusRef,
+  onDismiss,
+}: {
+  readonly completionFocusRef: React.RefObject<HTMLHeadingElement | null>;
+  readonly onDismiss: () => void;
+}): React.JSX.Element {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dismissRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const element = dialogRef.current;
+    const heading = completionFocusRef.current;
+    if (element === null) return;
+    if (typeof element.showModal === "function") element.showModal();
+    else element.setAttribute("open", "");
+    dismissRef.current?.focus();
+    return () => {
+      if (element.open && typeof element.close === "function") element.close();
+      heading?.focus();
+    };
+  }, [completionFocusRef]);
+
+  return (
+    <div className={styles.dialogBackdrop}>
+      <dialog
+        ref={dialogRef}
+        className={`${styles.confirmationDialog} ${styles.resetCompletedDialog}`}
+        aria-labelledby="reset-completed-title"
+        aria-describedby="reset-completed-message"
+        onCancel={(event) => {
+          event.preventDefault();
+          onDismiss();
+        }}
+      >
+        <span className={styles.dialogIcon} aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="m5 12 4.5 4.5L19 7"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
+        <h2 id="reset-completed-title">親愛度をリセットしました</h2>
+        <p id="reset-completed-message">3人の親愛度が500点に戻りました。</p>
+        <div className={styles.dialogActions}>
+          <button
+            ref={dismissRef}
+            className={commonStyles.primaryButton}
+            type="button"
+            onClick={onDismiss}
+          >
+            閉じる
+          </button>
+        </div>
+      </dialog>
+    </div>
+  );
+}
+
 function MemoryArtwork({
   memory,
   onRetryMemory,
@@ -631,6 +695,8 @@ export default function MemorialPage({
     cancelConfirmation,
     confirmGeneration,
     confirmReset,
+    resetCompleted,
+    dismissResetCompleted,
     discardAttempt,
     retryAttempt,
     resumeGeneration,
@@ -974,6 +1040,12 @@ export default function MemorialPage({
           confirmDisabled={actionsBlocked}
           onCancel={cancelConfirmation}
           onConfirm={confirmReset}
+        />
+      )}
+      {resetCompleted && (
+        <ResetCompletedDialog
+          completionFocusRef={pageHeadingRef}
+          onDismiss={dismissResetCompleted}
         />
       )}
     </div>

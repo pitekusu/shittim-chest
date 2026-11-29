@@ -1075,7 +1075,7 @@ describe("MemorialPage", () => {
     },
   );
 
-  it("requires the reset warning after generation completes and starts the next cycle", async () => {
+  it("requires the reset warning and acknowledges success before returning to the next cycle", async () => {
     getMemoryMock.mockResolvedValue(memory(1));
     const { client } = await enterMemorial(unlockedState());
     const invalidateQueries = vi.spyOn(client, "invalidateQueries");
@@ -1095,6 +1095,10 @@ describe("MemorialPage", () => {
     expect(within(dialog).getByText("これまでに生成したメモリアルは残ります。")).toBeVisible();
     fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
     expect(resetButton).toHaveFocus();
+    expect(resetMock).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("dialog", { name: "親愛度をリセットしました" }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(resetButton);
     fireEvent.click(
@@ -1104,14 +1108,20 @@ describe("MemorialPage", () => {
       ),
     );
 
-    await waitFor(() => expect(resetMock).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole("heading", { name: "メモリアルロビー" })).toHaveFocus();
+    const completed = await screen.findByRole("dialog", { name: "親愛度をリセットしました" });
+    expect(completed).toHaveAccessibleDescription("3人の親愛度が500点に戻りました。");
+    const close = within(completed).getByRole("button", { name: "閉じる" });
+    expect(close).toHaveFocus();
+    expect(resetMock).toHaveBeenCalledTimes(1);
     expect(resetMock).toHaveBeenCalledWith(
       1,
       "RESET AFFECTION",
       "csrf-token",
       expect.stringMatching(/^memorial-/),
     );
+    fireEvent.click(close);
+    expect(completed).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "メモリアルロビー" })).toHaveFocus();
     expect(
       await screen.findByRole("heading", {
         name: "次のメモリアルロビーはまだ開放されていません",
@@ -1133,6 +1143,9 @@ describe("MemorialPage", () => {
     confirmReset();
     await waitFor(() => expect(resetMock).toHaveBeenCalledTimes(1));
     expect(screen.getByRole("button", { name: "親愛度をリセット" })).toBeDisabled();
+    expect(
+      screen.queryByRole("dialog", { name: "親愛度をリセットしました" }),
+    ).not.toBeInTheDocument();
 
     const next = { ...lockedState(3), latestReadyCycle: 2, memories: MEMORY_SUMMARIES };
     await act(async () => {
@@ -1247,6 +1260,9 @@ describe("MemorialPage", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "親愛度をリセット" })).toBeEnabled(),
     );
+    expect(
+      screen.queryByRole("dialog", { name: "親愛度をリセットしました" }),
+    ).not.toBeInTheDocument();
     const firstKey = resetMock.mock.calls[0]?.[3];
     expect(firstKey).toEqual(expect.any(String));
 
