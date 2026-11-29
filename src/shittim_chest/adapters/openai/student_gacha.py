@@ -115,9 +115,10 @@ appearanceには添付画像で実際に見える衣装の配色・形・首よ�
 部活・戦術的な役割・使用武器種は、コスプレする側の好みで今回の選択を考える。
 同じ生徒でも好みの範囲で別の組み合わせを選んでよい。公式プロフィールの転記はしない。
 clubは18文字、roleは24文字、weaponは16文字、挨拶は1行50文字以内。改行を含めない。"""
-_IMAGE_INSTRUCTIONS = """Create a seamless portrait loop of one text-free performer in a
-fictional Blue Archive cosplay. Image 1 is the portrait of the only performer. Keep their
-facial features, gaze direction, eye shape and color, and hair style from image 1.
+_IMAGE_INSTRUCTIONS = """Create a seamless portrait loop of one text-free performer from image 1
+wearing the complete Blue Archive costume from image 3. Use image 1 as the performer's
+identity reference. Keep their facial features, gaze direction, eye shape and color from image 1.
+Follow the performer-specific hair and head rules below.
 Apply the facial expression specified below using only natural facial movements.
 Image 2 is solely the layout reference. Do not reproduce its person, face,
 hair, halo, headwear, accessories, letters, symbols or existing panels. Ignore its background
@@ -137,10 +138,11 @@ exact solid chroma-key color {key_color}. Use one completely flat color across t
 through all gaps around the performer. Keep the same background color in every frame. Never
 draw shadows, gradients, reflections, scenery, lights or particles in the background. Light the
 performer independently and keep the background color from spilling onto their edges."""
-_IMAGE_OUTFIT = """Image 3 is the exact outfit variant and the sole wardrobe reference. Dress
-the character in the exact costume design shown in image 3, including its collar, sleeves,
-garment layers, trims, patterns, recognizable colors, and distinctive below-the-head accessories
-and non-weapon props. The performer's face and eyes come exclusively from image 1.
+_IMAGE_OUTFIT = """Replace the entire outfit below the neck with the clothes from image 3.
+Image 3 is the sole wardrobe reference. Ignore image 1's clothing, below-the-neck accessories,
+and props. Do not blend the wardrobes or carry over outfit details unique to image 1.
+Match image 3's collar, sleeves, garment layers, trims, patterns, colors, distinctive costume
+accessories, and non-weapon props. The performer's face and eyes come exclusively from image 1.
 For every performer, put any clearly visible wearable costume headwear from image 3 on their
 head, including a hat, cap, beret, hood worn up, or a headband with costume ears. Match its shape,
 color and placement, and keep it recognizable in every frame. A hood worn down stays down.
@@ -177,7 +179,8 @@ _IMAGE_MOTION = """Make a seamless looping animation. Keep the camera and framin
 The same performer is visible from the first frame through the last.
 Keep the face identity, outfit and head accessories consistent in every frame.
 Keep the specified facial expression.
-Keep the costume from image 3 visible in every frame, including its neckline and outer layers.
+The performer is already fully dressed in the image 3 outfit in the first frame.
+Keep its neckline and outer layers visible in every frame.
 Keep every frame subtly distinct with natural movement by the performer.
 During the final frames, naturally bring the performer back toward the starting body position,
 orientation and pose. The last frame should flow into the first like any two adjacent frames.

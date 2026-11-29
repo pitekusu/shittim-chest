@@ -269,7 +269,7 @@ async def test_render_requests_sunburst_gif_and_composes_the_apng_locally() -> N
         ("format.jpg", b"layout", "image/jpeg"),
         ("costume.webp", _COSTUME, "image/webp"),
     ]
-    assert "Image 3 is the exact outfit variant" in payload["prompt"]
+    assert "Image 3 is the sole wardrobe reference" in payload["prompt"]
     assert "live-action photography" in payload["prompt"]
     assert "exact solid chroma-key color #00FF00" in payload["prompt"]
     assert "Keep the same background color in every frame" in payload["prompt"]
@@ -372,17 +372,20 @@ async def test_render_uses_costume_image_and_selected_performer_expression(
         ("costume.webp", costume_reference, "image/webp"),
     ]
     prompt = payload["prompt"]
-    assert "Image 3 is the exact outfit variant" in prompt
-    assert "the sole wardrobe reference" in prompt
-    assert "Dress\nthe character in the exact costume design shown in image 3" in prompt
-    assert "Keep the costume from image 3 visible in every frame" in prompt
+    assert "wearing the complete Blue Archive costume from image 3" in prompt
+    assert "Replace the entire outfit below the neck with the clothes from image 3" in prompt
+    assert "Image 3 is the sole wardrobe reference" in prompt
+    assert "Ignore image 1's clothing, below-the-neck accessories,\nand props" in prompt
+    assert "Do not blend the wardrobes or carry over outfit details unique to image 1" in prompt
+    assert "already fully dressed in the image 3 outfit in the first frame" in prompt
+    assert "Keep its neckline and outer layers visible in every frame" in prompt
     assert "For every performer, put any clearly visible wearable costume headwear" in prompt
     assert "from image 3 on their\nhead" in prompt
     assert "hat, cap, beret, hood worn up, or a headband with costume ears" in prompt
     assert "A hood worn down stays down" in prompt
     assert "Never copy anatomical ears or invent headwear" in prompt
-    assert "facial features, gaze direction, eye shape and color" in prompt
-    assert "and hair style from image 1." in prompt
+    assert "facial features, gaze direction, eye shape and color from image 1" in prompt
+    assert "Follow the performer-specific hair and head rules below" in prompt
     assert "Use a three-quarter length portrait, from the head down to the knees." in prompt
     assert "about 18% of the canvas width" in prompt
     assert "beyond the top edge" in prompt
