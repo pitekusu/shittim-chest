@@ -2011,6 +2011,68 @@ test("record detail stays inside the mobile viewport with long Japanese content"
   expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.clientWidth);
 });
 
+test("record detail keeps ASCII art aligned and scrolls wide blocks within the page", async ({
+  page,
+}) => {
+  const question = "アスキーアートで間取りを比べる";
+  const art = ["  +" + "-".repeat(180) + "+", "  |  <room>  &  <door>  |", "  +----+"].join("\n");
+  const prose = "部屋の間取りを見ながら、みんなで家具の配置を考えます。".repeat(8);
+  const fencedArt = (caption: string) => ["```text", caption, art, "```"].join("\n");
+  await mockAuthenticatedApi(page, {
+    ...detail,
+    question: `${question}\n\n${fencedArt("議題の図")}`,
+    initialOpinions: detail.initialOpinions.map((opinion, index) =>
+      index === 0 ? { ...opinion, proposal: `${prose}\n\n${fencedArt("初回意見の図")}` } : opinion,
+    ),
+    finalProposals: detail.finalProposals.map((proposal, index) =>
+      index === 0 ? { ...proposal, proposal: fencedArt("最終案の図") } : proposal,
+    ),
+    finalDecision: { ...detail.finalDecision, decision: fencedArt("結論の図") },
+  });
+  await page.goto(`/records/${RECORD_ID}`);
+  await expect(page.getByRole("heading", { name: question, level: 1 })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  const blocks = page.getByRole("region", { name: "コードブロック" });
+  const captions = ["議題の図", "初回意見の図", "最終案の図", "結論の図"];
+  await expect(blocks).toHaveCount(captions.length);
+  for (const [index, caption] of captions.entries()) {
+    const block = blocks.nth(index);
+    const code = block.locator("pre code");
+    expect(await code.textContent()).toBe(`${caption}\n${art}\n`);
+    await expect(code).toHaveCSS("font-family", /monospace/);
+    await expect(code).toHaveCSS("white-space", "pre");
+    await expect(block).toHaveAttribute("tabindex", "0");
+    await expect(block).toHaveCSS("overflow-x", "auto");
+    const scroll = await block.evaluate((element) => {
+      element.scrollTo({ left: 100, behavior: "instant" });
+      const offset = element.scrollLeft;
+      element.scrollTo({ left: 0, behavior: "instant" });
+      return { offset, available: element.scrollWidth - element.clientWidth };
+    });
+    expect(scroll.available, caption).toBeGreaterThan(0);
+    expect(scroll.offset, caption).toBeGreaterThan(0);
+  }
+
+  const proseLineCount = await page.getByText(prose, { exact: true }).evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getClientRects().length;
+  });
+  expect(proseLineCount).toBeGreaterThan(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+});
+
+test("a record whose question is an ASCII art block still has a page heading", async ({ page }) => {
+  const art = "  /\\_/\\\n ( o.o )";
+  await mockAuthenticatedApi(page, { ...detail, question: ["```", art, "```"].join("\n") });
+  await page.goto(`/records/${RECORD_ID}`);
+  await expect(page.getByRole("heading", { name: "議題", level: 1 })).toBeVisible();
+  expect(await page.locator("pre code").textContent()).toBe(`${art}\n`);
+});
+
 test("vote graph keeps distinct routes, interactions, and responsive layouts", async ({
   page,
 }, testInfo) => {
@@ -3747,8 +3809,7 @@ test("record attachments are visible in cards and the question and recover expir
   await expect(card.getByText(/^画像\s*3枚$/u)).toBeVisible();
   expect(imageRequests).toEqual([]);
   await card.click();
-  const question = page.getByRole("heading", { level: 1 }).locator("..");
-  const attachments = question.getByRole("region", { name: "添付画像 3枚" });
+  const attachments = page.getByRole("region", { name: "添付画像 3枚" });
   await expect(attachments.getByRole("button")).toHaveCount(3);
   const trigger = attachments.getByRole("button", { name: "添付画像 2を拡大" });
   const bounds = await trigger.boundingBox();

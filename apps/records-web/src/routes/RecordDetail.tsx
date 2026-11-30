@@ -9,6 +9,7 @@ import { Avatar } from "../components/Avatar";
 import { ErrorPanel } from "../components/ErrorPanel";
 import { RecordFollowUps } from "../components/RecordFollowUps";
 import { RecordImages } from "../components/RecordImages";
+import { RecordMarkdown } from "../components/RecordMarkdown";
 import { VoteGraph } from "../components/VoteGraph";
 import { useAuthenticationRecovery } from "../hooks/useAuthenticationRecovery";
 import { formatCompletedDateTime } from "../lib/dateTime";
@@ -196,9 +197,9 @@ export function RecordDocument({
             <p className={commonStyles.eyebrow} lang="en">
               COMPLETED DEBATE
             </p>
-            <h1 className={JAPANESE_HEADING_CLASS} tabIndex={-1}>
+            <RecordMarkdown className={commonStyles.japaneseText} question>
               {record.question}
-            </h1>
+            </RecordMarkdown>
             <RecordImages
               key={record.recordId}
               recordId={record.recordId}
@@ -271,12 +272,14 @@ export function RecordDocument({
                 <div>
                   <h4>初回意見</h4>
                   <strong className={commonStyles.japaneseText}>{initial.summary}</strong>
-                  <p className={JAPANESE_PROSE_CLASS}>{initial.proposal}</p>
+                  <RecordMarkdown className={JAPANESE_PROSE_CLASS}>
+                    {initial.proposal}
+                  </RecordMarkdown>
                 </div>
                 <div className={detailStyles.finalProposal}>
                   <h4>最終案</h4>
                   <strong className={commonStyles.japaneseText}>{final.title}</strong>
-                  <p className={JAPANESE_PROSE_CLASS}>{final.proposal}</p>
+                  <RecordMarkdown className={JAPANESE_PROSE_CLASS}>{final.proposal}</RecordMarkdown>
                 </div>
               </article>
             );
@@ -502,9 +505,9 @@ export function RecordDocument({
             )}
           </div>
         </div>
-        <p className={`${detailStyles.decisionText} ${READABLE_JAPANESE_PROSE_CLASS}`}>
+        <RecordMarkdown className={`${detailStyles.decisionText} ${READABLE_JAPANESE_PROSE_CLASS}`}>
           {record.finalDecision.decision}
-        </p>
+        </RecordMarkdown>
         {record.winnerIllustration && (
           <WinnerIllustration
             key={record.recordId}
