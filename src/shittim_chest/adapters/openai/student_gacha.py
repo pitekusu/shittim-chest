@@ -155,20 +155,6 @@ including any hair behind their shoulders. Separate the clothes and props from a
 hair in image 2. Fit visible costume headwear over the performer's own hair and leave the original
 hair ornaments visible where it fits. Keep the halo's original shape and color. If image 1 has no
 halo, keep it absent. Do not copy hair, a halo or other hair ornaments from image 2."""
-_MNC_COSTUME_GUIDANCE: Final = {
-    "シフォン": (
-        "Wear a pair of clearly visible soft floppy fabric dog ears matching the costume."
-        " Both ears must fold over and hang down from the top of the head alongside the hair,"
-        " as removable costume accessories. Give the floppy ears room to show clearly."
-        " Keep the white-and-blue hoodie lowered around the neck."
-    ),
-    "Grus": (
-        "For clothing and jewelry, match the white long-sleeve shirt, blue jeans and jewelry"
-        " from image 2."
-        " Image 2 has no hat, hood or costume headwear. Start in a relaxed pose,"
-        " with no need to match the reference pose."
-    ),
-}
 _IMAGE_COSPLAY_HEAD = """Use image 2 as the only source for the cosplay wig, halo and head
 accessories. Fit a realistic wearable wig matching the hairstyle and hair color visible in image 2.
 Replace the original hairstyle with the wig, without changing the performer's facial structure,
@@ -345,13 +331,8 @@ class OpenAIStudentGacha:
             )
         portrait_type = "png" if presentation.performer is ParticipantSlot.PARTICIPANT_A else "webp"
         motion = f"{_COSPLAY_MOTION}\n{choice(_COSPLAY_POSES)}" if is_live_action else _ANIME_MOTION
-        costume_guidance = (
-            _MNC_COSTUME_GUIDANCE.get(presentation.student.name, "")
-            if presentation.student.school == "MNC" and presentation.student.rarity == 4
-            else ""
-        )
         prompt = (
-            f"{_IMAGE_INSTRUCTIONS}\n{style}\n{_IMAGE_OUTFIT}\n{costume_guidance}\n{head}\n"
+            f"{_IMAGE_INSTRUCTIONS}\n{style}\n{_IMAGE_OUTFIT}\n\n{head}\n"
             f"{_FACIAL_EXPRESSION[expression]}\n{_IMAGE_KEY_BACKGROUND.format(key_color=key_color)}\n"
             f"{_IMAGE_MOTION}\n{motion}"
         )

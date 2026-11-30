@@ -385,6 +385,9 @@ async def test_render_uses_costume_image_and_selected_performer_expression(
     assert "A hood worn down stays down" in prompt
     assert "Never copy anatomical ears or invent headwear" in prompt
     assert "facial features, gaze direction, eye shape and color from image 1" in prompt
+    if is_arona:
+        assert "Arona from image 1" in prompt
+        assert "light blue bob and floating blue halo" in prompt
     assert "Follow the performer-specific hair and head rules below" in prompt
     assert "Use a three-quarter length portrait, from the head down to the knees." in prompt
     assert "about 18% of the canvas width" in prompt
@@ -426,49 +429,6 @@ async def test_render_uses_costume_image_and_selected_performer_expression(
         key_color=key_color,
     )
     assert result == b"card"
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("student", "guidance"),
-    [
-        (Student("シフォン", "MNC", 4), "floppy fabric dog ears"),
-        (Student("Grus", "MNC", 4), "white long-sleeve shirt, blue jeans and jewelry"),
-        (Student("シフォン", "別の学校", 4), None),
-    ],
-)
-async def test_render_applies_mnc_costume_details_to_the_matching_student(
-    monkeypatch: pytest.MonkeyPatch, student: Student, guidance: str | None
-) -> None:
-    client = Mock()
-    edit = AsyncMock(return_value=SimpleNamespace(data=[SimpleNamespace(b64_json="YXJ0")]))
-    client.with_options.return_value.images.edit = edit
-    monkeypatch.setattr("shittim_chest.adapters.openai.student_gacha.render_card", Mock())
-    presentation = GachaPresentation(
-        student,
-        ParticipantSlot.PARTICIPANT_A,
-        "衣装の説明",
-        "衣装研究会",
-        "サポーター",
-        "なし",
-        (f"{TEACHER_PLACEHOLDER}、こんにちは。", "衣装を着ました。", "よろしくお願いします。"),
-    )
-
-    await _adapter(client).render(
-        presentation,
-        teacher_name=_TEACHER,
-        performer_reference=_PORTRAIT_PNG,
-        costume_reference=_COSTUME,
-        school_branding=SchoolBranding(student.school),
-    )
-
-    prompt = edit.call_args.kwargs["prompt"]
-    assert "Arona from image 1" in prompt
-    assert "light blue bob and floating blue halo" in prompt
-    if guidance is not None:
-        assert guidance in prompt
-    else:
-        assert "floppy fabric dog ears" not in prompt
 
 
 @pytest.mark.asyncio
