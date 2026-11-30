@@ -18,9 +18,62 @@ env:
   SSL_CERT_DIR: /etc/ssl/certs
 
 jobs:
+  probe-typescript-es2026:
+    name: probe-typescript-es2026
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      state: ${{ steps.probe.outputs.state }}
+      version: ${{ steps.probe.outputs.version }}
+    steps:
+      - name: Verify hosted runner trust before checkout
+        working-directory: ${{ runner.temp }}
+        run: |
+          dpkg-query --show --showformat='Hosted CA package: ${Version}\n' ca-certificates
+          python3 - <<'PY_TLS'
+          import hashlib
+          import pathlib
+          import re
+          import ssl
+          denied = {
+              "86a1ecba089c4a8d3bbe2734c612ba341d813e043cf9e8a862cd5c57a36bbe6b",
+              "d7a7a0fb5d7e2731d771e9484ebcdef71d5f0c3e0a2948782bc83ee0ea699ef4",
+              "7dd78d5f4f13459a83dff9abbba62edbaf6f2d102bf257fd712f4d9f2746ed8d",
+              "f2edaaff3d9b701fb4d14c9f285f8c0bad90fc3bcc1fa07d47f4718edaba34a5",
+          }
+          bundle = "/etc/ssl/certs/ca-certificates.crt"
+          if not ssl.create_default_context(cafile=bundle).get_ca_certs():
+              raise SystemExit("system CA store is empty; refusing checkout")
+          paths = [pathlib.Path(bundle)]
+          paths.extend(path for path in pathlib.Path("/etc/ssl/certs").iterdir() if path.is_file())
+          for path in paths:
+              for pem in re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", path.read_text(), re.S):
+                  if hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest() in denied:
+                      raise SystemExit("system CA update still trusts an incident root; refusing checkout")
+          print("System CA distrust verified before checkout")
+          PY_TLS
+      - name: Check out the default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure the incident TLS trust policy
+        uses: ./.github/actions/configure-tls
+      - name: Set up the pinned Node.js runtime
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Compile the ES2026 probe with the latest stable TypeScript
+        id: probe
+        run: python3 -m tools.check_typescript_es2026 probe >> "${GITHUB_OUTPUT}"
+
   check-release-tools:
     name: check-release-tools
-    if: github.ref == 'refs/heads/main'
+    needs: probe-typescript-es2026
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -63,18 +116,37 @@ jobs:
         id: audit
         env:
           GH_TOKEN: ${{ github.token }}
+          TYPESCRIPT_STATE: ${{ needs.probe-typescript-es2026.result == 'success' && needs.probe-typescript-es2026.outputs.state || '' }}
+          TYPESCRIPT_VERSION: ${{ needs.probe-typescript-es2026.outputs.version }}
         run: |
           python tools/check_tool_versions.py validate .github/tool-versions.json
           status=0
           python tools/check_tool_versions.py latest .github/tool-versions.json \
             --report "${RUNNER_TEMP}/tool-versions.md" || status=$?
-          echo "status=${status}" >> "${GITHUB_OUTPUT}"
           test -f "${RUNNER_TEMP}/tool-versions.md"
+          typescript_status=0
+          python3 -m tools.check_typescript_es2026 report \
+            --state "${TYPESCRIPT_STATE}" --version "${TYPESCRIPT_VERSION}" \
+            --issue-report "${RUNNER_TEMP}/tool-versions.md" \
+            > "${RUNNER_TEMP}/typescript-es2026.md" || typescript_status=$?
+          if [ "${typescript_status}" = 1 ] && [ "${status}" = 0 ]; then
+            status=1
+          fi
+          echo "status=${status}" >> "${GITHUB_OUTPUT}"
+          echo "typescript_status=${typescript_status}" >> "${GITHUB_OUTPUT}"
           cat "${RUNNER_TEMP}/tool-versions.md" >> "${GITHUB_STEP_SUMMARY}"
+          if [ "${typescript_status}" = 0 ]; then
+            printf '\n' >> "${GITHUB_STEP_SUMMARY}"
+            cat "${RUNNER_TEMP}/typescript-es2026.md" >> "${GITHUB_STEP_SUMMARY}"
+          elif [ "${typescript_status}" != 1 ]; then
+            printf '\nTypeScript ES2026 は未確認です。安定版の取得・型検査結果を確認してください。\n' \
+              >> "${GITHUB_STEP_SUMMARY}"
+          fi
       - name: Maintain one actionable update issue
         env:
           GH_TOKEN: ${{ github.token }}
           AUDIT_STATUS: ${{ steps.audit.outputs.status }}
+          TYPESCRIPT_STATUS: ${{ steps.audit.outputs.typescript_status }}
         run: |
           gh api --paginate --slurp \
             "repos/${GITHUB_REPOSITORY}/issues?state=open&per_page=100" \
@@ -86,7 +158,7 @@ jobs:
           test "$(jq 'length' <<< "${issues}")" -le 1
           issue=$(jq --raw-output '.[0].number // empty' <<< "${issues}")
           if [ "${AUDIT_STATUS}" = 0 ]; then
-            if [ -n "${issue}" ]; then
+            if [ -n "${issue}" ] && [ "${TYPESCRIPT_STATUS}" = 0 ]; then
               gh issue close "${issue}" --repo "${GITHUB_REPOSITORY}" --reason completed
             fi
           elif [ "${AUDIT_STATUS}" = 1 ] || [ "${AUDIT_STATUS}" = 2 ]; then
@@ -107,4 +179,5 @@ jobs:
       - name: Preserve the update or lookup-failure signal
         env:
           AUDIT_STATUS: ${{ steps.audit.outputs.status }}
-        run: test "${AUDIT_STATUS}" = 0
+          TYPESCRIPT_STATUS: ${{ steps.audit.outputs.typescript_status }}
+        run: test "${AUDIT_STATUS}" = 0 && test "${TYPESCRIPT_STATUS}" = 0
