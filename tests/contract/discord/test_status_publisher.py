@@ -104,6 +104,134 @@ async def test_create_uses_bot_auth_nonce_dedup_and_no_mentions() -> None:
 
 
 @pytest.mark.asyncio
+async def test_create_reply_targets_starter_without_pinging_its_author() -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url.path == f"/api/v10/channels/{CHANNEL_ID}/messages"
+        payload = json.loads(request.content)
+        assert payload == {
+            "content": CONTENT,
+            "nonce": NONCE,
+            "enforce_nonce": True,
+            "allowed_mentions": {"parse": [], "replied_user": False},
+            "message_reference": {
+                "message_id": "300",
+                "channel_id": CHANNEL_ID,
+                "fail_if_not_exists": True,
+            },
+        }
+        return httpx.Response(
+            200,
+            json={
+                **message(),
+                "type": 19,
+                "message_reference": payload["message_reference"],
+            },
+        )
+
+    result = await gateway_with(respond).create_reply(
+        channel_id=CHANNEL_ID,
+        reply_to_message_id="300",
+        content=CONTENT,
+        nonce=NONCE,
+    )
+    assert result.reply_to_message_id == "300"
+
+
+@pytest.mark.asyncio
+async def test_create_reply_with_wrong_response_reference_is_ambiguous() -> None:
+    def respond(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                **message(),
+                "type": 19,
+                "message_reference": {"message_id": "301"},
+            },
+        )
+
+    with pytest.raises(StatusWriteAmbiguous):
+        await gateway_with(respond).create_reply(
+            channel_id=CHANNEL_ID,
+            reply_to_message_id="300",
+            content=CONTENT,
+            nonce=NONCE,
+        )
+
+
+@pytest.mark.asyncio
+async def test_reply_history_matches_bot_channel_anchor_and_exact_text_without_nonce() -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.url.params["after"] == "300"
+        ref = {"type": 19, "message_reference": {"message_id": "300", "channel_id": CHANNEL_ID}}
+        return httpx.Response(
+            200,
+            json=[
+                {**message("502", nonce=None), **ref},
+                {**message("501", nonce=None), **ref, "channel_id": "103"},
+                {**message("500", content=f"{CONTENT}!"), **ref},
+                {**message("499", author_id="210"), **ref},
+                {**message("498"), **ref, "message_reference": {"message_id": "301"}},
+                {**message("497"), **ref, "type": 0},
+                {**message("496"), **ref, "message_reference": {"message_id": "300", "type": 1}},
+                message("495"),
+            ],
+        )
+
+    result = await gateway_with(respond).find_reply(
+        channel_id=CHANNEL_ID,
+        author_id=AUTHOR_ID,
+        reply_to_message_id="300",
+        content=CONTENT,
+    )
+    assert result is not None and result.message_id == "502"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("already_absent", [False, True])
+async def test_deleting_own_message_converges_after_lost_response(already_absent: bool) -> None:
+    methods: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == f"/api/v10/channels/{CHANNEL_ID}/messages/500"
+        methods.append(request.method)
+        if request.method == "GET":
+            return httpx.Response(200, json=message())
+        if already_absent:
+            return httpx.Response(404, json={"code": 10008})
+        return httpx.Response(204)
+
+    await gateway_with(respond).delete_own_message(channel_id=CHANNEL_ID, message_id="500")
+    assert methods == ["GET", "DELETE"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status, code", [(404, 10003), (403, 50013), (429, 0)])
+async def test_delete_errors_other_than_unknown_message_are_propagated(
+    status: int, code: int
+) -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json=message())
+        return httpx.Response(status, json={"code": code, "retry_after": 1})
+
+    with pytest.raises(StatusDeliveryError) as error:
+        await gateway_with(respond).delete_own_message(channel_id=CHANNEL_ID, message_id="500")
+    assert error.value.retryable == (status == 429)
+
+
+@pytest.mark.asyncio
+async def test_delete_checks_owner_even_when_bot_has_guild_permissions() -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        return httpx.Response(200, json=message(author_id="201"))
+
+    with pytest.raises(StatusDeliveryError) as error:
+        await gateway_with(respond).delete_own_message(channel_id=CHANNEL_ID, message_id="500")
+    assert error.value.code is StatusDeliveryErrorCode.CONFLICT
+
+
+@pytest.mark.asyncio
 async def test_create_and_edit_round_trip_a_record_link_button() -> None:
     button = DiscordStatusButton("button-id", "更問する")
     requests: list[httpx.Request] = []

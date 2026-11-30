@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import cast
 
@@ -145,6 +145,50 @@ class DiscordRestStatusGateway:
             checkpoint,
         )
 
+    async def create_reply(
+        self, *, channel_id: str, reply_to_message_id: str, content: str, nonce: str
+    ) -> DiscordStatusMessage:
+        _require_snowflake(reply_to_message_id, label="reply target ID")
+        return await asyncio.to_thread(
+            self._create_message, channel_id, content, nonce, None, reply_to_message_id
+        )
+
+    async def find_reply(
+        self, *, channel_id: str, author_id: str, reply_to_message_id: str, content: str
+    ) -> DiscordStatusMessage | None:
+        return await asyncio.to_thread(
+            self._find_in_history,
+            channel_id,
+            author_id,
+            reply_to_message_id,
+            None,
+            lambda message: (
+                message.reply_to_message_id == reply_to_message_id and message.content == content
+            ),
+        )
+
+    async def delete_own_message(self, *, channel_id: str, message_id: str) -> None:
+        await asyncio.to_thread(self._delete_own_message, channel_id, message_id)
+
+    def _delete_own_message(self, channel_id: str, message_id: str) -> None:
+        try:
+            message = self._fetch_message(channel_id, message_id)
+            if (
+                message.author_id != self._current_bot_user_id()
+                or message.message_id != message_id
+                or message.channel_id != channel_id
+            ):
+                raise _permanent_error(StatusDeliveryErrorCode.CONFLICT)
+            self._request_json(
+                "DELETE",
+                f"/channels/{channel_id}/messages/{message_id}",
+                message_missing=True,
+                write_may_succeed=True,
+            )
+        except StatusMessageMissing:
+            # A previous DELETE can succeed before its response reaches us.
+            return
+
     async def create_message(
         self,
         *,
@@ -185,16 +229,46 @@ class DiscordRestStatusGateway:
         after_message_id: str,
         checkpoint: StatusHistoryCheckpoint | None,
     ) -> DiscordStatusMessage | None:
-        _require_snowflake(channel_id, label="channel ID")
-        _require_snowflake(author_id, label="author ID")
-        _require_snowflake(after_message_id, label="history lower-bound ID")
         if not nonce or len(nonce) > 25:
             raise ValueError("Discord status nonce must contain 1-25 characters")
         if not operation_marker or len(operation_marker) > 64:
             raise ValueError("Discord status operation marker must contain 1-64 characters")
+        return self._find_in_history(
+            channel_id,
+            author_id,
+            after_message_id,
+            checkpoint,
+            lambda message: (
+                message.nonce == nonce
+                or (
+                    message.nonce is None
+                    and has_exact_status_publication_marker(message.content, operation_marker)
+                )
+            ),
+        )
+
+    def _find_in_history(
+        self,
+        channel_id: str,
+        author_id: str,
+        after_message_id: str,
+        checkpoint: StatusHistoryCheckpoint | None,
+        match_identity: Callable[[DiscordStatusMessage], bool],
+    ) -> DiscordStatusMessage | None:
+        _require_snowflake(channel_id, label="channel ID")
+        _require_snowflake(author_id, label="author ID")
+        _require_snowflake(after_message_id, label="history lower-bound ID")
         if author_id != self._current_bot_user_id():
             raise _permanent_error(StatusDeliveryErrorCode.CONFLICT)
         self._require_status_permissions(channel_id, author_id)
+
+        def matches(message: DiscordStatusMessage) -> bool:
+            return (
+                message.author_id == author_id
+                and message.channel_id == channel_id
+                and match_identity(message)
+            )
+
         lower_bound = int(after_message_id)
         if checkpoint is not None:
             _validate_checkpoint(checkpoint, lower_bound=lower_bound)
@@ -214,9 +288,7 @@ class DiscordRestStatusGateway:
             match = _history_match(
                 messages,
                 lower_bound=lower_bound,
-                author_id=author_id,
-                nonce=nonce,
-                operation_marker=operation_marker,
+                matches=matches,
             )
             if match is not None:
                 return match
@@ -234,9 +306,7 @@ class DiscordRestStatusGateway:
 
         checkpoint, match, pages_remaining, stable = self._stabilize_history_head(
             channel_id=channel_id,
-            author_id=author_id,
-            nonce=nonce,
-            operation_marker=operation_marker,
+            matches=matches,
             checkpoint=checkpoint,
             pages_remaining=pages_remaining,
         )
@@ -267,9 +337,7 @@ class DiscordRestStatusGateway:
             match = _history_match(
                 messages,
                 lower_bound=lower_bound,
-                author_id=author_id,
-                nonce=nonce,
-                operation_marker=operation_marker,
+                matches=matches,
             )
             if match is not None:
                 return match
@@ -292,9 +360,7 @@ class DiscordRestStatusGateway:
 
         checkpoint, match, _, stable = self._stabilize_history_head(
             channel_id=channel_id,
-            author_id=author_id,
-            nonce=nonce,
-            operation_marker=operation_marker,
+            matches=matches,
             checkpoint=checkpoint,
             pages_remaining=pages_remaining,
         )
@@ -316,9 +382,7 @@ class DiscordRestStatusGateway:
         self,
         *,
         channel_id: str,
-        author_id: str,
-        nonce: str,
-        operation_marker: str,
+        matches: Callable[[DiscordStatusMessage], bool],
         checkpoint: StatusHistoryCheckpoint,
         pages_remaining: int,
     ) -> tuple[StatusHistoryCheckpoint, DiscordStatusMessage | None, int, bool]:
@@ -340,9 +404,7 @@ class DiscordRestStatusGateway:
                 match = _history_match(
                     messages,
                     lower_bound=verified_head,
-                    author_id=author_id,
-                    nonce=nonce,
-                    operation_marker=operation_marker,
+                    matches=matches,
                 )
                 if match is not None:
                     return checkpoint, match, pages_remaining, True
@@ -385,9 +447,7 @@ class DiscordRestStatusGateway:
                     if verified_head < int(message.message_id) <= int(gap_upper)
                 ),
                 lower_bound=verified_head,
-                author_id=author_id,
-                nonce=nonce,
-                operation_marker=operation_marker,
+                matches=matches,
             )
             if match is not None:
                 return checkpoint, match, pages_remaining, True
@@ -513,29 +573,48 @@ class DiscordRestStatusGateway:
         content: str,
         nonce: str,
         button: DiscordStatusButton | None,
+        reply_to_message_id: str | None = None,
     ) -> DiscordStatusMessage:
         _require_snowflake(channel_id, label="channel ID")
         if not content or len(content) > 2_000:
             raise ValueError("Discord status content must contain 1-2000 characters")
         if not nonce or len(nonce) > 25:
             raise ValueError("Discord status nonce must contain 1-25 characters")
-        self._require_status_permissions(channel_id, self._current_bot_user_id())
+        bot_id = self._current_bot_user_id()
+        self._require_status_permissions(channel_id, bot_id)
+        payload = {
+            "content": content,
+            "nonce": nonce,
+            "enforce_nonce": True,
+            "allowed_mentions": {"parse": []},
+            **_button_payload(button),
+        }
+        if reply_to_message_id is not None:
+            payload["allowed_mentions"] = {"parse": [], "replied_user": False}
+            payload["message_reference"] = {
+                "message_id": reply_to_message_id,
+                "channel_id": channel_id,
+                "fail_if_not_exists": True,
+            }
         raw = self._request_json(
             "POST",
             f"/channels/{channel_id}/messages",
-            json={
-                "content": content,
-                "nonce": nonce,
-                "enforce_nonce": True,
-                "allowed_mentions": {"parse": []},
-                **_button_payload(button),
-            },
+            json=payload,
             write_may_succeed=True,
         )
         try:
-            return _parse_message(raw)
+            message = _parse_message(raw)
         except StatusDeliveryError:
             raise StatusWriteAmbiguous() from None
+        if reply_to_message_id is not None and (
+            message.reply_to_message_id != reply_to_message_id
+            or message.author_id != bot_id
+            or message.channel_id != channel_id
+            or message.content != content
+            or (message.nonce is not None and message.nonce != nonce)
+        ):
+            raise StatusWriteAmbiguous(StatusDeliveryErrorCode.CONFLICT)
+        return message
 
     def _edit_message(
         self,
@@ -639,6 +718,10 @@ class DiscordRestStatusGateway:
             raise StatusMessageMissing from None
         if not 200 <= response.status_code < 300:
             raise _permanent_error() from None
+        if method == "DELETE":
+            if response.status_code != 204:
+                raise StatusWriteAmbiguous()
+            return None
         try:
             return response.json()
         except ValueError:
@@ -839,6 +922,17 @@ def _parse_message(value: object) -> DiscordStatusMessage:
         raise _permanent_error()
     if nonce is not None and not isinstance(nonce, str | int):
         raise _permanent_error()
+    reference = value.get("message_reference")
+    reply_target = None
+    if (
+        value.get("type") == 19  # Discord REPLY
+        and isinstance(reference, Mapping)
+        and reference.get("type", 0) == 0
+        and reference.get("channel_id", channel_id) == channel_id
+    ):
+        target = reference.get("message_id")
+        if isinstance(target, str):
+            reply_target = target
     try:
         return DiscordStatusMessage(
             message_id=message_id,
@@ -847,6 +941,7 @@ def _parse_message(value: object) -> DiscordStatusMessage:
             content=content,
             nonce=None if nonce is None else str(nonce),
             buttons=_parse_buttons(value.get("components")),
+            reply_to_message_id=reply_target,
         )
     except ValueError:
         raise _permanent_error() from None
@@ -905,26 +1000,17 @@ def _history_match(
     messages: tuple[DiscordStatusMessage, ...],
     *,
     lower_bound: int,
-    author_id: str,
-    nonce: str,
-    operation_marker: str,
+    matches: Callable[[DiscordStatusMessage], bool],
 ) -> DiscordStatusMessage | None:
-    matched = tuple(
-        message
-        for message in messages
-        if int(message.message_id) > lower_bound
-        and message.author_id == author_id
-        and (
-            message.nonce == nonce
-            or (
-                message.nonce is None
-                and has_exact_status_publication_marker(message.content, operation_marker)
-            )
-        )
+    return min(
+        (
+            message
+            for message in messages
+            if int(message.message_id) > lower_bound and matches(message)
+        ),
+        key=lambda item: int(item.message_id),
+        default=None,
     )
-    if not matched:
-        return None
-    return min(matched, key=lambda item: int(item.message_id))
 
 
 def _history_page_bounds(

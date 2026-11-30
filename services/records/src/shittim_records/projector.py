@@ -78,11 +78,11 @@ class ProjectorService:
         self, partition_key: str, *, now: datetime, last_art_attempt: bool = False
     ) -> ProjectionResult:
         projection, snapshot = self._prepare_partition(partition_key, now=now)
-        if (
+        illustration_eligible = (
             self._illustration_start is not None
             and snapshot.state.updated_at >= self._illustration_start
-            and not self._archive.is_published(projection)
-        ):
+        )
+        if illustration_eligible and not self._archive.is_published(projection):
             if self._illustrate is None:
                 # A live event is durably handed to SQS. The historical backfill shares
                 # the cutoff, so it cannot race a live record into the public index.
@@ -130,6 +130,7 @@ class ProjectorService:
                 record_id=projection.record_id,
                 source_fingerprint=projection.source_fingerprint,
                 now=now,
+                clear_preparation=illustration_eligible,
             )
         return ProjectionResult(created=created)
 

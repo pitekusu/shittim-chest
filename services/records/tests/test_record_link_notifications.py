@@ -9,6 +9,10 @@ import pytest
 from shittim_chest.application.status_publication import (
     DiscordStatusButton,
     DiscordStatusMessage,
+    StatusDeliveryErrorCode,
+    StatusHistoryCheckpoint,
+    StatusHistoryProgress,
+    StatusMessageMissing,
     has_exact_status_publication_marker,
 )
 from tests.factories import NOW, completed_snapshot, presentation
@@ -27,6 +31,8 @@ GUILD_ID = "1" * 18
 CHANNEL_ID = "2" * 18
 STARTER_MESSAGE_ID = "3" * 18
 THREAD_ID = "4" * 18
+PREPARATION_ID = "7" * 18
+PREPARATION_CONTENT = "Web公開の準備中です。1分程度かかります。"
 
 
 class FakeStore:
@@ -34,6 +40,27 @@ class FakeStore:
         self.receipt = receipt
         self.attempted = 0
         self.sent = 0
+        self.preparation_id: str | None = None
+
+    def load_preparation_message(self, *, record_id: str, source_fingerprint: str) -> str | None:
+        assert record_id == PROJECTION.record_id
+        assert source_fingerprint == PROJECTION.source_fingerprint
+        return self.preparation_id
+
+    def remember_preparation_message(
+        self, *, record_id: str, source_fingerprint: str, message_id: str
+    ) -> None:
+        assert record_id == PROJECTION.record_id
+        assert source_fingerprint == PROJECTION.source_fingerprint
+        self.preparation_id = message_id
+
+    def clear_preparation_message(
+        self, *, record_id: str, source_fingerprint: str, message_id: str
+    ) -> None:
+        assert record_id == PROJECTION.record_id
+        assert source_fingerprint == PROJECTION.source_fingerprint
+        assert self.preparation_id == message_id
+        self.preparation_id = None
 
     def load(
         self,
@@ -86,6 +113,10 @@ class FakeGateway:
         self.find_calls: list[dict[str, object]] = []
         self.create_calls: list[dict[str, object]] = []
         self.edit_calls: list[dict[str, object]] = []
+        self.preparation: DiscordStatusMessage | None = None
+        self.preparation_history_incomplete = False
+        self.preparation_history_lookups = 0
+        self.events: list[str] = []
 
     async def current_bot_user_id(self) -> str:
         return BOT_ID
@@ -104,13 +135,49 @@ class FakeGateway:
         return message
 
     async def create_message(self, **kwargs: object) -> DiscordStatusMessage:
+        self.events.append("result")
         self.create_calls.append(kwargs)
         if self.fail_create:
             raise RuntimeError("Discord unavailable")
         return self._message(kwargs)
 
-    async def fetch_message(self, **_kwargs: object) -> DiscordStatusMessage:
-        raise AssertionError("record-link delivery does not fetch by message ID")
+    async def create_reply(self, **kwargs: object) -> DiscordStatusMessage:
+        self.events.append("preparation")
+        assert kwargs["channel_id"] == CHANNEL_ID
+        assert kwargs["reply_to_message_id"] == STARTER_MESSAGE_ID
+        assert kwargs["content"] == PREPARATION_CONTENT
+        self.preparation = replace(
+            self._message(kwargs),
+            message_id=PREPARATION_ID,
+            reply_to_message_id=STARTER_MESSAGE_ID,
+        )
+        return self.preparation
+
+    async def find_reply(self, **kwargs: object) -> DiscordStatusMessage | None:
+        self.preparation_history_lookups += 1
+        assert kwargs == {
+            "channel_id": CHANNEL_ID,
+            "author_id": BOT_ID,
+            "reply_to_message_id": STARTER_MESSAGE_ID,
+            "content": PREPARATION_CONTENT,
+        }
+        if self.preparation_history_incomplete:
+            raise StatusHistoryProgress(
+                StatusDeliveryErrorCode.UNAVAILABLE,
+                checkpoint=StatusHistoryCheckpoint(history_verified_head_message_id=MESSAGE_ID),
+            )
+        return None if self.preparation is None else replace(self.preparation, nonce=None)
+
+    async def delete_own_message(self, *, channel_id: str, message_id: str) -> None:
+        assert channel_id == CHANNEL_ID and message_id == PREPARATION_ID
+        self.events.append("delete")
+        self.preparation = None
+
+    async def fetch_message(self, *, channel_id: str, message_id: str) -> DiscordStatusMessage:
+        assert channel_id == CHANNEL_ID and message_id == PREPARATION_ID
+        if self.preparation is None:
+            raise StatusMessageMissing
+        return replace(self.preparation, nonce=None)
 
     async def edit_message(self, **kwargs: object) -> DiscordStatusMessage:
         self.edit_calls.append(kwargs)
@@ -181,13 +248,93 @@ def service(
     )
 
 
-def publish(value: RecordLinkNotificationService) -> None:
+def publish(value: RecordLinkNotificationService, *, clear_preparation: bool = False) -> None:
     value.publish(
         snapshot=SNAPSHOT,
         record_id=PROJECTION.record_id,
         source_fingerprint=PROJECTION.source_fingerprint,
         now=NOW,
+        clear_preparation=clear_preparation,
     )
+
+
+def announce_preparation(value: RecordLinkNotificationService) -> None:
+    value.announce_preparation(
+        snapshot=SNAPSHOT,
+        record_id=PROJECTION.record_id,
+        source_fingerprint=PROJECTION.source_fingerprint,
+    )
+
+
+@pytest.mark.parametrize("receipt_stored", [True, False])
+def test_preparation_reply_stays_until_publication_then_is_deleted_before_result(
+    receipt_stored: bool,
+) -> None:
+    store = FakeStore(None)
+    gateway = FakeGateway()
+    notifications = service(store, gateway, follow_ups_enabled=True)
+
+    announce_preparation(notifications)
+    publish(notifications, clear_preparation=True)
+    assert gateway.events == ["preparation"]
+    if not receipt_stored:
+        store.preparation_id = None
+    gateway.preparation_history_incomplete = receipt_stored
+
+    store.receipt = receipt()
+    publish(notifications, clear_preparation=True)
+    publish(notifications, clear_preparation=True)
+    assert gateway.events == ["preparation", "delete", "result"]
+    button = gateway.create_calls[0]["button"]
+    assert isinstance(button, DiscordStatusButton)
+    assert button.label == "更問する"
+    assert store.sent == 1
+    assert store.preparation_id is None
+    assert gateway.preparation_history_lookups == int(not receipt_stored)
+
+
+def test_retry_delivers_result_after_preparation_was_already_deleted() -> None:
+    store = FakeStore(receipt())
+    gateway = FakeGateway(fail_create=True)
+    notifications = service(store, gateway)
+    announce_preparation(notifications)
+
+    with pytest.raises(RuntimeError, match="Discord unavailable"):
+        publish(notifications, clear_preparation=True)
+
+    gateway.fail_create = False
+    publish(notifications, clear_preparation=True)
+
+    assert gateway.events == ["preparation", "delete", "result", "result"]
+    assert store.sent == 1
+
+
+def test_incomplete_history_without_reply_id_still_delivers_result(caplog) -> None:
+    store = FakeStore(receipt())
+    gateway = FakeGateway()
+    gateway.preparation_history_incomplete = True
+
+    publish(service(store, gateway), clear_preparation=True)
+
+    assert gateway.events == ["result"]
+    assert store.sent == 1
+    assert "record_preparation_history_incomplete" in caplog.text
+
+
+def test_already_gone_reply_with_known_id_does_not_require_history() -> None:
+    store = FakeStore(receipt())
+    gateway = FakeGateway()
+    notifications = service(store, gateway)
+    announce_preparation(notifications)
+    gateway.preparation = None
+    gateway.preparation_history_incomplete = True
+
+    publish(notifications, clear_preparation=True)
+
+    assert gateway.events == ["preparation", "result"]
+    assert gateway.preparation_history_lookups == 0
+    assert store.preparation_id is None
+    assert store.sent == 1
 
 
 def test_first_attempt_posts_to_parent_chat_after_marking_attempted() -> None:
