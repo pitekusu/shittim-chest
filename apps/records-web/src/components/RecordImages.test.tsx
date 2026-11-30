@@ -66,7 +66,9 @@ describe("record images", () => {
     }));
     renderRoute(<RecordDocument record={{ ...recordDetail(), attachments: images }} />);
     const question = screen.getByRole("heading", { level: 1 });
-    const region = within(question.parentElement!).getByRole("region", { name: "添付画像 3枚" });
+    const region = within(question.closest("header")!).getByRole("region", {
+      name: "添付画像 3枚",
+    });
     expect(within(region).getAllByRole("button")).toHaveLength(3);
     const trigger = within(region).getByRole("button", { name: "添付画像 3を拡大" });
     expect(trigger).toHaveAttribute("aria-haspopup", "dialog");

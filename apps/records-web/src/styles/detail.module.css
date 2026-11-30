@@ -342,7 +342,7 @@
 
 .opinionCard p,
 .voteCard p,
-.decisionText,
+.decisionText p,
 .decisionColumns li {
   line-height: 1.85;
   white-space: pre-wrap;
@@ -765,6 +765,7 @@
   .opinionCard {
     display: grid;
     grid-row: span 3;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: subgrid;
   }
 }
