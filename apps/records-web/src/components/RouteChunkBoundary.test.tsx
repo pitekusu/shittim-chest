@@ -78,13 +78,8 @@ describe("RouteChunkBoundary", () => {
 
 describe("RouteLoadingFallback", () => {
   it("keeps the shell responsive while a lazy route module resolves", async () => {
-    let resolveRoute: ((module: { default: () => React.JSX.Element }) => void) | undefined;
-    const LazyRoute = lazy(
-      () =>
-        new Promise<{ default: () => React.JSX.Element }>((resolve) => {
-          resolveRoute = resolve;
-        }),
-    );
+    const route = Promise.withResolvers<{ default: () => React.JSX.Element }>();
+    const LazyRoute = lazy(() => route.promise);
 
     render(
       <RouteChunkBoundary>
@@ -99,7 +94,7 @@ describe("RouteLoadingFallback", () => {
     expect(loading).toHaveAttribute("aria-live", "polite");
 
     await act(async () => {
-      resolveRoute?.({ default: () => <h1>遅延読み込み済み</h1> });
+      route.resolve({ default: () => <h1>遅延読み込み済み</h1> });
     });
 
     expect(screen.getByRole("heading", { name: "遅延読み込み済み" })).toBeInTheDocument();
@@ -107,13 +102,8 @@ describe("RouteLoadingFallback", () => {
   });
 
   it("keeps Layout mounted while a route resolves and then focuses its heading", async () => {
-    let resolveRoute: ((module: { default: () => React.JSX.Element }) => void) | undefined;
-    const LazyRoute = lazy(
-      () =>
-        new Promise<{ default: () => React.JSX.Element }>((resolve) => {
-          resolveRoute = resolve;
-        }),
-    );
+    const route = Promise.withResolvers<{ default: () => React.JSX.Element }>();
+    const LazyRoute = lazy(() => route.promise);
 
     function Harness() {
       const location = useLocation();
@@ -155,7 +145,7 @@ describe("RouteLoadingFallback", () => {
     expect(screen.getByRole("complementary", { name: "主要ナビゲーション" })).toBe(sidebar);
 
     await act(async () => {
-      resolveRoute?.({
+      route.resolve({
         default: () => (
           <section data-route-motion-ready="" data-route-motion-terminal="">
             <h1 tabIndex={-1}>いろいろな記録</h1>

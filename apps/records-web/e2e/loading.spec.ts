@@ -7,10 +7,7 @@ test("session loading animates until ready and respects reduced motion", async (
 }, testInfo) => {
   if (isMobile) await page.setViewportSize({ width: 320, height: 740 });
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
-  let releaseSession!: () => void;
-  const sessionReady = new Promise<void>((resolve) => {
-    releaseSession = resolve;
-  });
+  const { promise: sessionReady, resolve: releaseSession } = Promise.withResolvers<void>();
   await page.route("**/api/v1/session?*", async (route) => {
     await sessionReady;
     await route.fulfill({

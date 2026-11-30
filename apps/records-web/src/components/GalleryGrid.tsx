@@ -460,9 +460,11 @@ export function GalleryGrid({
       result.push(
         entries
           .slice(index, index + galleryThumbnailBatchSize)
+          .values()
           .map(entryCard)
           .filter((card) => card?.thumbnailReady)
           .map((card) => card.cardId)
+          .toArray()
           .sort(),
       );
     }
@@ -475,9 +477,11 @@ export function GalleryGrid({
     activeBatches.add(Math.floor(cells.start / galleryThumbnailBatchSize));
     activeBatches.add(Math.floor((cells.end - 1) / galleryThumbnailBatchSize));
   }
-  const requestedBatches = [...activeBatches]
+  const requestedBatches = activeBatches
+    .values()
     .map((batchIndex) => batches[batchIndex] ?? [])
-    .filter((batch) => batch.length > 0);
+    .filter((batch) => batch.length > 0)
+    .toArray();
   const thumbnailQueries = useQueries({
     queries: requestedBatches.map((batch) => galleryThumbnailsQuery(scope, batch)),
   });

@@ -470,10 +470,7 @@ describe("AdminPromptManager", () => {
   it("preserves edits made during a save and prevents a second in-flight write", async () => {
     const requests = installApi();
     const originalFetch = fetch;
-    let resolveSave!: () => void;
-    const saveGate = new Promise<void>((resolve) => {
-      resolveSave = resolve;
-    });
+    const { promise: saveGate, resolve: resolveSave } = Promise.withResolvers<void>();
     let writes = 0;
     vi.stubGlobal(
       "fetch",

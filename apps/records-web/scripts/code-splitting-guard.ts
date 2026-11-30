@@ -130,7 +130,7 @@ export function assertCodeSplittingModuleOwnership(chunks: readonly GuardChunk[]
     throw new Error("code_splitting_module_graph_unexpected_entry");
   }
   const initialClosures = entries.map((entry) => staticClosure(entry, chunksByFileName));
-  const initialClosure = new Set(initialClosures.flatMap((closure) => [...closure]));
+  const initialClosure = new Set(initialClosures.values().flatMap((closure) => closure));
   const routeClosures = new Map<string, Set<string>>();
 
   for (const [routeName, route] of Object.entries(ROUTES)) {

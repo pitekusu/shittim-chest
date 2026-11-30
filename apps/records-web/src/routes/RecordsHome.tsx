@@ -128,15 +128,14 @@ export default function RecordsHome({
       return;
     }
     if (pages.length === previousPageCount) return;
-    const addedRecordIds = pages
-      .slice(previousPageCount)
-      .flatMap((page) => page.items.map((record) => record.recordId));
-    if (addedRecordIds.length === 0) return;
-    setAppendMotionIds((current) => {
-      const next = new Set(current);
-      for (const recordId of addedRecordIds) next.add(recordId);
-      return next;
-    });
+    const addedRecordIds = new Set(
+      pages
+        .slice(previousPageCount)
+        .values()
+        .flatMap((page) => page.items.values().map((record) => record.recordId)),
+    );
+    if (addedRecordIds.size === 0) return;
+    setAppendMotionIds((current) => current.union(addedRecordIds));
   }, [records.data?.pages]);
 
   const consumeAppendMotion = useCallback((recordId: string) => {
@@ -177,9 +176,13 @@ export default function RecordsHome({
 
   const winnerOptions = useMemo<readonly AvatarSelectOption<ParticipantSlot | "">[]>(() => {
     const participants = new Map(
-      loadedRecords.flatMap((record) =>
-        record.participants.map((participant) => [participant.slot, participant] as const),
-      ),
+      loadedRecords
+        .values()
+        .flatMap((record) =>
+          record.participants
+            .values()
+            .map((participant) => [participant.slot, participant] as const),
+        ),
     );
     const defaults = {
       "participant-a": { displayName: "アロナ", fallbackVariant: "cyan" },
@@ -221,11 +224,10 @@ export default function RecordsHome({
   }, [criteriaReady, fetchNextPage, needsMore, records.isError, records.isFetching]);
 
   useLayoutEffect(() => {
-    const visibleRecordIds = new Set(visibleRecords.map((record) => record.recordId));
-    setAppendMotionIds((current) => {
-      if ([...current].every((recordId) => visibleRecordIds.has(recordId))) return current;
-      return new Set([...current].filter((recordId) => visibleRecordIds.has(recordId)));
-    });
+    const visibleRecordIds = new Set(visibleRecords.values().map((record) => record.recordId));
+    setAppendMotionIds((current) =>
+      current.isSubsetOf(visibleRecordIds) ? current : current.intersection(visibleRecordIds),
+    );
   }, [visibleRecords]);
 
   useEffect(() => {

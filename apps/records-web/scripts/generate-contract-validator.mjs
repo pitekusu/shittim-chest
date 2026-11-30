@@ -83,15 +83,11 @@ export function generateValidatorSources() {
 
 export function assertGeneratedValidatorCurrent() {
   const actualFilenames = new Set(readdirSync(generatedDirectoryUrl));
-  const missingFilenames = [...expectedOutputFilenames].filter(
-    (filename) => !actualFilenames.has(filename),
-  );
-  const unexpectedFilenames = [...actualFilenames].filter(
-    (filename) => !expectedOutputFilenames.has(filename),
-  );
-  if (missingFilenames.length > 0 || unexpectedFilenames.length > 0) {
+  const missingFilenames = expectedOutputFilenames.difference(actualFilenames);
+  const unexpectedFilenames = actualFilenames.difference(expectedOutputFilenames);
+  if (missingFilenames.size > 0 || unexpectedFilenames.size > 0) {
     throw new Error(
-      `Generated Records API validator file set differs: missing=${missingFilenames.join(",") || "none"} unexpected=${unexpectedFilenames.join(",") || "none"}; run pnpm run contracts:generate`,
+      `Generated Records API validator file set differs: missing=${[...missingFilenames].join(",") || "none"} unexpected=${[...unexpectedFilenames].join(",") || "none"}; run pnpm run contracts:generate`,
     );
   }
 

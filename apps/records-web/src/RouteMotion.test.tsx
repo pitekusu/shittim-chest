@@ -187,8 +187,9 @@ describe("routeMotionKind", () => {
 
 describe("BrandedRouteStage", () => {
   it("waits for a cached archive to refresh before restoring a record removed by that refresh", async () => {
-    const cached = listResponse();
-    const record = cached.items[0]!;
+    const fixture = listResponse();
+    const record = { ...fixture.items[0]!, questionPreview: "休日は(屋内)? [案]" };
+    const cached = { ...fixture, items: [record] };
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
     });
@@ -198,10 +199,7 @@ describe("BrandedRouteStage", () => {
       pages: [{ schemaVersion: 1, items: [record.requester], nextCursor: null }],
       pageParams: [undefined],
     });
-    let completeRefresh!: (value: Response) => void;
-    const refreshed = new Promise<Response>((resolve) => {
-      completeRefresh = resolve;
-    });
+    const { promise: refreshed, resolve: completeRefresh } = Promise.withResolvers<Response>();
     const fetchMock = vi.fn<typeof fetch>().mockReturnValue(refreshed);
     vi.stubGlobal("fetch", fetchMock);
     const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
@@ -215,7 +213,7 @@ describe("BrandedRouteStage", () => {
       </QueryClientProvider>,
     );
 
-    const recordLabel = new RegExp(`${record.questionPreview}.*記録を読む`);
+    const recordLabel = new RegExp(`${RegExp.escape(record.questionPreview)}.*記録を読む`, "u");
     fireEvent.click(await screen.findByRole("link", { name: recordLabel }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "議論詳細" })).toHaveFocus());
     await act(async () => {

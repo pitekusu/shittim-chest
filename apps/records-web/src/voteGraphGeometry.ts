@@ -234,8 +234,8 @@ export function createVoteRoutes(
   votes: RecordDetailResponse["votes"],
   layout: VoteGraphLayout,
 ): readonly VoteRoute[] {
-  return [...votes]
-    .sort(
+  return votes
+    .toSorted(
       (left, right) =>
         PARTICIPANT_SLOTS.indexOf(left.voter) - PARTICIPANT_SLOTS.indexOf(right.voter),
     )

@@ -40,21 +40,24 @@ for (const file of HTML_ENTRY_FILES) {
   if (scripts.length === 0 || scripts.some((name) => !byFile.has(name))) {
     throw new Error(`code_splitting_entry_chunk_mismatch: ${file}`);
   }
-  const actual = new Set(scripts.flatMap((name) => [...staticClosure(byFile.get(name), byFile)]));
+  const actual = new Set(
+    scripts.values().flatMap((name) => staticClosure(byFile.get(name), byFile)),
+  );
   const expected = staticClosure(matches[0], byFile);
   // Vite may inline a pure-import HTML entry into module tags and remove its proxy.
   // Compare every dependency with the actual emitted HTML rather than only its first tag.
   if (!actual.has(matches[0].fileName)) expected.delete(matches[0].fileName);
-  if (actual.size !== expected.size || [...expected].some((name) => !actual.has(name))) {
+  if (actual.size !== expected.size || !expected.isSubsetOf(actual)) {
     throw new Error(`code_splitting_entry_chunk_mismatch: ${file}`);
   }
   initialClosures.push(actual);
 }
 
 const initial = new Set(Iterator.concat(...initialClosures));
+const chunksByRoute = Map.groupBy(chunks, (chunk) => chunk.route);
 const routeClosures = new Map(
   expectedRoutes.map((route) => {
-    const matches = chunks.filter((chunk) => chunk.route === route);
+    const matches = chunksByRoute.get(route) ?? [];
     if (matches.length !== 1) throw new Error(`code_splitting_route_chunk_count: ${route}`);
     return [route, staticClosure(matches[0], byFile)];
   }),
@@ -84,7 +87,7 @@ const styles = new Map(
 
 const initialGzipBytes = Math.max(
   ...initialClosures.map((closure) =>
-    [...closure].reduce((total, fileName) => {
+    closure.values().reduce((total, fileName) => {
       const contents = javascript.get(fileName);
       if (!contents) throw new Error(`code_splitting_static_import_missing: ${fileName}`);
       return total + gzipSync(contents).byteLength;
@@ -98,15 +101,19 @@ if (initialGzipBytes >= maximumEntryGzipBytes) {
 }
 
 function cssClosure(closure) {
-  return new Set([...closure].flatMap((fileName) => byFile.get(fileName)?.css ?? []));
+  return new Set(closure.values().flatMap((fileName) => byFile.get(fileName)?.css ?? []));
 }
 
+const initialCss = cssClosure(initial);
+
 function assertExclusiveAssets(contents, marker, permittedRoutes, kind) {
-  const owners = [...contents]
+  const owners = contents
+    .entries()
     .filter(([, source]) => source.toString().includes(marker))
-    .map(([fileName]) => fileName);
+    .map(([fileName]) => fileName)
+    .toArray();
   if (owners.length === 0) throw new Error(`code_splitting_${kind}_marker_missing: ${marker}`);
-  const initialAssets = kind === "css" ? cssClosure(initial) : initial;
+  const initialAssets = kind === "css" ? initialCss : initial;
   for (const fileName of owners) {
     if (initialAssets.has(fileName))
       throw new Error(`code_splitting_${kind}_leaked_to_entry: ${marker}`);
@@ -144,9 +151,7 @@ assertExclusiveAssets(javascript, "/api/v1/admin/prompts", ["AdminPromptsPage"],
 assertExclusiveAssets(styles, "--admin-panel-marker", ["AdminPage", "AdminPromptsPage"], "css");
 
 for (const route of expectedRoutes) {
-  if (
-    [...cssClosure(routeClosures.get(route))].every((fileName) => cssClosure(initial).has(fileName))
-  ) {
+  if (cssClosure(routeClosures.get(route)).isSubsetOf(initialCss)) {
     throw new Error(`code_splitting_route_style_missing: ${route}`);
   }
 }
