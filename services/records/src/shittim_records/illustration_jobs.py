@@ -32,7 +32,9 @@ if TYPE_CHECKING:
     from shittim_records.memorial_adapters import ParticipantReferenceSource
 
     class PreparationAnnouncement(Protocol):
-        def __call__(self, *, snapshot: DebateSnapshot, record_id: str) -> None: ...
+        def __call__(
+            self, *, snapshot: DebateSnapshot, record_id: str, source_fingerprint: str
+        ) -> None: ...
 
 
 class IllustrationQueue:
@@ -112,7 +114,11 @@ class WinnerIllustrations:
             client, refs = self._provider
             if announce_preparation is not None:
                 try:
-                    announce_preparation(snapshot=snapshot, record_id=projection.record_id)
+                    announce_preparation(
+                        snapshot=snapshot,
+                        record_id=projection.record_id,
+                        source_fingerprint=projection.source_fingerprint,
+                    )
                 except Exception:
                     logging.getLogger(__name__).warning("record_preparation_notice_unavailable")
             image = render_winner_art(

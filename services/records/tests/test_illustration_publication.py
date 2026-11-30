@@ -180,7 +180,11 @@ def test_lost_upload_response_recovers_verified_version_without_second_notice_or
     assert recovered["size_bytes"] == 7 and recovered["key"] == upload["Key"]
     provider.assert_called_once()
     s3.put_object.assert_called_once()
-    announce.assert_called_once_with(snapshot=snapshot, record_id=projection.record_id)
+    announce.assert_called_once_with(
+        snapshot=snapshot,
+        record_id=projection.record_id,
+        source_fingerprint=projection.source_fingerprint,
+    )
     assert [call[0] for call in events.mock_calls] == ["claim", "announce", "generate", "claim"]
     assert ("record_preparation_notice_unavailable" in caplog.text) is notice_fails
     assert "private Discord response" not in caplog.text

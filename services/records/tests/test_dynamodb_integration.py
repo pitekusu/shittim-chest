@@ -32,7 +32,7 @@ from tests.test_momotalk import ROOM_ID, START, WEEK
 from tests.test_momotalk import snapshot as momotalk_snapshot
 from tests.test_momotalk_announcements import ready_room
 
-from shittim_records.adapters import ArchiveRepository
+from shittim_records.adapters import ArchiveRepository, ProjectionConflict
 from shittim_records.admin import AdminFailure, PromptRevisionSummary
 from shittim_records.admin_adapters import DynamoPromptAuditStore
 from shittim_records.archive import project_completed_debate
@@ -67,6 +67,42 @@ from shittim_records.ranking_adapters import DynamoRankingSnapshotStore, DynamoR
 from shittim_records.rankings import RankingService
 from shittim_records.read_adapters import DynamoRecordsReader
 from shittim_records.read_api import CursorCodec, RecordsReadService
+from shittim_records.record_link_adapters import DynamoRecordLinkNotificationStore
+
+
+def test_preparation_receipt_converges_without_overwriting_a_different_message(
+    dynamodb_client: DynamoDBClient,
+    table_names: tuple[str, str, str],
+) -> None:
+    _, _, table = table_names
+    store = DynamoRecordLinkNotificationStore(dynamodb_client, table)
+    record_id = "x" * 43
+    source = {"record_id": record_id, "source_fingerprint": "a" * 64}
+    other_source = {**source, "source_fingerprint": "b" * 64}
+    assert store.load_preparation_message(**source) is None
+    store.clear_preparation_message(**source, message_id="500")
+    store.remember_preparation_message(**source, message_id="500")
+    store.remember_preparation_message(**source, message_id="500")
+
+    for mismatched, message_id in ((source, "501"), (other_source, "500")):
+        with pytest.raises(ProjectionConflict):
+            store.remember_preparation_message(**mismatched, message_id=message_id)
+        with pytest.raises(ProjectionConflict):
+            store.clear_preparation_message(**mismatched, message_id=message_id)
+    assert store.load_preparation_message(**source) == "500"
+
+    store.clear_preparation_message(**source, message_id="500")
+    store.clear_preparation_message(**source, message_id="500")
+    assert store.load_preparation_message(**source) is None
+    with pytest.raises(ProjectionConflict):
+        store.remember_preparation_message(**source, message_id="500")
+    key = {"PK": "RECORD_LINK_NOTIFICATION", "SK": f"PREPARATION#{record_id}"}
+    item = dynamodb_client.get_item(TableName=table, Key=marshal_item(key), ConsistentRead=True)
+    assert unmarshal_item(item["Item"]) == {
+        **key,
+        "source_fingerprint": source["source_fingerprint"],
+    }
+    assert store.load(**source) is None
 
 
 def test_gallery_thumbnail_receipt_replaces_only_the_expected_source_once(

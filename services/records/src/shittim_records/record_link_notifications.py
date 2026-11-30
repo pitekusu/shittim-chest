@@ -19,6 +19,8 @@ from shittim_chest.application.status_publication import (
     DiscordStatusButton,
     DiscordStatusGateway,
     DiscordStatusMessage,
+    StatusHistoryProgress,
+    StatusMessageMissing,
 )
 
 from shittim_records.ogp import PREVIEW_PREPARATION_TIMEOUT_SECONDS
@@ -51,7 +53,7 @@ class RecordLinkNotificationReceipt:
 
 
 class RecordLinkNotificationStore(Protocol):
-    """Persist only delivery state; Discord identifiers stay in the source aggregate."""
+    """Keep delivery state and the temporary preparation reply ID in private storage."""
 
     def load(
         self,
@@ -74,6 +76,18 @@ class RecordLinkNotificationStore(Protocol):
         record_id: str,
         source_fingerprint: str,
         at: datetime,
+    ) -> None: ...
+
+    def load_preparation_message(
+        self, *, record_id: str, source_fingerprint: str
+    ) -> str | None: ...
+
+    def remember_preparation_message(
+        self, *, record_id: str, source_fingerprint: str, message_id: str
+    ) -> None: ...
+
+    def clear_preparation_message(
+        self, *, record_id: str, source_fingerprint: str, message_id: str
     ) -> None: ...
 
 
@@ -119,19 +133,28 @@ class RecordLinkNotificationService:
         self._preview_preparer = preview_preparer
         self._follow_ups_enabled = follow_ups_enabled
 
-    def announce_preparation(self, *, snapshot: DebateSnapshot, record_id: str) -> None:
+    def announce_preparation(
+        self, *, snapshot: DebateSnapshot, record_id: str, source_fingerprint: str
+    ) -> None:
         """Post a reply in the original channel before the paid image request."""
 
         _require_record_id(record_id)
         starter_message_id = snapshot.starter_message_id
         if starter_message_id is not None:
-            asyncio.run(self._announce_preparation(snapshot, record_id, starter_message_id))
+            message = asyncio.run(
+                self._announce_preparation(snapshot, record_id, starter_message_id)
+            )
+            self._store.remember_preparation_message(
+                record_id=record_id,
+                source_fingerprint=source_fingerprint,
+                message_id=message.message_id,
+            )
 
     async def _announce_preparation(
         self, snapshot: DebateSnapshot, record_id: str, starter_message_id: str
-    ) -> None:
+    ) -> DiscordStatusMessage:
         gateway = await self._gateway_factory.create(snapshot)
-        await gateway.create_reply(
+        return await gateway.create_reply(
             channel_id=snapshot.channel_id,
             reply_to_message_id=starter_message_id,
             content=_PREPARATION_MESSAGE,
@@ -214,26 +237,14 @@ class RecordLinkNotificationService:
                 # Optional preview failure must not affect Archive or link delivery.
                 logging.getLogger(__name__).warning("preview_preparation_unavailable")
         if clear_preparation:
-            preparation = await gateway.find_reply(
+            await self._remove_preparation(
+                gateway,
+                record_id=record_id,
+                source_fingerprint=source_fingerprint,
                 channel_id=snapshot.channel_id,
                 author_id=expected_author,
-                reply_to_message_id=snapshot.starter_message_id,
-                content=_PREPARATION_MESSAGE,
+                starter_message_id=snapshot.starter_message_id,
             )
-            if preparation is not None:
-                _validate_message(
-                    preparation,
-                    channel_id=snapshot.channel_id,
-                    author_id=expected_author,
-                    content=_PREPARATION_MESSAGE,
-                    nonce=_preparation_nonce(record_id),
-                )
-                if preparation.reply_to_message_id != snapshot.starter_message_id:
-                    raise ValueError("Discord preparation reply is inconsistent")
-                await gateway.delete_own_message(
-                    channel_id=snapshot.channel_id,
-                    message_id=preparation.message_id,
-                )
         if message is None:
             self._store.mark_attempted(
                 record_id=record_id,
@@ -276,6 +287,57 @@ class RecordLinkNotificationService:
             source_fingerprint=source_fingerprint,
             at=now,
         )
+
+    async def _remove_preparation(
+        self,
+        gateway: RecordLinkDiscordGateway,
+        *,
+        record_id: str,
+        source_fingerprint: str,
+        channel_id: str,
+        author_id: str,
+        starter_message_id: str,
+    ) -> None:
+        message_id = self._store.load_preparation_message(
+            record_id=record_id, source_fingerprint=source_fingerprint
+        )
+        if message_id is None:
+            try:
+                message = await gateway.find_reply(
+                    channel_id=channel_id,
+                    author_id=author_id,
+                    reply_to_message_id=starter_message_id,
+                    content=_PREPARATION_MESSAGE,
+                )
+            except StatusHistoryProgress:
+                # An ambiguous POST has no retained ID. A bounded scan may be
+                # inconclusive, but must not strand a published result in the DLQ.
+                logging.getLogger(__name__).warning("record_preparation_history_incomplete")
+                return
+        else:
+            try:
+                message = await gateway.fetch_message(channel_id=channel_id, message_id=message_id)
+            except StatusMessageMissing:
+                message = None
+            if message is not None and message.message_id != message_id:
+                raise ValueError("Discord preparation message ID is inconsistent")
+        if message is not None:
+            _validate_message(
+                message,
+                channel_id=channel_id,
+                author_id=author_id,
+                content=_PREPARATION_MESSAGE,
+                nonce=_preparation_nonce(record_id),
+            )
+            if message.reply_to_message_id != starter_message_id:
+                raise ValueError("Discord preparation reply is inconsistent")
+            await gateway.delete_own_message(channel_id=channel_id, message_id=message.message_id)
+        if message_id is not None:
+            self._store.clear_preparation_message(
+                record_id=record_id,
+                source_fingerprint=source_fingerprint,
+                message_id=message_id,
+            )
 
 
 def pending_record_link_notification(

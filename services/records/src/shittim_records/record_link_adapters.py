@@ -11,6 +11,7 @@ from botocore.exceptions import ClientError
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
+    from mypy_boto3_dynamodb.type_defs import AttributeValueTypeDef
     from shittim_chest.application import DebateSnapshot
 
 from shittim_chest.adapters.aws import SsmParameterReader
@@ -97,6 +98,70 @@ class DynamoRecordLinkNotificationStore:
             state=RecordLinkNotificationState(str(item["state"])),
             attempted=bool(item["attempted"]),
         )
+
+    def load_preparation_message(self, *, record_id: str, source_fingerprint: str) -> str | None:
+        response = self._client.get_item(
+            TableName=self._table_name,
+            Key=_preparation_key(record_id),
+            ConsistentRead=True,
+        )
+        raw = response.get("Item")
+        if raw is None:
+            return None
+        item = unmarshal_item(raw)
+        if item.get("source_fingerprint") != source_fingerprint:
+            raise ProjectionConflict("preparation notification source conflicts")
+        if "message_id" not in item:
+            return None
+        return _preparation_message_id(item["message_id"])
+
+    def remember_preparation_message(
+        self, *, record_id: str, source_fingerprint: str, message_id: str
+    ) -> None:
+        try:
+            self._client.update_item(
+                TableName=self._table_name,
+                Key=_preparation_key(record_id),
+                UpdateExpression="SET source_fingerprint = :source, message_id = :message",
+                # A cleared item keeps its fingerprint so a late save cannot restore the ID.
+                ConditionExpression=(
+                    "attribute_not_exists(PK) OR "
+                    "(source_fingerprint = :source AND message_id = :message)"
+                ),
+                ExpressionAttributeValues=marshal_item(
+                    {
+                        ":source": source_fingerprint,
+                        ":message": _preparation_message_id(message_id),
+                    }
+                ),
+            )
+        except self._client.exceptions.ConditionalCheckFailedException:
+            raise ProjectionConflict("preparation notification save conflicts") from None
+
+    def clear_preparation_message(
+        self, *, record_id: str, source_fingerprint: str, message_id: str
+    ) -> None:
+        try:
+            self._client.update_item(
+                TableName=self._table_name,
+                Key=_preparation_key(record_id),
+                UpdateExpression="REMOVE message_id",
+                ConditionExpression="source_fingerprint = :source AND message_id = :message",
+                ExpressionAttributeValues=marshal_item(
+                    {
+                        ":source": source_fingerprint,
+                        ":message": _preparation_message_id(message_id),
+                    }
+                ),
+            )
+        except self._client.exceptions.ConditionalCheckFailedException:
+            if (
+                self.load_preparation_message(
+                    record_id=record_id, source_fingerprint=source_fingerprint
+                )
+                is not None
+            ):
+                raise ProjectionConflict("preparation notification cleanup conflicts") from None
 
     def mark_attempted(
         self,
@@ -231,6 +296,20 @@ __all__ = (
     "DiscordRecordLinkGatewayFactory",
     "DynamoRecordLinkNotificationStore",
 )
+
+
+def _preparation_key(record_id: str) -> dict[str, AttributeValueTypeDef]:
+    return marshal_item({"PK": RECORD_LINK_NOTIFICATION_PK, "SK": f"PREPARATION#{record_id}"})
+
+
+def _preparation_message_id(value: object) -> str:
+    if (
+        not isinstance(value, str)
+        or not re.fullmatch(r"[1-9][0-9]{0,19}", value)
+        or int(value) >= 2**64
+    ):
+        raise ProjectionConflict("preparation notification message ID is invalid")
+    return value
 
 
 def _timestamp(value: datetime) -> str:
