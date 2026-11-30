@@ -3443,7 +3443,8 @@ test("follow-up links open related records and restore their originating archive
   await mockAuthenticatedApi(page);
   const childId = "b".repeat(43);
   const secondId = "s".repeat(43);
-  const parentQuestion = "今日の献立は何にする?";
+  const parentQuestion =
+    "休日に三人で料理を作ります。買い物の時間が短く、野菜が苦手な人もいるので、手に入りやすい食材だけで楽しめる献立を考えてください。";
   const childQuestion = "ビーフとポークならどちら?";
   const secondQuestion = "辛さはどれくらいがいい?";
   const archiveCard = {
@@ -3464,6 +3465,7 @@ test("follow-up links open related records and restore their originating archive
             questionPreview: childQuestion,
             parentRecordId: RECORD_ID,
             parentQuestionPreview: parentQuestion,
+            hasFollowUps: true,
           },
           {
             ...archiveCard,
@@ -3514,16 +3516,36 @@ test("follow-up links open related records and restore their originating archive
     }),
   );
 
+  if ((page.viewportSize()?.width ?? 0) < 500) {
+    await page.setViewportSize({ width: 320, height: 820 });
+  }
   await page.goto("/");
-  const origin = page.getByRole("link", { name: /元の議論へ/ });
-  await expect(page.getByText("更問", { exact: true })).toBeVisible();
+  const childCard = page.getByRole("article").filter({ hasText: childQuestion });
+  const origin = childCard.getByRole("link", { name: /元の議論へ/ });
+  await expect(childCard.getByText("更問", { exact: true })).toBeVisible();
+  await expect(childCard.getByRole("link", { name: "更問を見る" })).toHaveAttribute(
+    "href",
+    "/records/" + childId + "#followups",
+  );
   await expect(origin).toContainText(parentQuestion);
+  await page.evaluate(() => document.fonts.ready);
+  const label = origin.getByText("元の議論へ", { exact: true });
+  expect(
+    await label.evaluate((element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      return text.getClientRects().length;
+    }),
+  ).toBe(1);
   await origin.click();
   await expect(page.getByRole("heading", { name: parentQuestion, level: 1 })).toBeFocused();
   await page.goBack();
   await expect(origin).toBeFocused();
 
-  const followUpsAction = page.getByRole("link", { name: "更問を見る" });
+  const parentCard = page.getByRole("article").filter({
+    has: page.getByRole("heading", { name: parentQuestion, exact: true }),
+  });
+  const followUpsAction = parentCard.getByRole("link", { name: "更問を見る" });
   await followUpsAction.click();
   await expect(page).toHaveURL(new RegExp(`/records/${RECORD_ID}#followups$`));
   const followUps = page.getByRole("region", { name: "更問", exact: true });
