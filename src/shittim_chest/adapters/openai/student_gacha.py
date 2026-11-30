@@ -150,8 +150,10 @@ Follow the rules below for hair, halo and other head accessories. Keep the outfi
 construction, and pattern placement. Confine any insignia to the clothing.
 For a non-human target, translate its visible colors, shapes and design motifs into the costume."""
 _IMAGE_ORIGINAL_HEAD = """Keep the performer's hair color and style and native halo from image 1.
-Fit the costume headwear over that hair, with the hairstyle and original hair ornaments visible
-where the headwear naturally allows. Keep the halo's original shape and color. If image 1 has no
+Preserve the original hair length and silhouette. All visible hair belongs to the performer,
+including any hair behind their shoulders. Separate the clothes and props from any overlapping
+hair in image 2. Fit visible costume headwear over the performer's own hair and leave the original
+hair ornaments visible where it fits. Keep the halo's original shape and color. If image 1 has no
 halo, keep it absent. Do not copy hair, a halo or other hair ornaments from image 2."""
 _MNC_COSTUME_GUIDANCE: Final = {
     "シフォン": (

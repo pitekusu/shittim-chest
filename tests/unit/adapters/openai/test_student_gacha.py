@@ -406,7 +406,7 @@ async def test_render_uses_costume_image_and_selected_performer_expression(
         assert pose_choice.return_value in prompt
     else:
         assert original_head in prompt
-        assert "Fit the costume headwear over that hair" in prompt
+        assert "Preserve the original hair length and silhouette" in prompt
         assert "Do not copy hair, a halo or other hair ornaments from image 2" in prompt
         assert "If image 1 has no\nhalo, keep it absent" in prompt
         assert cosplay_head not in prompt
