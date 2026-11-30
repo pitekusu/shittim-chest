@@ -129,7 +129,7 @@ and the right-side dossier.
 Keep crisp contrast between the costume's light and dark details. Leave the rightmost third
 and the lower left clear for UI to be drawn later. Draw exactly one performer.
 Each GIF frame is one complete, full-canvas image. Never draw sprite sheets, tiled frames,
-frame separators or borders. No weapons, lettering, UI panels or watermarks."""
+frame separators or borders. No lettering, UI panels or watermarks."""
 _IMAGE_KEY_BACKGROUND = """Fill all space outside the performer and their accessories with the
 exact solid chroma-key color {key_color}. Use one completely flat color across the canvas and
 through all gaps around the performer. Keep the same background color in every frame. Never
@@ -139,7 +139,9 @@ _IMAGE_OUTFIT = """Replace the entire outfit below the neck with the clothes fro
 Image 2 is the sole wardrobe reference. Ignore image 1's clothing, below-the-neck accessories,
 and props. Do not blend the wardrobes or carry over outfit details unique to image 1.
 Match image 2's collar, sleeves, garment layers, trims, patterns, colors, distinctive costume
-accessories, and non-weapon props. The performer's face and eyes come exclusively from image 1.
+accessories, and visible props. A weapon shown in image 2 may stay. Keep props distinct from
+clothing and limbs. Give the performer naturally posed arms, wrists, and hands, with a believable
+grip or support for any carried prop. The performer's face and eyes come exclusively from image 1.
 For every performer, put any clearly visible wearable costume headwear from image 2 on their
 head, including a hat, cap, beret, hood worn up, or a headband with costume ears. Match its shape,
 color and placement, and keep it recognizable in every frame. A hood worn down stays down.

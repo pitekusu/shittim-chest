@@ -269,6 +269,8 @@ async def test_render_requests_sunburst_gif_and_composes_the_apng_locally() -> N
         ("costume.webp", _COSTUME, "image/webp"),
     ]
     assert "Image 2 is the sole wardrobe reference" in payload["prompt"]
+    assert "A weapon shown in image 2 may stay" in payload["prompt"]
+    assert "No weapons" not in payload["prompt"]
     assert "live-action photography" in payload["prompt"]
     assert "exact solid chroma-key color #00FF00" in payload["prompt"]
     assert "Keep the same background color in every frame" in payload["prompt"]
