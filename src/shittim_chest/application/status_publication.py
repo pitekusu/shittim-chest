@@ -128,6 +128,7 @@ class DiscordStatusMessage:
     content: str
     nonce: str | None
     buttons: tuple[DiscordStatusButton, ...] = ()
+    reply_to_message_id: str | None = None
 
     def __post_init__(self) -> None:
         for label, value in (
@@ -136,6 +137,8 @@ class DiscordStatusMessage:
             ("author ID", self.author_id),
         ):
             _require_discord_snowflake(value, label=label)
+        if self.reply_to_message_id is not None:
+            _require_discord_snowflake(self.reply_to_message_id, label="reply target ID")
         if len(self.content) > DISCORD_MESSAGE_LIMIT:
             raise ValueError("Discord status content exceeds the message limit")
 

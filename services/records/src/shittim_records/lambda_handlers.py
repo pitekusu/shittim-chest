@@ -7,6 +7,7 @@ import logging
 import os
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import boto3
@@ -827,7 +828,6 @@ def _build_projector(
 
     statistics_table_name = _environment("STATISTICS_TABLE_NAME")
     queue = illustration_queue()
-    is_illustration_worker = os.environ.get("ILLUSTRATION_API_KEY_PARAMETER") is not None
     record_link_notifications = (
         RecordLinkNotificationService(
             store=DynamoRecordLinkNotificationStore(
@@ -847,6 +847,12 @@ def _build_projector(
         if enable_record_link_notifications
         else None
     )
+    illustrate = None
+    if record_link_notifications is not None and "ILLUSTRATION_API_KEY_PARAMETER" in os.environ:
+        illustrate = partial(
+            winner_illustrations().prepare,
+            announce_preparation=record_link_notifications.announce_preparation,
+        )
     return ProjectorService(
         source=source or SourceDebateRepository(dynamodb, _environment("SOURCE_TABLE_NAME")),
         archive=ArchiveRepository(
@@ -864,7 +870,7 @@ def _build_projector(
         ),
         illustration_start=queue.start,
         enqueue_illustration=queue.enqueue if enable_record_link_notifications else None,
-        illustrate=winner_illustrations().prepare if is_illustration_worker else None,
+        illustrate=illustrate,
         record_link_notifications=record_link_notifications,
         mobile_notifications=(
             SqsMobileNotificationQueue(

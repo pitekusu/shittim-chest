@@ -12,7 +12,6 @@ from botocore.exceptions import ClientError
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
     from shittim_chest.application import DebateSnapshot
-    from shittim_chest.application.status_publication import DiscordStatusGateway
 
 from shittim_chest.adapters.aws import SsmParameterReader
 from shittim_chest.adapters.discord import DiscordRestStatusGateway
@@ -26,6 +25,7 @@ from shittim_records.adapters import ProjectionConflict
 from shittim_records.record_link_notifications import (
     RECORD_LINK_NOTIFICATION_PK,
     RECORD_LINK_NOTIFICATION_SCHEMA_VERSION,
+    RecordLinkDiscordGateway,
     RecordLinkNotificationReceipt,
     RecordLinkNotificationState,
 )
@@ -199,7 +199,7 @@ class DiscordRecordLinkGatewayFactory:
         self._runtime: DiscordRuntimeConfig | None = None
         self._gateway: DiscordRestStatusGateway | None = None
 
-    async def create(self, snapshot: DebateSnapshot) -> DiscordStatusGateway:
+    async def create(self, snapshot: DebateSnapshot) -> RecordLinkDiscordGateway:
         if self._runtime is None or self._gateway is None:
             raw_runtime = await self._reader.get_parameter(
                 self._runtime_parameter_name,

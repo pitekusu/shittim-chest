@@ -27,6 +27,8 @@ GUILD_ID = "1" * 18
 CHANNEL_ID = "2" * 18
 STARTER_MESSAGE_ID = "3" * 18
 THREAD_ID = "4" * 18
+PREPARATION_ID = "7" * 18
+PREPARATION_CONTENT = "Web公開の準備中です。1分程度かかります。"
 
 
 class FakeStore:
@@ -86,6 +88,8 @@ class FakeGateway:
         self.find_calls: list[dict[str, object]] = []
         self.create_calls: list[dict[str, object]] = []
         self.edit_calls: list[dict[str, object]] = []
+        self.preparation: DiscordStatusMessage | None = None
+        self.events: list[str] = []
 
     async def current_bot_user_id(self) -> str:
         return BOT_ID
@@ -104,10 +108,37 @@ class FakeGateway:
         return message
 
     async def create_message(self, **kwargs: object) -> DiscordStatusMessage:
+        self.events.append("result")
         self.create_calls.append(kwargs)
         if self.fail_create:
             raise RuntimeError("Discord unavailable")
         return self._message(kwargs)
+
+    async def create_reply(self, **kwargs: object) -> DiscordStatusMessage:
+        self.events.append("preparation")
+        assert kwargs["channel_id"] == CHANNEL_ID
+        assert kwargs["reply_to_message_id"] == STARTER_MESSAGE_ID
+        assert kwargs["content"] == PREPARATION_CONTENT
+        self.preparation = replace(
+            self._message(kwargs),
+            message_id=PREPARATION_ID,
+            reply_to_message_id=STARTER_MESSAGE_ID,
+        )
+        return self.preparation
+
+    async def find_reply(self, **kwargs: object) -> DiscordStatusMessage | None:
+        assert kwargs == {
+            "channel_id": CHANNEL_ID,
+            "author_id": BOT_ID,
+            "reply_to_message_id": STARTER_MESSAGE_ID,
+            "content": PREPARATION_CONTENT,
+        }
+        return None if self.preparation is None else replace(self.preparation, nonce=None)
+
+    async def delete_own_message(self, *, channel_id: str, message_id: str) -> None:
+        assert channel_id == CHANNEL_ID and message_id == PREPARATION_ID
+        self.events.append("delete")
+        self.preparation = None
 
     async def fetch_message(self, **_kwargs: object) -> DiscordStatusMessage:
         raise AssertionError("record-link delivery does not fetch by message ID")
@@ -181,13 +212,49 @@ def service(
     )
 
 
-def publish(value: RecordLinkNotificationService) -> None:
+def publish(value: RecordLinkNotificationService, *, clear_preparation: bool = False) -> None:
     value.publish(
         snapshot=SNAPSHOT,
         record_id=PROJECTION.record_id,
         source_fingerprint=PROJECTION.source_fingerprint,
         now=NOW,
+        clear_preparation=clear_preparation,
     )
+
+
+def test_preparation_reply_stays_until_publication_then_is_deleted_before_result() -> None:
+    store = FakeStore(None)
+    gateway = FakeGateway()
+    notifications = service(store, gateway, follow_ups_enabled=True)
+
+    notifications.announce_preparation(snapshot=SNAPSHOT, record_id=PROJECTION.record_id)
+    publish(notifications, clear_preparation=True)
+    assert gateway.events == ["preparation"]
+
+    store.receipt = receipt()
+    publish(notifications, clear_preparation=True)
+    publish(notifications, clear_preparation=True)
+    assert gateway.events == ["preparation", "delete", "result"]
+    button = gateway.create_calls[0]["button"]
+    assert isinstance(button, DiscordStatusButton)
+    assert button.label == "更問する"
+    assert store.sent == 1
+
+
+def test_retry_delivers_result_after_preparation_was_already_deleted() -> None:
+    store = FakeStore(receipt())
+    gateway = FakeGateway(fail_create=True)
+    notifications = service(store, gateway)
+    notifications.announce_preparation(snapshot=SNAPSHOT, record_id=PROJECTION.record_id)
+
+    with pytest.raises(RuntimeError, match="Discord unavailable"):
+        publish(notifications, clear_preparation=True)
+
+    gateway.fail_create = False
+    publish(notifications, clear_preparation=True)
+
+    assert gateway.events == ["preparation", "delete", "result", "result"]
+    assert store.sent == 1
 
 
 def test_first_attempt_posts_to_parent_chat_after_marking_attempted() -> None:

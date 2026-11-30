@@ -22,12 +22,17 @@ from shittim_records.lambda_support import SDK_CONFIG, environment, regional_s3_
 from shittim_records.projector import IllustrationInProgress
 
 if TYPE_CHECKING:
+    from typing import Protocol
+
     from mypy_boto3_dynamodb.client import DynamoDBClient
     from mypy_boto3_s3.client import S3Client
     from mypy_boto3_sqs.client import SQSClient
     from openai import OpenAI
 
     from shittim_records.memorial_adapters import ParticipantReferenceSource
+
+    class PreparationAnnouncement(Protocol):
+        def __call__(self, *, snapshot: DebateSnapshot, record_id: str) -> None: ...
 
 
 class IllustrationQueue:
@@ -84,7 +89,13 @@ class WinnerIllustrations:
             participant_asset_keys=MEMORIAL_PARTICIPANT_REFERENCE_ASSET_KEYS,
         )
 
-    def prepare(self, projection: ArchiveProjection, snapshot: DebateSnapshot) -> DynamoItem | None:
+    def prepare(
+        self,
+        projection: ArchiveProjection,
+        snapshot: DebateSnapshot,
+        *,
+        announce_preparation: PreparationAnnouncement | None = None,
+    ) -> DynamoItem | None:
         from shittim_records.winner_art import render_winner_art, winner_art_size
 
         decision = snapshot.final_decision
@@ -99,6 +110,11 @@ class WinnerIllustrations:
             return self._recover(key, metadata, size)
         try:
             client, refs = self._provider
+            if announce_preparation is not None:
+                try:
+                    announce_preparation(snapshot=snapshot, record_id=projection.record_id)
+                except Exception:
+                    logging.getLogger(__name__).warning("record_preparation_notice_unavailable")
             image = render_winner_art(
                 participant,
                 proposal.title,

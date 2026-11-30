@@ -1,4 +1,4 @@
-"""Post one durable Web record link after an Archive projection succeeds."""
+"""Announce Web preparation and post a durable link after Archive publication."""
 
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ from shittim_records.ogp import PREVIEW_PREPARATION_TIMEOUT_SECONDS
 
 RECORD_LINK_NOTIFICATION_PK = "RECORD_LINK_NOTIFICATION"
 RECORD_LINK_NOTIFICATION_SCHEMA_VERSION = 1
+_PREPARATION_MESSAGE = "Web公開の準備中です。1分程度かかります。"
 
 _OPAQUE_RECORD_ID = re.compile(r"[A-Za-z0-9_-]{43}\Z")
 _PUBLIC_HOSTNAME = re.compile(
@@ -76,10 +77,22 @@ class RecordLinkNotificationStore(Protocol):
     ) -> None: ...
 
 
+class RecordLinkDiscordGateway(DiscordStatusGateway, Protocol):
+    async def create_reply(
+        self, *, channel_id: str, reply_to_message_id: str, content: str, nonce: str
+    ) -> DiscordStatusMessage: ...
+
+    async def find_reply(
+        self, *, channel_id: str, author_id: str, reply_to_message_id: str, content: str
+    ) -> DiscordStatusMessage | None: ...
+
+    async def delete_own_message(self, *, channel_id: str, message_id: str) -> None: ...
+
+
 class RecordLinkGatewayFactory(Protocol):
     """Create a moderator gateway after validating the source Discord boundary."""
 
-    async def create(self, snapshot: DebateSnapshot) -> DiscordStatusGateway: ...
+    async def create(self, snapshot: DebateSnapshot) -> RecordLinkDiscordGateway: ...
 
 
 class RecordPreviewPreparer(Protocol):
@@ -106,6 +119,25 @@ class RecordLinkNotificationService:
         self._preview_preparer = preview_preparer
         self._follow_ups_enabled = follow_ups_enabled
 
+    def announce_preparation(self, *, snapshot: DebateSnapshot, record_id: str) -> None:
+        """Post a reply in the original channel before the paid image request."""
+
+        _require_record_id(record_id)
+        starter_message_id = snapshot.starter_message_id
+        if starter_message_id is not None:
+            asyncio.run(self._announce_preparation(snapshot, record_id, starter_message_id))
+
+    async def _announce_preparation(
+        self, snapshot: DebateSnapshot, record_id: str, starter_message_id: str
+    ) -> None:
+        gateway = await self._gateway_factory.create(snapshot)
+        await gateway.create_reply(
+            channel_id=snapshot.channel_id,
+            reply_to_message_id=starter_message_id,
+            content=_PREPARATION_MESSAGE,
+            nonce=_preparation_nonce(record_id),
+        )
+
     def publish(
         self,
         *,
@@ -113,6 +145,7 @@ class RecordLinkNotificationService:
         record_id: str,
         source_fingerprint: str,
         now: datetime,
+        clear_preparation: bool = False,
     ) -> None:
         """Synchronously publish from the synchronous Lambda stream handler."""
 
@@ -122,6 +155,7 @@ class RecordLinkNotificationService:
                 record_id=record_id,
                 source_fingerprint=source_fingerprint,
                 now=now,
+                clear_preparation=clear_preparation,
             )
         )
 
@@ -132,6 +166,7 @@ class RecordLinkNotificationService:
         record_id: str,
         source_fingerprint: str,
         now: datetime,
+        clear_preparation: bool,
     ) -> None:
         receipt = self._store.load(
             record_id=record_id,
@@ -169,16 +204,37 @@ class RecordLinkNotificationService:
             # Recover pre-change posts without editing or reposting them.
             if message is not None and message.content == f"{content}\n識別子: {record_id}":
                 content = message.content
+        if message is None and self._preview_preparer is not None:
+            try:
+                await asyncio.wait_for(
+                    self._preview_preparer.prepare(record_id),
+                    timeout=PREVIEW_PREPARATION_TIMEOUT_SECONDS,
+                )
+            except Exception:
+                # Optional preview failure must not affect Archive or link delivery.
+                logging.getLogger(__name__).warning("preview_preparation_unavailable")
+        if clear_preparation:
+            preparation = await gateway.find_reply(
+                channel_id=snapshot.channel_id,
+                author_id=expected_author,
+                reply_to_message_id=snapshot.starter_message_id,
+                content=_PREPARATION_MESSAGE,
+            )
+            if preparation is not None:
+                _validate_message(
+                    preparation,
+                    channel_id=snapshot.channel_id,
+                    author_id=expected_author,
+                    content=_PREPARATION_MESSAGE,
+                    nonce=_preparation_nonce(record_id),
+                )
+                if preparation.reply_to_message_id != snapshot.starter_message_id:
+                    raise ValueError("Discord preparation reply is inconsistent")
+                await gateway.delete_own_message(
+                    channel_id=snapshot.channel_id,
+                    message_id=preparation.message_id,
+                )
         if message is None:
-            if self._preview_preparer is not None:
-                try:
-                    await asyncio.wait_for(
-                        self._preview_preparer.prepare(record_id),
-                        timeout=PREVIEW_PREPARATION_TIMEOUT_SECONDS,
-                    )
-                except Exception:
-                    # Optional preview failure must not affect Archive or link delivery.
-                    logging.getLogger(__name__).warning("preview_preparation_unavailable")
             self._store.mark_attempted(
                 record_id=record_id,
                 source_fingerprint=source_fingerprint,
@@ -261,6 +317,12 @@ def _notification_nonce(record_id: str) -> str:
     return f"record-{encoded[:18]}"
 
 
+def _preparation_nonce(record_id: str) -> str:
+    digest = hashlib.sha256(f"record-preparation:{record_id}".encode()).digest()
+    encoded = base64.urlsafe_b64encode(digest).decode().rstrip("=")
+    return f"prep-{encoded[:18]}"
+
+
 def _validate_message(
     message: DiscordStatusMessage,
     *,
@@ -292,6 +354,7 @@ def _require_record_id(record_id: str) -> None:
 __all__ = (
     "RECORD_LINK_NOTIFICATION_PK",
     "RECORD_LINK_NOTIFICATION_SCHEMA_VERSION",
+    "RecordLinkDiscordGateway",
     "RecordLinkGatewayFactory",
     "RecordLinkNotificationReceipt",
     "RecordLinkNotificationService",
