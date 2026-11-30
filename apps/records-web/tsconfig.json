@@ -1,8 +1,8 @@
 {
   "compilerOptions": {
-    "target": "ES2023",
+    "target": "ES2025",
     "useDefineForClassFields": true,
-    "lib": ["ES2023", "ESNext.Collection", "ESNext.TypedArrays", "DOM", "DOM.Iterable"],
+    "lib": ["ES2025", "ESNext.Collection", "ESNext.TypedArrays", "DOM", "DOM.Iterable"],
     "allowJs": false,
     "skipLibCheck": false,
     "esModuleInterop": true,
@@ -17,5 +17,5 @@
     "jsx": "react-jsx",
     "types": ["node", "vitest/globals", "@testing-library/jest-dom/vitest"]
   },
-  "include": ["e2e", "src", "playwright.config.ts", "vite.config.ts"]
+  "include": ["e2e", "scripts", "src", "playwright.config.ts", "vite.config.ts"]
 }

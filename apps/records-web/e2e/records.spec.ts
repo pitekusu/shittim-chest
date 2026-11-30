@@ -3547,14 +3547,20 @@ test("follow-up links open related records and restore their originating archive
   });
   const followUpsAction = parentCard.getByRole("link", { name: "更問を見る" });
   await followUpsAction.click();
-  await expect(page).toHaveURL(new RegExp(`/records/${RECORD_ID}#followups$`));
+  await expect(page).toHaveURL(
+    new RegExp(`${RegExp.escape(`/records/${RECORD_ID}#followups`)}$`, "u"),
+  );
   const followUps = page.getByRole("region", { name: "更問", exact: true });
   await expect(followUps.getByRole("heading", { name: "更問", exact: true })).toBeFocused();
-  const child = followUps.getByRole("link", { name: new RegExp(childQuestion.slice(0, -1)) });
+  const child = followUps.getByRole("link", {
+    name: new RegExp(RegExp.escape(childQuestion.slice(0, -1)), "u"),
+  });
   await expect(child).toBeVisible();
   await followUps.getByRole("button", { name: "更問をさらに読み込む" }).click();
   await expect(
-    followUps.getByRole("link", { name: new RegExp(secondQuestion.slice(0, -1)) }),
+    followUps.getByRole("link", {
+      name: new RegExp(RegExp.escape(secondQuestion.slice(0, -1)), "u"),
+    }),
   ).toBeVisible();
   await expect(child).toBeVisible();
   await child.click();
@@ -3618,10 +3624,7 @@ test("logout preserves the current page on failure and suppresses duplicate retr
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mockAuthenticatedApi(page);
   let calls = 0;
-  let finishRetry: (() => void) | undefined;
-  const retryPending = new Promise<void>((resolve) => {
-    finishRetry = resolve;
-  });
+  const { promise: retryPending, resolve: finishRetry } = Promise.withResolvers<void>();
   await page.route("**/api/v1/logout", async (route) => {
     calls += 1;
     expect(route.request().headers()["x-csrf-token"]).toBe("csrf-token");
@@ -3664,7 +3667,7 @@ test("logout preserves the current page on failure and suppresses duplicate retr
   await expect(pendingLogout).toBeDisabled();
   await pendingLogout.dispatchEvent("click");
   expect(calls).toBe(2);
-  finishRetry?.();
+  finishRetry();
   await expect(page.getByRole("link", { name: "Discordでログイン" })).toBeVisible();
   expect(calls).toBe(2);
 });
@@ -3893,10 +3896,7 @@ test("archive search reaches a full-question match after empty server segments w
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mockAuthenticatedApi(page);
   const bodies: { search: string; cursor?: string }[] = [];
-  let finish!: () => void;
-  const finalSegment = new Promise<void>((resolve) => {
-    finish = resolve;
-  });
+  const { promise: finalSegment, resolve: finish } = Promise.withResolvers<void>();
   await page.route("**/api/v1/records/search?contract=record-followups-v1", async (route) => {
     expect(route.request().method()).toBe("POST");
     expect(route.request().headers()["x-csrf-token"]).toBe("csrf-token");
@@ -3953,10 +3953,7 @@ test("archive requester options cover unloaded records and preserve selection th
     avatar: placeholder("まだカードを読み込んでいない依頼者", "pink"),
   };
   const candidateReads: string[] = [];
-  let releaseCandidates!: () => void;
-  const candidatesReady = new Promise<void>((resolve) => {
-    releaseCandidates = resolve;
-  });
+  const { promise: candidatesReady, resolve: releaseCandidates } = Promise.withResolvers<void>();
   await page.route("**/api/v1/records/requesters*", async (route) => {
     const cursor = new URL(route.request().url()).searchParams.get("cursor");
     candidateReads.push(cursor ?? "first");

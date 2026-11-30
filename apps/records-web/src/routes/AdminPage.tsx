@@ -2195,7 +2195,7 @@ function AwsStatusPanel({
   const orderedSections =
     data === undefined
       ? []
-      : [...data.sections].sort(
+      : data.sections.toSorted(
           (left, right) =>
             (SERVICE_ORDER_INDEX.get(left.service) ?? Number.MAX_SAFE_INTEGER) -
             (SERVICE_ORDER_INDEX.get(right.service) ?? Number.MAX_SAFE_INTEGER),

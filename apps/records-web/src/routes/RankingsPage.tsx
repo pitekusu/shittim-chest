@@ -603,7 +603,7 @@ function RequesterAffectionCard({
   readonly requester: RequesterAffectionRanking;
   readonly maxScore: number;
 }) {
-  const participants = [...requester.participants].sort((left, right) => right.score - left.score);
+  const participants = requester.participants.toSorted((left, right) => right.score - left.score);
   return (
     <section className={rankingStyles.affectionRankingCard} aria-label={requester.displayName}>
       <header>

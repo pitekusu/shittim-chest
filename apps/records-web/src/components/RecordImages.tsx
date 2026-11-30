@@ -97,7 +97,7 @@ export function RecordImages({
   useEffect(() => () => controller.current?.abort(), []);
 
   function fail(id: string) {
-    setFailed((current) => new Set([...current, id]));
+    setFailed((current) => current.union(new Set([id])));
   }
 
   async function refresh(id: string) {
@@ -115,7 +115,7 @@ export function RecordImages({
       }
       if (request.signal.aborted) return;
       setUpdated((current) => new Map([...current, [id, image]]));
-      setFailed((current) => new Set([...current].filter((candidate) => candidate !== id)));
+      setFailed((current) => current.difference(new Set([id])));
       setRevision((current) => current + 1);
     } catch (error) {
       if (!request.signal.aborted) setRefreshError(error);

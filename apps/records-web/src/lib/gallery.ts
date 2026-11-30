@@ -32,7 +32,7 @@ export function galleryCollection(
 ): GalleryCollectionEntry[] {
   const cardsByStudent = new Map<string, { cards: GalleryCard[]; firstAcquisitionOrder: number }>();
   // The API preserves the exact storage order, including sub-millisecond timestamps.
-  for (const card of [...newestFirst].reverse()) {
+  for (const card of newestFirst.toReversed()) {
     const group = cardsByStudent.getOrInsertComputed(card.studentId, () => ({
       cards: [],
       firstAcquisitionOrder: cardsByStudent.size,

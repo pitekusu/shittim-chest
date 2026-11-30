@@ -109,13 +109,12 @@ it("preserves the current requester page after a failed next page and retries ex
 
 it("keeps a pending requester page change when the grouping is switched", async () => {
   let finish: ((value: Response) => void) | undefined;
-  mockApi((url) =>
-    url.searchParams.has("cursor")
-      ? new Promise<Response>((resolve) => {
-          finish = resolve;
-        })
-      : response(requesterPage()),
-  );
+  mockApi((url) => {
+    if (!url.searchParams.has("cursor")) return response(requesterPage());
+    const { promise, resolve } = Promise.withResolvers<Response>();
+    finish = resolve;
+    return promise;
+  });
   const { panel } = await openRequesterView();
   await within(panel).findByRole("region", { name: "架空の依頼者" });
   fireEvent.click(within(panel).getByRole("button", { name: "次の10人" }));

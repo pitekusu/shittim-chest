@@ -50,12 +50,11 @@ describe("protected query lifecycle", () => {
     queries.setQueryData(SESSION_QUERY_KEY, { authenticated: true });
     queries.setQueryData(["costs", "week"], { snapshot: "cost fixture" });
     let resolveSession!: (value: { authenticated: boolean }) => void;
-    const refresh = vi.fn<() => Promise<{ authenticated: boolean }>>(
-      () =>
-        new Promise<{ authenticated: boolean }>((resolve) => {
-          resolveSession = resolve;
-        }),
-    );
+    const refresh = vi.fn<() => Promise<{ authenticated: boolean }>>(() => {
+      const { promise, resolve } = Promise.withResolvers<{ authenticated: boolean }>();
+      resolveSession = resolve;
+      return promise;
+    });
     const observer = new QueryObserver(queries, {
       queryKey: SESSION_QUERY_KEY,
       queryFn: refresh,

@@ -235,19 +235,11 @@ async function mockGallery(
   return { cards, requests };
 }
 
-function deferred() {
-  let release = () => {};
-  const promise = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return { promise, release };
-}
-
 test("loads every card page before displaying a virtualized collection", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium");
-  const remainingPages = deferred();
+  const remainingPages = Promise.withResolvers<void>();
   const { cards, requests } = await mockGallery(page, 1_000, {
     waitForSecondPage: remainingPages.promise,
   });
@@ -258,7 +250,7 @@ test("loads every card page before displaying a virtualized collection", async (
     expect(requests.originals).toEqual([]);
     expect(requests.png).toEqual([]);
   } finally {
-    remainingPages.release();
+    remainingPages.resolve();
   }
 
   await expect(page.getByRole("status")).toHaveText("獲得済み 1,000 / 1,000体");
@@ -286,7 +278,7 @@ test("loads every card page before displaying a virtualized collection", async (
   const lastPageCard = gallery.getByRole("link", { name: /生徒1000、星4つ/u });
   await expect(lastPageCard).toBeVisible();
   await expect(lastPageCard.getByText("★★★★", { exact: true })).toBeVisible();
-  await expect(lastPageCard).toHaveAttribute("href", new RegExp(cards[999]!.cardId));
+  await expect(lastPageCard).toHaveAttribute("href", new RegExp(RegExp.escape(cards[999]!.cardId)));
 
   expect(requests.originals).toEqual([]);
   expect(requests.png).toEqual([]);
@@ -487,7 +479,7 @@ test("lists every duplicate card and counts copies within the chosen requester",
   const firstLink = collection.locator(`a[href^="/gallery/${hinataFirst.cardId}?"]`);
   await expect(collection.getByRole("link").first()).toHaveAttribute(
     "href",
-    new RegExp(hinataFirst.cardId, "u"),
+    new RegExp(RegExp.escape(hinataFirst.cardId), "u"),
   );
   await firstLink.click();
 
@@ -608,7 +600,7 @@ for (const animationFormat of ["gif", "apng"] as const) {
   }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     const first = cardFixture(0, 3);
-    const waitingAnimation = deferred();
+    const waitingAnimation = Promise.withResolvers<void>();
     const { requests } = await mockGallery(page, 3, {
       animatedCards: [first.cardId, cardFixture(1, 3).cardId],
       animationFormat,
@@ -628,7 +620,7 @@ for (const animationFormat of ["gif", "apng"] as const) {
       await expect(thumbnail).toBeVisible();
       await expect(animation).toHaveCSS("opacity", "0");
     } finally {
-      waitingAnimation.release();
+      waitingAnimation.resolve();
     }
     await expect(animation).toHaveCSS("opacity", "1");
     await page.mouse.move(0, 0);
@@ -654,7 +646,7 @@ test("drops a late GIF ticket when the pointer leaves its collection cover", asy
   test.skip(testInfo.project.name !== "desktop-chromium");
   const newer = cardFixture(0, 2);
   const cover = { ...newer, cardId: cardFixture(1, 2).cardId, postedAt: "2026-11-13T00:00:00Z" };
-  const waitingTicket = deferred();
+  const waitingTicket = Promise.withResolvers<void>();
   const { requests } = await mockGallery(page, 2, {
     cards: () => [newer, cover],
     roster: [rosterEntry(cover)],
@@ -668,7 +660,7 @@ test("drops a late GIF ticket when the pointer leaves its collection cover", asy
     await expect.poll(() => requests.originals).toEqual([cover.cardId]);
     await page.mouse.move(0, 0);
   } finally {
-    waitingTicket.release();
+    waitingTicket.resolve();
   }
   await expect(group.locator('img[src*="/thumbnails/"]')).toBeVisible();
   await expect(group.locator('img[src*=".gif?"]')).toHaveCount(0);
@@ -897,7 +889,7 @@ test("uses the first acquisition across pages and restores position after browsi
     rosterEntry(first),
   ];
   const catalogParams = new URLSearchParams({ school: first.schoolName });
-  const laterPage = deferred();
+  const laterPage = Promise.withResolvers<void>();
   const { requests } = await mockGallery(page, 0, {
     cards: () => cards,
     roster,
@@ -908,7 +900,7 @@ test("uses the first acquisition across pages and restores position after browsi
     await expect(page.getByRole("status")).toHaveText("図鑑を読み込み中…");
     await expect(page.getByRole("list", { name: "生徒図鑑" })).toHaveCount(0);
   } finally {
-    laterPage.release();
+    laterPage.resolve();
   }
   await expect(page.getByRole("status")).toHaveText("獲得済み 2 / 62体");
   const collection = page.getByRole("list", { name: "生徒図鑑" });

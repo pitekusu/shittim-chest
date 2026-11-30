@@ -202,11 +202,10 @@ describe("RecordsHome", () => {
     const bodies = searchMock((body, init) => {
       expect(init?.method).toBe("POST");
       expect(new Headers(init?.headers).get("X-CSRF-Token")).toBe("csrf-token");
-      return body.cursor
-        ? new Promise<Response>((resolve) => {
-            finish = resolve;
-          })
-        : response(page([], "late"));
+      if (!body.cursor) return response(page([], "late"));
+      const { promise, resolve } = Promise.withResolvers<Response>();
+      finish = resolve;
+      return promise;
     });
     renderRoute(home);
     await screen.findByRole("article");

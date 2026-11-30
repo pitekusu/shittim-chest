@@ -163,20 +163,6 @@ function uploadTicket(): UploadResponse {
   };
 }
 
-function deferred<T>(): {
-  readonly promise: Promise<T>;
-  readonly resolve: (value: T) => void;
-  readonly reject: (reason: unknown) => void;
-} {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((complete, fail) => {
-    resolve = complete;
-    reject = fail;
-  });
-  return { promise, resolve, reject };
-}
-
 function createClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
@@ -273,7 +259,7 @@ afterEach(() => {
 
 describe("MemorialPage", () => {
   it("cancels owner state and selected memory reads when their view disappears", async () => {
-    const pendingState = deferred<MemorialStateResponse>();
+    const pendingState = Promise.withResolvers<MemorialStateResponse>();
     getStateMock.mockReturnValue(pendingState.promise);
     const stateView = renderMemorial();
     await waitFor(() => expect(getStateMock).toHaveBeenCalledTimes(1));
@@ -282,7 +268,7 @@ describe("MemorialPage", () => {
     stateView.unmount();
     expect(stateSignal?.aborted).toBe(true);
 
-    getMemoryMock.mockReturnValue(deferred<MemoryResponse>().promise);
+    getMemoryMock.mockReturnValue(Promise.withResolvers<MemoryResponse>().promise);
     const memoryView = renderMemorial(readyState());
     await waitFor(() => expect(getMemoryMock).toHaveBeenCalledTimes(1));
     const memorySignal = getMemoryMock.mock.calls[0]?.[1];
@@ -313,7 +299,7 @@ describe("MemorialPage", () => {
     expect(
       screen.queryByRole("heading", { name: "メモリアルロビーを開けません" }),
     ).not.toBeInTheDocument();
-    const fresh = deferred<MemorialStateResponse>();
+    const fresh = Promise.withResolvers<MemorialStateResponse>();
     getStateMock.mockReturnValueOnce(fresh.promise);
     fireEvent.click(screen.getByRole("button", { name: "最新の状態を確認" }));
     expect(screen.getByRole("button", { name: "親愛度をリセット" })).toBeDisabled();
@@ -729,7 +715,7 @@ describe("MemorialPage", () => {
   it("does not restore an upload attempt after the cached cycle advances", async () => {
     const initialState = unlockedState();
     const nextState = { ...unlockedState(), cycle: 2, resetCount: 1 };
-    const pendingUpload = deferred<void>();
+    const pendingUpload = Promise.withResolvers<void>();
     prepareUploadMock.mockResolvedValue(uploadTicket());
     uploadSourceMock.mockReturnValue(pendingUpload.promise);
     queueGenerationMock.mockResolvedValue(unlockedState("queued"));
@@ -757,7 +743,7 @@ describe("MemorialPage", () => {
 
   it("does not continue an upload after the same cycle becomes ready", async () => {
     getMemoryMock.mockResolvedValue(memory(1));
-    const pendingUpload = deferred<void>();
+    const pendingUpload = Promise.withResolvers<void>();
     prepareUploadMock.mockResolvedValue(uploadTicket());
     uploadSourceMock.mockReturnValue(pendingUpload.promise);
     queueGenerationMock.mockResolvedValue(unlockedState("queued"));
@@ -781,7 +767,7 @@ describe("MemorialPage", () => {
   });
 
   it("does not apply a generation response after the cached cycle advances", async () => {
-    const pendingQueue = deferred<MemorialStateResponse>();
+    const pendingQueue = Promise.withResolvers<MemorialStateResponse>();
     prepareUploadMock.mockResolvedValue(uploadTicket());
     uploadSourceMock.mockResolvedValue(undefined);
     queueGenerationMock.mockReturnValue(pendingQueue.promise);
@@ -806,7 +792,7 @@ describe("MemorialPage", () => {
 
   it("cancels an older state refresh before applying a generation response", async () => {
     const initialState = unlockedState();
-    const staleRefresh = deferred<MemorialStateResponse>();
+    const staleRefresh = Promise.withResolvers<MemorialStateResponse>();
     prepareUploadMock.mockResolvedValue(uploadTicket());
     uploadSourceMock.mockResolvedValue(undefined);
     queueGenerationMock.mockResolvedValue(unlockedState("queued"));
@@ -915,7 +901,7 @@ describe("MemorialPage", () => {
   it.each(["success", "error"] as const)(
     "ignores a stale retry %s after the same cycle becomes ready",
     async (outcome) => {
-      const pendingRetry = deferred<MemorialStateResponse>();
+      const pendingRetry = Promise.withResolvers<MemorialStateResponse>();
       getMemoryMock.mockResolvedValue(memory(1));
       queueGenerationMock.mockReturnValue(pendingRetry.promise);
       const { client } = await enterMemorial(unlockedState("failed"));
@@ -1025,7 +1011,7 @@ describe("MemorialPage", () => {
   });
 
   it("ignores an outstanding queued resend after the cycle advances", async () => {
-    const pending = deferred<MemorialStateResponse>();
+    const pending = Promise.withResolvers<MemorialStateResponse>();
     queueGenerationMock.mockReturnValue(pending.promise);
     const { client } = await enterMemorial(unlockedState("queued"));
     fireEvent.click(screen.getByRole("button", { name: "生成受付を再送" }));
@@ -1134,7 +1120,7 @@ describe("MemorialPage", () => {
   });
 
   it("applies a successful reset after a same-cycle state refresh", async () => {
-    const pendingReset = deferred<MemorialStateResponse>();
+    const pendingReset = Promise.withResolvers<MemorialStateResponse>();
     resetMock.mockReturnValue(pendingReset.promise);
     getMemoryMock.mockResolvedValue(memory(2));
     const { client } = await enterMemorial({ ...readyState(), memories: [MEMORY_SUMMARIES[1]!] });
@@ -1165,7 +1151,7 @@ describe("MemorialPage", () => {
   });
 
   it("does not restore private cache when a reset POST finishes after session cleanup", async () => {
-    const pendingReset = deferred<MemorialStateResponse>();
+    const pendingReset = Promise.withResolvers<MemorialStateResponse>();
     resetMock.mockReturnValue(pendingReset.promise);
     getMemoryMock.mockResolvedValue(memory(2));
     const { client, unmount } = await enterMemorial(readyState());
@@ -1226,7 +1212,7 @@ describe("MemorialPage", () => {
   });
 
   it("ignores a stale reset error after the cached cycle advances", async () => {
-    const pendingReset = deferred<MemorialStateResponse>();
+    const pendingReset = Promise.withResolvers<MemorialStateResponse>();
     resetMock.mockReturnValue(pendingReset.promise);
     getMemoryMock.mockResolvedValue(memory(1));
     const { client } = await enterMemorial(sameCycleReadyState());
@@ -1357,7 +1343,7 @@ describe("MemorialPage", () => {
   it("refreshes an owner's selected image URL before downloading without regenerating", async () => {
     useReducedMotion();
     getMemoryMock.mockResolvedValueOnce(memory(2));
-    const refresh = deferred<MemoryResponse>();
+    const refresh = Promise.withResolvers<MemoryResponse>();
     getMemoryMock.mockReturnValueOnce(refresh.promise);
     const downloads: HTMLAnchorElement[] = [];
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
@@ -1457,7 +1443,7 @@ describe("MemorialPage", () => {
       const retry = screen.getByRole("button", { name: "画像を再取得" });
       expect(screen.getByRole("alert")).toHaveTextContent("画像を読み込めませんでした");
       expect(screen.getByText("プラナとの思い出です。")).toBeVisible();
-      const pending = deferred<MemoryResponse>();
+      const pending = Promise.withResolvers<MemoryResponse>();
       getMemoryMock.mockReturnValueOnce(pending.promise);
       fireEvent.click(retry);
       expect(await screen.findByRole("button", { name: "画像を再取得しています" })).toBeDisabled();
@@ -1490,7 +1476,7 @@ describe("MemorialPage", () => {
     getMemoryMock.mockImplementation((summary) => Promise.resolve(memory(summary.cycle as 1 | 2)));
     await enterMemorial(readyState());
     fireEvent.error(await screen.findByRole("img", { name: "プラナとのメモリアルロビー" }));
-    const pending = deferred<MemoryResponse>();
+    const pending = Promise.withResolvers<MemoryResponse>();
     getMemoryMock.mockReturnValueOnce(pending.promise);
     fireEvent.click(screen.getByRole("button", { name: "画像を再取得" }));
     await waitFor(() => expect(getMemoryMock).toHaveBeenCalledTimes(2));

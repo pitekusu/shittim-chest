@@ -573,10 +573,11 @@ it("keeps a pending page when collapsed and never reopens on completion", async 
     vi.fn((input: RequestInfo | URL) => {
       const path = requestPath(input);
       if (path.includes("affection-rankings")) {
-        if (path.includes("cursor="))
-          return new Promise<Response>((resolve) => {
-            finishPage = resolve;
-          });
+        if (path.includes("cursor=")) {
+          const { promise, resolve } = Promise.withResolvers<Response>();
+          finishPage = resolve;
+          return promise;
+        }
         return Promise.resolve(response(first));
       }
       return Promise.resolve(response(insightResponse(path)));

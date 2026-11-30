@@ -109,12 +109,11 @@ describe("App shell", () => {
     let rejectSession!: (reason: Error) => void;
     vi.stubGlobal(
       "fetch",
-      vi.fn(
-        () =>
-          new Promise<Response>((_resolve, reject) => {
-            rejectSession = reject;
-          }),
-      ),
+      vi.fn<typeof fetch>(() => {
+        const { promise, reject } = Promise.withResolvers<Response>();
+        rejectSession = reject;
+        return promise;
+      }),
     );
 
     render(<App />);
@@ -450,7 +449,8 @@ describe("App shell", () => {
     mockApi();
     const originalFetch = fetch;
     const logoutRequests: (RequestInit | undefined)[] = [];
-    let completeFirstLogout!: () => void;
+    const { promise: firstLogout, resolve: completeFirstLogout } =
+      Promise.withResolvers<Response>();
     vi.stubGlobal(
       "fetch",
       vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -459,21 +459,7 @@ describe("App shell", () => {
         if (path !== "/api/v1/logout") return originalFetch(input, init);
         logoutRequests.push(init);
         if (logoutRequests.length > 1) return originalFetch(input, init);
-        return new Promise<Response>((resolve) => {
-          completeFirstLogout = () =>
-            resolve(
-              response(
-                {
-                  error: {
-                    code: "INTERNAL_ERROR",
-                    message: "ログアウトできませんでした。",
-                    requestId: "request-id",
-                  },
-                },
-                500,
-              ),
-            );
-        });
+        return firstLogout;
       }),
     );
     render(<App />);
@@ -488,7 +474,20 @@ describe("App shell", () => {
     for (const button of pending) fireEvent.click(button);
     expect(logoutRequests).toHaveLength(1);
     expect(new Headers(logoutRequests[0]?.headers).get("X-CSRF-Token")).toBe("csrf-token");
-    await act(async () => completeFirstLogout());
+    await act(async () =>
+      completeFirstLogout(
+        response(
+          {
+            error: {
+              code: "INTERNAL_ERROR",
+              message: "ログアウトできませんでした。",
+              requestId: "request-id",
+            },
+          },
+          500,
+        ),
+      ),
+    );
 
     expect(await screen.findByRole("alert")).toHaveTextContent("ログアウトできませんでした");
     expect(screen.getByRole("heading", { name: "議論の記録" })).toBeVisible();
