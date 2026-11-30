@@ -151,10 +151,6 @@ _IMAGE_ORIGINAL_HEAD = """Keep the performer's hair color and style and native h
 Fit the costume headwear over that hair, with the hairstyle and original hair ornaments visible
 where the headwear naturally allows. Keep the halo's original shape and color. If image 1 has no
 halo, keep it absent. Do not copy hair, a halo or other hair ornaments from image 2."""
-_JUNKO_COSTUME_GUIDANCE: Final = """Match the short-sleeved charcoal uniform with burgundy cuffs
-and tie, looped gold chest chains, and the shield-shaped upper-arm patch from image 2.
-Keep the red-and-charcoal tartan pleats visible beside the dialogue area. Match the belt and
-closures in image 2. The upper garment has a fitted dark collar and a tie."""
 _MNC_COSTUME_GUIDANCE: Final = {
     "シフォン": (
         "Wear a pair of clearly visible soft floppy fabric dog ears matching the costume."
@@ -345,12 +341,11 @@ class OpenAIStudentGacha:
             )
         portrait_type = "png" if presentation.performer is ParticipantSlot.PARTICIPANT_A else "webp"
         motion = f"{_COSPLAY_MOTION}\n{choice(_COSPLAY_POSES)}" if is_live_action else _ANIME_MOTION
-        student = presentation.student
-        costume_guidance = ""
-        if (student.name, student.school) == ("ジュンコ", "ゲヘナ"):
-            costume_guidance = _JUNKO_COSTUME_GUIDANCE
-        elif student.school == "MNC" and student.rarity == 4:
-            costume_guidance = _MNC_COSTUME_GUIDANCE.get(student.name, "")
+        costume_guidance = (
+            _MNC_COSTUME_GUIDANCE.get(presentation.student.name, "")
+            if presentation.student.school == "MNC" and presentation.student.rarity == 4
+            else ""
+        )
         prompt = (
             f"{_IMAGE_INSTRUCTIONS}\n{style}\n{_IMAGE_OUTFIT}\n{costume_guidance}\n{head}\n"
             f"{_FACIAL_EXPRESSION[expression]}\n{_IMAGE_KEY_BACKGROUND.format(key_color=key_color)}\n"

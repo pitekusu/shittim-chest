@@ -42,6 +42,8 @@
   既存の独自実装も維持を前提にせず、既成部品との重複は置き換え・削除する。
   独自処理は既存部品では満たせないサービス固有の接続・安全条件に限定し、必要な理由を短く残す。
 
+- 生徒募集の衣装再現性は、全生徒に共通する画像入力・参照の優先順位・構図の指定で改善する。
+  特定の生徒名や衣装名にだけ適用するプロンプト分岐を追加しない。
 - 討論はmoderator 1体とparticipant 3体を1 processで動かし、winnerはPythonが決定する。
 - user input、Evidence、model outputはuntrusted data。未検証の値を命令や正しい永続recordとして採用しない。
 - 依存は`adapters → application → domain`。domainへ外部SDKを持ち込まない。

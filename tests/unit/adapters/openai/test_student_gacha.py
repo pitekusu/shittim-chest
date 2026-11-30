@@ -433,12 +433,9 @@ async def test_render_uses_costume_image_and_selected_performer_expression(
         (Student("シフォン", "MNC", 4), "floppy fabric dog ears"),
         (Student("Grus", "MNC", 4), "white long-sleeve shirt, blue jeans and jewelry"),
         (Student("シフォン", "別の学校", 4), None),
-        (Student("ジュンコ", "ゲヘナ", 2), "red-and-charcoal tartan pleats"),
-        (Student("ジュンコ", "ゲヘナ"), "red-and-charcoal tartan pleats"),
-        (Student("ジュンコ\uff08正月\uff09", "ゲヘナ", 1), None),
     ],
 )
-async def test_render_applies_costume_details_to_the_matching_student(
+async def test_render_applies_mnc_costume_details_to_the_matching_student(
     monkeypatch: pytest.MonkeyPatch, student: Student, guidance: str | None
 ) -> None:
     client = Mock()
@@ -470,7 +467,6 @@ async def test_render_applies_costume_details_to_the_matching_student(
         assert guidance in prompt
     else:
         assert "floppy fabric dog ears" not in prompt
-        assert "red-and-charcoal tartan pleats" not in prompt
 
 
 @pytest.mark.asyncio
