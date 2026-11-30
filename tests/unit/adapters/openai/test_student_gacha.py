@@ -251,7 +251,7 @@ async def test_render_requests_sunburst_gif_and_composes_the_apng_locally() -> N
     result = await adapter.render(
         presentation,
         teacher_name=_TEACHER,
-        references=(b"layout", _PORTRAIT_WEBP),
+        performer_reference=_PORTRAIT_WEBP,
         costume_reference=_COSTUME,
         school_branding=_SCHOOL_BRANDING,
     )
@@ -266,10 +266,11 @@ async def test_render_requests_sunburst_gif_and_composes_the_apng_locally() -> N
     assert payload["n"] == 1
     assert payload["image"] == [
         ("performer.webp", _PORTRAIT_WEBP, "image/webp"),
-        ("format.jpg", b"layout", "image/jpeg"),
         ("costume.webp", _COSTUME, "image/webp"),
     ]
-    assert "Image 3 is the sole wardrobe reference" in payload["prompt"]
+    assert "Image 2 is the sole wardrobe reference" in payload["prompt"]
+    assert "A weapon shown in image 2 may stay" in payload["prompt"]
+    assert "No weapons" not in payload["prompt"]
     assert "live-action photography" in payload["prompt"]
     assert "exact solid chroma-key color #00FF00" in payload["prompt"]
     assert "Keep the same background color in every frame" in payload["prompt"]
@@ -301,7 +302,7 @@ async def test_render_requests_sunburst_gif_and_composes_the_apng_locally() -> N
     other = await adapter.render(
         replace(presentation, student=_STUDENT, performer=ParticipantSlot.PARTICIPANT_B),
         teacher_name="別の先生",
-        references=(b"layout", _PORTRAIT_WEBP),
+        performer_reference=_PORTRAIT_WEBP,
         costume_reference=_COSTUME,
         school_branding=_SCHOOL_BRANDING,
     )
@@ -356,7 +357,7 @@ async def test_render_uses_costume_image_and_selected_performer_expression(
     result = await _adapter(client).render(
         presentation,
         teacher_name=_TEACHER,
-        references=(b"layout", portrait),
+        performer_reference=portrait,
         costume_reference=costume_reference,
         school_branding=_SCHOOL_BRANDING,
         expression=expression,
@@ -368,19 +369,18 @@ async def test_render_uses_costume_image_and_selected_performer_expression(
     portrait_type = "png" if is_arona else "webp"
     assert payload["image"] == [
         (f"performer.{portrait_type}", portrait, f"image/{portrait_type}"),
-        ("format.jpg", b"layout", "image/jpeg"),
         ("costume.webp", costume_reference, "image/webp"),
     ]
     prompt = payload["prompt"]
-    assert "wearing the complete Blue Archive costume from image 3" in prompt
-    assert "Replace the entire outfit below the neck with the clothes from image 3" in prompt
-    assert "Image 3 is the sole wardrobe reference" in prompt
+    assert "wearing the complete Blue Archive costume from image 2" in prompt
+    assert "Replace the entire outfit below the neck with the clothes from image 2" in prompt
+    assert "Image 2 is the sole wardrobe reference" in prompt
     assert "Ignore image 1's clothing, below-the-neck accessories,\nand props" in prompt
     assert "Do not blend the wardrobes or carry over outfit details unique to image 1" in prompt
-    assert "already fully dressed in the image 3 outfit in the first frame" in prompt
+    assert "already fully dressed in the image 2 outfit in the first frame" in prompt
     assert "Keep its neckline and outer layers visible in every frame" in prompt
     assert "For every performer, put any clearly visible wearable costume headwear" in prompt
-    assert "from image 3 on their\nhead" in prompt
+    assert "from image 2 on their\nhead" in prompt
     assert "hat, cap, beret, hood worn up, or a headband with costume ears" in prompt
     assert "A hood worn down stays down" in prompt
     assert "Never copy anatomical ears or invent headwear" in prompt
@@ -393,23 +393,21 @@ async def test_render_uses_costume_image_and_selected_performer_expression(
     assert f"exact solid chroma-key color {key_color}" in prompt
     assert "Keep the same background color in every frame" in prompt
     assert "Backdrop palette:" not in prompt
-    assert "Ignore its background\nand lighting" in prompt
-    assert "Do not reproduce its person, face,\nhair, halo, headwear, accessories" in prompt
     original_head = "Keep the performer's hair color and style and native halo from image 1"
-    cosplay_head = "Use image 3 as the only source for the cosplay wig, halo and head"
+    cosplay_head = "Use image 2 as the only source for the cosplay wig, halo and head"
     if performer is ParticipantSlot.PARTICIPANT_C:
         assert cosplay_head in prompt
-        assert "wig matching the hairstyle and hair color visible in image 3" in prompt
-        assert "If image 3 has no halo, do not add one" in prompt
-        assert "Do not borrow a halo or head accessories from image 1 or image 2" in prompt
+        assert "wig matching the hairstyle and hair color visible in image 2" in prompt
+        assert "If image 2 has no halo, do not add one" in prompt
+        assert "Do not borrow a halo or head accessories from image 1" in prompt
         assert original_head not in prompt
         pose_choice.assert_called_once()
         assert len(pose_choice.call_args.args[0]) > 1
         assert pose_choice.return_value in prompt
     else:
         assert original_head in prompt
-        assert "Fit the costume headwear over that hair" in prompt
-        assert "Do not copy hair, a halo or other hair ornaments from image 3" in prompt
+        assert "Preserve the original hair length and silhouette" in prompt
+        assert "Do not copy hair, a halo or other hair ornaments from image 2" in prompt
         assert "If image 1 has no\nhalo, keep it absent" in prompt
         assert cosplay_head not in prompt
         pose_choice.assert_not_called()
@@ -459,7 +457,7 @@ async def test_render_applies_mnc_costume_details_to_the_matching_student(
     await _adapter(client).render(
         presentation,
         teacher_name=_TEACHER,
-        references=(b"layout", _PORTRAIT_PNG),
+        performer_reference=_PORTRAIT_PNG,
         costume_reference=_COSTUME,
         school_branding=SchoolBranding(student.school),
     )
@@ -488,7 +486,7 @@ async def test_invalid_chroma_reference_fails_before_paid_image_request() -> Non
         await adapter.render(
             presentation,
             teacher_name=_TEACHER,
-            references=(b"layout", b"invalid portrait"),
+            performer_reference=b"invalid portrait",
             costume_reference=_COSTUME,
             school_branding=_SCHOOL_BRANDING,
         )
@@ -557,7 +555,7 @@ async def test_image_moderation_only_classifies_explicit_sexual_category(
         await adapter.render(
             presentation,
             teacher_name=_TEACHER,
-            references=(b"layout", _PORTRAIT_WEBP),
+            performer_reference=_PORTRAIT_WEBP,
             costume_reference=_COSTUME,
             school_branding=_SCHOOL_BRANDING,
         )
@@ -586,7 +584,7 @@ async def test_image_timeout_is_ambiguous_and_is_not_retried_by_adapter() -> Non
         await adapter.render(
             presentation,
             teacher_name=_TEACHER,
-            references=(b"layout", _PORTRAIT_WEBP),
+            performer_reference=_PORTRAIT_WEBP,
             costume_reference=_COSTUME,
             school_branding=_SCHOOL_BRANDING,
         )

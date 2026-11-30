@@ -1082,7 +1082,6 @@ class AwsAdminStatusSource:
     def _s3_section(self, now: datetime) -> AdminStatusSection:
         # This adapter is also imported by the other Records Lambda handlers.
         from shittim_chest.adapters.assets.student_gacha import (
-            FORMAT_KEY,
             LOADING_GIF_KEY,
             PARTICIPANT_REFERENCE_KEYS,
             ROSTER_KEY,
@@ -1158,7 +1157,6 @@ class AwsAdminStatusSource:
         asset_keys = {
             "roster": ROSTER_KEY,
             "loading_gif": LOADING_GIF_KEY,
-            "layout": FORMAT_KEY,
             "school_logos": SCHOOL_LOGOS_KEY,
             "reference_a": PARTICIPANT_REFERENCE_KEYS[ParticipantSlot.PARTICIPANT_A],
             "reference_b": PARTICIPANT_REFERENCE_KEYS[ParticipantSlot.PARTICIPANT_B],

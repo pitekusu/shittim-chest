@@ -1262,7 +1262,8 @@ def test_s3_accepts_memorial_upload_lifecycle_and_checks_exact_gacha_assets(
     assert values["memorial_upload_abort_days"] == 1
     assert values["student_gacha_roster_present"] is expected_present
     assert values["student_gacha_loading_gif_present"] is True
-    assert len(s3.checked_keys) == 7
+    assert "student-gacha/assets/format.jpg" not in s3.checked_keys
+    assert len(s3.checked_keys) == 6
     assert all(key not in section.model_dump_json() for key in s3.checked_keys)
     if asset_status == "present":
         assert source(s3=S3(expiration_days=2))._s3_section(NOW).state == "warning"

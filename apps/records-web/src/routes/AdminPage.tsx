@@ -130,7 +130,6 @@ const S3_RESOURCES = [
 const STUDENT_GACHA_ASSETS = [
   { name: "student_gacha_roster_present", label: "生徒名簿" },
   { name: "student_gacha_loading_gif_present", label: "待機GIF" },
-  { name: "student_gacha_layout_present", label: "募集画面の構図" },
   { name: "student_gacha_school_logos_present", label: "学校ロゴ" },
   { name: "student_gacha_reference_a_present", label: "参照肖像A" },
   { name: "student_gacha_reference_b_present", label: "参照肖像B" },

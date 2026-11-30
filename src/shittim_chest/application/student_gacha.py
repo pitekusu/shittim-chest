@@ -71,7 +71,7 @@ class _Store(Protocol):
 class _Media(Protocol):
     async def roster(self) -> tuple[Student, ...]: ...
     async def loading_gif(self) -> bytes: ...
-    async def references(self, performer: ParticipantSlot) -> tuple[bytes, bytes]: ...
+    async def performer_reference(self, performer: ParticipantSlot) -> bytes: ...
     async def costume_reference(self, student: Student) -> bytes: ...
     async def school_branding(self, school: str) -> SchoolBranding: ...
     async def save(self, draw_id: str, apng: bytes) -> StoredGachaImage: ...
@@ -93,7 +93,7 @@ class _Generator(Protocol):
         presentation: GachaPresentation,
         *,
         teacher_name: str,
-        references: tuple[bytes, bytes],
+        performer_reference: bytes,
         costume_reference: bytes,
         school_branding: SchoolBranding,
         expression: GachaExpression,
@@ -391,12 +391,12 @@ class StudentGachaWorker:
                     student=student, performer=performer, costume_reference=costume_reference
                 )
                 job = await self._checkpoint(job, presentation=presentation)
-            references = await self._media.references(performer)
+            performer_reference = await self._media.performer_reference(performer)
             job = await self._checkpoint(job, paid_started=True)
             apng = await self._generator.render(
                 _required(job.presentation),
                 teacher_name=teacher_name,
-                references=references,
+                performer_reference=performer_reference,
                 costume_reference=costume_reference,
                 school_branding=school_branding,
                 expression=_required(job.expression),

@@ -2049,7 +2049,6 @@ export class RecordsApplicationStack extends Stack {
               "s3:prefix": [
                 "student-gacha/roster/blue_archive_characters_with_npcs.json",
                 "student-gacha/assets/show.gif",
-                "student-gacha/assets/format.jpg",
                 ...GALLERY_SCHOOL_CATALOG_KEYS,
                 "participants/participant-a/memorial-reference.png",
                 "participants/participant-b/memorial-reference.webp",

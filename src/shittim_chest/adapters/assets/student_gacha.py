@@ -45,7 +45,6 @@ if TYPE_CHECKING:
 STUDENT_GACHA_ASSET_PREFIX: Final = "student-gacha/assets/"
 ROSTER_KEY: Final = "student-gacha/roster/blue_archive_characters_with_npcs.json"
 LOADING_GIF_KEY: Final = STUDENT_GACHA_ASSET_PREFIX + "show.gif"
-FORMAT_KEY: Final = STUDENT_GACHA_ASSET_PREFIX + "format.jpg"
 SCHOOL_LOGOS_KEY: Final = STUDENT_GACHA_ASSET_PREFIX + "blue_archive_school_logos_mnc_v1.zip"
 # Same private objects already used by Records memorial and Momotalk generation.
 PARTICIPANT_REFERENCE_KEYS: dict[ParticipantSlot, str] = {
@@ -75,7 +74,6 @@ _ASSET_DIGESTS: Final = {
     _CHIFFON_KEY: "821fda383ce5fc32fc89eee7e42615f6aa5ac3732924d50fd26f3ffc2b750d30",
     _GRUS_KEY: "1f529249da4218feffdcfa5090e2dbe5cedf3ab763456b0e2e1d2c85260a3888",
     LOADING_GIF_KEY: "a902598c659185353850dbe9e26c18fa0dd57d9f5d6288d2673b3c1e7e47ad63",
-    FORMAT_KEY: "4d921dc67519a8b826a7ef6cf4853acaffca6db69c81e737816378f2ea9e80e0",
     SCHOOL_LOGOS_KEY: "d0fc662e7429134433c1ff7fb9bf01598516ea07ade16194f07aef3d61209a09",
 }
 _MAX_REFERENCE_BYTES = 10 * 1024 * 1024
@@ -102,8 +100,8 @@ class StudentGachaMedia:
         # The pinned hash validates the animated, indefinitely looping source byte for byte.
         return await asyncio.to_thread(self._read_asset, LOADING_GIF_KEY, maximum=512 * 1024)
 
-    async def references(self, performer: ParticipantSlot) -> tuple[bytes, bytes]:
-        return await asyncio.to_thread(self._references, performer)
+    async def performer_reference(self, performer: ParticipantSlot) -> bytes:
+        return await asyncio.to_thread(self._performer_reference, performer)
 
     async def costume_reference(self, student: Student) -> bytes:
         if student.school == "MNC" and student.rarity == 4:
@@ -157,13 +155,12 @@ class StudentGachaMedia:
             raise GachaGenerationFailure("gacha_asset_checksum_mismatch")
         return _parse_roster(content)
 
-    def _references(self, performer: ParticipantSlot) -> tuple[bytes, bytes]:
-        layout = self._read_asset(FORMAT_KEY, maximum=512 * 1024)
+    def _performer_reference(self, performer: ParticipantSlot) -> bytes:
         key = PARTICIPANT_REFERENCE_KEYS[performer]
         portrait = self._read(key, maximum=_MAX_REFERENCE_BYTES)
         expected_format = "PNG" if key.endswith(".png") else "WEBP"
         _require_image(portrait, expected_format=expected_format)
-        return layout, portrait
+        return portrait
 
     def _private_costume_reference(self, key: str, *, pinned: bool) -> bytes:
         read = self._read_asset if pinned else self._read
