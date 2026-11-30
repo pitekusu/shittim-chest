@@ -8,6 +8,8 @@ afterEach(cleanup);
 describe("RecordMarkdown", () => {
   it("renders raw HTML, image alternatives, and rejected links as text", () => {
     const safeUrl = "https://example.invalid/reference?q=layout#notes";
+    const credentialUrl = new URL("https://example.invalid/reference");
+    credentialUrl.username = "user";
     const rawHtml = "<strong>HTMLの記述</strong>";
     const source = [
       rawHtml,
@@ -16,7 +18,7 @@ describe("RecordMarkdown", () => {
       "[HTTP](http://example.invalid/reference)",
       "[相対パス](/reference)",
       "[ホスト指定](//example.invalid/reference)",
-      "[認証情報](https://user@example.invalid/reference)",
+      `[認証情報](${credentialUrl.href})`,
     ].join("\n\n");
     render(<RecordMarkdown className="">{source}</RecordMarkdown>);
 
