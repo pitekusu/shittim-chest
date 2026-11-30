@@ -425,7 +425,8 @@ async def test_ambiguous_paid_call_uses_saved_state_instead_of_rendering_again(
     store.claim_next.return_value = _job(student=student, performer=performer)
     media.loading_gif.return_value = b"loop GIF"
     discord.send_loading.return_value = "103"
-    media.references.return_value = (b"layout", b"portrait")
+    portrait = b"portrait"
+    media.performer_reference.return_value = portrait
     costume = b"costume WebP"
     media.costume_reference.return_value = costume
     generator.prepare.return_value = presentation
@@ -439,6 +440,8 @@ async def test_ambiguous_paid_call_uses_saved_state_instead_of_rendering_again(
     generator.prepare.assert_awaited_once_with(
         student=student, performer=performer, costume_reference=costume
     )
+    media.performer_reference.assert_awaited_once_with(performer)
+    assert generator.render.await_args.kwargs["performer_reference"] is portrait
     assert generator.render.await_args.kwargs["costume_reference"] is costume
     assert generator.render.await_args.kwargs["expression"] is expression
     affection.get_affection_score.assert_awaited_once_with(REQUESTER, performer)

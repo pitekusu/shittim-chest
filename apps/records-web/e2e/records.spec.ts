@@ -3045,7 +3045,6 @@ test("service status shows student gacha readiness and unfinished jobs to member
     s3: [
       { name: "student_gacha_roster_present", value: true },
       { name: "student_gacha_loading_gif_present", value: true },
-      { name: "student_gacha_layout_present", value: true },
       { name: "student_gacha_school_logos_present", value: null },
       { name: "student_gacha_reference_a_present", value: true },
       { name: "student_gacha_reference_b_present", value: false },

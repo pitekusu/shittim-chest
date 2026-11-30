@@ -1489,7 +1489,6 @@ describe("RecordsApplicationStack", () => {
             "s3:prefix": [
               "student-gacha/roster/blue_archive_characters_with_npcs.json",
               "student-gacha/assets/show.gif",
-              "student-gacha/assets/format.jpg",
               "student-gacha/assets/blue_archive_school_logos.zip",
               "student-gacha/assets/blue_archive_school_logos_mnc_v1.zip",
               "participants/participant-a/memorial-reference.png",
