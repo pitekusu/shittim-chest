@@ -32,59 +32,80 @@ export function RecordFollowUps({ record }: { readonly record: RecordDetailRespo
       </h2>
       <ol className={styles.branchList} aria-label="議論のつながり">
         {record.parentRecordId && (
-          <li>
+          <li className={styles.branchParent}>
             <Link className={styles.branchLink} to={`/records/${record.parentRecordId}`}>
-              <span>元の議論へ</span>
-              {record.parentQuestionPreview && (
-                <strong className={commonStyles.japaneseText}>
-                  {record.parentQuestionPreview}
-                </strong>
-              )}
+              <span className={styles.branchBody}>
+                <span className={styles.branchLabel}>元の議論へ</span>
+                {record.parentQuestionPreview && (
+                  <strong className={commonStyles.japaneseText}>
+                    {record.parentQuestionPreview}
+                  </strong>
+                )}
+              </span>
             </Link>
           </li>
         )}
-        <li aria-current="true">
-          <div className={styles.branchNode}>
-            <span>この議論</span>
+        <li className={styles.branchCurrent}>
+          <div className={styles.branchNode} aria-current="true">
+            <span className={styles.branchLabel}>この議論</span>
             <strong className={commonStyles.japaneseText}>{record.question}</strong>
             <time dateTime={record.completedAt}>{formatCompletedDateTime(record.completedAt)}</time>
           </div>
+          <div className={styles.branchGroup}>
+            <h3 id="followups-children" className={styles.branchGroupHeading}>
+              この議論への更問
+            </h3>
+            {followUps.length > 0 && (
+              <ol className={styles.branchChildren} aria-labelledby="followups-children">
+                {followUps.map((followUp) => (
+                  <li key={followUp.recordId}>
+                    <Link className={styles.branchLink} to={`/records/${followUp.recordId}`}>
+                      <span className={styles.branchBody}>
+                        <strong className={commonStyles.japaneseText}>
+                          {followUp.questionPreview}
+                        </strong>
+                        <time dateTime={followUp.completedAt}>
+                          {formatCompletedDateTime(followUp.completedAt)}
+                        </time>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {branches.isPending && (
+              <output className={styles.branchStatus}>更問を読み込んでいます。</output>
+            )}
+            {branches.isSuccess && followUps.length === 0 && (
+              <p className={styles.branchStatus}>完了した更問はありません。</p>
+            )}
+            {branches.isError && (
+              <ErrorPanel
+                title="更問を読み込めませんでした"
+                message={error?.message ?? "通信状態を確認してください。"}
+                requestId={error?.requestId}
+                onRetry={() =>
+                  void (branches.isFetchNextPageError
+                    ? branches.fetchNextPage()
+                    : branches.refetch())
+                }
+              />
+            )}
+            {branches.hasNextPage && !branches.isFetchNextPageError && (
+              <button
+                className={commonStyles.secondaryButton}
+                type="button"
+                aria-disabled={branches.isFetchingNextPage}
+                onClick={() => {
+                  if (!branches.isFetchingNextPage) void branches.fetchNextPage();
+                }}
+              >
+                {branches.isFetchingNextPage ? "更問を読み込んでいます。" : "更問をさらに読み込む"}
+              </button>
+            )}
+          </div>
         </li>
-        {followUps.map((followUp) => (
-          <li key={followUp.recordId} className={styles.branchChild}>
-            <Link className={styles.branchLink} to={`/records/${followUp.recordId}`}>
-              <strong className={commonStyles.japaneseText}>{followUp.questionPreview}</strong>
-              <time dateTime={followUp.completedAt}>
-                {formatCompletedDateTime(followUp.completedAt)}
-              </time>
-            </Link>
-          </li>
-        ))}
       </ol>
-      {branches.isPending && <output>更問を読み込んでいます。</output>}
-      {branches.isSuccess && followUps.length === 0 && <p>完了した更問はありません。</p>}
-      {branches.isError && (
-        <ErrorPanel
-          title="更問を読み込めませんでした"
-          message={error?.message ?? "通信状態を確認してください。"}
-          requestId={error?.requestId}
-          onRetry={() =>
-            void (branches.isFetchNextPageError ? branches.fetchNextPage() : branches.refetch())
-          }
-        />
-      )}
-      {branches.hasNextPage && !branches.isFetchNextPageError && (
-        <button
-          className={commonStyles.secondaryButton}
-          type="button"
-          aria-disabled={branches.isFetchingNextPage}
-          onClick={() => {
-            if (!branches.isFetchingNextPage) void branches.fetchNextPage();
-          }}
-        >
-          {branches.isFetchingNextPage ? "更問を読み込んでいます。" : "更問をさらに読み込む"}
-        </button>
-      )}
     </section>
   );
 }

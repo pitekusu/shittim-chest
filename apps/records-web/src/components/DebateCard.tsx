@@ -428,25 +428,37 @@ export function DebateCard({
           </span>
         </div>
       </Link>
-      {(record.parentRecordId || record.hasFollowUps) && (
+      {(parentRecordId || record.hasFollowUps) && (
         <div className={styles.cardRelations}>
           {parentRecordId && (
             <Link
               to={`/records/${parentRecordId}`}
+              className={styles.cardParentRelation}
               data-archive-action="parent"
               onClick={(event) => rememberOrigin(event, parentRecordId, "parent")}
             >
-              元の議論へ
-              {record.parentQuestionPreview && <span>{record.parentQuestionPreview}</span>}
+              <span className={styles.cardRelationIcon} aria-hidden="true">
+                ↑
+              </span>
+              <span className={styles.cardRelationText}>
+                <span>元の議論へ</span>
+                {record.parentQuestionPreview && (
+                  <span className={styles.cardParentPreview}>{record.parentQuestionPreview}</span>
+                )}
+              </span>
             </Link>
           )}
           {record.hasFollowUps && (
             <Link
               to={`/records/${record.recordId}#followups`}
+              className={styles.cardChildRelation}
               data-archive-action="follow-ups"
               onClick={(event) => rememberOrigin(event, record.recordId, "follow-ups")}
             >
-              更問を見る
+              <span className={styles.cardRelationIcon} aria-hidden="true">
+                ↳
+              </span>
+              <span>更問を見る</span>
             </Link>
           )}
         </div>

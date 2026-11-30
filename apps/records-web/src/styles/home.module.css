@@ -345,6 +345,7 @@
 }
 
 .cardEntry {
+  container: archive-card / inline-size;
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -359,40 +360,97 @@
   text-decoration: none;
 }
 
+.cardEntry:has(> .cardRelations) .debateCard {
+  border-block-end-color: var(--records-line);
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
 .cardRelations {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 12px;
-  padding: 4px 14px 0;
+  --card-relation-hover: color-mix(
+    in srgb,
+    var(--records-cyan-100) 52%,
+    var(--records-reading-surface)
+  );
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--records-panel-border);
+  border-block-start: 0;
+  border-radius: 0 0 var(--records-radius-card) var(--records-radius-card);
+  background: var(--records-reading-surface);
 }
 
 .cardRelations a {
-  display: inline-flex;
-  min-height: 44px;
-  min-width: 0;
-  max-width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 54px;
   align-items: center;
-  gap: 8px;
-  padding-inline: 8px;
-  border-radius: 8px;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: var(--records-radius-control);
   color: var(--records-ink-900);
-  font-size: 0.83rem;
+  font-size: 0.85rem;
   font-weight: 800;
-  text-underline-offset: 3px;
-  transition: background-color 140ms ease;
+  line-height: 1.45;
+  text-decoration: none;
+  transition: background-color 140ms var(--records-ease-out);
+}
+
+.cardRelations a::after {
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 2px;
+  border-block-start: 2px solid currentColor;
+  border-inline-end: 2px solid currentColor;
+  color: var(--records-link);
+  content: "";
+  transform: rotate(45deg);
 }
 
 .cardRelations a:is(:focus-visible, :active) {
-  background: var(--records-control-background-soft);
+  background-color: var(--card-relation-hover);
 }
 
-.cardRelations a > span {
+.cardRelationIcon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--records-cyan-100);
+  color: var(--records-link);
+  font-family: system-ui, sans-serif;
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+.cardRelationText {
+  display: grid;
   min-width: 0;
+}
+
+.cardParentPreview {
   overflow: hidden;
   color: var(--records-ink-600);
+  font-size: 0.8rem;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@container archive-card (min-width: 28rem) {
+  .cardRelations:has(.cardParentRelation + .cardChildRelation) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .cardParentRelation + .cardChildRelation {
+    margin-inline-start: 4px;
+    border-inline-start: 1px solid var(--records-line);
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
 }
 
 .debateCardLink:focus-visible {
@@ -698,7 +756,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .cardRelations a:hover {
-    background: var(--records-control-background-soft);
+    background-color: var(--card-relation-hover);
   }
   .debateCardLink:hover .debateCard {
     border-color: var(--records-line-strong);
