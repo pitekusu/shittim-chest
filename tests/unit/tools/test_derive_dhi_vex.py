@@ -176,6 +176,7 @@ def run(
     values: tuple[
         dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any], str, dict[str, Any]
     ],
+    extra_vex: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     paths = []
     for index, document in enumerate(values[:4]):
@@ -184,9 +185,14 @@ def run(
         paths.append(path)
     base_path = tmp_path / "base-inventory.json"
     base_path.write_text(json.dumps(values[5]))
+    vendor_vex = [paths[1]]
+    if extra_vex is not None:
+        shard_path = tmp_path / "vex-shard.json"
+        shard_path.write_text(json.dumps(extra_vex))
+        vendor_vex.append(shard_path)
     return derive_vex(
         vendor_sbom=paths[0],
-        vendor_vex=paths[1],
+        vendor_vex=vendor_vex,
         package_inventory=paths[2],
         base_package_inventory=base_path,
         image_sbom=paths[3],
@@ -405,12 +411,20 @@ def test_other_vendor_status_is_never_derived(tmp_path: Path, status: str) -> No
     assert result["statements"] == []
 
 
-def test_conflicting_vendor_status_does_not_select_not_affected(tmp_path: Path) -> None:
+@pytest.mark.parametrize("separate_shard", [False, True])
+def test_conflicting_vendor_status_does_not_select_not_affected(
+    tmp_path: Path, separate_shard: bool
+) -> None:
     values = evidence()
     conflict = copy.deepcopy(values[1]["predicate"]["statements"][0])
     conflict["status"] = "affected"
-    values[1]["predicate"]["statements"].append(conflict)
-    result, _ = run(tmp_path, values)
+    if separate_shard:
+        shard = copy.deepcopy(values[1])
+        shard["predicate"]["statements"] = [conflict]
+        result, _ = run(tmp_path, values, extra_vex=shard)
+    else:
+        values[1]["predicate"]["statements"].append(conflict)
+        result, _ = run(tmp_path, values)
     assert result["statements"] == []
 
 

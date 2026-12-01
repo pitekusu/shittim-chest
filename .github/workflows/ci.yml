@@ -1025,7 +1025,6 @@ jobs:
         if: ${{ steps.scope.outputs.required == 'true' }}
         run: bash tools/install_dhi_verification_tools.sh
       - name: Fetch and verify the DHI VEX attestation
-        id: verify-dhi-attestations
         if: ${{ steps.scope.outputs.required == 'true' }}
         env:
           DOCKER_SCOUT_HUB_USER: ${{ secrets.DHI_USERNAME }}
@@ -1039,19 +1038,6 @@ jobs:
             --scout "${RUNNER_TEMP}/docker-scout" \
             --regctl "${RUNNER_TEMP}/dhi-regctl" \
             --cosign "${RUNNER_TEMP}/dhi-cosign"
-      - name: Retain public DHI reference diagnostics on verification failure
-        if: ${{ failure() && steps.verify-dhi-attestations.outcome == 'failure' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: image-dhi-diagnostics-arm64-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/dhi-evidence/base-digest.txt
-            ${{ runner.temp }}/dhi-evidence/referrers.json
-            ${{ runner.temp }}/dhi-evidence/vex-diagnostic.json
-            ${{ runner.temp }}/production-image-config-digest.txt
-            ${{ runner.temp }}/image-tls-arm64.json
-          if-no-files-found: ignore
-          retention-days: 3
       - name: Generate and validate the final image SPDX SBOM
         if: ${{ steps.scope.outputs.required == 'true' }}
         id: verify-sbom
@@ -1067,7 +1053,7 @@ jobs:
             "${RUNNER_TEMP}/image-sbom-arm64.spdx.json"
           uv run --frozen python -m tools.derive_dhi_vex \
             --vendor-sbom "${RUNNER_TEMP}/dhi-evidence/vendor-spdx.intoto.json" \
-            --vendor-vex "${RUNNER_TEMP}/dhi-evidence/vendor-vex.intoto.json" \
+            --vendor-vex "${RUNNER_TEMP}/dhi-evidence"/vendor-vex*.intoto.json \
             --base-package-inventory "${RUNNER_TEMP}/dhi-evidence/base.syft.json" \
             --package-inventory "${RUNNER_TEMP}/image-sbom-arm64.syft.json" \
             --image-sbom "${RUNNER_TEMP}/image-sbom-arm64.spdx.json" \

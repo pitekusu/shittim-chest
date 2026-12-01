@@ -514,7 +514,7 @@ def _bind_spdx_image(document: dict[str, object], manifest_digest: str, config_d
 def derive_vex(
     *,
     vendor_sbom: Path,
-    vendor_vex: Path,
+    vendor_vex: Path | list[Path],
     package_inventory: Path,
     base_package_inventory: Path,
     image_sbom: Path,
@@ -525,9 +525,16 @@ def derive_vex(
 
     _digest(base_digest)
     _digest(image_config_digest)
+    vex_paths = [vendor_vex] if isinstance(vendor_vex, Path) else vendor_vex
+    if not vex_paths:
+        raise DerivationError("at least one original VEX attestation is required")
+    vex_inputs = {
+        f"vendor_vex_{index:03d}" if index else "vendor_vex": _read(path)
+        for index, path in enumerate(vex_paths)
+    }
     inputs = {
         "vendor_sbom": _read(vendor_sbom),
-        "vendor_vex": _read(vendor_vex),
+        **vex_inputs,
         "package_inventory": _read(package_inventory),
         "base_package_inventory": _read(base_package_inventory),
         "image_sbom": _read(image_sbom),
@@ -537,10 +544,11 @@ def derive_vex(
         predicate_type="https://spdx.dev/Document",
         base_digest=base_digest,
     )
-    signed_vex = _attestation(
-        inputs["vendor_vex"][0], predicate_type=CONTEXT, base_digest=base_digest
-    )
-    if signed_vex.get("@context") != CONTEXT:
+    signed_vex = [
+        _attestation(document, predicate_type=CONTEXT, base_digest=base_digest)
+        for document, _ in vex_inputs.values()
+    ]
+    if any(document.get("@context") != CONTEXT for document in signed_vex):
         raise DerivationError("unsupported vendor VEX context")
     signed_packages, signed_owned = _spdx(signed_sbom)
     image_packages, image_owned = _spdx(inputs["image_sbom"][0])
@@ -554,22 +562,27 @@ def derive_vex(
     )
     _bind_spdx_image(inputs["image_sbom"][0], manifest_digest, image_config_digest)
     statements_by_source: dict[tuple[str, str, str], list[dict[str, object]]] = defaultdict(list)
-    for raw in _array(signed_vex.get("statements"), "vendor VEX statements"):
-        statement = _object(raw, "vendor VEX statement")
-        vulnerability = _object(statement.get("vulnerability"), "vulnerability")
-        cve = _text(vulnerability.get("name"), "vulnerability name")
-        if GHSA.fullmatch(cve) is not None:
-            continue
-        if CVE.fullmatch(cve) is None:
-            raise DerivationError("vendor vulnerability must be a complete CVE identifier")
-        _text(statement.get("status"), "VEX status")
-        for raw_product in _array(statement.get("products"), "VEX products"):
-            product = _object(raw_product, "VEX product")
-            purl = _vex_product_purl(product.get("@id"))
-            if purl is not None and _debian13(purl, vendor=True):
-                key = (_text(purl.name, "source name"), _text(purl.version, "source version"), cve)
-                if statement not in statements_by_source[key]:
-                    statements_by_source[key].append(statement)
+    for document in signed_vex:
+        for raw in _array(document.get("statements"), "vendor VEX statements"):
+            statement = _object(raw, "vendor VEX statement")
+            vulnerability = _object(statement.get("vulnerability"), "vulnerability")
+            cve = _text(vulnerability.get("name"), "vulnerability name")
+            if GHSA.fullmatch(cve) is not None:
+                continue
+            if CVE.fullmatch(cve) is None:
+                raise DerivationError("vendor vulnerability must be a complete CVE identifier")
+            _text(statement.get("status"), "VEX status")
+            for raw_product in _array(statement.get("products"), "VEX products"):
+                product = _object(raw_product, "VEX product")
+                purl = _vex_product_purl(product.get("@id"))
+                if purl is not None and _debian13(purl, vendor=True):
+                    key = (
+                        _text(purl.name, "source name"),
+                        _text(purl.version, "source version"),
+                        cve,
+                    )
+                    if statement not in statements_by_source[key]:
+                        statements_by_source[key].append(statement)
     derived: list[dict[str, object]] = []
     mappings: list[dict[str, object]] = []
     skipped: list[dict[str, object]] = []
@@ -680,10 +693,16 @@ def derive_vex(
                         ).hexdigest(),
                     }
                 )
-    timestamp = _text(signed_vex.get("last_updated", signed_vex.get("timestamp")), "VEX timestamp")
+    timestamps = [
+        _text(document.get("last_updated", document.get("timestamp")), "VEX timestamp")
+        for document in signed_vex
+    ]
     try:
-        dt.datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
-    except ValueError as error:
+        timestamp = max(
+            timestamps,
+            key=lambda value: dt.datetime.fromisoformat(value.replace("Z", "+00:00")),
+        )
+    except (TypeError, ValueError) as error:
         raise DerivationError("vendor VEX timestamp is invalid") from error
     hashes = {name: digest for name, (_, digest) in inputs.items()}
     identity_hash = hashlib.sha256(
@@ -726,12 +745,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in (
         "vendor-sbom",
-        "vendor-vex",
         "package-inventory",
         "base-package-inventory",
         "image-sbom",
     ):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--vendor-vex", type=Path, nargs="+", required=True)
     parser.add_argument("--base-digest", required=True)
     parser.add_argument("--image-config-digest-file", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -742,7 +761,7 @@ def main() -> int:
             path.resolve()
             for path in (
                 args.vendor_sbom,
-                args.vendor_vex,
+                *args.vendor_vex,
                 args.package_inventory,
                 args.base_package_inventory,
                 args.image_sbom,

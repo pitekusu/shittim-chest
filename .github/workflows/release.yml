@@ -657,7 +657,7 @@ jobs:
             "${RUNNER_TEMP}/normal.spdx.json"
           uv run --frozen python -m tools.derive_dhi_vex \
             --vendor-sbom "${RUNNER_TEMP}/dhi-evidence/vendor-spdx.intoto.json" \
-            --vendor-vex "${RUNNER_TEMP}/dhi-evidence/vendor-vex.intoto.json" \
+            --vendor-vex "${RUNNER_TEMP}/dhi-evidence"/vendor-vex*.intoto.json \
             --base-package-inventory "${RUNNER_TEMP}/dhi-evidence/base.syft.json" \
             --package-inventory "${RUNNER_TEMP}/normal.syft.json" \
             --image-sbom "${RUNNER_TEMP}/normal.spdx.json" \
@@ -1227,7 +1227,7 @@ jobs:
             "$(jq --raw-output '.images.normal.risk_evidence.vendor_vex' "${manifest}")"
           uv run --frozen python -m tools.derive_dhi_vex \
             --vendor-sbom "${RUNNER_TEMP}/release/dhi-evidence/vendor-spdx.intoto.json" \
-            --vendor-vex "${RUNNER_TEMP}/release/dhi-evidence/vendor-vex.intoto.json" \
+            --vendor-vex "${RUNNER_TEMP}/release/dhi-evidence"/vendor-vex*.intoto.json \
             --base-package-inventory "${RUNNER_TEMP}/release/dhi-evidence/base.syft.json" \
             --package-inventory "${RUNNER_TEMP}/release/normal.syft.json" \
             --image-sbom "${RUNNER_TEMP}/release/normal.spdx.json" \

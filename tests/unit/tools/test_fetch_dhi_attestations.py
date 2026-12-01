@@ -29,7 +29,6 @@ class Registry:
         file_uri: bool = False,
         bad_predicate: bool = False,
         bad_manifest_subject: bool = False,
-        bad_manifest_source: bool = False,
     ) -> None:
         self.base = encoded({"schemaVersion": 2, "mediaType": fetch.IMAGE_TYPE})
         self.base_digest = digest(self.base)
@@ -65,12 +64,6 @@ class Registry:
             }
             self.statements[name] = encoded(statement)
             blob = self.statements[name]
-            annotations = {"in-toto.io/predicate-type": predicate}
-            if name == "vex":
-                annotations[fetch.VEX_SOURCE_ANNOTATION] = fetch.VEX_SOURCE
-            manifest_annotations = annotations.copy()
-            if name == "vex" and bad_manifest_source:
-                manifest_annotations.pop(fetch.VEX_SOURCE_ANNOTATION)
             artifact = encoded(
                 {
                     "schemaVersion": 2,
@@ -83,7 +76,7 @@ class Registry:
                         "mediaType": fetch.IMAGE_TYPE,
                         "size": len(self.base),
                     },
-                    "annotations": manifest_annotations,
+                    "annotations": {"in-toto.io/predicate-type": predicate},
                     "layers": [
                         {"digest": digest(blob), "size": len(blob), "mediaType": fetch.INTOTO_TYPE}
                     ],
@@ -98,7 +91,7 @@ class Registry:
                     "size": len(artifact),
                     "mediaType": fetch.IMAGE_TYPE,
                     "artifactType": fetch.INTOTO_TYPE,
-                    "annotations": annotations,
+                    "annotations": {"in-toto.io/predicate-type": predicate},
                 }
             )
         index = encoded(
@@ -121,6 +114,20 @@ class Registry:
         self.commands: list[list[str]] = []
         self.bad_signature = False
         self.bad_scout = False
+
+    def add_vex_shard(self) -> tuple[str, bytes]:
+        original = self.descriptors[-1]
+        statement = json.loads(self.statements["vex"])
+        statement["predicate"]["statements"][0]["status"] = "affected"
+        blob = encoded(statement)
+        artifact = json.loads(self.data[original["digest"]])
+        artifact["layers"][0].update(digest=digest(blob), size=len(blob))
+        manifest = encoded(artifact)
+        manifest_digest = digest(manifest)
+        self.data[manifest_digest] = manifest
+        self.blobs[manifest_digest] = blob
+        self.descriptors.append(dict(original, digest=manifest_digest, size=len(manifest)))
+        return manifest_digest, blob
 
     def command(self, args: list[str]) -> bytes:
         self.commands.append(args)
@@ -182,6 +189,31 @@ def test_retains_originals_and_binds_every_signature(tmp_path: Path, key: bytes)
     assert receipt["transparency_log_checked"] is False
     for name, expected in receipt["files"].items():
         assert digest((path / name).read_bytes()) == expected
+
+
+@pytest.mark.parametrize("tamper", [False, True])
+def test_verifies_every_vex_shard_before_receipt(tmp_path: Path, key: bytes, tamper: bool) -> None:
+    registry = Registry()
+    original_digest = registry.descriptors[-1]["digest"]
+    extra_digest, extra_blob = registry.add_vex_shard()
+    output = tmp_path / "output"
+    if tamper:
+        registry.blobs[extra_digest] += b" "
+        with pytest.raises(fetch.EvidenceError, match="dhi_blob_digest_mismatch"):
+            execute(registry, output)
+        assert not (output / "verification-receipt.json").exists()
+        return
+
+    receipt = execute(registry, output)
+    assert [item["manifest_digest"] for item in receipt["artifacts"]["vex"]] == sorted(
+        [extra_digest, original_digest]
+    )
+    assert {path.read_bytes() for path in output.glob("vendor-vex*.intoto.json")} == {
+        registry.statements["vex"],
+        extra_blob,
+    }
+    verified = {entry[-1].split("@")[1] for entry in registry.commands if entry[0] == "cosign"}
+    assert {original_digest, extra_digest} <= verified
 
 
 @pytest.mark.parametrize(
@@ -257,39 +289,6 @@ def test_duplicate_arm64_and_json_keys_are_rejected() -> None:
         fetch.select_arm64(index)
     with pytest.raises(fetch.EvidenceError, match="dhi_duplicate_json_key"):
         fetch._json(b'{"subject":[],"subject":["other image"]}')
-
-
-def test_selects_signed_exception_document_when_other_vex_exists(
-    tmp_path: Path, key: bytes
-) -> None:
-    registry = Registry()
-    exceptions = registry.descriptors[-1]
-    other_vex = {
-        **exceptions,
-        "digest": "sha256:" + "f" * 64,
-        "annotations": {"in-toto.io/predicate-type": fetch.VEX_TYPE},
-    }
-    registry.descriptors.insert(0, other_vex)
-    receipt = execute(registry, tmp_path / "output")
-    assert receipt["artifacts"]["vex"]["manifest_digest"] == exceptions["digest"]
-    assert all(other_vex["digest"] not in " ".join(command) for command in registry.commands)
-
-
-def test_rejects_missing_or_ambiguous_vex_exception_document() -> None:
-    registry = Registry()
-    exceptions = registry.descriptors[-1]
-    registry.descriptors.append(exceptions)
-    with pytest.raises(fetch.EvidenceError, match="2 eligible of 2 candidates"):
-        fetch.select_attestation({"manifests": registry.descriptors}, fetch.VEX_TYPE)
-    del exceptions["annotations"][fetch.VEX_SOURCE_ANNOTATION]
-    with pytest.raises(fetch.EvidenceError, match="0 eligible of 2 candidates"):
-        fetch.select_attestation({"manifests": registry.descriptors}, fetch.VEX_TYPE)
-
-
-def test_requires_vex_source_in_signed_manifest(tmp_path: Path, key: bytes) -> None:
-    with pytest.raises(fetch.EvidenceError, match="dhi_manifest_vex_source_mismatch"):
-        execute(Registry(bad_manifest_source=True), tmp_path / "output")
-    assert not (tmp_path / "output/verification-receipt.json").exists()
 
 
 def test_rejects_duplicate_attestations_and_wrong_key(

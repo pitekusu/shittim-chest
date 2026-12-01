@@ -383,7 +383,7 @@ PRの必須条件として固定された旧基準値や別実行との完全な
 ### SBOM・VEX・期限付きリスク受容
 
 CIとCore Releaseは、固定したDocker公式公開鍵でDHIのindexとARM64のattestation manifestを照合し、署名済みSPDX／OpenVEXを原本のまま保存する。
-SPDXはScoutでも独立に検証する。OpenVEXはDockerが`exceptions`と明示した文書を一意に選び、署名済みのマニフェストでも同じ種別を確認する。検証ツールと配布物のチェックサムは固定する。
+SPDXはScoutでも独立に検証する。OpenVEXが複数ある場合は各文書の署名と同じARM64対象を確認して原本を残し、全件を派生VEXの判定に使う。検証ツールと配布物のチェックサムは固定する。
 
 提供元の `not_affected` を派生VEXに使う場合は、署名した原本から完全なバイナリPURL・版・実ファイルSHA-256による対応を確認する。
 dpkgのSource名と版がともに省略される場合は、Debian Policyに従ってPURLと整合するバイナリのPackageとVersionを使う。この場合も、署名付きSPDXの同名・同版ノードからpackage verification codeと所有ファイル全体のSHA-256が一致する唯一のノードを選ぶ。[DebianのSource規則](https://www.debian.org/doc/debian-policy/ch-controlfields.html#source)

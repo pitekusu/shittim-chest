@@ -15,6 +15,7 @@ import subprocess
 import sys
 import urllib.request
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, cast
 
@@ -32,8 +33,6 @@ KEY_URL = (
 )
 SPDX_TYPE = "https://spdx.dev/Document"
 VEX_TYPE = "https://openvex.dev/ns/v0.2.0"
-VEX_SOURCE_ANNOTATION = "com.docker.scout.vex.source"
-VEX_SOURCE = "exceptions"
 IMAGE_TYPE = "application/vnd.oci.image.manifest.v1+json"
 INTOTO_TYPE = "application/vnd.in-toto+json"
 MAX_BYTES = 32 * 1024 * 1024
@@ -134,7 +133,7 @@ def select_arm64(index: object) -> dict[str, Any]:
     return _descriptor(candidates[0], media_type=IMAGE_TYPE)
 
 
-def candidate_attestations(referrers: object, predicate_type: str) -> list[dict[str, Any]]:
+def matching_attestations(referrers: object, predicate_type: str) -> list[dict[str, Any]]:
     values = _array(_object(referrers).get("manifests"))
     return [
         item
@@ -146,32 +145,24 @@ def candidate_attestations(referrers: object, predicate_type: str) -> list[dict[
 
 
 def select_attestation(referrers: object, predicate_type: str) -> dict[str, Any]:
-    """Never pick an arbitrary newest attestation when identities conflict."""
-    candidates = candidate_attestations(referrers, predicate_type)
-    # DHI may attach additional OpenVEX predicates alongside its exception document.
-    selected = (
-        [
-            item
-            for item in candidates
-            if item["annotations"].get(VEX_SOURCE_ANNOTATION) == VEX_SOURCE
-        ]
-        if predicate_type == VEX_TYPE
-        else candidates
-    )
-    if len(selected) != 1:
-        digests = sorted(
-            value
-            for item in candidates
-            if isinstance(value := item.get("digest"), str) and DIGEST.fullmatch(value)
-        )
-        raise EvidenceError(
-            f"dhi_attestation_ambiguous: {predicate_type} has "
-            f"{len(selected)} eligible of {len(candidates)} candidates; "
-            f"candidate digests: {', '.join(digests[:64]) or 'none'}"
-        )
-    result = _descriptor(selected[0], media_type=IMAGE_TYPE)
+    """Require one authoritative SPDX attestation."""
+    candidates = matching_attestations(referrers, predicate_type)
+    _require(len(candidates) == 1, "dhi_attestation_ambiguous")
+    result = _descriptor(candidates[0], media_type=IMAGE_TYPE)
     _require(result.get("artifactType") == INTOTO_TYPE, "dhi_artifact_type_invalid")
     return result
+
+
+def select_vex_attestations(referrers: object) -> list[dict[str, Any]]:
+    """Use all OpenVEX shards so conflicting statements remain visible."""
+    candidates = matching_attestations(referrers, VEX_TYPE)
+    _require(candidates, "dhi_vex_missing")
+    result = [_descriptor(item, media_type=IMAGE_TYPE) for item in candidates]
+    _require(
+        all(item.get("artifactType") == INTOTO_TYPE for item in result), "dhi_artifact_type_invalid"
+    )
+    _require(len({item["digest"] for item in result}) == len(result), "dhi_vex_digest_duplicate")
+    return sorted(result, key=lambda item: item["digest"])
 
 
 def validate_statement(value: object, predicate_type: str, base_digest: str) -> dict[str, Any]:
@@ -270,89 +261,9 @@ def fetch_attestations(
     referrers = _json(referrers_raw)
     save("referrers.json", referrers_raw)
 
-    def diagnose_vex_referrers() -> None:
-        candidates = candidate_attestations(referrers, VEX_TYPE)
-        valid = sorted(
-            (size, digest)
-            for candidate in candidates
-            if isinstance(digest := candidate.get("digest"), str)
-            and DIGEST.fullmatch(digest)
-            and type(size := candidate.get("size")) is int
-            and 0 < size <= MAX_BYTES
-        )
-        # Check a small sample spanning descriptor sizes. This cannot unlock the gate.
-        positions = {0, len(valid) // 2, len(valid) - 1} if valid else set()
-        records: list[dict[str, Any]] = []
-        for position in sorted(positions):
-            size, digest = valid[position]
-            record: dict[str, Any] = {"manifest_digest": digest}
-            records.append(record)
-            try:
-                reference = "dhi.io/python@" + digest
-                raw = command([regctl, "manifest", "get", reference, "--format", "raw-body"])
-                _require(_digest(raw) == digest and len(raw) == size, "dhi_diagnostic_manifest")
-                artifact = _object(_json(raw))
-                verify_signature(digest, f"vex-diagnostic-{position}.signature.json")
-                record["signature_verified"] = True
-                record["manifest_subject_matches_arm64"] = artifact.get("subject") == {
-                    "digest": base_digest,
-                    "mediaType": IMAGE_TYPE,
-                    "size": len(base_raw),
-                }
-                record["manifest_has_exception_source"] = (
-                    _object(artifact.get("annotations")).get(VEX_SOURCE_ANNOTATION) == VEX_SOURCE
-                )
-                layers = _array(artifact.get("layers"))
-                _require(len(layers) == 1, "dhi_diagnostic_layers")
-                layer = _descriptor(layers[0], media_type=INTOTO_TYPE)
-                blob = command([regctl, "artifact", "get", reference])
-                _require(
-                    _digest(blob) == layer["digest"] and len(blob) == layer["size"],
-                    "dhi_diagnostic_blob",
-                )
-                statement = _object(_json(blob))
-                record["predicate_is_openvex"] = statement.get("predicateType") == VEX_TYPE
-                subjects = [_object(item) for item in _array(statement.get("subject"))]
-                record["image_subject_matches"] = bool(subjects) and all(
-                    str(item.get("name", "")).startswith("pkg:docker/dhi/python@")
-                    for item in subjects
-                )
-                record["statement_subject_matches_arm64"] = bool(subjects) and all(
-                    item.get("digest") == {"sha256": base_digest.removeprefix("sha256:")}
-                    for item in subjects
-                )
-                predicate = _object(statement.get("predicate"))
-                record["openvex_02_context"] = predicate.get("@context") == VEX_TYPE
-                statements = [_object(item) for item in _array(predicate.get("statements"))]
-                record["statements"] = len(statements)
-                record["debian_product_statements"] = sum(
-                    any(
-                        str(_object(product).get("@id", "")).startswith("pkg:deb/")
-                        for product in _array(item.get("products"))
-                    )
-                    for item in statements
-                )
-                record["status_counts"] = {
-                    status: sum(item.get("status") == status for item in statements)
-                    for status in ("affected", "fixed", "not_affected", "under_investigation")
-                }
-            except EvidenceError:
-                record["sample_read_failed"] = True
-        save(
-            "vex-diagnostic.json",
-            (
-                json.dumps({"vex_referrers": len(candidates), "samples": records}, indent=2) + "\n"
-            ).encode(),
-        )
-
-    artifact_receipts: dict[str, Any] = {}
-    for kind, predicate_type in (("spdx", SPDX_TYPE), ("vex", VEX_TYPE)):
-        try:
-            descriptor = select_attestation(referrers, predicate_type)
-        except EvidenceError:
-            if kind == "vex":
-                diagnose_vex_referrers()
-            raise
+    def verify_attestation(
+        kind: str, predicate_type: str, descriptor: dict[str, Any]
+    ) -> dict[str, Any]:
         artifact_reference = "dhi.io/python@" + descriptor["digest"]
         raw = command([regctl, "manifest", "get", artifact_reference, "--format", "raw-body"])
         _require(_digest(raw) == descriptor["digest"], "dhi_attestation_digest_mismatch")
@@ -364,16 +275,10 @@ def fetch_attestations(
             == {"digest": base_digest, "mediaType": IMAGE_TYPE, "size": len(base_raw)},
             "dhi_manifest_subject_mismatch",
         )
-        annotations = _object(artifact.get("annotations"))
         _require(
-            annotations.get("in-toto.io/predicate-type") == predicate_type,
+            _object(artifact.get("annotations")).get("in-toto.io/predicate-type") == predicate_type,
             "dhi_manifest_predicate_mismatch",
         )
-        if kind == "vex":
-            _require(
-                annotations.get(VEX_SOURCE_ANNOTATION) == VEX_SOURCE,
-                "dhi_manifest_vex_source_mismatch",
-            )
         layers = _array(artifact.get("layers"))
         _require(len(layers) == 1, "dhi_blob_ambiguous")
         layer = _descriptor(layers[0], media_type=INTOTO_TYPE)
@@ -384,7 +289,7 @@ def fetch_attestations(
         _require(len(blob) == layer["size"], "dhi_blob_size_mismatch")
         statement = validate_statement(_json(blob), predicate_type, base_digest)
         save(f"vendor-{kind}.intoto.json", blob)
-        if kind == "spdx":
+        if predicate_type == SPDX_TYPE:
             scout_path = output_dir / "scout-verified-spdx.intoto.json"
             command(
                 [
@@ -410,20 +315,32 @@ def fetch_attestations(
             scout_raw = scout_path.read_bytes()
             _require(_json(scout_raw) == statement, "dhi_scout_statement_mismatch")
             files[scout_path.name] = _digest(scout_raw)
-        else:
+        elif kind == "vex":
             save(
                 "vendor.openvex.json",
                 (json.dumps(statement["predicate"], indent=2) + "\n").encode(),
             )
-        artifact_receipts[kind] = {
+        return {
             "manifest_digest": descriptor["digest"],
             "blob_digest": layer["digest"],
             "subject_digest": base_digest,
             "predicate_type": predicate_type,
             "signature_verified": True,
         }
+
+    spdx_receipt = verify_attestation("spdx", SPDX_TYPE, select_attestation(referrers, SPDX_TYPE))
+    vex_descriptors = select_vex_attestations(referrers)
+
+    def verify_vex(index: int, descriptor: dict[str, Any]) -> dict[str, Any]:
+        kind = f"vex-{index:03d}" if index else "vex"
+        return verify_attestation(kind, VEX_TYPE, descriptor)
+
+    # Each task verifies one original and writes separate digest-checked evidence files.
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        vex_receipts = list(executor.map(verify_vex, range(len(vex_descriptors)), vex_descriptors))
+
     receipt = {
-        "schema_version": 1,
+        "schema_version": 2,
         "reference": reference,
         "index_digest": index_digest,
         "base_digest": base_digest,
@@ -432,8 +349,8 @@ def fetch_attestations(
         "key_sha256": KEY_SHA256,
         "index_signature_verified": True,
         "transparency_log_checked": False,
-        "artifacts": artifact_receipts,
-        "files": files,
+        "artifacts": {"spdx": spdx_receipt, "vex": vex_receipts},
+        "files": dict(sorted(files.items())),
     }
     with (output_dir / "verification-receipt.json").open("xb") as stream:
         stream.write((json.dumps(receipt, indent=2) + "\n").encode())
