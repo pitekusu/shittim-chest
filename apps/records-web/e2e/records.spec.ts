@@ -1337,6 +1337,7 @@ test("dark theme covers login, archive, detail, and rankings", async ({ page }, 
 
   await page.getByRole("link", { name: detail.question }).click();
   await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toBeVisible();
+  await expect(page.locator("[data-route-scene]")).toHaveAttribute("data-route-motion", "settled");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await revealVoteGraphBeforeFullPageCapture(page);
   await expect(page).toHaveScreenshot("records-dark-detail.png", {
