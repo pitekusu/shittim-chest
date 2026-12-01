@@ -163,9 +163,15 @@ private fun GalleryCollectionContent(collection: StudentCollection, gallery: Stu
     if (cardsView) emptyList() else filters.entries(collection)
   }
   val tiles = remember(collection, cardsView, filters, entries) {
-    if (cardsView) filters.cards(collection).map { it.tile() }
-    else entries.map {
-      GalleryTile(it.studentId, it.studentName, it.schoolName, it.rarity, it.cards.firstOrNull(), it.cards.size)
+    when {
+      cardsView -> filters.cards(collection).map { it.tile() }
+      filters.performer != null -> entries.flatMap { entry ->
+        entry.cards.mapIndexed { index, card -> card.tile(first = index == 0 && entry.cards.size > 1) }
+      }
+      else -> entries.map { entry ->
+        GalleryTile(entry.studentId, entry.studentName, entry.schoolName, entry.rarity,
+          entry.cards.firstOrNull(), entry.cards.size)
+      }
     }
   }
   val acquired = remember(collection) { collection.entries.count { it.cards.isNotEmpty() } }
@@ -197,7 +203,7 @@ private fun GalleryCollectionContent(collection: StudentCollection, gallery: Stu
             cardsView -> stringResource(R.string.gallery_cards_count,
               if (filters.performer == null) collection.cards.size else tiles.size)
             filters.performer != null -> stringResource(R.string.gallery_performer_collection_count,
-              entries.size, entries.sumOf { it.cards.size })
+              entries.size, tiles.size)
             else -> stringResource(R.string.gallery_collection_count, acquired, collection.entries.size)
           }
           Column(Modifier.weight(1f).padding(top = 8.dp)) {

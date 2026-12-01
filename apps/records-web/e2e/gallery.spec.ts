@@ -570,38 +570,65 @@ test("filters grouped cards by the selected performer and requester", async ({ p
   await performer.click();
   await page.getByRole("option", { name: "プラナ" }).click();
   await expect(status).toHaveText("該当する生徒 2人・カード 3枚");
-  const groupLink = collection.getByRole("link", { name: /ひなた.*2枚/u });
-  await expect(groupLink.locator("img").first()).toHaveAttribute(
-    "src",
-    `${media}/thumbnails/${planaFirst.cardId}.webp`,
-  );
-  await groupLink.click();
-  const group = page.getByRole("list", { name: "ひなたの獲得カード" });
-  await expect(group.getByRole("link", { name: /プラナ/u })).toHaveCount(2);
-  await expect(group.getByRole("link", { name: /アロナ/u })).toHaveCount(0);
-  await expect(page).toHaveURL((url) => url.searchParams.get("performer") === "participant-b");
-  await page.getByRole("button", { name: "図鑑に戻る" }).click();
+  const duplicates = page.getByRole("checkbox", { name: "2枚以上の生徒のみ表示" });
+  await expect(duplicates).not.toBeChecked();
+  const multiCardLinks = collection.getByRole("link", { name: /プラナ.*ひなた/u });
+  const singleCardLink = collection.getByRole("link", { name: /プラナ.*しおり/u });
+  await expect(multiCardLinks).toHaveCount(2);
+  await expect(singleCardLink).toBeVisible();
+  const links = collection.getByRole("link");
+  await expect(links).toHaveCount(3);
+  for (const [index, match] of [planaFirst, planaNewest, planaOther].entries()) {
+    await expect(links.nth(index)).toHaveAttribute(
+      "href",
+      `/gallery/${match.cardId}?performer=participant-b`,
+    );
+  }
+
+  const first = links.first();
+  await first.click();
+  const viewer = page.getByRole("dialog");
+  await expect(viewer).toHaveAccessibleName("プラナ（ひなた）");
+  const next = viewer.getByRole("button", { name: "次のカード" });
+  for (const [index, match] of [planaNewest, planaOther].entries()) {
+    await next.press("Enter");
+    await expect(viewer.getByText(`${index + 2} / 3`, { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === `/gallery/${match.cardId}` &&
+        url.searchParams.get("performer") === "participant-b" &&
+        !url.searchParams.has("duplicates"),
+    );
+  }
+  await expect(viewer).toHaveAccessibleName("プラナ（しおり）");
+  await expect(next).toHaveAttribute("aria-disabled", "true");
+  await viewer.getByRole("button", { name: "前のカード" }).press("Enter");
+  await expect(viewer).toHaveAccessibleName("プラナ（ひなた）");
+  await viewer.getByRole("button", { name: "拡大表示を閉じる" }).click();
+  await expect(first).toBeFocused();
   await expect(performer).toContainText("プラナ");
 
+  await duplicates.check();
+  await expect(status).toHaveText("該当する生徒 1人・カード 2枚");
+  await expect(links).toHaveCount(2);
+  await expect(collection.getByRole("heading", { name: /ひなた.*2枚/u })).toBeVisible();
+  await expect(singleCardLink).toHaveCount(0);
+  await duplicates.uncheck();
+  await expect(status).toHaveText("該当する生徒 2人・カード 3枚");
+  await expect(singleCardLink).toBeVisible();
+
+  const search = page.getByRole("searchbox", { name: "生徒名" });
+  await search.fill("しおり");
+  await expect(status).toHaveText("該当する生徒 1人・カード 1枚");
+  await expect(links).toHaveAttribute("href", new RegExp(planaOther.cardId, "u"));
   const requester = page.getByRole("combobox", { name: "依頼者" });
   await requester.click();
   await page.getByRole("option", { name: collectors.first.displayName }).click();
-  await page.getByRole("checkbox", { name: "2枚以上の生徒のみ表示" }).check();
+  await expect(status).toHaveText("該当する生徒 0人・カード 0枚");
+  await search.clear();
   await expect(status).toHaveText("該当する生徒 1人・カード 2枚");
-  await expect(collection.getByRole("link")).toHaveCount(2);
-  await expect(collection.getByRole("link", { name: /プラナ/u })).toHaveCount(2);
-  await collection.getByRole("link").first().click();
-  const viewer = page.getByRole("dialog");
-  await expect(viewer).toHaveAccessibleName("プラナ（ひなた）");
-  await viewer.getByRole("button", { name: "次のカード" }).press("Enter");
-  await expect(page).toHaveURL(
-    (url) =>
-      url.pathname === `/gallery/${planaNewest.cardId}` &&
-      url.searchParams.get("performer") === "participant-b" &&
-      url.searchParams.get("requester") === collectors.first.id &&
-      url.searchParams.get("duplicates") === "1",
-  );
-  await viewer.getByRole("button", { name: "拡大表示を閉じる" }).click();
+  await expect(links).toHaveCount(2);
+  await expect(multiCardLinks).toHaveCount(2);
 
   await page.getByRole("button", { name: "絞り込みを解除" }).click();
   await expect(performer).toContainText("すべて");
