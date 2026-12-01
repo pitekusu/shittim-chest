@@ -27,6 +27,9 @@ from shittim_chest.adapters.discord_http import (
     STUDENT_GACHA_BUTTON_PREFIX,
     STUDENT_GACHA_OFFER_BUTTON,
     STUDENT_GACHA_OFFER_ID,
+    STUDENT_GACHA_TICKET_APPROVAL,
+    STUDENT_GACHA_TICKET_BUTTON_PREFIX,
+    STUDENT_GACHA_TICKET_LABEL,
 )
 from shittim_chest.application.discord import DiscordBotSlot, DiscordRuntimeConfig
 from shittim_chest.application.student_gacha_discord import GachaDeliveryFailure
@@ -41,6 +44,7 @@ _HISTORY_LIMIT = 500
 _UNKNOWN_MESSAGE = 10008
 _DELIVERY_TIMEOUT_SECONDS = 35
 _MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024
+_NORMAL_OFFER_LABEL = "１回募集"
 
 
 class _MessageOptions(TypedDict, total=False):
@@ -102,17 +106,21 @@ class DiscordStudentGacha:
         publication_id: str,
         after_message_id: str | None,
         offer_id: str,
+        performer_ticket: bool = False,
     ) -> str:
         if STUDENT_GACHA_OFFER_ID.fullmatch(offer_id) is None:
             raise ValueError("student gacha offer ID is invalid")
+        prefix = (
+            STUDENT_GACHA_TICKET_BUTTON_PREFIX if performer_ticket else STUDENT_GACHA_BUTTON_PREFIX
+        )
         return await self._send(
             guild_id,
             channel_id,
             publication_id,
             after_message_id,
             _Publication(
-                STUDENT_GACHA_APPROVAL,
-                custom_id=f"{STUDENT_GACHA_BUTTON_PREFIX}{offer_id}:{_nonce(publication_id)}",
+                STUDENT_GACHA_TICKET_APPROVAL if performer_ticket else STUDENT_GACHA_APPROVAL,
+                custom_id=f"{prefix}{offer_id}:{_nonce(publication_id)}",
             ),
         )
 
@@ -236,9 +244,11 @@ class DiscordStudentGacha:
         publication_id: str,
         after_message_id: str | None,
         retryable: bool,
+        performer_ticket: bool = False,
     ) -> str:
+        offer_label = STUDENT_GACHA_TICKET_LABEL if performer_ticket else _NORMAL_OFFER_LABEL
         content = (
-            "生徒募集を完了できませんでした。もう一度「１回募集」からお試しください。"
+            f"生徒募集を完了できませんでした。もう一度「{offer_label}」からお試しください。"
             if retryable
             else "生徒募集の結果を確認できませんでした。しばらくお待ちください。"
         )
@@ -257,7 +267,14 @@ class DiscordStudentGacha:
                 message = await channel.fetch_message(int(message_id))
                 self._require_message_target(message, channel)
                 custom_id = _offer_button_id(message)
-                if message.content != STUDENT_GACHA_APPROVAL or custom_id is None:
+                if custom_id is None:
+                    raise DiscordDeliveryConflict
+                approval = (
+                    STUDENT_GACHA_TICKET_APPROVAL
+                    if custom_id.startswith(STUDENT_GACHA_TICKET_BUTTON_PREFIX)
+                    else STUDENT_GACHA_APPROVAL
+                )
+                if message.content != approval:
                     raise DiscordDeliveryConflict
                 await message.edit(
                     view=_offer_view(custom_id, disabled=True),
@@ -525,11 +542,13 @@ def _has_marker(message: discord.Message, marker: str) -> bool:
 
 
 def _offer_view(custom_id: str, *, disabled: bool = False) -> discord.ui.View:
+    performer_ticket = custom_id.startswith(STUDENT_GACHA_TICKET_BUTTON_PREFIX)
     view = discord.ui.View(timeout=None)
     view.add_item(
         discord.ui.Button(
-            label="１回募集",
-            style=discord.ButtonStyle.primary,
+            label=STUDENT_GACHA_TICKET_LABEL if performer_ticket else _NORMAL_OFFER_LABEL,
+            style=discord.ButtonStyle.success if performer_ticket else discord.ButtonStyle.primary,
+            emoji="✨" if performer_ticket else None,
             custom_id=custom_id,
             disabled=disabled,
         )
@@ -546,7 +565,8 @@ def _offer_button_id(message: discord.Message) -> str | None:
     button = row.children[0]
     if not isinstance(button, discord.Button) or button.custom_id is None:
         return None
-    if not button.custom_id.startswith(STUDENT_GACHA_BUTTON_PREFIX):
-        return None
-    binding = button.custom_id.removeprefix(STUDENT_GACHA_BUTTON_PREFIX)
-    return button.custom_id if STUDENT_GACHA_OFFER_BUTTON.fullmatch(binding) else None
+    for prefix in (STUDENT_GACHA_BUTTON_PREFIX, STUDENT_GACHA_TICKET_BUTTON_PREFIX):
+        binding = button.custom_id.removeprefix(prefix)
+        if binding != button.custom_id and STUDENT_GACHA_OFFER_BUTTON.fullmatch(binding):
+            return button.custom_id
+    return None
