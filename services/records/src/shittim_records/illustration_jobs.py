@@ -112,15 +112,21 @@ class WinnerIllustrations:
             return self._recover(key, metadata, size)
         try:
             client, refs = self._provider
-            if announce_preparation is not None:
-                try:
-                    announce_preparation(
-                        snapshot=snapshot,
-                        record_id=projection.record_id,
-                        source_fingerprint=projection.source_fingerprint,
-                    )
-                except Exception:
-                    logging.getLogger(__name__).warning("record_preparation_notice_unavailable")
+        except Exception:
+            logging.getLogger(__name__).warning(
+                "winner_illustration_unavailable stage=provider_setup"
+            )
+            return None
+        if announce_preparation is not None:
+            try:
+                announce_preparation(
+                    snapshot=snapshot,
+                    record_id=projection.record_id,
+                    source_fingerprint=projection.source_fingerprint,
+                )
+            except Exception:
+                logging.getLogger(__name__).warning("record_preparation_notice_unavailable")
+        try:
             image = render_winner_art(
                 participant,
                 proposal.title,
@@ -133,7 +139,6 @@ class WinnerIllustrations:
         except Exception:
             # A rejected, invalid or ambiguous provider response must not cost a second
             # image or prevent publication of the decision. No provider text is logged.
-            logging.getLogger(__name__).warning("winner_illustration_unavailable")
             return None
         digest = hashlib.sha256(image).digest()
         try:
@@ -152,7 +157,9 @@ class WinnerIllustrations:
                 return self._recover(key, metadata, size)
             status = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 0)
             if 400 <= status < 500 and status not in {408, 409, 429}:
-                logging.getLogger(__name__).warning("winner_illustration_upload_rejected")
+                logging.getLogger(__name__).warning(
+                    "winner_illustration_upload_rejected status=%s", status
+                )
                 return None
             raise
         return _descriptor(key, response.get("VersionId"), digest, len(image), size)
@@ -201,7 +208,9 @@ class WinnerIllustrations:
         # Use an exact, prefix-constrained listing to distinguish absence from denial.
         listed = self.s3.list_objects_v2(Bucket=self.bucket, Prefix=key, MaxKeys=1)
         if not any(obj.get("Key") == key for obj in listed.get("Contents", ())):
-            logging.getLogger(__name__).warning("winner_illustration_unavailable")
+            logging.getLogger(__name__).warning(
+                "winner_illustration_unavailable stage=storage_recovery reason=object_missing"
+            )
             return None
         existing = self.s3.head_object(Bucket=self.bucket, Key=key, ChecksumMode="ENABLED")
         if existing.get("Metadata") != metadata or existing.get("ContentType") != "image/webp":

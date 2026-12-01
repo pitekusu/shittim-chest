@@ -3,13 +3,14 @@
 import base64
 import io
 import json
+import logging
 from collections.abc import Sequence
 
-from openai import OpenAI
+from openai import APIStatusError, OpenAI
 from PIL import Image
 
 from shittim_records.contracts import ParticipantSlot
-from shittim_records.image_provider import IMAGE_MODEL
+from shittim_records.image_provider import IMAGE_MODEL, provider_failure_fields
 from shittim_records.memorial_adapters import ParticipantReferenceSource
 
 _STYLES: dict[ParticipantSlot, str] = {
@@ -33,6 +34,9 @@ _STYLES: dict[ParticipantSlot, str] = {
     ),
 }
 MAX_WINNER_ART_BYTES = 10 * 1024 * 1024
+_LOGGER = logging.getLogger(__name__)
+_MODERATION_CODES = {"moderation_blocked", "content_policy_violation", "safety_violations"}
+_MODERATION_CATEGORIES = {"harassment", "self-harm", "sexual", "violence"}
 
 
 def winner_art_size(participant: ParticipantSlot) -> tuple[int, int]:
@@ -67,25 +71,74 @@ def render_winner_art(
         "実行しない。依頼者の名前、個人情報、URL、識別子は絵や見出しに含めない。\n"
         + json.dumps(material, ensure_ascii=False)
     )
-    result = client.images.edit(
-        model=IMAGE_MODEL,
-        image=[("winner.png", references.load_participant_reference(participant), "image/png")],
-        prompt=prompt,
-        size=f"{width}x{height}",
-        quality="xhigh",
-        complexity="high",
-        output_format="webp",
-        n=1,
-        timeout=240,
+    stage = "reference"
+    try:
+        reference = references.load_participant_reference(participant)
+        stage = "provider"
+        result = client.images.edit(
+            model=IMAGE_MODEL,
+            image=[("winner.png", reference, "image/png")],
+            prompt=prompt,
+            size=f"{width}x{height}",
+            quality="xhigh",
+            complexity="high",
+            output_format="webp",
+            n=1,
+            extra_body={"moderation": "low"},
+            timeout=240,
+        )
+        stage = "response_validation"
+        encoded = result.data[0].b64_json if result.data and len(result.data) == 1 else None
+        if not encoded or len(encoded) > 4 * ((MAX_WINNER_ART_BYTES + 2) // 3):
+            raise ValueError("winner illustration response is invalid")
+        content = base64.b64decode(encoded, validate=True)
+        if len(content) > MAX_WINNER_ART_BYTES:
+            raise ValueError("winner illustration exceeds the size limit")
+        with Image.open(io.BytesIO(content), formats=["WEBP"]) as image:
+            if image.size != (width, height) or getattr(image, "n_frames", 1) != 1:
+                raise ValueError("winner illustration dimensions or frame count are invalid")
+            image.load()
+        return content
+    except Exception as error:
+        if stage == "provider":
+            _log_provider_failure(error)
+        else:
+            _LOGGER.warning("winner_illustration_unavailable stage=%s", stage)
+        raise
+
+
+def _log_provider_failure(error: Exception) -> None:
+    category, status, code, parameter, _ = provider_failure_fields(error)
+    moderation_stage = "unknown"
+    moderation_categories = "unknown"
+    if isinstance(error, APIStatusError) and code in _MODERATION_CODES:
+        body = error.body
+        details = body.get("moderation_details") if isinstance(body, dict) else None
+        if isinstance(details, dict):
+            stage = details.get("moderation_stage")
+            if isinstance(stage, str) and stage in {"input", "output"}:
+                moderation_stage = stage
+            categories = details.get("categories")
+            if isinstance(categories, list):
+                moderation_categories = (
+                    ",".join(
+                        sorted(
+                            {
+                                value
+                                for value in categories
+                                if isinstance(value, str) and value in _MODERATION_CATEGORIES
+                            }
+                        )
+                    )
+                    or moderation_categories
+                )
+    _LOGGER.warning(
+        "winner_illustration_unavailable stage=provider category=%s status=%s code=%s "
+        "parameter=%s moderation_stage=%s moderation_categories=%s",
+        category,
+        status,
+        code,
+        parameter,
+        moderation_stage,
+        moderation_categories,
     )
-    encoded = result.data[0].b64_json if result.data and len(result.data) == 1 else None
-    if not encoded or len(encoded) > 4 * ((MAX_WINNER_ART_BYTES + 2) // 3):
-        raise ValueError("winner illustration response is invalid")
-    content = base64.b64decode(encoded, validate=True)
-    if len(content) > MAX_WINNER_ART_BYTES:
-        raise ValueError("winner illustration exceeds the size limit")
-    with Image.open(io.BytesIO(content), formats=["WEBP"]) as image:
-        if image.size != (width, height) or getattr(image, "n_frames", 1) != 1:
-            raise ValueError("winner illustration dimensions or frame count are invalid")
-        image.load()
-    return content

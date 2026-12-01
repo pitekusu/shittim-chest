@@ -6,7 +6,9 @@ import json
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import httpx2
 import pytest
+from openai import APIStatusError
 from PIL import Image, UnidentifiedImageError
 
 from shittim_records.winner_art import render_winner_art
@@ -64,6 +66,7 @@ def test_winner_and_canvas_follow_the_selected_proposal(slot, size, style):
     client.images.edit.assert_called_once()
     request = client.images.edit.call_args.kwargs
     assert request["image"] == [("winner.png", b"portrait", "image/png")]
+    assert request["extra_body"] == {"moderation": "low"}
     assert request["size"] == f"{size[0]}x{size[1]}"
     assert (request["n"], request["quality"], request["complexity"], request["output_format"]) == (
         1,
@@ -82,7 +85,7 @@ def test_winner_and_canvas_follow_the_selected_proposal(slot, size, style):
 
 
 @pytest.mark.parametrize("invalid", ["portrait", "animated", "png"])
-def test_incompatible_result_is_not_published(invalid):
+def test_incompatible_result_is_not_published(invalid, caplog):
     art = image_result(
         (1024, 1536) if invalid == "portrait" else (1536, 1024),
         animated=invalid == "animated",
@@ -92,3 +95,36 @@ def test_incompatible_result_is_not_published(invalid):
         render_winner_art(
             "participant-a", "案", "行動", None, [], references=Mock(), client=provider(art)
         )
+
+    assert "stage=response_validation" in caplog.text
+
+
+def test_provider_failure_logs_only_known_diagnostics(caplog):
+    client = Mock()
+    client.images.edit.side_effect = APIStatusError(
+        "private provider message",
+        response=httpx2.Response(
+            400, request=httpx2.Request("POST", "https://example.com/images/edits")
+        ),
+        body={
+            "code": "moderation_blocked",
+            "param": "private_parameter",
+            "moderation_details": {
+                "moderation_stage": "output",
+                "categories": ["private_category", "violence"],
+            },
+        },
+    )
+    with pytest.raises(APIStatusError):
+        render_winner_art(
+            "participant-a",
+            "private title",
+            "private proposal",
+            None,
+            [],
+            references=Mock(),
+            client=client,
+        )
+    assert "stage=provider category=api_status status=400 code=moderation_blocked" in caplog.text
+    assert "moderation_stage=output moderation_categories=violence" in caplog.text
+    assert "private" not in caplog.text
