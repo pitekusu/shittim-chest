@@ -346,12 +346,14 @@ jobs:
           checksums="${RUNNER_TEMP}/${checksums_name}"
           bundle="${RUNNER_TEMP}/${bundle_name}"
 
-          curl --fail --location --proto '=https' --show-error --silent --tlsv1.2 \
-            --output "${betterleaks_archive}" "${betterleaks_release}/${betterleaks_archive_name}"
-          curl --fail --location --proto '=https' --show-error --silent --tlsv1.2 \
-            --output "${checksums}" "${betterleaks_release}/${checksums_name}"
-          curl --fail --location --proto '=https' --show-error --silent --tlsv1.2 \
-            --output "${bundle}" "${betterleaks_release}/${bundle_name}"
+          download_asset() {
+            curl --fail --location --proto '=https' --show-error --silent --tlsv1.2 \
+              --retry 4 --retry-all-errors --retry-max-time 120 --max-time 60 \
+              --output "$2" "${betterleaks_release}/$1"
+          }
+          download_asset "${betterleaks_archive_name}" "${betterleaks_archive}"
+          download_asset "${checksums_name}" "${checksums}"
+          download_asset "${bundle_name}" "${bundle}"
           printf '%s  %s\n' "${betterleaks_archive_sha}" "${betterleaks_archive}" | sha256sum --check --strict
           printf '%s  %s\n' "${checksums_sha}" "${checksums}" | sha256sum --check --strict
           printf '%s  %s\n' "${bundle_sha}" "${bundle}" | sha256sum --check --strict
