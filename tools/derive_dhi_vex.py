@@ -65,6 +65,7 @@ class Inventory:
     owned: dict[str, set[str]]
     manifest_digest: str
     config_digest: str
+    distro_id: str
 
 
 def _object(value: object, label: str) -> dict[str, object]:
@@ -360,12 +361,12 @@ def _inventory(
     if _object(manifest.get("config"), "manifest config").get("digest") != actual_config:
         raise DerivationError("embedded manifest refers to another config")
     distro = _object(document.get("distro"), "Syft distro")
-    if (
-        distro.get("id") != "debian"
-        or re.fullmatch(r"13(?:\.[0-9]+)?", _text(distro.get("versionID"), "distro version"))
-        is None
-    ):
-        raise DerivationError("completed image must be Debian 13")
+    distro_id = _text(distro.get("id"), "Syft distro ID")
+    version = _text(distro.get("versionID"), "distro version")
+    legacy_debian = distro_id == "debian" and re.fullmatch(r"13(?:\.[0-9]+)?", version)
+    native_debian = distro_id == "dhi" and version == "13" and distro.get("idLike") == ["debian"]
+    if not (legacy_debian or native_debian):
+        raise DerivationError("image must be Debian 13 or native DHI of Debian 13 lineage")
     descriptor = _object(document.get("descriptor"), "Syft descriptor")
     configuration = _object(descriptor.get("configuration"), "Syft configuration")
     if _object(configuration.get("files"), "Syft file configuration").get("selection") != "all":
@@ -418,6 +419,7 @@ def _inventory(
         dict(owned),
         manifest_digest,
         actual_config,
+        distro_id,
     )
 
 
@@ -555,6 +557,8 @@ def derive_vex(
     image_packages, image_owned = _spdx(inputs["image_sbom"][0])
     final = _inventory(inputs["package_inventory"][0], config_digest=image_config_digest)
     base = _inventory(inputs["base_package_inventory"][0], base_digest=base_digest)
+    if final.distro_id != base.distro_id:
+        raise DerivationError("base and completed image must use the same Debian 13 identity")
     artifacts, actual_files, manifest_digest = final.packages, final.files, final.manifest_digest
     # Conservative: any changed or missing existing base link invalidates all
     # mappings. New venv and regenerated CA aliases do not change existing links.
@@ -589,7 +593,10 @@ def derive_vex(
     derived: list[dict[str, object]] = []
     mappings: list[dict[str, object]] = []
     skipped: list[dict[str, object]] = []
-    for name in sorted(artifacts):
+    # Native DHI findings come from its scoped OSV feed; legacy VEX suppressions
+    # only apply to images still using the Debian advisory namespace.
+    legacy_packages = sorted(artifacts) if final.distro_id == "debian" else []
+    for name in legacy_packages:
         identity = _binary_identity(artifacts[name], image_packages.get(name, []))
         if identity is None:
             skipped.append({"package": name, "reason": "ambiguous_or_unproven_dpkg_identity"})
