@@ -5,13 +5,18 @@ import io
 import json
 import logging
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from openai import APIStatusError, OpenAI
-from PIL import Image
+from PIL import Image, ImageOps
+from shittim_chest.adapters.assets.moderation import load_sexual_moderation_image
+from shittim_chest.adapters.openai.image_moderation import read_image_moderation_details
+from shittim_chest.domain import ParticipantSlot as CoreParticipantSlot
 
 from shittim_records.contracts import ParticipantSlot
 from shittim_records.image_provider import IMAGE_MODEL, provider_failure_fields
 from shittim_records.memorial_adapters import ParticipantReferenceSource
+from shittim_records.winner_art_metadata import winner_art_size
 
 _STYLES: dict[ParticipantSlot, str] = {
     "participant-a": (
@@ -36,11 +41,12 @@ _STYLES: dict[ParticipantSlot, str] = {
 MAX_WINNER_ART_BYTES = 10 * 1024 * 1024
 _LOGGER = logging.getLogger(__name__)
 _MODERATION_CODES = {"moderation_blocked", "content_policy_violation", "safety_violations"}
-_MODERATION_CATEGORIES = {"harassment", "self-harm", "sexual", "violence"}
 
 
-def winner_art_size(participant: ParticipantSlot) -> tuple[int, int]:
-    return (1024, 1536) if participant == "participant-c" else (1536, 1024)
+@dataclass(frozen=True, slots=True)
+class WinnerArt:
+    content: bytes
+    fallback: bool = False
 
 
 def render_winner_art(
@@ -52,7 +58,7 @@ def render_winner_art(
     *,
     references: ParticipantReferenceSource,
     client: OpenAI,
-) -> bytes:
+) -> WinnerArt:
     style = _STYLES[participant]
     width, height = winner_art_size(participant)
     material = {
@@ -98,47 +104,51 @@ def render_winner_art(
             if image.size != (width, height) or getattr(image, "n_frames", 1) != 1:
                 raise ValueError("winner illustration dimensions or frame count are invalid")
             image.load()
-        return content
+        return WinnerArt(content)
     except Exception as error:
         if stage == "provider":
-            _log_provider_failure(error)
+            category, status, code, parameter, _ = provider_failure_fields(error)
+            moderation_stage, moderation_categories = (
+                read_image_moderation_details(error.body)
+                if isinstance(error, APIStatusError) and code in _MODERATION_CODES
+                else ("unknown", set())
+            )
+            fallback = "sexual" in moderation_categories
+            _LOGGER.warning(
+                "%s stage=provider category=%s status=%s code=%s parameter=%s "
+                "moderation_stage=%s moderation_categories=%s",
+                "winner_illustration_moderation_fallback_selected"
+                if fallback
+                else "winner_illustration_unavailable",
+                category,
+                status,
+                code,
+                parameter,
+                moderation_stage,
+                ",".join(sorted(moderation_categories)) or "unknown",
+            )
+            if fallback:
+                return _render_moderation_fallback(participant)
         else:
             _LOGGER.warning("winner_illustration_unavailable stage=%s", stage)
         raise
 
 
-def _log_provider_failure(error: Exception) -> None:
-    category, status, code, parameter, _ = provider_failure_fields(error)
-    moderation_stage = "unknown"
-    moderation_categories = "unknown"
-    if isinstance(error, APIStatusError) and code in _MODERATION_CODES:
-        body = error.body
-        details = body.get("moderation_details") if isinstance(body, dict) else None
-        if isinstance(details, dict):
-            stage = details.get("moderation_stage")
-            if isinstance(stage, str) and stage in {"input", "output"}:
-                moderation_stage = stage
-            categories = details.get("categories")
-            if isinstance(categories, list):
-                moderation_categories = (
-                    ",".join(
-                        sorted(
-                            {
-                                value
-                                for value in categories
-                                if isinstance(value, str) and value in _MODERATION_CATEGORIES
-                            }
-                        )
-                    )
-                    or moderation_categories
-                )
-    _LOGGER.warning(
-        "winner_illustration_unavailable stage=provider category=%s status=%s code=%s "
-        "parameter=%s moderation_stage=%s moderation_categories=%s",
-        category,
-        status,
-        code,
-        parameter,
-        moderation_stage,
-        moderation_categories,
-    )
+def _render_moderation_fallback(participant: ParticipantSlot) -> WinnerArt:
+    try:
+        png = load_sexual_moderation_image(CoreParticipantSlot(participant))
+        output = io.BytesIO()
+        with (
+            Image.open(io.BytesIO(png), formats=["PNG"]) as image,
+            ImageOps.pad(
+                image.convert("RGB"),
+                winner_art_size(participant),
+                method=Image.Resampling.LANCZOS,
+                color="#10365c",
+            ) as canvas,
+        ):
+            canvas.save(output, "WEBP", lossless=True)
+        return WinnerArt(output.getvalue(), fallback=True)
+    except OSError:
+        _LOGGER.warning("winner_illustration_unavailable stage=moderation_fallback")
+        raise

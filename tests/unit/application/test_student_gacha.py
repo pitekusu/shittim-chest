@@ -193,7 +193,7 @@ async def test_moderation_awards_image_and_redraws_only_the_costume(
     worker, store, media, generator, discord = worker_fixture
     blocked = Student("blocked outfit", "school", 1)
     eligible = Student("eligible outfit", "school", 3)
-    performer = ParticipantSlot.PARTICIPANT_A
+    performer = ParticipantSlot.PARTICIPANT_B
     presentation = GachaPresentation(
         blocked, performer, "costume", "club", "role", "weapon", ("{teacher}", "line", "line")
     )
@@ -215,7 +215,7 @@ async def test_moderation_awards_image_and_redraws_only_the_costume(
     media.roster.return_value = (blocked, eligible)
     media.find.return_value = None
     media.loading_gif.return_value = b"loading GIF"
-    media.save_moderation.side_effect = lambda award: replace(
+    media.save_moderation.side_effect = lambda award, *, performer: replace(
         STORED, key=f"student-gacha/results/{award}.png"
     )
     media.load.side_effect = [b"moderation image", b"new image"]
@@ -231,6 +231,7 @@ async def test_moderation_awards_image_and_redraws_only_the_costume(
     assert rejected.teacher_name == original.teacher_name
     assert rejected.paid_started
     award_id = attempt.kwargs["award_id"]
+    media.save_moderation.assert_awaited_once_with(award_id, performer=performer)
     store.claim_next.return_value = replace(
         original,
         student=None,
@@ -300,7 +301,7 @@ async def test_moderation_notice_retry_reuses_the_saved_card(
     worker, store, media, generator, discord = worker_fixture
     job = _job(
         student=Student("blocked outfit", "school", 1),
-        performer=ParticipantSlot.PARTICIPANT_A,
+        performer=ParticipantSlot.PARTICIPANT_C,
         paid_started=True,
         failure_code=GACHA_SEXUAL_MODERATION_BLOCKED,
         loading_message_id="103",

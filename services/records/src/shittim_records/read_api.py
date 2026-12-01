@@ -53,6 +53,7 @@ from shittim_records.costs import (
     build_cost_view,
 )
 from shittim_records.ogp import RecordPreview
+from shittim_records.winner_art_metadata import SEXUAL_MODERATION_FALLBACK, winner_art_size
 
 CURSOR_TTL = timedelta(hours=1)
 RECORD_ID_LENGTH = 43
@@ -841,8 +842,9 @@ class RecordsReadService:
                 or art.get("key") != f"winner-illustrations/{record_id}.webp"
                 or not isinstance(art.get("sha256"), str)
                 or art["sha256"] != meta.get("illustration_sha256")
+                or art.get("kind") not in (None, SEXUAL_MODERATION_FALLBACK)
                 or (art.get("width"), art.get("height"))
-                != ((1024, 1536) if decision_winner == "participant-c" else (1536, 1024))
+                != winner_art_size(cast(ParticipantSlot, decision_winner))
             ):
                 raise ReadFailure("ARCHIVE_UNAVAILABLE", 503)
             version = _required_text(art, "version_id")
