@@ -268,6 +268,7 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
   const performer = performers.find((option) => option.value === filters.get("performer"))?.value;
   const hasCardScope = requester !== undefined || performer !== undefined;
   const duplicatesOnly = filters.get("duplicates") === "1";
+  const showAllCards = duplicatesOnly || hasCardScope;
   const scopedCollection = useMemo(() => {
     if (!collection || !roster.data || !hasCardScope) return collection;
     return galleryCollection(
@@ -295,12 +296,11 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
     const matches = filterGallery(scopedCollection, filters);
     return minimumCards ? matches.filter((entry) => entry.cards.length >= minimumCards) : matches;
   }, [scopedCollection, filters, minimumCards]);
-  const viewerCards = useMemo(
-    () =>
-      selected?.cards ??
-      entries.flatMap((entry) => (duplicatesOnly ? entry.cards : entry.cards.slice(0, 1))),
-    [entries, selected, duplicatesOnly],
+  const collectionCards = useMemo(
+    () => entries.flatMap((entry) => (showAllCards ? entry.cards : entry.cards.slice(0, 1))),
+    [entries, showAllCards],
   );
+  const viewerCards = selected?.cards ?? collectionCards;
   const matchingSummary = `該当する生徒 ${entries.length.toLocaleString("ja-JP")}人・カード ${entries.reduce((total, entry) => total + entry.cards.length, 0).toLocaleString("ja-JP")}枚`;
   const retryCards = () => {
     if (query.error instanceof RecordsApiError && query.error.code === "CURSOR_INVALID") {
@@ -414,8 +414,10 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
         collection &&
         (entries.length ? (
           <GalleryGrid
-            key={duplicatesOnly ? "duplicates" : "collection"}
-            {...(duplicatesOnly ? { groups: entries } : { entries })}
+            key={duplicatesOnly ? "duplicates" : showAllCards ? "cards" : "collection"}
+            {...(duplicatesOnly
+              ? { groups: entries }
+              : { entries: showAllCards ? collectionCards : entries })}
             label="生徒図鑑"
             schoolLogos={schoolLogos}
             scope={scope}

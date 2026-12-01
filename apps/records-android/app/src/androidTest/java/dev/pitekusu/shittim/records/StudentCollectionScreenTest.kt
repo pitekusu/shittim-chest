@@ -136,8 +136,8 @@ class StudentCollectionScreenTest {
     compose.onNodeWithTag("gallery-entry-secret").assertIsDisplayed()
   }
 
-  @Test fun performerPickerFiltersTheCoverAndCardList() {
-    val gallery = FixtureGallery()
+  @Test fun performerPickerShowsMatchingCopiesInlineAndUsesTheirOrderInTheViewer() {
+    val gallery = FixtureGallery(withPerformerCopies = true)
     show(gallery)
     waitFor("gallery-performer-filter")
     val picker = compose.onNodeWithTag("gallery-performer-filter")
@@ -152,13 +152,36 @@ class StudentCollectionScreenTest {
     capture("student-collection-performer-menu", "gallery-performer-filter-menu")
     compose.onNode(hasText(plana) and menu).performClick()
     picker.assert(hasText(plana))
+    compose.onNodeWithText(compose.activity.getString(R.string.gallery_performer_collection_count, 2, 3))
+      .assertIsDisplayed()
+    compose.onNodeWithTag("gallery-card-oldest").assertDoesNotExist()
     compose.onNodeWithTag("gallery-entry-secret").assertDoesNotExist()
-    scrollTo("gallery-grid", "gallery-entry-uniform")
-    compose.onNodeWithTag("gallery-entry-uniform").performClick()
+    for (card in listOf("newer", "latest", "summer-card")) {
+      scrollTo("gallery-grid", "gallery-card-$card")
+      compose.onNodeWithTag("gallery-card-$card").assertIsDisplayed()
+    }
+    if (captureEnabled()) {
+      scrollTo("gallery-grid", "gallery-performer-filter")
+      compose.waitUntil(5_000) { gallery.thumbnailIds.containsAll(listOf("newer", "latest", "summer-card")) }
+      capture("student-collection-performer-inline")
+    }
+    scrollTo("gallery-grid", "gallery-card-latest")
+    compose.onNodeWithTag("gallery-card-latest").performClick()
     waitFor("gallery-original-image")
-    assertEquals(listOf("newer"), gallery.originalIds.toList())
+    assertEquals(listOf("latest"), gallery.originalIds.toList())
     compose.onNodeWithTag("gallery-group-grid").assertDoesNotExist()
+    compose.onNodeWithText(compose.activity.getString(R.string.gallery_card_position, 2, 3)).assertIsDisplayed()
+    compose.onNodeWithTag("gallery-viewer-next").performClick()
+    compose.waitUntil(5_000) { gallery.originalIds.size == 2 }
+    assertEquals(listOf("latest", "summer-card"), gallery.originalIds.toList())
+    compose.onNodeWithTag("gallery-viewer-next").assertIsNotEnabled()
     compose.onNodeWithTag("gallery-viewer-back").performClick()
+
+    scrollTo("gallery-grid", "gallery-clear-filters")
+    compose.onNodeWithTag("gallery-clear-filters").performClick()
+    scrollTo("gallery-grid", "gallery-entry-uniform")
+    compose.onNodeWithTag("gallery-entry-uniform").assertIsDisplayed()
+    compose.onNodeWithTag("gallery-card-latest").assertDoesNotExist()
 
     scrollTo("gallery-grid", "gallery-cards-tab")
     compose.onNodeWithTag("gallery-cards-tab").performClick()
@@ -232,6 +255,7 @@ class StudentCollectionScreenTest {
   private class FixtureGallery(
     private var failFirstLoad: Boolean = false,
     private val isOnline: () -> Boolean = { true },
+    withPerformerCopies: Boolean = false,
   ) : StudentGallery {
     private val oldest = GalleryCard("oldest", "uniform", "サンプル（制服）", "架空学園", 2,
       Instant.parse("2026-11-11T13:00:00Z"), GalleryPerformer.Arona, "架空の獲得者", false, true)
@@ -240,11 +264,15 @@ class StudentCollectionScreenTest {
     private val legacy = oldest.copy(cardId = "legacy", studentId = "removed", studentName = "旧名簿の生徒",
       schoolName = "旧学園", rarity = null, postedAt = Instant.parse("2026-11-10T13:00:00Z"),
       performer = GalleryPerformer.Abe, thumbnailReady = false)
-    private val collection = StudentCollection(
-      listOf(StudentCollectionEntry("uniform", oldest.studentName, oldest.schoolName, 2, listOf(oldest, newer), 0),
-        StudentCollectionEntry("summer", "サンプル（水着）", "架空学園", 3, emptyList(), null),
-        StudentCollectionEntry("secret", null, null, 4, emptyList(), null)),
-      listOf(newer, oldest, legacy),
+    private val summer = GalleryRosterEntry("summer", "サンプル（水着）", "架空学園", 3)
+    private val latest = newer.copy(cardId = "latest", postedAt = Instant.parse("2026-11-14T13:00:00Z"))
+    private val summerCard = newer.copy(cardId = "summer-card", studentId = summer.studentId,
+      studentName = requireNotNull(summer.studentName), rarity = summer.rarity,
+      postedAt = Instant.parse("2026-11-13T13:00:00Z"))
+    private val collection = combineStudentCollection(
+      listOf(GalleryRosterEntry("uniform", oldest.studentName, oldest.schoolName, 2), summer,
+        GalleryRosterEntry("secret", null, null, 4)),
+      if (withPerformerCopies) listOf(latest, summerCard, newer, oldest, legacy) else listOf(newer, oldest, legacy),
     )
     val thumbnailIds = CopyOnWriteArrayList<String>()
     val originalIds = CopyOnWriteArrayList<String>()
