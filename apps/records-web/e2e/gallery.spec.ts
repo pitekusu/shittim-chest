@@ -273,8 +273,8 @@ test("loads every card page before displaying a virtualized collection", async (
   ).toBeFocused();
   await page.evaluate(() => window.scrollTo(0, 0));
 
-  await page.getByRole("combobox", { name: "並べ替え" }).click();
-  await page.getByRole("option", { name: "レア度が高い順" }).click();
+  await page.getByRole("combobox", { name: "並べ替え" }).press("Enter");
+  await page.getByRole("option", { name: "レア度が高い順" }).press("Enter");
   const lastPageCard = gallery.getByRole("link", { name: /生徒1000、星4つ/u });
   await expect(lastPageCard).toBeVisible();
   await expect(lastPageCard.getByText("★★★★", { exact: true })).toBeVisible();
