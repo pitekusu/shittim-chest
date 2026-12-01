@@ -1540,11 +1540,12 @@ def test_new_sync_contract_only_revises_entries_with_winner_art():
     [
         (None, (1024, 1536), True),
         (None, (1536, 1024), False),
-        ("unknown", (1536, 1024), False),
-        (SEXUAL_MODERATION_FALLBACK, (1536, 1024), True),
+        ("unknown", (1024, 1536), False),
+        (SEXUAL_MODERATION_FALLBACK, (1024, 1536), True),
+        (SEXUAL_MODERATION_FALLBACK, (1536, 1024), False),
     ],
 )
-def test_winner_c_accepts_landscape_only_for_moderation_fallback(kind, size, accepted):
+def test_winner_c_requires_portrait_for_generated_and_moderated_art(kind, size, accepted):
     snapshot = completed_snapshot()
     assert snapshot.final_decision is not None
     winner = ParticipantSlot.PARTICIPANT_C

@@ -844,10 +844,7 @@ class RecordsReadService:
                 or art["sha256"] != meta.get("illustration_sha256")
                 or art.get("kind") not in (None, SEXUAL_MODERATION_FALLBACK)
                 or (art.get("width"), art.get("height"))
-                != winner_art_size(
-                    cast(ParticipantSlot, decision_winner),
-                    fallback=art.get("kind") == SEXUAL_MODERATION_FALLBACK,
-                )
+                != winner_art_size(cast(ParticipantSlot, decision_winner))
             ):
                 raise ReadFailure("ARCHIVE_UNAVAILABLE", 503)
             version = _required_text(art, "version_id")

@@ -196,7 +196,7 @@ def test_lost_upload_response_recovers_verified_version_without_second_notice_or
     assert "private Discord response" not in caplog.text
 
 
-def test_winner_moderation_fallback_saves_and_recovers_the_same_landscape_descriptor(
+def test_winner_moderation_fallback_saves_and_recovers_the_same_portrait_descriptor(
     debate, monkeypatch
 ):
     _, snapshot = debate
@@ -226,8 +226,8 @@ def test_winner_moderation_fallback_saves_and_recovers_the_same_landscape_descri
 
     assert saved is not None
     assert (saved["width"], saved["height"], saved["kind"]) == (
-        1536,
         1024,
+        1536,
         SEXUAL_MODERATION_FALLBACK,
     )
     upload = s3.put_object.call_args.kwargs

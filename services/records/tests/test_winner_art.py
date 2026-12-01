@@ -137,8 +137,17 @@ def test_provider_failure_logs_only_known_diagnostics(categories, monkeypatch, c
     load_image.assert_not_called()
 
 
-@pytest.mark.parametrize("slot", list(ParticipantSlot))
-def test_sexual_moderation_inserts_the_winners_image_as_a_landscape_webp(slot, monkeypatch, caplog):
+@pytest.mark.parametrize(
+    ("slot", "size"),
+    [
+        (ParticipantSlot.PARTICIPANT_A, (1536, 1024)),
+        (ParticipantSlot.PARTICIPANT_B, (1536, 1024)),
+        (ParticipantSlot.PARTICIPANT_C, (1024, 1536)),
+    ],
+)
+def test_sexual_moderation_inserts_the_winners_image_at_the_expected_size(
+    slot, size, monkeypatch, caplog
+):
     load_image = Mock(return_value=image_result((1792, 828), image_format="PNG"))
     monkeypatch.setattr("shittim_records.winner_art.load_sexual_moderation_image", load_image)
     client = Mock()
@@ -151,7 +160,7 @@ def test_sexual_moderation_inserts_the_winners_image_as_a_landscape_webp(slot, m
     client.images.edit.assert_called_once()
     assert "moderation_categories=sexual" in caplog.text and "private" not in caplog.text
     with Image.open(io.BytesIO(art.content), formats=["WEBP"]) as image:
-        assert image.size == (1536, 1024)
+        assert image.size == size
         assert getattr(image, "n_frames", 1) == 1
         assert image.getpixel((0, 0)) == (16, 54, 92)
-        assert image.getpixel((0, 512)) == (255, 255, 255)
+        assert image.getpixel((0, image.height // 2)) == (255, 255, 255)

@@ -260,7 +260,7 @@ def _descriptor(
         or not 0 < length <= MAX_WINNER_ART_BYTES
     ):
         raise ValueError("invalid stored illustration")
-    width, height = winner_art_size(participant, fallback=fallback)
+    width, height = winner_art_size(participant)
     descriptor: DynamoItem = {
         "key": key,
         "version_id": version,

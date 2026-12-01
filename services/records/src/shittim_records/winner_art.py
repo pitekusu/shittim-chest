@@ -142,7 +142,7 @@ def _render_moderation_fallback(participant: ParticipantSlot) -> WinnerArt:
             Image.open(io.BytesIO(png), formats=["PNG"]) as image,
             ImageOps.pad(
                 image.convert("RGB"),
-                winner_art_size(participant, fallback=True),
+                winner_art_size(participant),
                 method=Image.Resampling.LANCZOS,
                 color="#10365c",
             ) as canvas,
