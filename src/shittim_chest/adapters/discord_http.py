@@ -36,6 +36,7 @@ from shittim_chest.application.student_gacha_discord import (
     GachaInteractionResult,
 )
 from shittim_chest.application.student_gacha_models import normalize_teacher_name
+from shittim_chest.domain import ParticipantSlot
 from shittim_chest.domain.attachments import MAX_DEBATE_IMAGES, MAX_IMAGE_BYTES
 
 DISCORD_SIGNATURE_REPLAY_TOLERANCE = timedelta(minutes=5)
@@ -49,6 +50,7 @@ _MESSAGE_COMPONENT = 3
 _MODAL_SUBMIT = 5
 _LABEL_COMPONENT = 18
 _TEXT_INPUT_COMPONENT = 4
+_STRING_SELECT_COMPONENT = 3
 _FILE_UPLOAD_COMPONENT = 19
 _FOLLOW_UP_IMAGES_FIELD = "follow_up_images"
 _FOLLOW_UP_IMAGE_LIMITS = (
@@ -60,8 +62,18 @@ STUDENT_GACHA_OFFER_ID = re.compile(r"[0-9a-f]{32}\Z")
 STUDENT_GACHA_OFFER_BUTTON = re.compile(r"([0-9a-f]{32}):[A-Za-z0-9_-]{22}\Z")
 STUDENT_GACHA_BUTTON_PREFIX = "shittim:gacha:v1:offer:"
 STUDENT_GACHA_MODAL_PREFIX = "shittim:gacha:v1:teacher:"
+STUDENT_GACHA_TICKET_BUTTON_PREFIX = "shittim:gacha:v1:ticket:"
+STUDENT_GACHA_TICKET_MODAL_PREFIX = "shittim:gacha:v1:ticket-form:"
 _STUDENT_GACHA_TEACHER_FIELD = "teacher_name"
+_STUDENT_GACHA_PERFORMER_FIELD = "performer"
+_STUDENT_GACHA_PERFORMER_LABELS = {
+    ParticipantSlot.PARTICIPANT_A: "アロナ",
+    ParticipantSlot.PARTICIPANT_B: "プラナ",
+    ParticipantSlot.PARTICIPANT_C: "安倍晋三",
+}
 STUDENT_GACHA_APPROVAL = "🎉 生徒募集の準備ができました! 承認をお願いします!"
+STUDENT_GACHA_TICKET_APPROVAL = "🎟️ キャラ確定ガチャチケットを獲得しました!"
+STUDENT_GACHA_TICKET_LABEL = "キャラ確定生徒募集"
 _PING = 1
 _CHAT_INPUT_COMMAND = 1
 _STRING_OPTION = 3
@@ -510,17 +522,29 @@ def _parse_student_gacha(
         raise DiscordHttpPayloadError
     is_modal = interaction_type == _MODAL_SUBMIT
     data = _mapping(payload.get("data"))
-    prefix = STUDENT_GACHA_MODAL_PREFIX if is_modal else STUDENT_GACHA_BUTTON_PREFIX
     custom_id = _text(data.get("custom_id"))
+    normal_prefix, ticket_prefix = (
+        (STUDENT_GACHA_MODAL_PREFIX, STUDENT_GACHA_TICKET_MODAL_PREFIX)
+        if is_modal
+        else (STUDENT_GACHA_BUTTON_PREFIX, STUDENT_GACHA_TICKET_BUTTON_PREFIX)
+    )
+    performer_ticket = custom_id.startswith(ticket_prefix)
+    prefix = ticket_prefix if performer_ticket else normal_prefix
     binding = custom_id.removeprefix(prefix)
     if binding == custom_id:
         raise DiscordHttpPayloadError
     teacher_name = None
+    performer = None
     if is_modal:
         if STUDENT_GACHA_OFFER_ID.fullmatch(binding) is None:
             raise DiscordHttpPayloadError
         offer_id = binding
-        teacher_name = _parse_teacher_name(data)
+        components = _sequence(data.get("components"))
+        if len(components) != (2 if performer_ticket else 1):
+            raise DiscordHttpPayloadError
+        teacher_name = _parse_teacher_name(components[-1])
+        if performer_ticket:
+            performer = _parse_gacha_performer(components[0])
     else:
         button = STUDENT_GACHA_OFFER_BUTTON.fullmatch(binding)
         if _integer(data.get("component_type")) != _BUTTON_COMPONENT or button is None:
@@ -546,19 +570,34 @@ def _parse_student_gacha(
         received_at=received_at,
         teacher_name=teacher_name,
         is_modal=is_modal,
+        performer_ticket=performer_ticket,
+        performer=performer,
     )
 
 
-def _parse_teacher_name(data: Mapping[str, object]) -> str | None:
-    components = _sequence(data.get("components"))
-    if len(components) != 1:
-        raise DiscordHttpPayloadError
-    value = _parse_modal_text(_parse_modal_label(components[0]), field=_STUDENT_GACHA_TEACHER_FIELD)
+def _parse_teacher_name(component: object) -> str | None:
+    value = _parse_modal_text(_parse_modal_label(component), field=_STUDENT_GACHA_TEACHER_FIELD)
     try:
         return normalize_teacher_name(value)
     except ValueError:
         # A legitimate user's input error should receive an ephemeral callback.
         return None
+
+
+def _parse_gacha_performer(component: object) -> ParticipantSlot:
+    select = _parse_modal_label(component)
+    if (
+        _integer(select.get("type")) != _STRING_SELECT_COMPONENT
+        or select.get("custom_id") != _STUDENT_GACHA_PERFORMER_FIELD
+    ):
+        raise DiscordHttpPayloadError
+    values = _sequence(select.get("values"))
+    if len(values) != 1:
+        raise DiscordHttpPayloadError
+    try:
+        return ParticipantSlot(_text(values[0]))
+    except ValueError:
+        raise DiscordHttpPayloadError from None
 
 
 def _parse_modal_label(raw_label: object) -> Mapping[str, object]:
@@ -622,31 +661,59 @@ def follow_up_modal_response(binding: FollowUpCustomId) -> ApiGatewayV2Response:
     )
 
 
-def student_gacha_modal_response(offer_id: str) -> ApiGatewayV2Response:
+def student_gacha_modal_response(
+    offer_id: str,
+    *,
+    performer_ticket: bool = False,
+    locked_performer: ParticipantSlot | None = None,
+) -> ApiGatewayV2Response:
     """Open the modal directly in the button interaction's initial response."""
 
+    components: list[dict[str, object]] = [
+        {
+            "type": _LABEL_COMPONENT,
+            "label": "先生の名前",
+            "description": "先生のサインをお願いしますっ\uff01",
+            "component": {
+                "type": _TEXT_INPUT_COMPONENT,
+                "custom_id": _STUDENT_GACHA_TEACHER_FIELD,
+                "style": 1,
+                "required": True,
+                "min_length": 1,
+                "max_length": 24,
+            },
+        },
+    ]
+    if performer_ticket:
+        options = [
+            {"label": label, "value": slot.value, "default": slot == locked_performer}
+            for slot, label in _STUDENT_GACHA_PERFORMER_LABELS.items()
+            if locked_performer is None or slot == locked_performer
+        ]
+        components.insert(
+            0,
+            {
+                "type": _LABEL_COMPONENT,
+                "label": "着用者",
+                "component": {
+                    "type": _STRING_SELECT_COMPONENT,
+                    "custom_id": _STUDENT_GACHA_PERFORMER_FIELD,
+                    "required": True,
+                    "min_values": 1,
+                    "max_values": 1,
+                    "options": options,
+                },
+            },
+        )
+    prefix = STUDENT_GACHA_TICKET_MODAL_PREFIX if performer_ticket else STUDENT_GACHA_MODAL_PREFIX
     return _json_response(
         200,
         {
             "type": 9,
             "data": {
-                "custom_id": STUDENT_GACHA_MODAL_PREFIX + offer_id,
-                "title": "承認をお願いします!",
-                "components": [
-                    {
-                        "type": _LABEL_COMPONENT,
-                        "label": "先生の名前",
-                        "description": "先生のサインをお願いしますっ\uff01",
-                        "component": {
-                            "type": _TEXT_INPUT_COMPONENT,
-                            "custom_id": _STUDENT_GACHA_TEACHER_FIELD,
-                            "style": 1,
-                            "required": True,
-                            "min_length": 1,
-                            "max_length": 24,
-                        },
-                    },
-                ],
+                "custom_id": prefix + offer_id,
+                "title": STUDENT_GACHA_TICKET_LABEL if performer_ticket else "承認をお願いします!",
+                "components": components,
             },
         },
     )
@@ -658,7 +725,11 @@ def student_gacha_response(
 ) -> ApiGatewayV2Response:
     outcome = result.outcome
     if outcome is GachaInteractionOutcome.OPEN_MODAL:
-        return student_gacha_modal_response(operation.offer_id)
+        return student_gacha_modal_response(
+            operation.offer_id,
+            performer_ticket=operation.performer_ticket,
+            locked_performer=result.locked_performer,
+        )
     if result.warned_users is not None:
         owner, clicker = result.warned_users
         return _json_response(

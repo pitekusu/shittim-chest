@@ -123,6 +123,69 @@ def worker_fixture(
 
 
 @pytest.mark.asyncio
+async def test_ticket_notice_uses_the_offer_kind(
+    worker_fixture: tuple[StudentGachaWorker, AsyncMock, AsyncMock, AsyncMock, AsyncMock],
+) -> None:
+    worker, store, _, _, discord = worker_fixture
+    store.claim_next.return_value = _job(kind=GachaJobKind.OFFER, teacher_name=None)
+    store.get_offer.return_value = GachaOffer(
+        OFFER, "100", "101", None, REQUESTER, performer_ticket=True
+    )
+    discord.send_offer.return_value = "103"
+
+    await worker.process_next()
+
+    discord.send_offer.assert_awaited_once_with(
+        guild_id="100",
+        channel_id="101",
+        publication_id=store.claim_next.return_value.job_id,
+        after_message_id="102",
+        offer_id=OFFER,
+        performer_ticket=True,
+    )
+    assert store.finish.await_args.args[0].offer_message_id == "103"
+
+
+@pytest.mark.asyncio
+async def test_ticket_draw_randomizes_costume_and_keeps_selected_performer(
+    worker_fixture: tuple[StudentGachaWorker, AsyncMock, AsyncMock, AsyncMock, AsyncMock],
+    affection: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    worker, store, media, generator, discord = worker_fixture
+    student = Student("キキョウ(水着)", "百鬼夜行", 4)
+    performer = ParticipantSlot.PARTICIPANT_C
+    store.claim_next.return_value = _job(
+        performer=performer, performer_ticket=True, loading_message_id="103"
+    )
+    media.roster.return_value = (student,)
+    generator.prepare.side_effect = GachaGenerationFailure("gacha_presentation_unavailable")
+
+    def choose(candidates: tuple[Student, ...]) -> Student:
+        assert candidates == (student,)
+        return candidates[0]
+
+    monkeypatch.setattr("shittim_chest.application.student_gacha.secrets.choice", choose)
+    await worker.process_next()
+
+    affection.get_affection_score.assert_awaited_once_with(REQUESTER, performer)
+    generator.prepare.assert_awaited_once_with(
+        student=student, performer=performer, costume_reference=b"costume WebP"
+    )
+    discord.send_failure.assert_awaited_once_with(
+        guild_id="100",
+        channel_id="101",
+        publication_id=store.claim_next.return_value.job_id,
+        after_message_id="102",
+        retryable=True,
+        performer_ticket=True,
+    )
+    job = store.finish.await_args.args[0]
+    assert (job.student, job.performer) == (student, performer)
+    assert store.finish.await_args.kwargs["reopen"] is True
+
+
+@pytest.mark.asyncio
 async def test_moderation_awards_image_and_redraws_only_the_costume(
     worker_fixture: tuple[StudentGachaWorker, AsyncMock, AsyncMock, AsyncMock, AsyncMock],
     affection: AsyncMock,
