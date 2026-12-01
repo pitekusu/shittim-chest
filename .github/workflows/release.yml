@@ -250,7 +250,7 @@ jobs:
           esac
       - name: Acquire plan-only AWS credentials
         id: plan_aws
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ vars.AWS_RELEASE_PLAN_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -1270,7 +1270,7 @@ jobs:
             --assembly "${RUNNER_TEMP}/release/cdk.out"
       - name: Acquire deploy-only AWS credentials
         id: deploy_aws
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ vars.AWS_RELEASE_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -1770,7 +1770,7 @@ jobs:
           name: ${{ needs.plan.outputs.evidence_name }}
           path: ${{ runner.temp }}/release-cleanup
       - name: Acquire plan-role cleanup credentials
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ vars.AWS_RELEASE_PLAN_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
