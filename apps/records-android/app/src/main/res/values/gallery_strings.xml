@@ -7,6 +7,7 @@
   <string name="gallery_cards_tab">獲得カード</string>
   <string name="gallery_collection_count">獲得済み %1$d / %2$d体</string>
   <string name="gallery_cards_count">獲得カード %1$d枚</string>
+  <string name="gallery_performer_collection_count">該当する生徒 %1$d人・カード %2$d枚</string>
   <string name="gallery_student_name">生徒名</string>
   <string name="gallery_search">生徒名を入力</string>
   <string name="gallery_clear_filters">絞り込みを解除</string>
@@ -39,7 +40,8 @@
   <string name="gallery_collector">獲得者：%1$s</string>
   <string name="gallery_mine">自分</string>
   <string name="gallery_unknown">不明</string>
-  <string name="gallery_performer">出演：%1$s</string>
+  <string name="gallery_performer_filter">着用者</string>
+  <string name="gallery_performer">着用者：%1$s</string>
   <string name="gallery_performer_a">アロナ</string>
   <string name="gallery_performer_b">プラナ</string>
   <string name="gallery_performer_c">安倍晋三</string>

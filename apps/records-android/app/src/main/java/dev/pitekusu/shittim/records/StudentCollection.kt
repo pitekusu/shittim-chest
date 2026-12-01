@@ -36,6 +36,12 @@ internal data class StudentCollectionEntry(
   override fun toString(): String = "StudentCollectionEntry(<redacted>)"
 }
 
+internal enum class GalleryPerformer(val slot: String) {
+  Arona("participant-a"),
+  Plana("participant-b"),
+  Abe("participant-c"),
+}
+
 internal data class GalleryCard(
   val cardId: String,
   val studentId: String,
@@ -43,7 +49,7 @@ internal data class GalleryCard(
   val schoolName: String,
   val rarity: Int?,
   val postedAt: Instant,
-  val performer: String,
+  val performer: GalleryPerformer,
   val collectorName: String?,
   val isMine: Boolean,
   val thumbnailReady: Boolean,
@@ -55,7 +61,6 @@ internal const val GALLERY_COLLECTION_CONTRACT = "gallery-collection-v1"
 internal const val GALLERY_THUMBNAIL_BATCH_SIZE = 24
 private val galleryCardId = Regex("[A-Za-z0-9_-]{80}")
 private val galleryResultKey = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{6}Z#([a-f0-9]{32})")
-private val galleryPerformers = setOf("participant-a", "participant-b", "participant-c")
 
 internal fun galleryDrawId(cardId: String): String? {
   if (!galleryCardId.matches(cardId)) return null
@@ -121,10 +126,11 @@ internal class GalleryCardResponse(
   fun toCard(): GalleryCard {
     check(galleryDrawId(cardId) != null && mobileOpaqueValue.matches(studentId))
     check(studentName.validGalleryName(60) && schoolName.validGalleryName(40) &&
-      (rarity == null || rarity in 0..4) && performer in galleryPerformers)
+      (rarity == null || rarity in 0..4))
+    val wearer = checkNotNull(GalleryPerformer.entries.firstOrNull { it.slot == performer })
     check(collector == null || (mobileOpaqueValue.matches(collector.id) && collector.displayName.isNotBlank()))
     return GalleryCard(cardId, studentId, studentName, schoolName, rarity,
-      OffsetDateTime.parse(postedAt).toInstant(), performer, collector?.displayName, isMine, thumbnailReady)
+      OffsetDateTime.parse(postedAt).toInstant(), wearer, collector?.displayName, isMine, thumbnailReady)
   }
 }
 
@@ -134,12 +140,15 @@ internal class GalleryCollector(val id: String, val displayName: String)
 private fun String.validGalleryName(maxLength: Int): Boolean =
   isNotBlank() && codePointCount(0, length) <= maxLength
 
+// Keep the server's storage order, including when two cards have the same timestamp.
+internal fun galleryCardsByStudent(newestFirst: List<GalleryCard>): Map<String, List<GalleryCard>> =
+  newestFirst.asReversed().groupBy { it.studentId }
+
 internal fun combineStudentCollection(
   roster: List<GalleryRosterEntry>,
   newestFirst: List<GalleryCard>,
 ): StudentCollection {
-  // Keep the server's storage order, including when two cards have the same timestamp.
-  val cardsByStudent = newestFirst.asReversed().groupBy { it.studentId }
+  val cardsByStudent = galleryCardsByStudent(newestFirst)
   val acquisitionOrder = cardsByStudent.keys.withIndex().associate { it.value to it.index }
   return StudentCollection(roster.map { entry ->
     val cards = cardsByStudent[entry.studentId].orEmpty()
