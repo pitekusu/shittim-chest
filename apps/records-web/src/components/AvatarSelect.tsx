@@ -51,6 +51,7 @@ export function AvatarSelect<Value extends string>({
   value,
   options,
   animatedChevron = false,
+  positionerClassName,
   status,
   onOpen,
   onChange,
@@ -59,6 +60,7 @@ export function AvatarSelect<Value extends string>({
   readonly value: Value;
   readonly options: readonly AvatarSelectOption<Value>[];
   readonly animatedChevron?: boolean;
+  readonly positionerClassName?: string;
   readonly status?: string;
   readonly onOpen?: () => void;
   readonly onChange: (value: Value) => void;
@@ -106,7 +108,9 @@ export function AvatarSelect<Value extends string>({
         <Select.Portal>
           <section aria-label={`${label}の選択肢`}>
             <Select.Positioner
-              className={styles.avatarSelectPositioner}
+              className={[styles.avatarSelectPositioner, positionerClassName]
+                .filter(Boolean)
+                .join(" ")}
               sideOffset={8}
               alignItemWithTrigger={false}
             >

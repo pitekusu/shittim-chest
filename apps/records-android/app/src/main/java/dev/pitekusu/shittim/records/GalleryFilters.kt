@@ -13,16 +13,26 @@ internal data class GalleryFilters(
   val school: String? = null,
   val acquiredOnly: Boolean = false,
   val sort: GallerySort = GallerySort.Common,
+  val performer: GalleryPerformer? = null,
 ) {
   val hasFilters: Boolean
-    get() = query.isNotEmpty() || rarity != null || school != null || acquiredOnly
+    get() = query.isNotEmpty() || rarity != null || school != null || acquiredOnly || performer != null
 
   fun clearFilters(): GalleryFilters = GalleryFilters(sort = sort)
 
   fun entries(collection: StudentCollection): List<StudentCollectionEntry> {
     val terms = searchTerms()
-    val matching = collection.entries.filter {
+    val entries = collection.entries.filter {
       (!acquiredOnly || it.cards.isNotEmpty()) && matches(it.studentName, it.schoolName, it.rarity, terms)
+    }
+    val matching = if (performer == null) entries else {
+      val cardsByStudent = galleryCardsByStudent(collection.cards.filter { it.performer == performer })
+      val acquisitionOrder = cardsByStudent.keys.withIndex().associate { it.value to it.index }
+      entries.mapNotNull { entry ->
+        cardsByStudent[entry.studentId]?.let { cards ->
+          entry.copy(cards = cards, firstAcquisitionOrder = acquisitionOrder.getValue(entry.studentId))
+        }
+      }
     }
     // Keep the roster order for equal rarities and put unacquired students after acquired ones.
     return when (sort) {
@@ -34,7 +44,9 @@ internal data class GalleryFilters(
 
   fun cards(collection: StudentCollection): List<GalleryCard> {
     val terms = searchTerms()
-    val matching = collection.cards.filter { matches(it.studentName, it.schoolName, it.rarity, terms) }
+    val matching = collection.cards.filter {
+      (performer == null || it.performer == performer) && matches(it.studentName, it.schoolName, it.rarity, terms)
+    }
     return when (sort) {
       GallerySort.Newest -> matching
       GallerySort.Oldest -> matching.asReversed()

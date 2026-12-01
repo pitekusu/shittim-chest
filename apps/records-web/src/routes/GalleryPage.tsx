@@ -27,17 +27,27 @@ import {
   galleryCollectionName,
   galleryCollectionSchool,
   galleryListQuery,
+  galleryPerformers,
   galleryRarityAriaLabel,
   galleryRarityLabel,
   gallerySorts,
   type GalleryCollectionEntry,
 } from "../lib/gallery";
+import { personaAvatars } from "../lib/personaAvatars";
 import styles from "../styles/gallery.module.css";
 
 const GalleryViewer = lazy(() => import("../components/GalleryViewer"));
 const emptySchoolLogos: Readonly<Record<string, string>> = {};
 const emptyEntries: readonly GalleryCollectionEntry[] = [];
-const filterKeys = ["q", "school", "rarity", "requester", "acquired", "duplicates"] as const;
+const filterKeys = [
+  "q",
+  "school",
+  "rarity",
+  "performer",
+  "requester",
+  "acquired",
+  "duplicates",
+] as const;
 
 function isPlainClick(event: MouseEvent<HTMLAnchorElement>) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -55,6 +65,14 @@ const rarities = ([1, 2, 3, 4, 0] as const).map((rarity) => ({
   valueAriaLabel: galleryRarityAriaLabel(rarity),
   avatar: null,
 }));
+
+const performers = (Object.keys(galleryPerformers) as GalleryCollectionCard["performer"][]).map(
+  (value) => ({
+    value,
+    label: galleryPerformers[value],
+    avatar: { ...personaAvatars[value], alt: "" },
+  }),
+);
 
 function GalleryCheckbox({
   checked,
@@ -124,12 +142,8 @@ function GalleryFilters({
   const sections = [
     { key: "school", label: "学校", options: [allOption, ...schoolOptions] },
     { key: "rarity", label: "レア度", options: [allOption, ...rarities] },
-    {
-      key: "requester",
-      label: "依頼者",
-      options: [allOption, ...requesters],
-      className: styles.requesterField,
-    },
+    { key: "performer", label: "着用者", options: [allOption, ...performers] },
+    { key: "requester", label: "依頼者", options: [allOption, ...requesters] },
     { key: "sort", label: "並べ替え", options: sorts, className: styles.sortField },
   ];
   return (
@@ -161,6 +175,7 @@ function GalleryFilters({
               value={value ?? (key === "sort" ? "commonest" : allOption.value)}
               onChange={(next) => onChange(key, next === allOption.value ? "" : next)}
               animatedChevron
+              positionerClassName={key === "performer" ? styles.performerPositioner : undefined}
             />
           </div>
         );
@@ -250,14 +265,20 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
     return [...options.values()].sort((left, right) => left.label.localeCompare(right.label, "ja"));
   }, [cards]);
   const requester = requesters.find((option) => option.value === filters.get("requester"))?.value;
+  const performer = performers.find((option) => option.value === filters.get("performer"))?.value;
+  const hasCardScope = requester !== undefined || performer !== undefined;
   const duplicatesOnly = filters.get("duplicates") === "1";
   const scopedCollection = useMemo(() => {
-    if (!collection || !roster.data || !requester) return collection;
+    if (!collection || !roster.data || !hasCardScope) return collection;
     return galleryCollection(
       roster.data.items,
-      cards.filter((card) => card.collector?.id === requester),
+      cards.filter(
+        (card) =>
+          (requester === undefined || card.collector?.id === requester) &&
+          (performer === undefined || card.performer === performer),
+      ),
     );
-  }, [collection, roster.data, cards, requester]);
+  }, [collection, roster.data, cards, hasCardScope, requester, performer]);
   const selected = scopedCollection?.find(
     (entry) => entry.studentId === studentId && entry.cards.length > 0,
   );
@@ -268,7 +289,7 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
     groupHeading.current?.focus({ preventScroll: true });
   }, [groupAvailable, studentId]);
 
-  const minimumCards = duplicatesOnly ? 2 : requester ? 1 : 0;
+  const minimumCards = duplicatesOnly ? 2 : hasCardScope ? 1 : 0;
   const entries = useMemo(() => {
     if (!scopedCollection) return emptyEntries;
     const matches = filterGallery(scopedCollection, filters);
@@ -339,7 +360,7 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
         <div className={styles.resultsBar}>
           <output>
             {collection
-              ? duplicatesOnly || requester
+              ? duplicatesOnly || hasCardScope
                 ? matchingSummary
                 : `獲得済み ${collection.filter((entry) => entry.cards.length > 0).length.toLocaleString("ja-JP")} / ${collection.length.toLocaleString("ja-JP")}体`
               : query.isError || roster.isError

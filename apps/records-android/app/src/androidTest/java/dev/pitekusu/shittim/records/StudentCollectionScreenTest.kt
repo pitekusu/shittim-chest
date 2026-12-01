@@ -136,6 +136,45 @@ class StudentCollectionScreenTest {
     compose.onNodeWithTag("gallery-entry-secret").assertIsDisplayed()
   }
 
+  @Test fun performerPickerFiltersTheCoverAndCardList() {
+    val gallery = FixtureGallery()
+    show(gallery)
+    waitFor("gallery-performer-filter")
+    val picker = compose.onNodeWithTag("gallery-performer-filter")
+    val menu = hasAnyAncestor(hasTestTag("gallery-performer-filter-menu"))
+    val arona = compose.activity.getString(R.string.gallery_performer_a)
+    val plana = compose.activity.getString(R.string.gallery_performer_b)
+    val abe = compose.activity.getString(R.string.gallery_performer_c)
+
+    picker.performClick()
+    compose.onNode(hasText(arona) and menu).assertIsDisplayed()
+    compose.onNode(hasText(abe) and menu).assertIsDisplayed()
+    capture("student-collection-performer-menu", "gallery-performer-filter-menu")
+    compose.onNode(hasText(plana) and menu).performClick()
+    picker.assert(hasText(plana))
+    compose.onNodeWithTag("gallery-entry-secret").assertDoesNotExist()
+    scrollTo("gallery-grid", "gallery-entry-uniform")
+    compose.onNodeWithTag("gallery-entry-uniform").performClick()
+    waitFor("gallery-original-image")
+    assertEquals(listOf("newer"), gallery.originalIds.toList())
+    compose.onNodeWithTag("gallery-group-grid").assertDoesNotExist()
+    compose.onNodeWithTag("gallery-viewer-back").performClick()
+
+    scrollTo("gallery-grid", "gallery-cards-tab")
+    compose.onNodeWithTag("gallery-cards-tab").performClick()
+    picker.performClick()
+    compose.onNode(hasText(abe) and menu).performClick()
+    picker.assert(hasText(abe))
+    compose.onNodeWithText(compose.activity.getString(R.string.gallery_cards_count, 1)).assertIsDisplayed()
+    capture("student-collection-performer-selected")
+    compose.onNodeWithTag("gallery-card-newer").assertDoesNotExist()
+    scrollTo("gallery-grid", "gallery-card-legacy")
+    compose.onNodeWithTag("gallery-card-legacy").assertIsDisplayed()
+    scrollTo("gallery-grid", "gallery-clear-filters")
+    compose.onNodeWithTag("gallery-clear-filters").performClick()
+    picker.assert(hasText(compose.activity.getString(R.string.record_filter_all)))
+  }
+
   @Test fun originalsUseSavedImagesOfflineAndRetryMissesWhenConnectionReturns() {
     val online = mutableStateOf(true)
     val gallery = FixtureGallery(isOnline = { online.value })
@@ -195,11 +234,12 @@ class StudentCollectionScreenTest {
     private val isOnline: () -> Boolean = { true },
   ) : StudentGallery {
     private val oldest = GalleryCard("oldest", "uniform", "サンプル（制服）", "架空学園", 2,
-      Instant.parse("2026-11-11T13:00:00Z"), "participant-a", "架空の獲得者", false, true)
+      Instant.parse("2026-11-11T13:00:00Z"), GalleryPerformer.Arona, "架空の獲得者", false, true)
     private val newer = oldest.copy(cardId = "newer", postedAt = Instant.parse("2026-11-12T13:00:00Z"),
-      performer = "participant-b")
+      performer = GalleryPerformer.Plana)
     private val legacy = oldest.copy(cardId = "legacy", studentId = "removed", studentName = "旧名簿の生徒",
-      schoolName = "旧学園", rarity = null, postedAt = Instant.parse("2026-11-10T13:00:00Z"), thumbnailReady = false)
+      schoolName = "旧学園", rarity = null, postedAt = Instant.parse("2026-11-10T13:00:00Z"),
+      performer = GalleryPerformer.Abe, thumbnailReady = false)
     private val collection = StudentCollection(
       listOf(StudentCollectionEntry("uniform", oldest.studentName, oldest.schoolName, 2, listOf(oldest, newer), 0),
         StudentCollectionEntry("summer", "サンプル（水着）", "架空学園", 3, emptyList(), null),
