@@ -268,7 +268,7 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
   const performer = performers.find((option) => option.value === filters.get("performer"))?.value;
   const hasCardScope = requester !== undefined || performer !== undefined;
   const duplicatesOnly = filters.get("duplicates") === "1";
-  const showAllCards = duplicatesOnly || performer !== undefined;
+  const showAllCards = duplicatesOnly || hasCardScope;
   const scopedCollection = useMemo(() => {
     if (!collection || !roster.data || !hasCardScope) return collection;
     return galleryCollection(

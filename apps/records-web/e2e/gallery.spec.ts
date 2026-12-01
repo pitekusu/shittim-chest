@@ -504,8 +504,32 @@ test("lists every duplicate card and counts copies within the chosen requester",
 
   await duplicates.click();
   await expect(duplicates).not.toBeChecked();
-  await expect(collection.getByRole("link")).toHaveCount(3);
-  await expect(collection.getByRole("link", { name: /みなと/u })).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText("該当する生徒 3人・カード 6枚");
+  await expect(collection.getByRole("listitem").first()).toHaveAttribute("aria-setsize", "6");
+  await expect(collection.getByRole("heading")).toHaveCount(0);
+  await firstLink.click();
+
+  await expect(viewer.getByText("1 / 6", { exact: true })).toBeVisible();
+  for (const [index, match] of [
+    hinataSecond,
+    hinataNewest,
+    shioriFirst,
+    shioriNewest,
+    aoiFirst,
+  ].entries()) {
+    await next.press("Enter");
+    await expect(viewer.getByText(`${index + 2} / 6`, { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === `/gallery/${match.cardId}` &&
+        url.searchParams.get("requester") === collectors.first.id &&
+        !url.searchParams.has("duplicates") &&
+        !url.searchParams.has("performer"),
+    );
+  }
+  await expect(next).toHaveAttribute("aria-disabled", "true");
+  await viewer.getByRole("button", { name: "拡大表示を閉じる" }).click();
+  await expect(firstLink).toBeFocused();
   await page.getByRole("button", { name: "絞り込みを解除" }).click();
   await expect(page).toHaveURL((url) => url.search === "");
   await expect(requester).toContainText("すべて");
