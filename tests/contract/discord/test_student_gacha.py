@@ -22,6 +22,8 @@ from shittim_chest.adapters.discord_http import (
     STUDENT_GACHA_BUTTON_PREFIX,
     STUDENT_GACHA_MODAL_PREFIX,
     STUDENT_GACHA_ROUTE,
+    STUDENT_GACHA_TICKET_BUTTON_PREFIX,
+    STUDENT_GACHA_TICKET_MODAL_PREFIX,
     DiscordHttpBoundary,
     DiscordRequestVerifier,
 )
@@ -42,6 +44,7 @@ from shittim_chest.application.student_gacha_models import (
     GachaImageFormat,
 )
 from shittim_chest.application.student_gacha_state import GachaOffer
+from shittim_chest.domain import ParticipantSlot
 from shittim_chest.lambda_handlers.discord_ingress import DiscordIngressLambda
 
 NOW = datetime(2026, 11, 13, tzinfo=UTC)
@@ -70,25 +73,28 @@ def _config() -> DiscordRuntimeConfig:
 
 
 class _Store:
-    def __init__(self) -> None:
+    def __init__(
+        self, *, performer_ticket: bool = False, performer: ParticipantSlot | None = None
+    ) -> None:
         self.warning_available = True
         self.owner_id = "104"
         self.warning_count = 0
         self.submissions: list[dict[str, object]] = []
         self.reads = 0
+        self.performer_ticket = performer_ticket
+        self.performer = performer
 
     async def get_offer(self, offer_id: str) -> GachaOffer | None:
         self.reads += 1
         assert offer_id == OFFER_ID
-        return cast(
-            GachaOffer,
-            SimpleNamespace(
-                live=True,
-                guild_id="101",
-                channel_id="102",
-                message_id="103",
-                requester_id=self.owner_id,
-            ),
+        return GachaOffer(
+            offer_id=offer_id,
+            guild_id="101",
+            channel_id="102",
+            message_id="103",
+            requester_id=self.owner_id,
+            performer_ticket=self.performer_ticket,
+            performer=self.performer,
         )
 
     async def claim_warning(
@@ -108,7 +114,12 @@ class _Store:
 
     async def submit(self, **values: object) -> bool:
         self.submissions.append(values)
-        return values["requester_id"] == "104" and values["message_id"] == "103"
+        return (
+            values["requester_id"] == self.owner_id
+            and values["message_id"] == "103"
+            and values["performer_ticket"] == self.performer_ticket
+            and (self.performer is None or values["performer"] == self.performer)
+        )
 
 
 def _lambda(store: _Store) -> DiscordIngressLambda:
@@ -136,20 +147,35 @@ def _event(
     author_id: str = "202",
     teacher_name: str | None = None,
     channel_type: int = 0,
+    performer_ticket: bool = False,
+    performer_values: tuple[object, ...] = (),
 ) -> dict[str, object]:
+    prefix = STUDENT_GACHA_TICKET_BUTTON_PREFIX if performer_ticket else STUDENT_GACHA_BUTTON_PREFIX
     data: dict[str, object] = {
         "component_type": 2,
-        "custom_id": STUDENT_GACHA_BUTTON_PREFIX + OFFER_ID + ":" + "c" * 22,
+        "custom_id": prefix + OFFER_ID + ":" + "c" * 22,
     }
     if teacher_name is not None:
-        data = {
-            "custom_id": STUDENT_GACHA_MODAL_PREFIX + OFFER_ID,
-            "components": [
+        prefix = (
+            STUDENT_GACHA_TICKET_MODAL_PREFIX if performer_ticket else STUDENT_GACHA_MODAL_PREFIX
+        )
+        components: list[dict[str, object]] = [
+            {
+                "type": 18,
+                "component": {"type": 4, "custom_id": "teacher_name", "value": teacher_name},
+            },
+        ]
+        if performer_ticket:
+            components.insert(
+                0,
                 {
                     "type": 18,
-                    "component": {"type": 4, "custom_id": "teacher_name", "value": teacher_name},
+                    "component": {"type": 3, "custom_id": "performer", "values": performer_values},
                 },
-            ],
+            )
+        data = {
+            "custom_id": prefix + OFFER_ID,
+            "components": components,
         }
     body = json.dumps(
         {
@@ -207,12 +233,104 @@ def test_owner_opens_current_label_modal_and_submits_normalized_name() -> None:
     assert len(store.submissions) == 1
     assert store.submissions[0]["teacher_name"] == "先生が"
     assert store.submissions[0]["message_id"] == "103"
+    assert store.submissions[0]["performer_ticket"] is False
+    assert store.submissions[0]["performer"] is None
 
 
-def test_wrong_owner_warning_is_public_only_once_and_never_opens_modal() -> None:
-    store = _Store()
+def test_ticket_modal_offers_all_performers_and_submits_one() -> None:
+    store = _Store(performer_ticket=True)
     handler = _lambda(store)
-    first = _body(handler.handle(_event(requester="105")))
+    modal = _body(handler.handle(_event(performer_ticket=True)))
+    assert modal["type"] == 9
+    data = cast(dict[str, object], modal["data"])
+    assert data["custom_id"] == STUDENT_GACHA_TICKET_MODAL_PREFIX + OFFER_ID
+    performer, teacher_name = cast(list[dict[str, object]], data["components"])
+    assert performer["component"] == {
+        "type": 3,
+        "custom_id": "performer",
+        "required": True,
+        "min_values": 1,
+        "max_values": 1,
+        "options": [
+            {"label": "アロナ", "value": "participant-a", "default": False},
+            {"label": "プラナ", "value": "participant-b", "default": False},
+            {"label": "安倍晋三", "value": "participant-c", "default": False},
+        ],
+    }
+    assert teacher_name["label"] == "先生の名前"
+    assert store.submissions == []
+
+    response = _body(
+        handler.handle(
+            _event(
+                teacher_name=" 先生 ", performer_ticket=True, performer_values=("participant-c",)
+            )
+        )
+    )
+    assert cast(dict[str, object], response["data"])["content"] == "✅ 生徒募集を受け付けました!"
+    assert len(store.submissions) == 1
+    assert store.submissions[0]["teacher_name"] == "先生"
+    assert store.submissions[0]["performer_ticket"] is True
+    assert store.submissions[0]["performer"] is ParticipantSlot.PARTICIPANT_C
+
+
+def test_ticket_retry_displays_only_the_locked_performer() -> None:
+    store = _Store(performer_ticket=True, performer=ParticipantSlot.PARTICIPANT_B)
+    modal = _body(_lambda(store).handle(_event(performer_ticket=True)))
+    data = cast(dict[str, object], modal["data"])
+    performer = cast(list[dict[str, object]], data["components"])[0]
+    select = cast(dict[str, object], performer["component"])
+    assert select["options"] == [{"label": "プラナ", "value": "participant-b", "default": True}]
+    assert store.submissions == []
+
+
+@pytest.mark.parametrize(
+    "performer_values",
+    [(), ("unavailable",), ("participant-a", "participant-b"), (1,)],
+)
+def test_ticket_rejects_malformed_selection(performer_values: tuple[object, ...]) -> None:
+    store = _Store(performer_ticket=True)
+    response = _lambda(store).handle(
+        _event(teacher_name="先生", performer_ticket=True, performer_values=performer_values)
+    )
+    assert response["statusCode"] == 400
+    assert store.submissions == []
+
+
+def test_ticket_rejects_wrong_owner_stale_messages_and_normal_controls() -> None:
+    store = _Store(performer_ticket=True)
+    handler = _lambda(store)
+    for event in (
+        _event(),
+        _event(teacher_name="先生"),
+        _event(performer_ticket=True, message_id="150"),
+        _event(
+            teacher_name="先生",
+            performer_ticket=True,
+            performer_values=("participant-a",),
+            requester="105",
+        ),
+        _event(
+            teacher_name="先生",
+            performer_ticket=True,
+            performer_values=("participant-a",),
+            message_id="150",
+        ),
+    ):
+        response = _body(handler.handle(event))
+        assert response["type"] == 4
+        assert cast(dict[str, object], response["data"])["flags"] == 64
+        assert "利用できません" in cast(str, cast(dict[str, object], response["data"])["content"])
+    assert store.warning_count == 0
+
+
+@pytest.mark.parametrize("performer_ticket", [False, True])
+def test_wrong_owner_warning_is_public_only_once_and_never_opens_modal(
+    performer_ticket: bool,
+) -> None:
+    store = _Store(performer_ticket=performer_ticket)
+    handler = _lambda(store)
+    first = _body(handler.handle(_event(requester="105", performer_ticket=performer_ticket)))
     assert first["type"] == 4
     warning = cast(dict[str, object], first["data"])
     assert "flags" not in warning
@@ -221,7 +339,7 @@ def test_wrong_owner_warning_is_public_only_once_and_never_opens_modal() -> None
         "今回の生徒募集は<@104>先生だけができるんです\uff01<@105>先生は押しちゃダメですよっ\uff01"
     )
 
-    repeated = _body(handler.handle(_event(requester="105")))
+    repeated = _body(handler.handle(_event(requester="105", performer_ticket=performer_ticket)))
     assert cast(dict[str, object], repeated["data"])["flags"] == 64
     assert store.submissions == []
 
@@ -576,23 +694,32 @@ async def test_loading_cleanup_checks_sender_and_attachment_before_delete(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("performer_ticket", [False, True])
 async def test_reoffer_does_not_recover_an_older_message_with_the_same_offer(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, performer_ticket: bool
 ) -> None:
     gateway = delivery.DiscordStudentGacha(
         clients={DiscordBotSlot.PARTICIPANT_A: cast(discord.Client, object())},
         config=_config(),
     )
-    channel = SimpleNamespace(id=102, send=AsyncMock())
+    channel = SimpleNamespace(id=102, send=AsyncMock(), fetch_message=AsyncMock())
+    prefix = STUDENT_GACHA_TICKET_BUTTON_PREFIX if performer_ticket else STUDENT_GACHA_BUTTON_PREFIX
+    label = "キャラ確定生徒募集" if performer_ticket else "１回募集"
+    style = discord.ButtonStyle.success if performer_ticket else discord.ButtonStyle.primary
+    content = (
+        delivery.STUDENT_GACHA_TICKET_APPROVAL
+        if performer_ticket
+        else delivery.STUDENT_GACHA_APPROVAL
+    )
 
-    def offer_message(publication_id: str, message_id: int) -> object:
+    def offer_message(publication_id: str, message_id: int) -> SimpleNamespace:
         nonce = delivery._nonce(publication_id)
         return SimpleNamespace(
             id=message_id,
             author=SimpleNamespace(id=202),
             channel=channel,
             nonce=None,
-            content=delivery.STUDENT_GACHA_APPROVAL,
+            content=content,
             components=[
                 discord.ActionRow(
                     {
@@ -600,9 +727,9 @@ async def test_reoffer_does_not_recover_an_older_message_with_the_same_offer(
                         "components": [
                             {
                                 "type": 2,
-                                "style": 1,
-                                "label": "１回募集",
-                                "custom_id": f"{STUDENT_GACHA_BUTTON_PREFIX}{OFFER_ID}:{nonce}",
+                                "style": style.value,
+                                "label": label,
+                                "custom_id": f"{prefix}{OFFER_ID}:{nonce}",
                             },
                         ],
                     },
@@ -610,13 +737,15 @@ async def test_reoffer_does_not_recover_an_older_message_with_the_same_offer(
             ],
             embeds=[],
             attachments=[],
+            edit=AsyncMock(),
         )
 
     async def history(**_kwargs: object) -> AsyncIterator[object]:
         yield offer_message("old", 120)
 
     channel.history = history
-    channel.send.return_value = offer_message("new", 121)
+    message = offer_message("new", 121)
+    channel.send.return_value = message
     monkeypatch.setattr(gateway, "_channel", AsyncMock(return_value=channel))
     assert (
         await gateway.send_offer(
@@ -625,10 +754,27 @@ async def test_reoffer_does_not_recover_an_older_message_with_the_same_offer(
             publication_id="new",
             after_message_id="103",
             offer_id=OFFER_ID,
+            performer_ticket=performer_ticket,
         )
         == "121"
     )
     channel.send.assert_awaited_once()
+    assert channel.send.await_args.args[0] == content
+    posted = channel.send.await_args.kwargs["view"].children[0]
+    assert posted.label == label
+    assert posted.style == style
+    assert (str(posted.emoji) if posted.emoji is not None else None) == (
+        "✨" if performer_ticket else None
+    )
+
+    channel.fetch_message.return_value = message
+    await gateway.disable_offer(guild_id="101", channel_id="102", message_id="121")
+    message.edit.assert_awaited_once()
+    disabled = message.edit.await_args.kwargs["view"].children[0]
+    assert disabled.disabled
+    assert disabled.custom_id == posted.custom_id
+    assert disabled.label == label
+    assert disabled.style == style
 
 
 @pytest.mark.asyncio

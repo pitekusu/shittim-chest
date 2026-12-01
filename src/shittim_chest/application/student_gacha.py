@@ -118,6 +118,7 @@ class _Discord(Protocol):
         publication_id: str,
         after_message_id: str | None,
         offer_id: str,
+        performer_ticket: bool = False,
     ) -> str: ...
     async def send_loading(
         self,
@@ -163,6 +164,7 @@ class _Discord(Protocol):
         publication_id: str,
         after_message_id: str | None,
         retryable: bool,
+        performer_ticket: bool = False,
     ) -> str: ...
     async def send_moderation(
         self,
@@ -259,6 +261,7 @@ class StudentGachaWorker:
                 publication_id=job.job_id,
                 after_message_id=job.after_message_id,
                 offer_id=offer_id,
+                performer_ticket=offer.performer_ticket,
             )
             job = await self._checkpoint(job, offer_message_id=message_id)
 
@@ -455,6 +458,7 @@ class StudentGachaWorker:
                 publication_id=job.job_id,
                 after_message_id=job.after_message_id,
                 retryable=True,
+                performer_ticket=job.performer_ticket,
             )
         except GachaDeliveryFailure as error:
             if error.retryable and job.attempts < _NOTICE_ATTEMPTS:
