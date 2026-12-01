@@ -10,8 +10,9 @@ import httpx2
 import pytest
 from openai import APIStatusError
 from PIL import Image, UnidentifiedImageError
+from shittim_chest.domain import ParticipantSlot
 
-from shittim_records.winner_art import render_winner_art
+from shittim_records.winner_art import WinnerArt, render_winner_art
 
 
 def image_result(size, *, animated=False, image_format="WEBP"):
@@ -50,18 +51,15 @@ def test_winner_and_canvas_follow_the_selected_proposal(slot, size, style):
     client = provider(art)
     references = Mock()
     references.load_participant_reference.return_value = b"portrait"
-    assert (
-        render_winner_art(
-            slot,
-            "海辺を歩く",
-            "灯台まで歩く",
-            "朝に行く",
-            ["地図を持つ"],
-            references=references,
-            client=client,
-        )
-        == art
-    )
+    assert render_winner_art(
+        slot,
+        "海辺を歩く",
+        "灯台まで歩く",
+        "朝に行く",
+        ["地図を持つ"],
+        references=references,
+        client=client,
+    ) == WinnerArt(art)
     references.load_participant_reference.assert_called_once_with(slot)
     client.images.edit.assert_called_once()
     request = client.images.edit.call_args.kwargs
@@ -99,9 +97,8 @@ def test_incompatible_result_is_not_published(invalid, caplog):
     assert "stage=response_validation" in caplog.text
 
 
-def test_provider_failure_logs_only_known_diagnostics(caplog):
-    client = Mock()
-    client.images.edit.side_effect = APIStatusError(
+def moderation_response(categories):
+    return APIStatusError(
         "private provider message",
         response=httpx2.Response(
             400, request=httpx2.Request("POST", "https://example.com/images/edits")
@@ -111,10 +108,18 @@ def test_provider_failure_logs_only_known_diagnostics(caplog):
             "param": "private_parameter",
             "moderation_details": {
                 "moderation_stage": "output",
-                "categories": ["private_category", "violence"],
+                "categories": categories,
             },
         },
     )
+
+
+@pytest.mark.parametrize("categories", [["private_category", "violence"], "sexual", None])
+def test_provider_failure_logs_only_known_diagnostics(categories, monkeypatch, caplog):
+    load_image = Mock()
+    monkeypatch.setattr("shittim_records.winner_art.load_sexual_moderation_image", load_image)
+    client = Mock()
+    client.images.edit.side_effect = moderation_response(categories)
     with pytest.raises(APIStatusError):
         render_winner_art(
             "participant-a",
@@ -126,5 +131,27 @@ def test_provider_failure_logs_only_known_diagnostics(caplog):
             client=client,
         )
     assert "stage=provider category=api_status status=400 code=moderation_blocked" in caplog.text
-    assert "moderation_stage=output moderation_categories=violence" in caplog.text
+    expected_categories = "violence" if isinstance(categories, list) else "unknown"
+    assert f"moderation_stage=output moderation_categories={expected_categories}" in caplog.text
     assert "private" not in caplog.text
+    load_image.assert_not_called()
+
+
+@pytest.mark.parametrize("slot", list(ParticipantSlot))
+def test_sexual_moderation_inserts_the_winners_image_as_a_landscape_webp(slot, monkeypatch, caplog):
+    load_image = Mock(return_value=image_result((1792, 828), image_format="PNG"))
+    monkeypatch.setattr("shittim_records.winner_art.load_sexual_moderation_image", load_image)
+    client = Mock()
+    client.images.edit.side_effect = moderation_response(["sexual", "private_category"])
+
+    art = render_winner_art(slot.value, "案", "行動", None, [], references=Mock(), client=client)
+
+    assert art.fallback
+    load_image.assert_called_once_with(slot)
+    client.images.edit.assert_called_once()
+    assert "moderation_categories=sexual" in caplog.text and "private" not in caplog.text
+    with Image.open(io.BytesIO(art.content), formats=["WEBP"]) as image:
+        assert image.size == (1536, 1024)
+        assert getattr(image, "n_frames", 1) == 1
+        assert image.getpixel((0, 0)) == (16, 54, 92)
+        assert image.getpixel((0, 512)) == (255, 255, 255)

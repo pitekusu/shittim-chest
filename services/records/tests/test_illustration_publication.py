@@ -1,15 +1,21 @@
 """Publication timing and recovery at the boundary around a paid image call."""
 
+import base64
+import hashlib
+from dataclasses import replace
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from shittim_chest.domain import ParticipantSlot
 from tests.factories import NOW, completed_snapshot, presentation
 
 from shittim_records.archive import project_completed_debate
 from shittim_records.illustration_jobs import WinnerIllustrations
 from shittim_records.projector import IllustrationInProgress, ProjectorService
+from shittim_records.winner_art import WinnerArt
+from shittim_records.winner_art_metadata import SEXUAL_MODERATION_FALLBACK
 
 
 @pytest.fixture
@@ -155,7 +161,7 @@ def test_lost_upload_response_recovers_verified_version_without_second_notice_or
     s3, db = Mock(), Mock()
     store = WinnerIllustrations(db, "stats", s3, "bucket")
     store._provider = (Mock(), Mock())
-    provider = Mock(return_value=b"example")
+    provider = Mock(return_value=WinnerArt(b"example"))
     monkeypatch.setattr("shittim_records.winner_art.render_winner_art", provider)
     claim = Mock(side_effect=[True, False])
     announce = Mock(side_effect=TimeoutError("private Discord response") if notice_fails else None)
@@ -188,6 +194,67 @@ def test_lost_upload_response_recovers_verified_version_without_second_notice_or
     assert [call[0] for call in events.mock_calls] == ["claim", "announce", "generate", "claim"]
     assert ("record_preparation_notice_unavailable" in caplog.text) is notice_fails
     assert "private Discord response" not in caplog.text
+
+
+def test_winner_moderation_fallback_saves_and_recovers_the_same_landscape_descriptor(
+    debate, monkeypatch
+):
+    _, snapshot = debate
+    assert snapshot.final_decision is not None
+    winner = ParticipantSlot.PARTICIPANT_C
+    snapshot = replace(
+        snapshot,
+        votes=tuple(
+            replace(vote, candidate=winner) if vote.voter is not winner else vote
+            for vote in snapshot.votes
+        ),
+        final_decision=replace(snapshot.final_decision, winner=winner),
+    )
+    projection = project_completed_debate(
+        snapshot, identity_hmac_key=b"k" * 32, presentation=presentation(), projected_at=NOW
+    )
+    s3 = Mock()
+    store = WinnerIllustrations(Mock(), "stats", s3, "bucket")
+    store._provider = (Mock(), Mock())
+    art = WinnerArt(b"fallback", fallback=True)
+    renderer = Mock(return_value=art)
+    monkeypatch.setattr("shittim_records.winner_art.render_winner_art", renderer)
+    monkeypatch.setattr(store, "_claim", Mock(side_effect=[True, False, False]))
+    s3.put_object.return_value = {"VersionId": "v1"}
+
+    saved = store.prepare(projection, snapshot)
+
+    assert saved is not None
+    assert (saved["width"], saved["height"], saved["kind"]) == (
+        1536,
+        1024,
+        SEXUAL_MODERATION_FALLBACK,
+    )
+    upload = s3.put_object.call_args.kwargs
+    assert upload["Metadata"] == {
+        "source-fingerprint": projection.source_fingerprint,
+        "kind": SEXUAL_MODERATION_FALLBACK,
+    }
+    assert upload["ContentType"] == "image/webp"
+    assert upload["ChecksumSHA256"] == (
+        base64.b64encode(hashlib.sha256(art.content).digest()).decode("ascii")
+    )
+    s3.list_objects_v2.return_value = {"Contents": [{"Key": upload["Key"]}]}
+    s3.head_object.return_value = {
+        "VersionId": "v1",
+        "ChecksumSHA256": upload["ChecksumSHA256"],
+        "Metadata": upload["Metadata"],
+        "ContentLength": len(art.content),
+        "ContentType": "image/webp",
+    }
+
+    assert store.prepare(projection, snapshot) == saved
+    s3.head_object.return_value["Metadata"] = {**upload["Metadata"], "kind": "unknown"}
+    with pytest.raises(ValueError, match="stored illustration conflicts"):
+        store.prepare(projection, snapshot)
+    renderer.assert_called_once()
+    assert renderer.call_args.args[0] == "participant-c"
+    s3.put_object.assert_called_once()
 
 
 def test_replayed_unknown_provider_result_is_not_charged_again(debate, monkeypatch, caplog):

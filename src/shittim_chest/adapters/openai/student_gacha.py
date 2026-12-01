@@ -31,6 +31,7 @@ from shittim_chest.adapters.openai.errors import (
     OpenAIRefusal,
 )
 from shittim_chest.adapters.openai.image_inputs import responses_input
+from shittim_chest.adapters.openai.image_moderation import read_image_moderation_details
 from shittim_chest.adapters.openai.limiter import OpenAIRequestLimiter
 from shittim_chest.adapters.openai.schemas import StrictOutput
 from shittim_chest.adapters.openai.service import _extract_parsed, _validation_error
@@ -380,7 +381,7 @@ class OpenAIStudentGacha:
         except APIStatusError as error:
             _log_provider_failure("image", error)
             if error.code == "moderation_blocked":
-                _, categories = _moderation_details(error.body)
+                _, categories = read_image_moderation_details(error.body)
                 reason = (
                     GACHA_SEXUAL_MODERATION_BLOCKED
                     if "sexual" in categories
@@ -431,29 +432,8 @@ def _log_text_failure(stage: str, category: str, *, detail: str | None = None) -
     )
 
 
-def _moderation_details(body: object) -> tuple[str, set[str]]:
-    details = body.get("moderation_details") if isinstance(body, dict) else None
-    if not isinstance(details, dict):
-        return "unknown", set()
-
-    stage = details.get("moderation_stage")
-    if not isinstance(stage, str) or stage not in {"input", "output"}:
-        stage = "unknown"
-    categories = details.get("categories")
-    known_categories = (
-        {
-            item
-            for item in categories
-            if isinstance(item, str) and item in {"harassment", "self-harm", "sexual", "violence"}
-        }
-        if isinstance(categories, list)
-        else set()
-    )
-    return stage, known_categories
-
-
 def _moderation_diagnostics(body: object) -> str:
-    stage, categories = _moderation_details(body)
+    stage, categories = read_image_moderation_details(body)
     categories_text = ",".join(sorted(categories)) or "unknown"
     return f" moderation_stage={stage} moderation_categories={categories_text}"
 

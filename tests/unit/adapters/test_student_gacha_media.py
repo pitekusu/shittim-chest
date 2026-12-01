@@ -4,6 +4,7 @@ import base64
 import hashlib
 import io
 import json
+from importlib.resources import files
 from unittest.mock import AsyncMock, Mock, call
 
 import boto3
@@ -36,6 +37,7 @@ from shittim_chest.application.student_gacha_models import (
     normalize_teacher_name,
     student_gacha_image_key,
 )
+from shittim_chest.domain import ParticipantSlot
 
 _DRAW_ID = "0" * 32
 
@@ -139,16 +141,27 @@ async def test_save_reconciles_lost_put_response_and_loads_verified_version() ->
 
 
 @pytest.mark.asyncio
-async def test_save_moderation_produces_a_versioned_static_png() -> None:
+@pytest.mark.parametrize(
+    ("performer", "filename"),
+    [
+        (ParticipantSlot.PARTICIPANT_A, "student-gacha-moderation.png"),
+        (ParticipantSlot.PARTICIPANT_B, "moderation-plana.png"),
+        (ParticipantSlot.PARTICIPANT_C, "moderation-shinzo-abe.png"),
+    ],
+)
+async def test_save_moderation_produces_a_versioned_static_png(
+    performer: ParticipantSlot, filename: str
+) -> None:
     client = Mock()
     client.head_object.side_effect = _missing_object()
     client.put_object.return_value = {"VersionId": "moderation-version"}
     media = StudentGachaMedia(client, bucket_name="private-media")
 
-    stored = await media.save_moderation(_DRAW_ID)
+    stored = await media.save_moderation(_DRAW_ID, performer=performer)
 
     put = client.put_object.call_args.kwargs
     content = put["Body"]
+    assert content == files("shittim_chest.adapters.assets").joinpath(filename).read_bytes()
     with Image.open(io.BytesIO(content)) as png:
         assert png.format == "PNG"
         assert png.size == GachaImageFormat.PNG.size

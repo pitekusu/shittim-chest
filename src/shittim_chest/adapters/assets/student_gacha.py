@@ -9,7 +9,6 @@ import hashlib
 import io
 import json
 import warnings
-from importlib.resources import files
 from itertools import pairwise
 from struct import error as StructError
 from typing import TYPE_CHECKING, Final
@@ -19,6 +18,7 @@ from PIL import Image, ImageChops, ImageSequence
 from PIL.PngImagePlugin import Blend
 
 from shittim_chest.adapters.assets.images import DebateImageFailure, validate_image
+from shittim_chest.adapters.assets.moderation import load_sexual_moderation_image
 from shittim_chest.adapters.assets.student_gacha_costumes import load_wiki_costume
 from shittim_chest.adapters.assets.student_gacha_schools import (
     SCHOOL_CATALOG_MAX_BYTES,
@@ -122,8 +122,10 @@ class StudentGachaMedia:
             self._save, draw_id, apng, image_format=GachaImageFormat.APNG
         )
 
-    async def save_moderation(self, draw_id: str) -> StoredGachaImage:
-        return await asyncio.to_thread(self._save_moderation, draw_id)
+    async def save_moderation(
+        self, draw_id: str, *, performer: ParticipantSlot
+    ) -> StoredGachaImage:
+        return await asyncio.to_thread(self._save_moderation, draw_id, performer)
 
     async def load(self, stored: StoredGachaImage) -> bytes:
         return await asyncio.to_thread(self._load, stored)
@@ -188,9 +190,9 @@ class StudentGachaMedia:
         except BotoCoreError, ClientError:
             raise GachaGenerationFailure("gacha_media_unavailable") from None
 
-    def _save_moderation(self, draw_id: str) -> StoredGachaImage:
+    def _save_moderation(self, draw_id: str, performer: ParticipantSlot) -> StoredGachaImage:
         try:
-            content = files(__package__).joinpath("student-gacha-moderation.png").read_bytes()
+            content = load_sexual_moderation_image(performer)
         except OSError:
             raise GachaGenerationFailure("gacha_media_unavailable") from None
         return self._save(draw_id, content, image_format=GachaImageFormat.PNG)

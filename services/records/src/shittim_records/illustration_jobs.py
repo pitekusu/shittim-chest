@@ -18,8 +18,10 @@ from shittim_chest.adapters.dynamodb.serializer import DynamoItem
 from shittim_chest.application import DebateSnapshot
 
 from shittim_records.archive import ArchiveProjection
+from shittim_records.contracts import ParticipantSlot
 from shittim_records.lambda_support import SDK_CONFIG, environment, regional_s3_client
 from shittim_records.projector import IllustrationInProgress
+from shittim_records.winner_art_metadata import SEXUAL_MODERATION_FALLBACK, winner_art_size
 
 if TYPE_CHECKING:
     from typing import Protocol
@@ -98,18 +100,16 @@ class WinnerIllustrations:
         *,
         announce_preparation: PreparationAnnouncement | None = None,
     ) -> DynamoItem | None:
-        from shittim_records.winner_art import render_winner_art, winner_art_size
+        from shittim_records.winner_art import render_winner_art
 
         decision = snapshot.final_decision
         if decision is None:
             raise ValueError("completed record lacks a decision")
         participant = decision.winner.value
         proposal = next(p for p in snapshot.final_proposals if p.participant is decision.winner)
-        size = winner_art_size(participant)
         key = f"winner-illustrations/{projection.record_id}.webp"
-        metadata = {"source-fingerprint": projection.source_fingerprint}
         if not self._claim(projection):
-            return self._recover(key, metadata, size)
+            return self._recover(key, projection.source_fingerprint, participant)
         try:
             client, refs = self._provider
         except Exception:
@@ -127,7 +127,7 @@ class WinnerIllustrations:
             except Exception:
                 logging.getLogger(__name__).warning("record_preparation_notice_unavailable")
         try:
-            image = render_winner_art(
+            art = render_winner_art(
                 participant,
                 proposal.title,
                 proposal.proposal,
@@ -140,6 +140,10 @@ class WinnerIllustrations:
             # A rejected, invalid or ambiguous provider response must not cost a second
             # image or prevent publication of the decision. No provider text is logged.
             return None
+        image = art.content
+        metadata = {"source-fingerprint": projection.source_fingerprint}
+        if art.fallback:
+            metadata["kind"] = SEXUAL_MODERATION_FALLBACK
         digest = hashlib.sha256(image).digest()
         try:
             response = self.s3.put_object(
@@ -154,7 +158,7 @@ class WinnerIllustrations:
             )
         except ClientError as error:
             if error.response["Error"].get("Code") == "PreconditionFailed":
-                return self._recover(key, metadata, size)
+                return self._recover(key, projection.source_fingerprint, participant)
             status = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 0)
             if 400 <= status < 500 and status not in {408, 409, 429}:
                 logging.getLogger(__name__).warning(
@@ -162,7 +166,14 @@ class WinnerIllustrations:
                 )
                 return None
             raise
-        return _descriptor(key, response.get("VersionId"), digest, len(image), size)
+        return _descriptor(
+            key,
+            response.get("VersionId"),
+            digest,
+            len(image),
+            participant,
+            fallback=art.fallback,
+        )
 
     def _claim(self, projection: ArchiveProjection) -> bool:
         key = {"PK": "WINNER_ILLUSTRATION", "SK": projection.record_id}
@@ -201,8 +212,8 @@ class WinnerIllustrations:
     def _recover(
         self,
         key: str,
-        metadata: dict[str, str],
-        size: tuple[int, int],
+        source_fingerprint: str,
+        participant: ParticipantSlot,
     ) -> DynamoItem | None:
         # HeadObject returns 403 for an absent object without unrestricted ListBucket.
         # Use an exact, prefix-constrained listing to distinguish absence from denial.
@@ -213,14 +224,21 @@ class WinnerIllustrations:
             )
             return None
         existing = self.s3.head_object(Bucket=self.bucket, Key=key, ChecksumMode="ENABLED")
-        if existing.get("Metadata") != metadata or existing.get("ContentType") != "image/webp":
+        metadata = {"source-fingerprint": source_fingerprint}
+        fallback_metadata = {**metadata, "kind": SEXUAL_MODERATION_FALLBACK}
+        stored_metadata = existing.get("Metadata")
+        if (
+            stored_metadata not in (metadata, fallback_metadata)
+            or existing.get("ContentType") != "image/webp"
+        ):
             raise ValueError("stored illustration conflicts with completed debate")
         return _descriptor(
             key,
             existing.get("VersionId"),
             base64.b64decode(existing.get("ChecksumSHA256", ""), validate=True),
             existing.get("ContentLength", 0),
-            size,
+            participant,
+            fallback=stored_metadata == fallback_metadata,
         )
 
 
@@ -229,7 +247,9 @@ def _descriptor(
     version: str | None,
     digest: bytes,
     length: int,
-    size: tuple[int, int],
+    participant: ParticipantSlot,
+    *,
+    fallback: bool,
 ) -> DynamoItem:
     from shittim_records.winner_art import MAX_WINNER_ART_BYTES
 
@@ -240,14 +260,18 @@ def _descriptor(
         or not 0 < length <= MAX_WINNER_ART_BYTES
     ):
         raise ValueError("invalid stored illustration")
-    return {
+    width, height = winner_art_size(participant, fallback=fallback)
+    descriptor: DynamoItem = {
         "key": key,
         "version_id": version,
         "sha256": digest.hex(),
         "size_bytes": length,
-        "width": size[0],
-        "height": size[1],
+        "width": width,
+        "height": height,
     }
+    if fallback:
+        descriptor["kind"] = SEXUAL_MODERATION_FALLBACK
+    return descriptor
 
 
 @lru_cache(maxsize=1)
