@@ -32,6 +32,8 @@ KEY_URL = (
 )
 SPDX_TYPE = "https://spdx.dev/Document"
 VEX_TYPE = "https://openvex.dev/ns/v0.2.0"
+VEX_SOURCE_ANNOTATION = "com.docker.scout.vex.source"
+VEX_SOURCE = "exceptions"
 IMAGE_TYPE = "application/vnd.oci.image.manifest.v1+json"
 INTOTO_TYPE = "application/vnd.in-toto+json"
 MAX_BYTES = 32 * 1024 * 1024
@@ -142,8 +144,28 @@ def select_attestation(referrers: object, predicate_type: str) -> dict[str, Any]
         and isinstance(item.get("annotations"), dict)
         and item["annotations"].get("in-toto.io/predicate-type") == predicate_type
     ]
-    _require(len(candidates) == 1, "dhi_attestation_ambiguous")
-    result = _descriptor(candidates[0], media_type=IMAGE_TYPE)
+    # DHI may attach additional OpenVEX predicates alongside its exception document.
+    selected = (
+        [
+            item
+            for item in candidates
+            if item["annotations"].get(VEX_SOURCE_ANNOTATION) == VEX_SOURCE
+        ]
+        if predicate_type == VEX_TYPE
+        else candidates
+    )
+    if len(selected) != 1:
+        digests = sorted(
+            value
+            for item in candidates
+            if isinstance(value := item.get("digest"), str) and DIGEST.fullmatch(value)
+        )
+        raise EvidenceError(
+            f"dhi_attestation_ambiguous: {predicate_type} has "
+            f"{len(selected)} eligible of {len(candidates)} candidates; "
+            f"candidate digests: {', '.join(digests[:64]) or 'none'}"
+        )
+    result = _descriptor(selected[0], media_type=IMAGE_TYPE)
     _require(result.get("artifactType") == INTOTO_TYPE, "dhi_artifact_type_invalid")
     return result
 
@@ -257,10 +279,16 @@ def fetch_attestations(
             == {"digest": base_digest, "mediaType": IMAGE_TYPE, "size": len(base_raw)},
             "dhi_manifest_subject_mismatch",
         )
+        annotations = _object(artifact.get("annotations"))
         _require(
-            _object(artifact.get("annotations")).get("in-toto.io/predicate-type") == predicate_type,
+            annotations.get("in-toto.io/predicate-type") == predicate_type,
             "dhi_manifest_predicate_mismatch",
         )
+        if kind == "vex":
+            _require(
+                annotations.get(VEX_SOURCE_ANNOTATION) == VEX_SOURCE,
+                "dhi_manifest_vex_source_mismatch",
+            )
         layers = _array(artifact.get("layers"))
         _require(len(layers) == 1, "dhi_blob_ambiguous")
         layer = _descriptor(layers[0], media_type=INTOTO_TYPE)
