@@ -134,16 +134,20 @@ def select_arm64(index: object) -> dict[str, Any]:
     return _descriptor(candidates[0], media_type=IMAGE_TYPE)
 
 
-def select_attestation(referrers: object, predicate_type: str) -> dict[str, Any]:
-    """Never pick an arbitrary newest attestation when identities conflict."""
+def candidate_attestations(referrers: object, predicate_type: str) -> list[dict[str, Any]]:
     values = _array(_object(referrers).get("manifests"))
-    candidates = [
+    return [
         item
         for item in values
         if isinstance(item, dict)
         and isinstance(item.get("annotations"), dict)
         and item["annotations"].get("in-toto.io/predicate-type") == predicate_type
     ]
+
+
+def select_attestation(referrers: object, predicate_type: str) -> dict[str, Any]:
+    """Never pick an arbitrary newest attestation when identities conflict."""
+    candidates = candidate_attestations(referrers, predicate_type)
     # DHI may attach additional OpenVEX predicates alongside its exception document.
     selected = (
         [
@@ -265,9 +269,90 @@ def fetch_attestations(
     referrers_raw = command([regctl, "artifact", "list", base_reference, "--format", "body"])
     referrers = _json(referrers_raw)
     save("referrers.json", referrers_raw)
+
+    def diagnose_vex_referrers() -> None:
+        candidates = candidate_attestations(referrers, VEX_TYPE)
+        valid = sorted(
+            (size, digest)
+            for candidate in candidates
+            if isinstance(digest := candidate.get("digest"), str)
+            and DIGEST.fullmatch(digest)
+            and type(size := candidate.get("size")) is int
+            and 0 < size <= MAX_BYTES
+        )
+        # Check a small sample spanning descriptor sizes. This cannot unlock the gate.
+        positions = {0, len(valid) // 2, len(valid) - 1} if valid else set()
+        records: list[dict[str, Any]] = []
+        for position in sorted(positions):
+            size, digest = valid[position]
+            record: dict[str, Any] = {"manifest_digest": digest}
+            records.append(record)
+            try:
+                reference = "dhi.io/python@" + digest
+                raw = command([regctl, "manifest", "get", reference, "--format", "raw-body"])
+                _require(_digest(raw) == digest and len(raw) == size, "dhi_diagnostic_manifest")
+                artifact = _object(_json(raw))
+                verify_signature(digest, f"vex-diagnostic-{position}.signature.json")
+                record["signature_verified"] = True
+                record["manifest_subject_matches_arm64"] = artifact.get("subject") == {
+                    "digest": base_digest,
+                    "mediaType": IMAGE_TYPE,
+                    "size": len(base_raw),
+                }
+                record["manifest_has_exception_source"] = (
+                    _object(artifact.get("annotations")).get(VEX_SOURCE_ANNOTATION) == VEX_SOURCE
+                )
+                layers = _array(artifact.get("layers"))
+                _require(len(layers) == 1, "dhi_diagnostic_layers")
+                layer = _descriptor(layers[0], media_type=INTOTO_TYPE)
+                blob = command([regctl, "artifact", "get", reference])
+                _require(
+                    _digest(blob) == layer["digest"] and len(blob) == layer["size"],
+                    "dhi_diagnostic_blob",
+                )
+                statement = _object(_json(blob))
+                record["predicate_is_openvex"] = statement.get("predicateType") == VEX_TYPE
+                subjects = [_object(item) for item in _array(statement.get("subject"))]
+                record["image_subject_matches"] = bool(subjects) and all(
+                    str(item.get("name", "")).startswith("pkg:docker/dhi/python@")
+                    for item in subjects
+                )
+                record["statement_subject_matches_arm64"] = bool(subjects) and all(
+                    item.get("digest") == {"sha256": base_digest.removeprefix("sha256:")}
+                    for item in subjects
+                )
+                predicate = _object(statement.get("predicate"))
+                record["openvex_02_context"] = predicate.get("@context") == VEX_TYPE
+                statements = [_object(item) for item in _array(predicate.get("statements"))]
+                record["statements"] = len(statements)
+                record["debian_product_statements"] = sum(
+                    any(
+                        str(_object(product).get("@id", "")).startswith("pkg:deb/")
+                        for product in _array(item.get("products"))
+                    )
+                    for item in statements
+                )
+                record["status_counts"] = {
+                    status: sum(item.get("status") == status for item in statements)
+                    for status in ("affected", "fixed", "not_affected", "under_investigation")
+                }
+            except EvidenceError:
+                record["sample_read_failed"] = True
+        save(
+            "vex-diagnostic.json",
+            (
+                json.dumps({"vex_referrers": len(candidates), "samples": records}, indent=2) + "\n"
+            ).encode(),
+        )
+
     artifact_receipts: dict[str, Any] = {}
     for kind, predicate_type in (("spdx", SPDX_TYPE), ("vex", VEX_TYPE)):
-        descriptor = select_attestation(referrers, predicate_type)
+        try:
+            descriptor = select_attestation(referrers, predicate_type)
+        except EvidenceError:
+            if kind == "vex":
+                diagnose_vex_referrers()
+            raise
         artifact_reference = "dhi.io/python@" + descriptor["digest"]
         raw = command([regctl, "manifest", "get", artifact_reference, "--format", "raw-body"])
         _require(_digest(raw) == descriptor["digest"], "dhi_attestation_digest_mismatch")

@@ -596,7 +596,7 @@ def parse_stored_costs(items: tuple[DynamoItem, ...]) -> tuple[StoredDailyCost, 
         records.append(
             StoredDailyCost(
                 cost_date=cost_date,
-                category=category,
+                category=cast(CostCategory, category),
                 amount_usd=amount,
                 estimated=cast(bool, item["estimated"]),
                 collected_at=collected_at,
