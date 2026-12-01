@@ -32,6 +32,7 @@ SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 SHA1 = re.compile(r"[0-9a-f]{40}\Z")
 CVE = re.compile(r"CVE-[0-9]{4}-[0-9]{4,}\Z")
 GHSA = re.compile(r"GHSA-[23456789cfghjmpqrvwx]{4}(?:-[23456789cfghjmpqrvwx]{4}){2}\Z")
+DHI_ADVISORY = re.compile(r"DHI-[a-z0-9]{4}(?:-[a-z0-9]{4}){3}")
 DEBIAN_NO_DSA_ONLY = re.compile(
     r"marked no-dsa by debian security team; see "
     r"https://security-tracker\.debian\.org/tracker/(?P<cve>cve-[0-9]{4}-[0-9]{4,})\Z"
@@ -567,7 +568,9 @@ def derive_vex(
             statement = _object(raw, "vendor VEX statement")
             vulnerability = _object(statement.get("vulnerability"), "vulnerability")
             cve = _text(vulnerability.get("name"), "vulnerability name")
-            if GHSA.fullmatch(cve) is not None:
+            # Native DHI advisories are matched by Grype's release-scoped OSV feed.
+            # Keep each signed document as evidence without deriving a Debian CVE suppression.
+            if DHI_ADVISORY.fullmatch(cve) is not None or GHSA.fullmatch(cve) is not None:
                 continue
             if CVE.fullmatch(cve) is None:
                 raise DerivationError("vendor vulnerability must be a complete CVE identifier")

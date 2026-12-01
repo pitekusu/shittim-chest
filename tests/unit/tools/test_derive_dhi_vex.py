@@ -403,6 +403,19 @@ def test_self_source_debian_binary_requires_one_exact_signed_match(
         assert report["mappings"] == []
 
 
+def test_native_dhi_advisory_is_retained_without_debian_suppression(tmp_path: Path) -> None:
+    values = evidence()
+    statement = values[1]["predicate"]["statements"][0]
+    statement["vulnerability"] = {
+        "name": "DHI-ynin-dcbp-wo6z-uoou",
+        "aliases": ["CVE-2026-137992"],
+    }
+    result, report = run(tmp_path, values)
+    assert result["statements"] == []
+    assert report["mappings"] == []
+    assert report["input_sha256"]["vendor_vex"]
+
+
 @pytest.mark.parametrize("status", ["affected", "fixed", "under_investigation", "unknown"])
 def test_other_vendor_status_is_never_derived(tmp_path: Path, status: str) -> None:
     values = evidence()
