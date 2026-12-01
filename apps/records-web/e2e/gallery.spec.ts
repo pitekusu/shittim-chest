@@ -960,6 +960,56 @@ test("uses the first acquisition across pages and restores position after browsi
   await expect(acquiredOnly).toBeChecked();
 });
 
+test("restores the deep collection scroll and focus after reflow and browser Back", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const studentCount = 360;
+  const cards = Array.from({ length: studentCount }, (_, index) =>
+    cardFixture(index, studentCount),
+  );
+  const student = cards.at(-2)!;
+  const finalDraw = cardFixture(studentCount, studentCount + 1);
+  const duplicate = { ...student, cardId: finalDraw.cardId, postedAt: finalDraw.postedAt };
+  await mockGallery(page, 0, {
+    cards: () => [...cards, duplicate],
+    roster: cards.map(rosterEntry),
+  });
+  await page.goto("/gallery?sort=newest");
+  await expect(page.getByRole("status")).toHaveText("獲得済み 360 / 360体");
+  const collection = page.getByRole("list", { name: "生徒図鑑" });
+  const slot = collection.getByRole("link", {
+    name: `${student.studentName}、星2つ、2枚のカードを見る`,
+  });
+  const wideHeight = await collection.evaluate((list) => list.getBoundingClientRect().height);
+
+  await page.setViewportSize({ width: 520, height: 800 });
+  await expect
+    .poll(() => collection.evaluate((list) => list.getBoundingClientRect().height))
+    .toBeGreaterThan(wideHeight * 2);
+  await page.keyboard.press("End");
+  await expect(slot).toBeInViewport();
+  await slot.focus();
+  const beforeScroll = await page.evaluate(() => window.scrollY);
+  expect(beforeScroll).toBeGreaterThan(15_000);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL((url) => url.searchParams.get("student") === student.studentId);
+  await expect(page.getByRole("heading", { name: student.studentName })).toBeFocused();
+  await expect(collection).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/gallery\?sort=newest$/u);
+  await expect(slot).toBeFocused();
+  await expect(slot).toBeInViewport();
+  await expect
+    .poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - beforeScroll))
+    .toBeLessThan(3);
+  await page.keyboard.press("Shift+Tab");
+  await expect(collection.getByRole("link", { name: "生徒360、星4つを拡大" })).toBeFocused();
+});
+
 test("opens a legacy card deep link and returns to the filtered collection", async ({
   page,
 }, testInfo) => {
