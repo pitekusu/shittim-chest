@@ -1000,6 +1000,7 @@ export class RuntimeStack extends Stack {
     const assets = [
       "student-gacha/roster/blue_archive_characters_with_npcs.json",
       "student-gacha/assets/show.gif",
+      "student-gacha/assets/show-promoted-v1.gif",
       "student-gacha/assets/format.jpg",
       "student-gacha/assets/costumes/mnc/spako.png",
       "student-gacha/assets/costumes/mnc/sfare.png",

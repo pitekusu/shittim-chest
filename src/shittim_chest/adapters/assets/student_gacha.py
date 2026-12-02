@@ -45,6 +45,7 @@ if TYPE_CHECKING:
 STUDENT_GACHA_ASSET_PREFIX: Final = "student-gacha/assets/"
 ROSTER_KEY: Final = "student-gacha/roster/blue_archive_characters_with_npcs.json"
 LOADING_GIF_KEY: Final = STUDENT_GACHA_ASSET_PREFIX + "show.gif"
+PROMOTED_LOADING_GIF_KEY: Final = STUDENT_GACHA_ASSET_PREFIX + "show-promoted-v1.gif"
 SCHOOL_LOGOS_KEY: Final = STUDENT_GACHA_ASSET_PREFIX + "blue_archive_school_logos_mnc_v1.zip"
 # Same private objects already used by Records memorial and Momotalk generation.
 PARTICIPANT_REFERENCE_KEYS: dict[ParticipantSlot, str] = {
@@ -74,6 +75,7 @@ _ASSET_DIGESTS: Final = {
     _CHIFFON_KEY: "821fda383ce5fc32fc89eee7e42615f6aa5ac3732924d50fd26f3ffc2b750d30",
     _GRUS_KEY: "1f529249da4218feffdcfa5090e2dbe5cedf3ab763456b0e2e1d2c85260a3888",
     LOADING_GIF_KEY: "a902598c659185353850dbe9e26c18fa0dd57d9f5d6288d2673b3c1e7e47ad63",
+    PROMOTED_LOADING_GIF_KEY: "5b2bfe879353568ecd66f1959a8ea6fadb451aaa6c9fc9e3d8b51e89700c2633",
     SCHOOL_LOGOS_KEY: "d0fc662e7429134433c1ff7fb9bf01598516ea07ade16194f07aef3d61209a09",
 }
 _MAX_REFERENCE_BYTES = 10 * 1024 * 1024
@@ -96,8 +98,12 @@ class StudentGachaMedia:
     async def roster(self) -> tuple[Student, ...]:
         return await asyncio.to_thread(self._roster)
 
-    async def loading_gif(self) -> bytes:
-        # The pinned hash validates the animated, indefinitely looping source byte for byte.
+    async def loading_gif(self, *, promoted: bool = False) -> bytes:
+        # The pinned hashes validate both animated sources byte for byte.
+        if promoted:
+            return await asyncio.to_thread(
+                self._read_asset, PROMOTED_LOADING_GIF_KEY, maximum=8 * 1024 * 1024
+            )
         return await asyncio.to_thread(self._read_asset, LOADING_GIF_KEY, maximum=512 * 1024)
 
     async def performer_reference(self, performer: ParticipantSlot) -> bytes:

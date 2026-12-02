@@ -111,6 +111,37 @@ def _missing_object() -> ClientError:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("promoted", "key", "size"),
+    [
+        (False, "student-gacha/assets/show.gif", 512 * 1024),
+        (True, "student-gacha/assets/show-promoted-v1.gif", 8 * 1024 * 1024),
+    ],
+)
+async def test_loading_gif_reads_only_the_selected_pinned_asset(
+    monkeypatch: pytest.MonkeyPatch, promoted: bool, key: str, size: int
+) -> None:
+    content = b"a" * size
+    buffer = io.BytesIO(content)
+    client = Mock()
+    client.get_object.return_value = {"ContentLength": size, "Body": buffer}
+    media = StudentGachaMedia(client, bucket_name="private-media")
+
+    with pytest.raises(GachaGenerationFailure, match="gacha_asset_checksum_mismatch"):
+        await media.loading_gif(promoted=promoted)
+
+    monkeypatch.setitem(_ASSET_DIGESTS, key, hashlib.sha256(content).hexdigest())
+    client.get_object.return_value = {"ContentLength": size, "Body": io.BytesIO(content)}
+    assert await media.loading_gif(promoted=promoted) == content
+    assert client.get_object.call_args_list == [call(Bucket="private-media", Key=key)] * 2
+    assert buffer.closed
+
+    client.get_object.return_value = {"ContentLength": size + 1, "Body": io.BytesIO()}
+    with pytest.raises(GachaGenerationFailure, match="gacha_media_invalid"):
+        await media.loading_gif(promoted=promoted)
+
+
+@pytest.mark.asyncio
 async def test_save_reconciles_lost_put_response_and_loads_verified_version() -> None:
     apng = _animation(GachaImageFormat.APNG)
     checksum = base64.b64encode(hashlib.sha256(apng).digest()).decode("ascii")

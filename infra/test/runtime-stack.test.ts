@@ -654,6 +654,8 @@ describe("RuntimeStack", () => {
     expect(rosterReadStatements?.[0].Action).toBe("s3:GetObject");
     const rosterResources = JSON.stringify(rosterReadStatements?.[0].Resource);
     expect(rosterResources).toContain("student-gacha/roster/blue_archive_characters_with_npcs.json");
+    expect(rosterResources).toContain("student-gacha/assets/show.gif");
+    expect(rosterResources).toContain("student-gacha/assets/show-promoted-v1.gif");
     expect(rosterResources).not.toContain("student-gacha/assets/blue_archive_characters");
     expect(rosterResources).not.toContain("*");
     for (const costume of ["spako", "sfare", "chiffon", "grus"]) {

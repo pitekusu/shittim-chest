@@ -1,6 +1,5 @@
 """Test recruitment probabilities and durable draw recovery."""
 
-from collections import Counter
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import cast
@@ -38,18 +37,24 @@ REQUESTER = "104"
 STORED = StoredGachaImage(f"student-gacha/results/{OFFER}.png", "v1", "f" * 64)
 
 
-def test_student_draw_uses_exact_rarity_probabilities(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("promoted", "expected_weights"),
+    [(False, (5, 55, 30, 8, 2)), (True, (5, 0, 0, 8, 2))],
+)
+def test_student_draw_uses_exact_rarity_probabilities(
+    monkeypatch: pytest.MonkeyPatch, promoted: bool, expected_weights: tuple[int, ...]
+) -> None:
     roster = tuple(
         Student(f"student-{rank}-{index}", "school", rank)
         for rank in range(5)
         for index in range(rank + 1)
     )
-    expected = [0] * 5 + [1] * 55 + [2] * 30 + [3] * 8 + [4] * 2
-    rolls = iter(range(100))
+    expected = [rank for rank, weight in enumerate(expected_weights) for _ in range(weight)]
+    rolls = iter(range(len(expected)))
     groups: list[tuple[Student, ...]] = []
 
     def roll(limit: int) -> int:
-        assert limit == 100
+        assert limit == len(expected)
         return next(rolls)
 
     def select(candidates: tuple[Student, ...]) -> Student:
@@ -59,18 +64,20 @@ def test_student_draw_uses_exact_rarity_probabilities(monkeypatch: pytest.Monkey
     monkeypatch.setattr("shittim_chest.application.student_gacha.secrets.randbelow", roll)
     monkeypatch.setattr("shittim_chest.application.student_gacha.secrets.choice", select)
 
-    rarities = [_draw_student(roster).rarity for _ in expected]
+    rarities = [_draw_student(roster, promoted=promoted).rarity for _ in expected]
 
     assert rarities == expected
-    assert Counter(rarities) == {0: 5, 1: 55, 2: 30, 3: 8, 4: 2}
     assert groups == [
         tuple(student for student in roster if student.rarity == rank) for rank in expected
     ]
 
 
-def test_student_draw_reports_exhaustion() -> None:
+@pytest.mark.parametrize(
+    ("roster", "promoted"), [((), False), ((Student("Common", "school", 2),), True)]
+)
+def test_student_draw_reports_exhaustion(roster: tuple[Student, ...], promoted: bool) -> None:
     with pytest.raises(GachaGenerationFailure, match="gacha_costumes_exhausted"):
-        _draw_student(())
+        _draw_student(roster, promoted=promoted)
 
 
 def _job(**changes: object) -> GachaJob:
@@ -186,12 +193,14 @@ async def test_ticket_draw_randomizes_costume_and_keeps_selected_performer(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("promoted", [False, True])
 async def test_moderation_awards_image_and_redraws_only_the_costume(
     worker_fixture: tuple[StudentGachaWorker, AsyncMock, AsyncMock, AsyncMock, AsyncMock],
     affection: AsyncMock,
+    promoted: bool,
 ) -> None:
     worker, store, media, generator, discord = worker_fixture
-    blocked = Student("blocked outfit", "school", 1)
+    blocked = Student("blocked outfit", "school", 3)
     eligible = Student("eligible outfit", "school", 3)
     performer = ParticipantSlot.PARTICIPANT_B
     presentation = GachaPresentation(
@@ -203,6 +212,7 @@ async def test_moderation_awards_image_and_redraws_only_the_costume(
         expression=GachaExpression.SMILE,
         presentation=presentation,
         loading_message_id="103",
+        promoted=promoted,
     )
     store.claim_next.return_value = original
     store.excluded_costumes.side_effect = [frozenset(), frozenset({blocked.name})]
@@ -211,8 +221,14 @@ async def test_moderation_awards_image_and_redraws_only_the_costume(
         b"new image",
     ]
     replacement = replace(presentation, student=eligible)
-    generator.prepare.return_value = replacement
-    media.roster.return_value = (blocked, eligible)
+
+    async def prepare_after_reveal(**_kwargs: object) -> GachaPresentation:
+        discord.send_loading.assert_awaited_once()
+        return replacement
+
+    generator.prepare.side_effect = prepare_after_reveal
+    common = (Student("common outfit", "school", 1),) if promoted else ()
+    media.roster.return_value = (blocked, eligible, *common)
     media.find.return_value = None
     media.loading_gif.return_value = b"loading GIF"
     media.save_moderation.side_effect = lambda award, *, performer: replace(
@@ -256,6 +272,7 @@ async def test_moderation_awards_image_and_redraws_only_the_costume(
 
     await worker.process_next()
 
+    media.loading_gif.assert_awaited_once_with(promoted=promoted)
     discord.send_loading.assert_awaited_once_with(
         guild_id="100",
         channel_id="101",
@@ -273,6 +290,37 @@ async def test_moderation_awards_image_and_redraws_only_the_costume(
     media.save.assert_awaited_once_with(OFFER, b"new image")
     assert discord.send_result.await_args.kwargs["publication_id"] == OFFER
     assert store.finish.await_args.kwargs["result_message_id"] == "105"
+
+
+@pytest.mark.asyncio
+async def test_unconfirmed_promotion_reconciles_the_same_loading_gif(
+    worker_fixture: tuple[StudentGachaWorker, AsyncMock, AsyncMock, AsyncMock, AsyncMock],
+) -> None:
+    worker, store, media, generator, discord = worker_fixture
+    store.claim_next.return_value = _job(promoted=True, loading_publication_id="recruitment")
+    media.loading_gif.return_value = b"promoted GIF"
+    discord.send_loading.side_effect = GachaDeliveryFailure(retryable=False, ambiguous=True)
+    discord.find_loading.return_value = "103"
+
+    await worker.process_next()
+
+    assert store.finish.await_args.kwargs["park"] is True
+    parked = store.finish.await_args.args[0]
+    assert parked.promoted
+    assert parked.failure_code == "gacha_loading_unconfirmed"
+    store.claim_next.return_value = parked
+
+    await worker.process_next()
+
+    assert media.loading_gif.await_count == 2
+    assert all(call.kwargs == {"promoted": True} for call in media.loading_gif.await_args_list)
+    assert discord.find_loading.await_args == discord.send_loading.await_args
+    discord.send_loading.assert_awaited_once()
+    discord.delete_loading.assert_awaited_once_with(
+        guild_id="100", channel_id="101", message_id="103"
+    )
+    generator.render.assert_not_awaited()
+    assert store.finish.await_args.kwargs["reopen"] is True
 
 
 @pytest.mark.asyncio

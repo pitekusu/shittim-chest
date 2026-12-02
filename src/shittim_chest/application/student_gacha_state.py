@@ -67,3 +67,4 @@ class GachaJob:
     claim_owner: str | None = field(default=None, repr=False)
     claim_expires_at: datetime | None = None
     performer_ticket: bool = False
+    promoted: bool = False

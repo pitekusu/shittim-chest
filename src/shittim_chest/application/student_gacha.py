@@ -39,6 +39,7 @@ _IDLE_POLL_SECONDS = 5
 _NOTICE_ATTEMPTS = 8
 _DRAW_ATTEMPTS = 12
 _RARITY_WEIGHTS = (5, 55, 30, 8, 2)
+_PROMOTED_RARITIES = (0, 3, 4)
 
 
 class _Store(Protocol):
@@ -70,7 +71,7 @@ class _Store(Protocol):
 
 class _Media(Protocol):
     async def roster(self) -> tuple[Student, ...]: ...
-    async def loading_gif(self) -> bytes: ...
+    async def loading_gif(self, *, promoted: bool = False) -> bytes: ...
     async def performer_reference(self, performer: ParticipantSlot) -> bytes: ...
     async def costume_reference(self, student: Student) -> bytes: ...
     async def school_branding(self, school: str) -> SchoolBranding: ...
@@ -327,7 +328,7 @@ class StudentGachaWorker:
             return await self._checkpoint(job, stored=stored, teacher_name=None)
         if job.loading_message_id is None:
             try:
-                gif = await self._media.loading_gif()
+                gif = await self._media.loading_gif(promoted=job.promoted)
                 message_id = await self._discord.send_loading(
                     guild_id=job.guild_id,
                     channel_id=job.channel_id,
@@ -381,7 +382,7 @@ class StudentGachaWorker:
                 )
                 job = await self._checkpoint(
                     job,
-                    student=_draw_student(roster),
+                    student=_draw_student(roster, promoted=job.promoted),
                     performer=job.performer or secrets.choice(PARTICIPANTS),
                 )
             performer = _required(job.performer)
@@ -448,7 +449,7 @@ class StudentGachaWorker:
                 channel_id=job.channel_id,
                 publication_id=job.loading_publication_id or job.job_id,
                 after_message_id=job.after_message_id,
-                content=await self._media.loading_gif(),
+                content=await self._media.loading_gif(promoted=job.promoted),
             )
             if message_id is not None:
                 job = await self._checkpoint(job, loading_message_id=message_id)
@@ -539,10 +540,11 @@ def _required[Value](value: Value | None) -> Value:
     return value
 
 
-def _draw_student(roster: tuple[Student, ...]) -> Student:
+def _draw_student(roster: tuple[Student, ...], *, promoted: bool = False) -> Student:
+    rarities = _PROMOTED_RARITIES if promoted else range(len(_RARITY_WEIGHTS))
     groups = [
-        (candidates, weight)
-        for rarity, weight in enumerate(_RARITY_WEIGHTS)
+        (candidates, _RARITY_WEIGHTS[rarity])
+        for rarity in rarities
         if (candidates := tuple(student for student in roster if student.rarity == rarity))
     ]
     if not groups:
