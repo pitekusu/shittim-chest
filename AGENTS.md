@@ -14,20 +14,23 @@
 - 無関係な改善を含めない。P2以下のレビュー指摘だけで作業を止めたり、完了条件を増やしたりしない。
 - 完了報告では変更点・確認結果・残件を簡潔に示す。
 
-## Worktree
+## ブランチとworktree
 
-- 開始時に`git worktree list`とCodexの添付worktreeを確認し、既存checkoutを再利用する。
-  未保存変更の保護や並行編集に必要な場合に分離する。調査・検証だけで作業コピーを増やさない。
+- 普段は主checkoutを`main`に置く。新しい変更作業の開始時に`git status`、`git worktree list`、Codexの添付worktreeを確認する。
+  主checkoutで`git switch main`、`git pull --ff-only origin main`の順に実行し、そこから`codex/`で始まる作業ブランチを切る。
+- 続行中の作業は該当するcheckoutを再利用する。worktreeの追加は未保存変更の保護や並行編集に必要な場合に限る。
+  調査・検証だけの場合は既存checkoutを使う。別worktreeで新規作業を始める場合も、最新の`origin/main`からブランチを切る。
 - Codex管理の作成・アーカイブを優先する。手動作成先は
   `${XDG_CACHE_HOME:-$HOME/.cache}/shittim-chest/worktrees/`に集約する。
-- 親エージェントは作成先と用途を把握し、`main`への取り込みと関連作業・配信・検証の終了を確認して回収する。
-  squash mergeではPRの最終headとマージコミットを照合する。
+- 親エージェントは、`main`への取り込みと依頼範囲の配信・検証の完了を確認して作業用worktreeを回収する。
+  squash mergeではPRの最終headとマージコミットを照合する。主checkoutを`main`に戻して更新し、
+  今回のローカル作業ブランチと、PR用に作成したリモートブランチを削除する。未取り込みの変更があるブランチは保持する。
 - 回収前にGitの変更、未追跡ファイル、必要なignored成果物、実際に利用中のプロセスやチャットを確認する。
   過去のチャットへの添付だけで回収を止めない。未保存変更・未知の成果物・提出状態ファイルは保護し、
   非使用を確認して退避した場合は保持理由と復帰先を報告する。
 - Codex管理はアーカイブし、手動作成は`git worktree remove`で回収する。
   アーカイブ機能が使えない場合は復元用の参照を確保してから`git worktree remove`を使う。
-  `--force`や一括削除は使わず、復元に必要なbranch・commitを保持する。
+  worktreeの回収では`--force`や一括削除を使わない。
 
 ## 守る設計
 
@@ -97,7 +100,7 @@ API認証と署名は別に検証する。JSONは存在・権限・形式だけ�
   文書変更時は`uv run --frozen python -m tools.check_docs`と`uv run --frozen python tools/check_public_surface.py`を実行する。
   公開文書にはsecret、private ID、障害相関ID、local絶対pathを含めない。
 - GitHub write前に`gh auth status`と`gh api user --jq '.login'`を確認する。
-  `codex/` branchでcommitし、日本語のtitle・本文で通常PRを作る。必須CI・CodeQL成功後にsquash mergeする。
+  作業ブランチでcommitし、日本語のtitle・本文で通常PRを作る。必須CI・CodeQL成功後にsquash mergeする。
 - 配信対象は差分、`tools/classify_ci_paths.py`、`docs/15_*`、workflowで決める。
   Core Releaseには同一SHAのRecords Release成功が必要。image変更時はdigest・SBOM・VEX・risk gateの整合を確認する。
 - 許可済みの本番作業はEnvironment承認から配信後の確認まで進める。
