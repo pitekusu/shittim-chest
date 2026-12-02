@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import re
+import secrets
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -41,6 +42,7 @@ if TYPE_CHECKING:
     from mypy_boto3_dynamodb.type_defs import TransactWriteItemTypeDef
 
 _GACHA_INTERVAL = 3
+_GACHA_PROMOTION_PERCENT = 5
 _PERFORMER_TICKET_INTERVAL = 10
 _PENDING_TICKET_NOTICE_PREFIX = "TICKET_NOTICE#"
 # Persisted counts use the original five-debate scale.
@@ -216,6 +218,8 @@ class DynamoDbStudentGachaRepository:
         }
         if job.performer_ticket:
             item["performer_ticket"] = True
+        elif secrets.randbelow(100) < _GACHA_PROMOTION_PERCENT:
+            item["promoted"] = True
         return self._put_new(item)
 
     def _pending_ticket_notice(self, owner_key: str) -> DynamoItem | None:
@@ -363,6 +367,7 @@ class DynamoDbStudentGachaRepository:
             failure_code=failure_code,
             version=_number(offer, "parked_job_version") + 1,
             performer_ticket=_is_performer_ticket(offer),
+            promoted=_is_promoted(offer),
         )
         updated: DynamoItem = {**offer, "state": "claimed", "draw_job_id": job.job_id}
         for key in (
@@ -500,6 +505,7 @@ class DynamoDbStudentGachaRepository:
             created_at=at,
             next_available_at=at,
             performer_ticket=performer_ticket,
+            promoted=_is_promoted(offer),
         )
         updated: DynamoItem = {**offer, "state": "claimed", "draw_job_id": job_id}
         if performer is not None:
@@ -1097,6 +1103,10 @@ def _is_performer_ticket(item: DynamoItem) -> bool:
     return "performer_ticket" in item and _bool(item, "performer_ticket")
 
 
+def _is_promoted(item: DynamoItem) -> bool:
+    return "promoted" in item and _bool(item, "promoted")
+
+
 def _reminder_job(
     offer: DynamoItem,
     offer_id: str,
@@ -1207,6 +1217,8 @@ def _serialize_job(job: GachaJob) -> DynamoItem:
     item.update({key: value for key, value in optional.items() if value is not None})
     if job.performer_ticket:
         item["performer_ticket"] = True
+    if job.promoted:
+        item["promoted"] = True
     return item
 
 
@@ -1242,6 +1254,7 @@ def _deserialize_job(job_id: str, item: DynamoItem) -> GachaJob:
         claim_owner=_optional_text(item, "claim_owner"),
         claim_expires_at=_optional_datetime(item, "claim_expires_at"),
         performer_ticket=_is_performer_ticket(item),
+        promoted=_is_promoted(item),
     )
 
 
