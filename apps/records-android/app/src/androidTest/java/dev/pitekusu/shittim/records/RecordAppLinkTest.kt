@@ -74,8 +74,9 @@ class RecordAppLinkTest {
 
   @Test fun staleNotificationCannotQueueAColdLinkOrReplaceAWarmDestination() {
     val destination = "/records/${"a".repeat(43)}"
-    val stale = link(destination).putExtra(RECORD_NOTIFICATION_BINDING, "stale-binding")
-    ActivityScenario.launch<MainActivity>(stale).use { scenario ->
+    val staleBinding = "s".repeat(43)
+    val coldStale = link("/records/${"b".repeat(43)}").putExtra(RECORD_NOTIFICATION_BINDING, staleBinding)
+    ActivityScenario.launch<MainActivity>(coldStale).use { scenario ->
       awaitReady(scenario)
       var pending: PendingDestination? = null
       scenario.onActivity {
@@ -86,7 +87,8 @@ class RecordAppLinkTest {
         pending = normalSession(it).pendingDestination.value
         assertEquals(destination, pending?.returnTo)
       }
-      deliver(scenario, stale)
+      val warmStale = link("/records/${"c".repeat(43)}").putExtra(RECORD_NOTIFICATION_BINDING, staleBinding)
+      deliver(scenario, warmStale)
       scenario.onActivity {
         val session = normalSession(it)
         assertSame(pending, session.pendingDestination.value)
