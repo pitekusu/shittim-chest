@@ -4,7 +4,7 @@ import base64
 import io
 import json
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import httpx2
 import pytest
@@ -12,6 +12,7 @@ from openai import APIStatusError
 from PIL import Image, UnidentifiedImageError
 from shittim_chest.domain import ParticipantSlot
 
+from shittim_records.memorial import MemorialFailure
 from shittim_records.winner_art import WinnerArt, render_winner_art
 
 
@@ -50,7 +51,12 @@ def test_winner_and_canvas_follow_the_selected_proposal(slot, size, style):
     art = image_result(size)
     client = provider(art)
     references = Mock()
-    references.load_participant_reference.return_value = b"portrait"
+    portraits = {
+        "participant-a": b"arona-portrait",
+        "participant-b": b"plana-portrait",
+        "participant-c": b"abe-portrait",
+    }
+    references.load_participant_reference.side_effect = portraits.__getitem__
     assert render_winner_art(
         slot,
         "海辺を歩く",
@@ -60,10 +66,19 @@ def test_winner_and_canvas_follow_the_selected_proposal(slot, size, style):
         references=references,
         client=client,
     ) == WinnerArt(art)
-    references.load_participant_reference.assert_called_once_with(slot)
     client.images.edit.assert_called_once()
     request = client.images.edit.call_args.kwargs
-    assert request["image"] == [("winner.png", b"portrait", "image/png")]
+    expected_calls = [call(slot)]
+    expected_images = [("winner.png", portraits[slot], "image/png")]
+    portrait_number = 1
+    portrait_filename = "winner.png"
+    if slot != "participant-c":
+        expected_calls.append(call("participant-c"))
+        expected_images.append(("shinzo-abe.png", portraits["participant-c"], "image/png"))
+        portrait_number = 2
+        portrait_filename = "shinzo-abe.png"
+    assert references.load_participant_reference.call_args_list == expected_calls
+    assert request["image"] == expected_images
     assert request["extra_body"] == {"moderation": "low"}
     assert request["size"] == f"{size[0]}x{size[1]}"
     assert (request["n"], request["quality"], request["complexity"], request["output_format"]) == (
@@ -73,6 +88,12 @@ def test_winner_and_canvas_follow_the_selected_proposal(slot, size, style):
         "webp",
     )
     instructions, material = request["prompt"].rsplit("\n", 1)
+    assert "参照画像1 (winner.png) の勝者が主役" in instructions
+    assert f"参照画像{portrait_number} ({portrait_filename}) は安倍晋三本人の肖像" in instructions
+    assert "顔の輪郭、目元、鼻、口元、髪の生え際を保つ" in instructions
+    if slot != "participant-c":
+        assert "登場が自然な場合だけ安倍晋三AIを脇役として描き" in instructions
+        assert "勝者の行動で題材が伝わる場面では安倍晋三の登場を省く" in instructions
     assert style in instructions
     assert json.loads(material) == {
         "title": "海辺を歩く",
@@ -80,6 +101,32 @@ def test_winner_and_canvas_follow_the_selected_proposal(slot, size, style):
         "decision": "朝に行く",
         "actions": ["地図を持つ"],
     }
+
+
+def test_optional_abe_portrait_failure_still_renders_plana(caplog):
+    art = image_result((1536, 1024))
+    client = provider(art)
+    references = Mock()
+    references.load_participant_reference.side_effect = [
+        b"plana-portrait",
+        MemorialFailure("MEMORIAL_STORAGE_UNAVAILABLE", 503),
+    ]
+
+    assert render_winner_art(
+        "participant-b",
+        "実験を見せる",
+        "プラナが安倍晋三に実験の結果を見せる",
+        None,
+        [],
+        references=references,
+        client=client,
+    ) == WinnerArt(art)
+
+    client.images.edit.assert_called_once()
+    request = client.images.edit.call_args.kwargs
+    assert request["image"] == [("winner.png", b"plana-portrait", "image/png")]
+    assert "安倍晋三の登場は省き" in request["prompt"].rsplit("\n", 1)[0]
+    assert "winner_illustration_supporting_reference_unavailable" in caplog.text
 
 
 @pytest.mark.parametrize("invalid", ["portrait", "animated", "png"])
