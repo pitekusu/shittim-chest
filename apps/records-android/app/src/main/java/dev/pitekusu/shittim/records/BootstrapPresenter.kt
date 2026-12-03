@@ -3,6 +3,7 @@ package dev.pitekusu.shittim.records
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.net.Uri
+import android.widget.Toast
 import kotlin.coroutines.cancellation.CancellationException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.runtime.Composable
@@ -170,6 +171,7 @@ internal class BootstrapPresenter private constructor(
     val cachePermit = session?.cachePermit?.collectAsState()?.value
     val pendingDestination = session?.pendingDestination?.collectAsState()?.value
     val demoDestination by runtime.demoDestination.collectAsState()
+    val pendingImageShare by runtime.pendingImageShare.collectAsState()
     val cacheAccountId = if (demo != null && runtime.isActive(DEMO_ACCOUNT_ID)) DEMO_ACCOUNT_ID
       else cachePermit?.accountId?.takeIf(runtime::isActive)
     val backStack = rememberNavBackStack(RecordsList)
@@ -177,21 +179,17 @@ internal class BootstrapPresenter private constructor(
     // is just a hint: neither cache reads nor UI visibility can bypass the live permit.
     var stackOwner by remember { mutableStateOf<String?>(null) }
     if (sessionState == SessionState.SigningOut) {
+      pendingImageShare?.let(runtime::discardDebateImageShare)
       backStack.closeRecord()
       stackOwner = null
     } else if (cacheAccountId != null && stackOwner != cacheAccountId) {
       if (stackOwner != null) {
         backStack.closeRecord()
-        session?.discardDestination()
+        if (pendingDestination?.returnTo != STUDENT_GALLERY_PATH) {
+          session?.discardDestination()
+        }
       }
       stackOwner = cacheAccountId
-    }
-    LaunchedEffect(cacheAccountId, pendingDestination) {
-      val request = pendingDestination ?: return@LaunchedEffect
-      val owner = cacheAccountId ?: return@LaunchedEffect
-      if (session?.consumeDestination(request, owner) == true) {
-        backStack.openRecord(request.returnTo.removePrefix("/records/"))
-      }
     }
     LaunchedEffect(demoDestination, cacheAccountId) {
       val id = demoDestination ?: return@LaunchedEffect
@@ -334,6 +332,21 @@ internal class BootstrapPresenter private constructor(
         ViewModelProvider(modelOwner, factory)["debate-${runtime.demoEntryId ?: owner}", DebateSubmissionModel::class.java]
       }
     }
+    LaunchedEffect(cacheAccountId, pendingDestination) {
+      val request = pendingDestination ?: return@LaunchedEffect
+      val owner = cacheAccountId ?: return@LaunchedEffect
+      if (session?.consumeDestination(request, owner) != true) return@LaunchedEffect
+      if (request.returnTo != STUDENT_GALLERY_PATH) {
+        backStack.openRecord(request.returnTo.removePrefix("/records/"))
+      } else if (backStack.lastOrNull() == DebateCompose && debateModel != null) {
+        debateModel.flush {
+          if (runtime.isActive(owner) && backStack.lastOrNull() == DebateCompose &&
+            session.pendingDestination.value == null) backStack.openStudentGallery()
+        }
+      } else {
+        backStack.openStudentGallery()
+      }
+    }
     var previousDebateModel by remember { mutableStateOf<DebateSubmissionModel?>(null) }
     if (previousDebateModel !== debateModel) {
       previousDebateModel?.hide()
@@ -354,6 +367,51 @@ internal class BootstrapPresenter private constructor(
     val debateRoute = backStack.lastOrNull()
     var openingDebateComposer by rememberSaveable { mutableStateOf(false) }
     var newDebateDraftConflict by remember(cacheAccountId) { mutableStateOf(false) }
+    var sharedDraftConflict by remember(cacheAccountId) { mutableStateOf<PendingDebateImageShare?>(null) }
+    fun openSharedDebate(request: PendingDebateImageShare, replaceDraft: Boolean = false) {
+      val model = debateModel ?: return
+      val owner = cacheAccountId ?: return
+      if (!runtime.isActive(owner) || runtime.pendingImageShare.value !== request ||
+        (request.accountId != null && request.accountId != owner)) return
+      when (model.prepareDraft(parentRecordId = null, replaceDraft = replaceDraft)) {
+        DebateDraftPreparation.Ready -> {
+          runtime.discardDebateImageShare(request)
+          sharedDraftConflict = null
+          newDebateDraftConflict = false
+          openingDebateComposer = false
+          if (backStack.lastOrNull() != DebateCompose || backStack.size != 2) {
+            backStack.closeRecord()
+            backStack.add(DebateCompose)
+          }
+          model.addImages(request.share.uris)
+        }
+        DebateDraftPreparation.Conflict -> sharedDraftConflict = request
+        DebateDraftPreparation.Blocked -> {
+          val id = model.state.value.workspace?.requestId ?: return
+          runtime.discardDebateImageShare(request)
+          sharedDraftConflict = null
+          backStack.closeRecord()
+          backStack.add(DebateRequestStatus(id))
+          Toast.makeText(context, R.string.debate_share_blocked, Toast.LENGTH_LONG).show()
+        }
+      }
+    }
+    LaunchedEffect(pendingImageShare, cacheAccountId, debate.workspace != null, debate.busy, debate.failure) {
+      val request = pendingImageShare ?: return@LaunchedEffect
+      if (request.share.uris.isEmpty()) {
+        if (runtime.discardDebateImageShare(request)) {
+          Toast.makeText(context, R.string.attachment_invalid, Toast.LENGTH_LONG).show()
+        }
+      } else if (cacheAccountId != null && request.accountId != null && request.accountId != cacheAccountId) {
+        runtime.discardDebateImageShare(request)
+      } else if (cacheAccountId != null && debate.workspace == null && debate.failure == DebateFailure.STORAGE) {
+        if (runtime.discardDebateImageShare(request)) {
+          Toast.makeText(context, R.string.debate_storage_error, Toast.LENGTH_LONG).show()
+        }
+      } else if (debate.workspace != null && !debate.busy) {
+        openSharedDebate(request)
+      }
+    }
     val followUpDraftBusy = debate.busy && debate.workspace?.let { it.parentRecordId != null && it.requestId == null } == true
     LaunchedEffect(cacheAccountId, debate.workspace != null, debate.workspace?.requestId, debateRoute, followUpDraftBusy) {
       if (debateRoute != RecordsList) newDebateDraftConflict = false
@@ -750,7 +808,8 @@ internal class BootstrapPresenter private constructor(
       publicPageError = publicPageError, insights = insights, momotalk = momotalk, studentGallery = studentGallery,
       loadMomotalkAnimation = { week, room, imageKey -> momotalkModel?.loadAnimation(week, room, imageKey) },
       related = related, showFollowUpsFor = showFollowUpsFor, followUpDraftConflict = followUpDraftConflict,
-      newDebateDraftConflict = newDebateDraftConflict, followUpParent = followUpParent) { event ->
+      newDebateDraftConflict = (newDebateDraftConflict && debateRoute == RecordsList) ||
+        (sharedDraftConflict != null && sharedDraftConflict === pendingImageShare), followUpParent = followUpParent) { event ->
       when (event) {
         is BootstrapScreen.Event.SelectTheme -> themeChoice = event.choice
         BootstrapScreen.Event.EnterDemo -> runtime.enterDemo()
@@ -774,6 +833,7 @@ internal class BootstrapPresenter private constructor(
           cacheAccountId?.let(runtime::isActive) ?: (session?.offlineCacheAccountId == null)
         ) {
           // Clear synchronously before IO or another callback can observe the previous selection.
+          runtime.pendingImageShare.value?.let(runtime::discardDebateImageShare)
           backStack.closeRecord()
           stackOwner = null
           session?.logout()
@@ -875,13 +935,22 @@ internal class BootstrapPresenter private constructor(
           debateModel?.restore()
           backStack.add(DebateCompose)
         }
-        BootstrapScreen.Event.DismissNewDebateDraftConflict -> newDebateDraftConflict = false
-        BootstrapScreen.Event.ConfirmNewDebateDraft -> if (newDebateDraftConflict && cacheAccountId != null &&
-          runtime.isActive(cacheAccountId) && stackOwner == cacheAccountId && backStack.lastOrNull() == RecordsList &&
-          session?.pendingDestination?.value == null &&
-          debateModel?.prepareDraft(parentRecordId = null, replaceDraft = true) == DebateDraftPreparation.Ready) {
+        BootstrapScreen.Event.DismissNewDebateDraftConflict -> {
+          sharedDraftConflict?.let(runtime::discardDebateImageShare)
+          sharedDraftConflict = null
           newDebateDraftConflict = false
-          backStack.add(DebateCompose)
+        }
+        BootstrapScreen.Event.ConfirmNewDebateDraft -> {
+          val share = sharedDraftConflict
+          if (share != null && share === pendingImageShare) {
+            openSharedDebate(share, replaceDraft = true)
+          } else if (newDebateDraftConflict && cacheAccountId != null && runtime.isActive(cacheAccountId) &&
+            stackOwner == cacheAccountId && backStack.lastOrNull() == RecordsList &&
+            session?.pendingDestination?.value == null &&
+            debateModel?.prepareDraft(parentRecordId = null, replaceDraft = true) == DebateDraftPreparation.Ready) {
+            newDebateDraftConflict = false
+            backStack.add(DebateCompose)
+          }
         }
         is BootstrapScreen.Event.EditDebate -> debateModel?.edit(event.question)
         is BootstrapScreen.Event.AddDebateImages -> if (backStack.lastOrNull() == DebateCompose) debateModel?.addImages(event.uris)
@@ -931,8 +1000,8 @@ internal class BootstrapPresenter private constructor(
         BootstrapScreen.Event.ShowStudentCollection -> if (demo == null &&
           cacheAccountId != null && runtime.isActive(cacheAccountId) && stackOwner == cacheAccountId &&
           session?.pendingDestination?.value == null && backStack.lastOrNull() != StudentGalleryRoute) {
-          if (backStack.lastOrNull() == DebateCompose) debateModel?.flush { backStack.add(StudentGalleryRoute) }
-          else backStack.add(StudentGalleryRoute)
+          if (backStack.lastOrNull() == DebateCompose) debateModel?.flush { backStack.openStudentGallery() }
+          else backStack.openStudentGallery()
         }
         BootstrapScreen.Event.ShowMomotalk -> if (cacheAccountId != null && runtime.isActive(cacheAccountId) &&
           stackOwner == cacheAccountId && session?.pendingDestination?.value == null &&

@@ -36,6 +36,7 @@ internal sealed interface RecordsAppState {
 private sealed interface RecordsIncomingDestination {
   class Demo(val entry: String, val record: String) : RecordsIncomingDestination
   class Normal(val returnTo: String, val binding: String?) : RecordsIncomingDestination
+  class Images(val share: DebateImageShare) : RecordsIncomingDestination
 }
 
 /** Restores the mode before constructing any production client or authentication model. */
@@ -195,7 +196,7 @@ internal class RecordsAppModel @JvmOverloads constructor(application: Applicatio
 
   fun openIntent(intent: Intent?) {
     // Extract only the supported action and scalar values; never forward a supplied Intent.
-    pendingDestination = try {
+    val destination = try {
       when (intent?.action) {
         REVIEW_DEMO_NOTIFICATION_ACTION -> {
           val entry = intent.getStringExtra(REVIEW_DEMO_NOTIFICATION_ENTRY)
@@ -205,15 +206,22 @@ internal class RecordsAppModel @JvmOverloads constructor(application: Applicatio
             RecordsIncomingDestination.Demo(entry, record) else null
         }
         Intent.ACTION_VIEW -> {
-          val route = recordDestination(intent.dataString)
+          val route = recordsAppLinkDestination(intent.dataString)
           val binding = intent.getStringExtra(RECORD_NOTIFICATION_BINDING)
           if (route != null && ReviewDemoModeStore.productionAllowed(context) &&
-            (binding == null || dev.pitekusu.shittim.records.auth.mobileOpaqueValue.matches(binding)))
+            (binding == null || (route != STUDENT_GALLERY_PATH &&
+              dev.pitekusu.shittim.records.auth.mobileOpaqueValue.matches(binding))))
             RecordsIncomingDestination.Normal(route, binding) else null
+        }
+        Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> {
+          if (ReviewDemoModeStore.productionAllowed(context)) {
+            parseDebateImageShare(context, intent)?.let { RecordsIncomingDestination.Images(it) }
+          } else null
         }
         else -> null
       }
-    } catch (_: RuntimeException) { null } // Malformed parcelable extras cannot crash an exported Activity.
+    } catch (_: RuntimeException) { null } ?: return // Ignore malformed extras on the exported Activity.
+    pendingDestination = destination
     if (mutable.value is RecordsAppState.Ready) deliverPendingIntent()
   }
 
@@ -233,6 +241,8 @@ internal class RecordsAppModel @JvmOverloads constructor(application: Applicatio
         } catch (error: CancellationException) { throw error }
         catch (_: Exception) { /* Invalid or stale notifications never grant access. */ }
       }
+    } else if (destination is RecordsIncomingDestination.Images) {
+      runtime.openDebateImageShare(destination.share)
     } else if (destination is RecordsIncomingDestination.Normal && ReviewDemoModeStore.productionAllowed(context)) {
       destination.binding?.let { binding ->
         if (binding != RecordNotificationSettings(context).binding || !hasLocalNotificationPermit(context)) return

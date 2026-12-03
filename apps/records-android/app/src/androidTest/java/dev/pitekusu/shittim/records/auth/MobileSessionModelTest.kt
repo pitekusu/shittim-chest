@@ -310,6 +310,31 @@ class MobileSessionModelTest {
   }
 
   @Test
+  fun galleryLinkWaitsForVerifiedLoginWhileOAuthReturnsHome() = runBlocking {
+    withContext(Dispatchers.Main) {
+      Fixture().use { fixture ->
+        val model = fixture.start()
+        model.await<SessionState.SignedOut>()
+        model.openDestination("/gallery")
+        val request = checkNotNull(model.pendingDestination.value)
+        assertEquals("/gallery", request.returnTo)
+        assertTrue(model.beginLogin())
+        assertEquals("/", model.loginDestination)
+        fixture.stored = fixture.validToken
+        fixture.sessionGate = CompletableDeferred()
+        model.loginResult(MobileLoginStep.Finished(MobileLoginStatus.SIGNED_IN, "/"))
+        withTimeout(5_000) { fixture.sessionStarted.await() }
+        assertFalse(model.consumeDestination(request, "u".repeat(43)))
+        fixture.sessionGate!!.complete(Unit)
+        val accountId = model.await<SessionState.SignedIn>().cacheAccountId
+        assertSame(request, model.pendingDestination.value)
+        assertTrue(model.consumeDestination(request, accountId))
+        assertNull(model.pendingDestination.value)
+      }
+    }
+  }
+
+  @Test
   fun onlyTheCurrentRequestAndAuthorizedAccountCanConsumeAnExternalDestination() = runBlocking {
     withContext(Dispatchers.Main) {
       Fixture().use { fixture ->
