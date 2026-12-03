@@ -38,6 +38,7 @@ PROVIDER_PARAMETERS = frozenset(
         "image",
         "prompt",
         "model",
+        "background",
         "size",
         "quality",
         "output_format",

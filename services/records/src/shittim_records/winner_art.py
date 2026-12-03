@@ -80,6 +80,7 @@ def render_winner_art(
             "採用案の挿絵を一枚描く。参照画像1 (winner.png) の勝者が主役。"
             "案から代表的な具体的行動を一つ選び、その人自身が現場で実行している瞬間を描く。"
             "抽象的な案でも、行動、手にする道具、場所を結び付け、絵だけで何をしているのか伝える。"
+            "背景を画面の端まで不透明に描く。透過を示す市松模様は使わない。"
             "参照画像は人物の同一性にのみ使い、画風と構図は次の指定に従う。\n"
             f"{style}\n{identity}\n"
             "ブルーアーカイブの先生 (Sensei) と討論の依頼者は画面外に置く。"
@@ -94,6 +95,7 @@ def render_winner_art(
             model=IMAGE_MODEL,
             image=images,
             prompt=prompt,
+            background="opaque",
             size=f"{width}x{height}",
             quality="xhigh",
             complexity="high",
@@ -113,6 +115,8 @@ def render_winner_art(
             if image.size != (width, height) or getattr(image, "n_frames", 1) != 1:
                 raise ValueError("winner illustration dimensions or frame count are invalid")
             image.load()
+            if "A" in image.getbands() and image.getchannel("A").getextrema() != (255, 255):
+                raise ValueError("winner illustration contains transparent pixels")
         return WinnerArt(content)
     except Exception as error:
         if stage == "provider":

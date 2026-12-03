@@ -80,6 +80,7 @@ def test_winner_and_canvas_follow_the_selected_proposal(slot, size, style):
     assert references.load_participant_reference.call_args_list == expected_calls
     assert request["image"] == expected_images
     assert request["extra_body"] == {"moderation": "low"}
+    assert request["background"] == "opaque"
     assert request["size"] == f"{size[0]}x{size[1]}"
     assert (request["n"], request["quality"], request["complexity"], request["output_format"]) == (
         1,
@@ -89,6 +90,7 @@ def test_winner_and_canvas_follow_the_selected_proposal(slot, size, style):
     )
     instructions, material = request["prompt"].rsplit("\n", 1)
     assert "参照画像1 (winner.png) の勝者が主役" in instructions
+    assert "背景を画面の端まで不透明に描く" in instructions
     assert "ブルーアーカイブの先生 (Sensei) と討論の依頼者は画面外に置く" in instructions
     assert "代理の人物も描かない" in instructions
     assert "勝者の行動や道具、場面の変化で伝える" in instructions
@@ -144,6 +146,21 @@ def test_incompatible_result_is_not_published(invalid, caplog):
             "participant-a", "案", "行動", None, [], references=Mock(), client=provider(art)
         )
 
+    assert "stage=response_validation" in caplog.text
+
+
+@pytest.mark.parametrize("alpha", [0, 128])
+def test_webp_with_transparent_pixels_is_not_published(alpha, caplog):
+    buffer = io.BytesIO()
+    with Image.new("RGBA", (1536, 1024), "white") as image:
+        image.putpixel((0, 0), (255, 255, 255, alpha))
+        image.save(buffer, "WEBP", lossless=True)
+    client = provider(buffer.getvalue())
+
+    with pytest.raises(ValueError, match="winner illustration contains transparent pixels"):
+        render_winner_art("participant-a", "案", "行動", None, [], references=Mock(), client=client)
+
+    client.images.edit.assert_called_once()
     assert "stage=response_validation" in caplog.text
 
 
