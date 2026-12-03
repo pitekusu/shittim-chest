@@ -3,8 +3,11 @@ package dev.pitekusu.shittim.records
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import dev.pitekusu.shittim.records.auth.MobileSessionModel
+import dev.pitekusu.shittim.records.auth.SessionState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+internal class PendingDebateImageShare(val share: DebateImageShare, val accountId: String?)
 
 /** Composition selects capabilities, never a fabricated authenticated session. */
 internal class RecordsRuntime(
@@ -27,6 +30,17 @@ internal class RecordsRuntime(
   val resetDemo: () -> Unit = { if (active && demo?.isActive() == true) resetDemoAction() }
   private val destination = MutableStateFlow<String?>(null)
   val demoDestination = destination.asStateFlow()
+  private val imageShare = MutableStateFlow<PendingDebateImageShare?>(null)
+  val pendingImageShare = imageShare.asStateFlow()
+
+  fun openDebateImageShare(share: DebateImageShare) {
+    val current = session ?: return
+    if (!active || !productionAllowed() || current.state.value == SessionState.SigningOut) return
+    imageShare.value = PendingDebateImageShare(share, current.offlineCacheAccountId)
+  }
+
+  fun discardDebateImageShare(request: PendingDebateImageShare): Boolean =
+    imageShare.compareAndSet(request, null)
 
   fun openPublicPage(page: RecordsPublicPage, launch: (RecordsPublicPage) -> Unit) {
     if (!active || (if (demo != null) !demo.isActive() else !productionAllowed())) return
@@ -54,6 +68,7 @@ internal class RecordsRuntime(
   fun deactivate() {
     active = false
     destination.value = null
+    imageShare.value = null
     viewModelStore.clear()
   }
 }

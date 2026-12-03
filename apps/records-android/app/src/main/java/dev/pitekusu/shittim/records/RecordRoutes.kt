@@ -61,6 +61,10 @@ internal fun NavBackStack<NavKey>.openRelatedRecord(recordId: String) {
   else while (lastIndex > existing) removeLastOrNull()
 }
 
+internal fun NavBackStack<NavKey>.openStudentGallery() {
+  if (lastOrNull() != StudentGalleryRoute) add(StudentGalleryRoute)
+}
+
 internal fun NavBackStack<NavKey>.closeRecord() {
   while (size > 1) removeLastOrNull()
 }

@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
         }.build()
     }
     // A recreated Activity must not replay an App Link the user already closed.
-    if (savedInstanceState == null) openRecordLink(intent)
+    if (savedInstanceState == null) app.openIntent(intent)
     enableEdgeToEdge()
     val firstLaunch = savedInstanceState == null
     setContent {
@@ -61,15 +61,11 @@ class MainActivity : ComponentActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    openRecordLink(intent)
+    app.openIntent(intent)
   }
 
   override fun onResume() {
     super.onResume()
     app.onForeground()
-  }
-
-  private fun openRecordLink(intent: Intent?) {
-    app.openIntent(intent)
   }
 }

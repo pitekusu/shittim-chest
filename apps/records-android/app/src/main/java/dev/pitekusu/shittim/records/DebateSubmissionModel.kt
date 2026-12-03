@@ -119,6 +119,11 @@ internal class DebateSubmissionModel(
       try {
         val next = writes.withLock {
           check(authorized())
+          // Keep the latest text durable even if opening or decoding a shared image fails.
+          if (committed !== workspace) {
+            save(workspace)
+            committed = workspace
+          }
           val added = uris.map { importer(it) }
           check(authorized())
           DebateWorkspace(draft = workspace.draft, attachments = workspace.attachments + added,
