@@ -92,7 +92,7 @@ def test_winner_and_canvas_follow_the_selected_proposal(slot, size, style):
     assert f"参照画像{portrait_number} ({portrait_filename}) は安倍晋三本人の肖像" in instructions
     assert "顔の輪郭、目元、鼻、口元、髪の生え際を保つ" in instructions
     if slot != "participant-c":
-        assert "登場が自然な場合だけ安倍晋三AIを脇役として描く" in instructions
+        assert "登場が自然な場合だけ安倍晋三AIを脇役として描き" in instructions
         assert "勝者の行動で題材が伝わる場面では安倍晋三の登場を省く" in instructions
     assert style in instructions
     assert json.loads(material) == {
