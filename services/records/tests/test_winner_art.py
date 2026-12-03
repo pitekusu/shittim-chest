@@ -59,10 +59,10 @@ def test_winner_and_canvas_follow_the_selected_proposal(slot, size, style):
     references.load_participant_reference.side_effect = portraits.__getitem__
     assert render_winner_art(
         slot,
-        "海辺を歩く",
-        "灯台まで歩く",
-        "朝に行く",
-        ["地図を持つ"],
+        "先生と灯台を探す",
+        "先生が示した海辺の道を灯台まで歩く",
+        "先生が朝の出発を提案する",
+        ["先生から地図を受け取る"],
         references=references,
         client=client,
     ) == WinnerArt(art)
@@ -89,6 +89,9 @@ def test_winner_and_canvas_follow_the_selected_proposal(slot, size, style):
     )
     instructions, material = request["prompt"].rsplit("\n", 1)
     assert "参照画像1 (winner.png) の勝者が主役" in instructions
+    assert "ブルーアーカイブの先生 (Sensei) と討論の依頼者は画面外に置く" in instructions
+    assert "代理の人物も描かない" in instructions
+    assert "勝者の行動や道具、場面の変化で伝える" in instructions
     assert f"参照画像{portrait_number} ({portrait_filename}) は安倍晋三本人の肖像" in instructions
     assert "顔の輪郭、目元、鼻、口元、髪の生え際を保つ" in instructions
     if slot != "participant-c":
@@ -96,10 +99,10 @@ def test_winner_and_canvas_follow_the_selected_proposal(slot, size, style):
         assert "勝者の行動で題材が伝わる場面では安倍晋三の登場を省く" in instructions
     assert style in instructions
     assert json.loads(material) == {
-        "title": "海辺を歩く",
-        "proposal": "灯台まで歩く",
-        "decision": "朝に行く",
-        "actions": ["地図を持つ"],
+        "title": "先生と灯台を探す",
+        "proposal": "先生が示した海辺の道を灯台まで歩く",
+        "decision": "先生が朝の出発を提案する",
+        "actions": ["先生から地図を受け取る"],
     }
 
 
