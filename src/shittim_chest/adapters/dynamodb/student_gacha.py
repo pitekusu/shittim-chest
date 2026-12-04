@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import re
+import secrets
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -41,6 +42,9 @@ if TYPE_CHECKING:
     from mypy_boto3_dynamodb.type_defs import TransactWriteItemTypeDef
 
 _GACHA_INTERVAL = 3
+_GACHA_PROMOTION_PERCENT = 5
+_PERFORMER_TICKET_INTERVAL = 10
+_PENDING_TICKET_NOTICE_PREFIX = "TICKET_NOTICE#"
 # Persisted counts use the original five-debate scale.
 _GACHA_COUNT_LIMIT = 5
 _CLAIM_TIME = timedelta(minutes=6)
@@ -55,7 +59,7 @@ T = TypeVar("T")
 
 
 class DynamoDbStudentGachaRepository:
-    """Keep one outstanding offer per owner and separate work from waiting offers."""
+    """Keep recruitment rights separate from runnable jobs."""
 
     def __init__(self, *, client: DynamoDBClient, table_name: str) -> None:
         self._client = client
@@ -71,53 +75,59 @@ class DynamoDbStudentGachaRepository:
         status_message_id: str,
         at: datetime,
     ) -> tuple[TransactWriteItemTypeDef, ...]:
-        """Bind completion to the admission cycle or reannounce its pending offer."""
+        """Record eligibility and reannounce offers waiting for delivery."""
 
         owner = self._get(_owner_key(owner_key))
-        if owner is None:
-            generation = 0
-            active_offer = None
-        else:
-            generation = _number(owner, "generation")
-            active_offer = _optional_text(owner, "active_offer_id")
-        owner_fence = self._owner_fence(owner_key, owner)
-        if active_offer is None:
-            return (
-                owner_fence,
-                self._put_new(
-                    {
-                        **_eligible_key(debate_id),
-                        "owner_key": owner_key,
-                        "generation": generation,
-                        "status_message_id": status_message_id,
-                    }
-                ),
-            )
-        offer = self._require_offer(active_offer)
-        if _text(offer, "state") != "open" or "notice_job_id" in offer:
-            return (owner_fence, self._version_check(offer))
-        job = GachaJob(
-            job_id=_id("reminder", debate_id),
-            kind=GachaJobKind.OFFER,
-            guild_id=guild_id,
-            channel_id=channel_id,
-            after_message_id=status_message_id,
-            offer_id=active_offer,
-            created_at=at,
-            next_available_at=at,
-            previous_offer_channel_id=_optional_text(offer, "channel_id"),
-            previous_offer_message_id=_optional_text(offer, "message_id"),
-        )
-        return (
-            owner_fence,
-            self._replace(offer, {**offer, "notice_job_id": job.job_id}),
-            *self._enqueue_actions(job),
-        )
+        generation = 0 if owner is None else _number(owner, "generation")
+        active_offer_id = None if owner is None else _optional_text(owner, "active_offer_id")
+        eligible: DynamoItem = {
+            **_eligible_key(debate_id),
+            "owner_key": owner_key,
+            "status_message_id": status_message_id,
+            # The original Core consumes generation as a required field on completion.
+            "generation": generation if active_offer_id is None else 0,
+            "performer_ticket_eligible": True,
+        }
+        actions = [self._owner_fence(owner_key, owner)]
+        jobs: list[GachaJob] = []
+        if active_offer_id is not None:
+            offer = self._require_offer(active_offer_id)
+            if _text(offer, "state") == "open" and "notice_job_id" not in offer:
+                job = _reminder_job(
+                    offer, active_offer_id, debate_id, channel_id, status_message_id, at
+                )
+                actions.append(self._replace(offer, {**offer, "notice_job_id": job.job_id}))
+                jobs.append(job)
+            else:
+                actions.append(self._version_check(offer))
+        actions.append(self._put_new(eligible))
+
+        pointer = self._pending_ticket_notice(owner_key)
+        if pointer is not None:
+            offer_id = _text(pointer, "offer_id")
+            offer = self._require_offer(offer_id)
+            if (
+                _is_performer_ticket(offer)
+                and offer.get("owner_key") == owner_key
+                and offer.get("guild_id") == guild_id
+                and offer.get("state") == "open"
+                and "message_id" not in offer
+                and "notice_job_id" not in offer
+            ):
+                job = _reminder_job(offer, offer_id, debate_id, channel_id, status_message_id, at)
+                actions.extend(
+                    (
+                        self._replace(offer, {**offer, "notice_job_id": job.job_id}),
+                        self._delete({"PK": _text(pointer, "PK"), "SK": _text(pointer, "SK")}),
+                    )
+                )
+                jobs.append(job)
+        return (*actions, *self._enqueue_actions(*jobs))
 
     def completion_actions(
         self, *, debate_id: str, guild_id: str, channel_id: str, at: datetime
     ) -> tuple[TransactWriteItemTypeDef, ...]:
-        """Advance progress only for a previously eligible successful debate."""
+        """Advance each eligible recruitment cycle in successful finalization."""
 
         eligible = self._get(_eligible_key(debate_id))
         if eligible is None:
@@ -125,56 +135,105 @@ class DynamoDbStudentGachaRepository:
         owner_key = _text(eligible, "owner_key")
         owner = self._get(_owner_key(owner_key))
         generation = 0 if owner is None else _number(owner, "generation")
-        if _number(eligible, "generation") != generation or (
-            owner is not None and "active_offer_id" in owner
-        ):
-            return (self._delete(_eligible_key(debate_id)),)
-        count = 0 if owner is None else _number(owner, "count")
-        if count >= _GACHA_COUNT_LIMIT:
-            raise RepositoryConflict("gacha progress exceeds count limit")
-        remaining = min(_GACHA_COUNT_LIMIT - count, _GACHA_INTERVAL) - 1
-        offer_id = _id("offer", debate_id) if remaining == 0 else None
-        job = GachaJob(
-            job_id=_id("progress", debate_id),
-            kind=GachaJobKind.PROGRESS if offer_id is None else GachaJobKind.OFFER,
-            guild_id=guild_id,
-            channel_id=channel_id,
-            after_message_id=_text(eligible, "status_message_id"),
-            remaining=remaining if offer_id is None else None,
-            offer_id=offer_id,
-            created_at=at,
-            next_available_at=at,
+        updated: DynamoItem = (
+            {**_owner_key(owner_key), "count": 0, "generation": 0} if owner is None else {**owner}
         )
-        updated: DynamoItem = {
-            **_owner_key(owner_key),
-            "count": _GACHA_COUNT_LIMIT - remaining if offer_id is None else 0,
-            "generation": generation if offer_id is None else generation + 1,
-        }
-        offer_actions: tuple[TransactWriteItemTypeDef, ...] = ()
-        if offer_id is not None:
-            updated["active_offer_id"] = offer_id
-            offer_actions = (
-                self._put_new(
-                    {
-                        **_offer_key(offer_id),
-                        "owner_key": owner_key,
-                        "debate_id": debate_id,
-                        "guild_id": guild_id,
-                        "channel_id": channel_id,
-                        "state": "open",
-                        "notice_job_id": job.job_id,
-                        "version": 0,
-                    }
-                ),
+        actions: list[TransactWriteItemTypeDef] = [
+            {
+                "Delete": {
+                    "TableName": self._table_name,
+                    "Key": marshal_item(_eligible_key(debate_id)),
+                    "ConditionExpression": "attribute_exists(PK)",
+                }
+            }
+        ]
+        jobs: list[GachaJob] = []
+        after_message_id = _text(eligible, "status_message_id")
+        if _number(eligible, "generation") == generation and "active_offer_id" not in updated:
+            count = _number(updated, "count")
+            if count >= _GACHA_COUNT_LIMIT:
+                raise RepositoryConflict("gacha progress exceeds count limit")
+            remaining = min(_GACHA_COUNT_LIMIT - count, _GACHA_INTERVAL) - 1
+            offer_id = _id("offer", debate_id) if remaining == 0 else None
+            job = GachaJob(
+                job_id=_id("progress", debate_id),
+                kind=GachaJobKind.PROGRESS if offer_id is None else GachaJobKind.OFFER,
+                guild_id=guild_id,
+                channel_id=channel_id,
+                after_message_id=after_message_id,
+                remaining=remaining if offer_id is None else None,
+                offer_id=offer_id,
+                created_at=at,
+                next_available_at=at,
             )
-        return (
-            self._delete(_eligible_key(debate_id)),
-            self._put_new({**updated, "version": 0})
-            if owner is None
-            else self._replace(owner, updated),
-            *offer_actions,
-            *self._enqueue_actions(job),
+            if offer_id is None:
+                updated["count"] = _GACHA_COUNT_LIMIT - remaining
+            else:
+                updated.update(count=0, generation=generation + 1, active_offer_id=offer_id)
+                actions.append(self._create_offer(job, owner_key, debate_id))
+            actions.append(
+                self._put_new({**updated, "version": 0})
+                if owner is None
+                else self._replace(owner, updated)
+            )
+            jobs.append(job)
+        if eligible.get("performer_ticket_eligible") is True:
+            progress_key = _ticket_progress_key(owner_key)
+            progress = self._get(progress_key)
+            completions = 1 if progress is None else _number(progress, "completions") + 1
+            ticket_progress = {**progress_key, "completions": completions}
+            actions.append(
+                self._put_new({**ticket_progress, "version": 0})
+                if progress is None
+                else self._replace(progress, ticket_progress)
+            )
+            if completions % _PERFORMER_TICKET_INTERVAL == 0:
+                job = GachaJob(
+                    job_id=_id("ticket-notice", debate_id),
+                    kind=GachaJobKind.OFFER,
+                    guild_id=guild_id,
+                    channel_id=channel_id,
+                    after_message_id=after_message_id,
+                    offer_id=_id("ticket", debate_id),
+                    created_at=at,
+                    next_available_at=at,
+                    performer_ticket=True,
+                )
+                actions.append(self._create_offer(job, owner_key, debate_id))
+                jobs.append(job)
+        return (*actions, *self._enqueue_actions(*jobs))
+
+    def _create_offer(
+        self, job: GachaJob, owner_key: str, debate_id: str
+    ) -> TransactWriteItemTypeDef:
+        item: DynamoItem = {
+            **_offer_key(_require_id(job.offer_id)),
+            "owner_key": owner_key,
+            "debate_id": debate_id,
+            "guild_id": job.guild_id,
+            "channel_id": job.channel_id,
+            "state": "open",
+            "notice_job_id": job.job_id,
+            "version": 0,
+        }
+        if job.performer_ticket:
+            item["performer_ticket"] = True
+        elif secrets.randbelow(100) < _GACHA_PROMOTION_PERCENT:
+            item["promoted"] = True
+        return self._put_new(item)
+
+    def _pending_ticket_notice(self, owner_key: str) -> DynamoItem | None:
+        response = self._client.query(
+            TableName=self._table_name,
+            ConsistentRead=True,
+            KeyConditionExpression="PK=:pk AND begins_with(SK,:prefix)",
+            ExpressionAttributeValues=marshal_item(
+                {":pk": _owner_key(owner_key)["PK"], ":prefix": _PENDING_TICKET_NOTICE_PREFIX}
+            ),
+            Limit=1,
         )
+        items = response.get("Items", ())
+        return unmarshal_item(items[0]) if items else None
 
     async def recovery_state(self, offer_id: str) -> str:
         """Read only the public-safe lifecycle state for operator verification."""
@@ -207,7 +266,13 @@ class DynamoDbStudentGachaRepository:
         interaction_id: str,
         teacher_name: str,
         at: datetime,
+        performer_ticket: bool = False,
+        performer: ParticipantSlot | None = None,
     ) -> bool:
+        if performer_ticket != (performer is not None) or (
+            performer is not None and not isinstance(performer, ParticipantSlot)
+        ):
+            return False
         teacher = normalize_teacher_name(teacher_name)
         return await self._run(
             self._submit,
@@ -219,6 +284,8 @@ class DynamoDbStudentGachaRepository:
             interaction_id,
             teacher,
             at,
+            performer_ticket=performer_ticket,
+            performer=performer,
         )
 
     async def claim_next(self, *, claim_owner: str, at: datetime) -> GachaJob | None:
@@ -267,9 +334,7 @@ class DynamoDbStudentGachaRepository:
         offer = self._get(_offer_key(offer_id))
         if offer is None or offer.get("state") != "delivery_unconfirmed":
             return False
-        owner = self._get(_owner_key(_text(offer, "owner_key")))
-        if owner is None or owner.get("active_offer_id") != offer_id:
-            raise RepositoryConflict("gacha active offer changed")
+        owner = self._normal_offer_owner(offer, offer_id)
         stored = _stored(offer)
         paid_started = _bool(offer, "parked_paid_started")
         failure_code = _optional_text(offer, "failure_code")
@@ -301,6 +366,8 @@ class DynamoDbStudentGachaRepository:
             result_after_message_id=_optional_text(offer, "result_after_message_id"),
             failure_code=failure_code,
             version=_number(offer, "parked_job_version") + 1,
+            performer_ticket=_is_performer_ticket(offer),
+            promoted=_is_promoted(offer),
         )
         updated: DynamoItem = {**offer, "state": "claimed", "draw_job_id": job.job_id}
         for key in (
@@ -319,7 +386,7 @@ class DynamoDbStudentGachaRepository:
             updated.pop(key, None)
         try:
             self._transact(
-                self._version_check(owner),
+                *((self._version_check(owner),) if owner is not None else ()),
                 self._replace(offer, updated),
                 *self._enqueue_actions(job),
             )
@@ -340,6 +407,8 @@ class DynamoDbStudentGachaRepository:
             message_id=_optional_text(item, "message_id"),
             requester_id=self._offer_requester(item),
             live=_text(item, "state") == "open",
+            performer_ticket=_is_performer_ticket(item),
+            performer=_performer(item),
         )
 
     def _offer_requester(self, offer: DynamoItem) -> str:
@@ -379,13 +448,20 @@ class DynamoDbStudentGachaRepository:
         interaction_id: str,
         teacher_name: str,
         at: datetime,
+        *,
+        performer_ticket: bool,
+        performer: ParticipantSlot | None,
     ) -> bool:
         offer = self._get(_offer_key(offer_id))
         if (
             offer is None
             or offer.get("guild_id") != guild_id
+            or _is_performer_ticket(offer) != performer_ticket
             or self._offer_requester(offer) != requester_id
         ):
+            return False
+        saved_performer = _performer(offer)
+        if performer_ticket and saved_performer is not None and performer != saved_performer:
             return False
         job_id = _id("draw", interaction_id)
         receipt: DynamoItem = {
@@ -396,7 +472,10 @@ class DynamoDbStudentGachaRepository:
             "channel_id": channel_id,
             "message_id": message_id,
         }
-        if self._get({"PK": receipt["PK"], "SK": "SUBMIT"}) == receipt:
+        if performer is not None:
+            receipt["performer"] = performer.value
+        receipt_key = {"PK": receipt["PK"], "SK": "SUBMIT"}
+        if self._get(receipt_key) == receipt:
             return True
         if (
             offer.get("channel_id") != channel_id
@@ -413,7 +492,7 @@ class DynamoDbStudentGachaRepository:
             offer_id=offer_id,
             teacher_name=teacher_name,
             student=_student(offer),
-            performer=_performer(offer),
+            performer=performer if performer_ticket else saved_performer,
             expression=_expression(offer),
             presentation=_presentation(offer),
             paid_started="stored" in offer,
@@ -425,15 +504,20 @@ class DynamoDbStudentGachaRepository:
             ),
             created_at=at,
             next_available_at=at,
+            performer_ticket=performer_ticket,
+            promoted=_is_promoted(offer),
         )
+        updated: DynamoItem = {**offer, "state": "claimed", "draw_job_id": job_id}
+        if performer is not None:
+            updated["performer"] = performer.value
         try:
             self._transact(
-                self._replace(offer, {**offer, "state": "claimed", "draw_job_id": job_id}),
+                self._replace(offer, updated),
                 self._put_new(receipt),
                 *self._enqueue_actions(job),
             )
         except RepositoryConflict:
-            return self._get({"PK": receipt["PK"], "SK": "SUBMIT"}) == receipt
+            return self._get(receipt_key) == receipt
         return True
 
     def _claim_next(self, claim_owner: str, at: datetime) -> GachaJob | None:
@@ -637,10 +721,7 @@ class DynamoDbStudentGachaRepository:
             or offer.get("guild_id") != expected.guild_id
         ):
             raise RepositoryConflict("gacha draw job changed")
-        owner_key = _text(offer, "owner_key")
-        owner = self._get(_owner_key(owner_key))
-        if owner is None or owner.get("active_offer_id") != offer_id:
-            raise RepositoryConflict("gacha active offer changed")
+        owner = self._normal_offer_owner(offer, offer_id)
 
         pending = replace(
             expected,
@@ -677,7 +758,7 @@ class DynamoDbStudentGachaRepository:
         )
         self._transact(
             exclusion,
-            self._version_check(owner),
+            *((self._version_check(owner),) if owner is not None else ()),
             self._replace(offer, updated),
             *self._move_job(expected, pending),
             *award,
@@ -743,12 +824,27 @@ class DynamoDbStudentGachaRepository:
             self._activity_action(-1),
         ]
         if expected.kind is GachaJobKind.OFFER:
-            offer = self._require_offer(_require_id(expected.offer_id))
+            offer_id = _require_id(expected.offer_id)
+            offer = self._require_offer(offer_id)
             if offer.get("notice_job_id") != expected.job_id:
                 raise RepositoryConflict("gacha notice job changed")
             updated = {**offer}
             del updated["notice_job_id"]
             actions.append(self._replace(offer, updated))
+            if (
+                _is_performer_ticket(offer)
+                and offer.get("state") == "open"
+                and "message_id" not in offer
+            ):
+                actions.append(
+                    self._put_new(
+                        {
+                            "PK": _owner_key(_text(offer, "owner_key"))["PK"],
+                            "SK": f"{_PENDING_TICKET_NOTICE_PREFIX}{_timestamp(at)}#{offer_id}",
+                            "offer_id": offer_id,
+                        }
+                    )
+                )
         if expected.kind is GachaJobKind.DRAW:
             offer_id = _require_id(expected.offer_id)
             offer = self._require_offer(offer_id)
@@ -795,12 +891,11 @@ class DynamoDbStudentGachaRepository:
                 updated["result_message_id"] = message_id
                 updated["result_channel_id"] = expected.channel_id
                 actions.append(self._gallery_result(expected, offer_id=offer_id, at=at))
-                owner = self._get(_owner_key(_text(offer, "owner_key")))
-                if owner is None or owner.get("active_offer_id") != offer_id:
-                    raise RepositoryConflict("gacha active offer changed")
-                owner_updated = {**owner}
-                del owner_updated["active_offer_id"]
-                actions.append(self._replace(owner, owner_updated))
+                owner = self._normal_offer_owner(offer, offer_id)
+                if owner is not None:
+                    owner_updated = {**owner}
+                    del owner_updated["active_offer_id"]
+                    actions.append(self._replace(owner, owner_updated))
             actions.append(self._replace(offer, updated))
         self._transact(*actions)
 
@@ -828,6 +923,14 @@ class DynamoDbStudentGachaRepository:
         if offer is None:
             raise RepositoryConflict("gacha offer is missing")
         return offer
+
+    def _normal_offer_owner(self, offer: DynamoItem, offer_id: str) -> DynamoItem | None:
+        if _is_performer_ticket(offer):
+            return None
+        owner = self._get(_owner_key(_text(offer, "owner_key")))
+        if owner is None or owner.get("active_offer_id") != offer_id:
+            raise RepositoryConflict("gacha active offer changed")
+        return owner
 
     def _get_job(self, job_id: str) -> GachaJob | None:
         item = self._get(_job_key(job_id))
@@ -861,12 +964,15 @@ class DynamoDbStudentGachaRepository:
             }
         }
 
-    def _enqueue_actions(self, job: GachaJob) -> tuple[TransactWriteItemTypeDef, ...]:
-        return (
-            self._put_new(_serialize_job(job)),
-            self._put_new({**_job_pointer_key(job), "job_id": job.job_id}),
-            self._activity_action(1),
-        )
+    def _enqueue_actions(self, *jobs: GachaJob) -> tuple[TransactWriteItemTypeDef, ...]:
+        if not jobs:
+            return ()
+        actions: list[TransactWriteItemTypeDef] = []
+        for job in jobs:
+            actions.append(self._put_new(_serialize_job(job)))
+            actions.append(self._put_new({**_job_pointer_key(job), "job_id": job.job_id}))
+        actions.append(self._activity_action(len(jobs)))
+        return tuple(actions)
 
     def _move_job(
         self, expected: GachaJob, updated: GachaJob
@@ -878,12 +984,21 @@ class DynamoDbStudentGachaRepository:
         return (change, self._delete(before), self._put_new({**after, "job_id": updated.job_id}))
 
     def _activity_action(self, delta: int) -> TransactWriteItemTypeDef:
-        condition = "record_type=:type AND #count > :zero AND #count <= :limit"
+        values: DynamoItem = {
+            ":type": STUDENT_GACHA_ACTIVITY_TYPE,
+            ":zero": 0,
+            ":limit": _ACTIVITY_LIMIT,
+            ":delta": delta,
+        }
         if delta > 0:
+            values[":limit"] = _ACTIVITY_LIMIT - delta
             condition = (
                 "attribute_not_exists(PK) OR "
-                "(record_type=:type AND #count >= :zero AND #count < :limit)"
+                "(record_type=:type AND #count >= :zero AND #count <= :limit)"
             )
+        else:
+            values[":minimum"] = -delta
+            condition = "record_type=:type AND #count >= :minimum AND #count <= :limit"
         return {
             "Update": {
                 "TableName": self._table_name,
@@ -893,14 +1008,7 @@ class DynamoDbStudentGachaRepository:
                     "SET record_type=:type, #count=if_not_exists(#count, :zero)+:delta"
                 ),
                 "ExpressionAttributeNames": {"#count": "count"},
-                "ExpressionAttributeValues": marshal_item(
-                    {
-                        ":type": STUDENT_GACHA_ACTIVITY_TYPE,
-                        ":zero": 0,
-                        ":limit": _ACTIVITY_LIMIT,
-                        ":delta": delta,
-                    }
-                ),
+                "ExpressionAttributeValues": marshal_item(values),
             }
         }
 
@@ -987,6 +1095,42 @@ def _owner_key(owner_key: str) -> DynamoItem:
     return {"PK": f"GACHA#OWNER#{owner_key}", "SK": "STATE"}
 
 
+def _ticket_progress_key(owner_key: str) -> DynamoItem:
+    return {**_owner_key(owner_key), "SK": "TICKET_PROGRESS"}
+
+
+def _is_performer_ticket(item: DynamoItem) -> bool:
+    return "performer_ticket" in item and _bool(item, "performer_ticket")
+
+
+def _is_promoted(item: DynamoItem) -> bool:
+    return "promoted" in item and _bool(item, "promoted")
+
+
+def _reminder_job(
+    offer: DynamoItem,
+    offer_id: str,
+    debate_id: str,
+    channel_id: str,
+    status_message_id: str,
+    at: datetime,
+) -> GachaJob:
+    is_ticket = _is_performer_ticket(offer)
+    return GachaJob(
+        job_id=_id("ticket-reminder" if is_ticket else "reminder", debate_id),
+        kind=GachaJobKind.OFFER,
+        guild_id=_text(offer, "guild_id"),
+        channel_id=channel_id,
+        after_message_id=status_message_id,
+        offer_id=offer_id,
+        created_at=at,
+        next_available_at=at,
+        previous_offer_channel_id=_optional_text(offer, "channel_id"),
+        previous_offer_message_id=_optional_text(offer, "message_id"),
+        performer_ticket=is_ticket,
+    )
+
+
 def _eligible_key(debate_id: str) -> DynamoItem:
     return {"PK": f"GACHA#DEBATE#{debate_id}", "SK": "ELIGIBILITY"}
 
@@ -1071,6 +1215,10 @@ def _serialize_job(job: GachaJob) -> DynamoItem:
         ),
     }
     item.update({key: value for key, value in optional.items() if value is not None})
+    if job.performer_ticket:
+        item["performer_ticket"] = True
+    if job.promoted:
+        item["promoted"] = True
     return item
 
 
@@ -1105,6 +1253,8 @@ def _deserialize_job(job_id: str, item: DynamoItem) -> GachaJob:
         version=_number(item, "version"),
         claim_owner=_optional_text(item, "claim_owner"),
         claim_expires_at=_optional_datetime(item, "claim_expires_at"),
+        performer_ticket=_is_performer_ticket(item),
+        promoted=_is_promoted(item),
     )
 
 

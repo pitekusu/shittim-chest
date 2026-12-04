@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from unittest.mock import Mock, call
 
 import pytest
 from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -13,7 +14,10 @@ from shittim_chest.adapters.dynamodb.codec import marshal_item, unmarshal_item
 from shittim_chest.adapters.dynamodb.runtime_state import DynamoDbRuntimeStateRepository
 from shittim_chest.adapters.dynamodb.serializer import DynamoItem
 from shittim_chest.adapters.dynamodb.student_gacha import DynamoDbStudentGachaRepository
-from shittim_chest.adapters.dynamodb.student_gacha_activity import STUDENT_GACHA_ACTIVITY_KEY
+from shittim_chest.adapters.dynamodb.student_gacha_activity import (
+    STUDENT_GACHA_ACTIVITY_KEY,
+    STUDENT_GACHA_ACTIVITY_TYPE,
+)
 from shittim_chest.application.ports import RepositoryConflict
 from shittim_chest.application.scale_to_zero import RuntimeState, RuntimeStatus
 from shittim_chest.application.student_gacha_models import (
@@ -23,7 +27,7 @@ from shittim_chest.application.student_gacha_models import (
     StoredGachaImage,
     Student,
 )
-from shittim_chest.application.student_gacha_state import GachaJobKind
+from shittim_chest.application.student_gacha_state import GachaJob, GachaJobKind
 from shittim_chest.domain import ParticipantSlot
 
 NOW = datetime(2026, 11, 14, 2, 0, tzinfo=UTC)
@@ -51,10 +55,12 @@ async def _start_runtime(repository: DynamoDbRuntimeStateRepository) -> RuntimeS
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("performer_ticket", [False, True])
 async def test_moderation_exclusion_and_award_preserve_the_original_draw(
     dynamodb_client: DynamoDBClient,
     dynamodb_table: str,
     runtime_repository: DynamoDbRuntimeStateRepository,
+    performer_ticket: bool,
 ) -> None:
     repository = DynamoDbStudentGachaRepository(client=dynamodb_client, table_name=dynamodb_table)
     other_worker = DynamoDbStudentGachaRepository(client=dynamodb_client, table_name=dynamodb_table)
@@ -64,6 +70,7 @@ async def test_moderation_exclusion_and_award_preserve_the_original_draw(
     expression = GachaExpression.NEUTRAL
 
     async def submit_open_offer(label: str, *, offer_id: str, owner: str, requester: str) -> None:
+        fixed = performer_ticket and label == "first"
         items: tuple[DynamoItem, ...] = (
             {
                 "PK": f"DEBATE#{label}",
@@ -74,7 +81,7 @@ async def test_moderation_exclusion_and_award_preserve_the_original_draw(
             {
                 "PK": f"GACHA#OWNER#{owner}",
                 "SK": "STATE",
-                "active_offer_id": offer_id,
+                **({} if fixed else {"active_offer_id": offer_id}),
                 "count": 0,
                 "generation": 1,
                 "version": 0,
@@ -92,6 +99,8 @@ async def test_moderation_exclusion_and_award_preserve_the_original_draw(
                 "student": {"name": blocked.name, "school": blocked.school, "rarity": 3},
                 "performer": performer.value,
                 "expression": expression.value,
+                **({"performer_ticket": True} if fixed else {}),
+                **({"promoted": True} if label == "first" and not fixed else {}),
             },
         )
         for item in items:
@@ -105,12 +114,15 @@ async def test_moderation_exclusion_and_award_preserve_the_original_draw(
             interaction_id=label,
             teacher_name="先生",
             at=NOW,
+            performer_ticket=fixed,
+            performer=performer if fixed else None,
         )
 
     offer_id = "a" * 32
     await submit_open_offer("first", offer_id=offer_id, owner=OWNER, requester="4")
     draw = await repository.claim_next(claim_owner=RUNTIME_OWNER, at=NOW)
     assert draw is not None and draw.student == blocked
+    assert draw.promoted is not performer_ticket
     presentation = GachaPresentation(
         blocked, performer, "帽子", "部活", "STRIKER", "SR", ("{teacher}先生!", "一", "二")
     )
@@ -124,6 +136,7 @@ async def test_moderation_exclusion_and_award_preserve_the_original_draw(
     await submit_open_offer("second", offer_id=legacy_offer_id, owner="other-owner", requester="6")
     legacy = await other_worker.claim_next(claim_owner=RUNTIME_OWNER, at=NOW)
     assert legacy is not None and legacy.offer_id == legacy_offer_id and legacy.student == blocked
+    assert not legacy.promoted
 
     # A rejected compare-and-swap cannot add an exclusion on its own.
     current = await repository.checkpoint(paid, paid, at=NOW)
@@ -169,6 +182,8 @@ async def test_moderation_exclusion_and_award_preserve_the_original_draw(
     assert rerolled.student is None and rerolled.presentation is None
     assert rerolled.stored is None and rerolled.failure_code is None and not rerolled.paid_started
     assert (rerolled.performer, rerolled.expression) == (performer, expression)
+    assert rerolled.performer_ticket is performer_ticket
+    assert rerolled.promoted is draw.promoted
     assert rerolled.teacher_name == "先生"
     assert rerolled.loading_message_id is None
     assert rerolled.loading_publication_id == f"{award_id}:loading"
@@ -185,7 +200,7 @@ async def test_moderation_exclusion_and_award_preserve_the_original_draw(
     )["Item"]
     assert "student" not in reopened and "presentation" not in reopened
 
-    replacement = Student("生徒", blocked.school, rarity=1)
+    replacement = Student("生徒", blocked.school, rarity=3 if draw.promoted else 1)
     generated = StoredGachaImage(f"student-gacha/results/{offer_id}.apng", "generated", "2" * 64)
     successful = await repository.checkpoint(
         rerolled,
@@ -325,13 +340,21 @@ async def test_legacy_gacha_progress_is_capped_at_three_before_completion(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("rarity", [None, 0], ids=["legacy", "zero-star"])
+@pytest.mark.parametrize(
+    ("rarity", "promotion_roll", "promoted"),
+    [pytest.param(None, 5, False, id="legacy"), pytest.param(0, 4, True, id="promoted-zero-star")],
+)
 async def test_cycle_eligibility_survives_contention_and_cannot_cross_a_reward(
     dynamodb_client: DynamoDBClient,
     dynamodb_table: str,
     runtime_repository: DynamoDbRuntimeStateRepository,
     rarity: int | None,
+    promotion_roll: int,
+    promoted: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    roll = Mock(side_effect=(promotion_roll, 5 if promoted else 4))
+    monkeypatch.setattr("shittim_chest.adapters.dynamodb.student_gacha.secrets.randbelow", roll)
     repository = DynamoDbStudentGachaRepository(client=dynamodb_client, table_name=dynamodb_table)
     await _start_runtime(runtime_repository)
 
@@ -376,6 +399,7 @@ async def test_cycle_eligibility_survives_contention_and_cannot_cross_a_reward(
         repository._transact(*competitor)
     notice = await repository.claim_next(claim_owner=RUNTIME_OWNER, at=NOW)
     assert notice is not None and notice.kind is GachaJobKind.OFFER and notice.offer_id
+    assert not notice.promoted
     dynamodb_client.put_item(
         TableName=dynamodb_table,
         Item=marshal_item(
@@ -396,6 +420,7 @@ async def test_cycle_eligibility_survives_contention_and_cannot_cross_a_reward(
     reminder = await repository.claim_next(claim_owner=RUNTIME_OWNER, at=NOW)
     assert reminder is not None and reminder.kind is GachaJobKind.OFFER
     assert reminder.offer_id == offer_id and reminder.previous_offer_message_id == "5"
+    assert not reminder.promoted
     reminder = await repository.checkpoint(
         reminder, replace(reminder, offer_message_id="6"), at=NOW
     )
@@ -434,17 +459,20 @@ async def test_cycle_eligibility_survives_contention_and_cannot_cross_a_reward(
     interrupted = await repository.claim_next(claim_owner=RUNTIME_OWNER, at=NOW)
     assert interrupted is not None and interrupted.kind is GachaJobKind.DRAW
     assert interrupted.expression is None
+    assert interrupted.promoted is promoted
     await repository.finish(interrupted, at=NOW, park=True)
     assert await repository.resume_parked(offer_id, at=NOW)
     cleanup = await repository.claim_next(claim_owner=RUNTIME_OWNER, at=NOW)
     assert cleanup is not None and cleanup.job_id == interrupted.job_id
     assert cleanup.failure_code == "gacha_recovery_without_name"
+    assert cleanup.promoted is promoted
     assert cleanup.teacher_name is None and not cleanup.paid_started
     await repository.finish(cleanup, at=NOW, reopen=True)
 
     assert await submit("75")
     first_job = await repository.claim_next(claim_owner=RUNTIME_OWNER, at=NOW)
     assert first_job is not None and first_job.kind is GachaJobKind.DRAW
+    assert first_job.promoted is promoted
     student = Student("コハル", "トリニティ", rarity=rarity)
     performer = ParticipantSlot.PARTICIPANT_A
     presentation = GachaPresentation(
@@ -503,7 +531,7 @@ async def test_cycle_eligibility_survives_contention_and_cannot_cross_a_reward(
     assert recovered_job.version > second_job.version
     assert recovered_job.paid_started and recovered_job.stored == stored
     assert recovered_job.student == student and recovered_job.presentation == presentation
-    assert recovered_job.expression is GachaExpression.SMILE
+    assert recovered_job.expression is GachaExpression.SMILE and recovered_job.promoted is promoted
     assert recovered_job.after_message_id == "6" and recovered_job.result_after_message_id == "6"
     assert recovered_job.teacher_name is None
     with pytest.raises(RepositoryConflict, match="gacha transaction conflict"):
@@ -517,7 +545,7 @@ async def test_cycle_eligibility_survives_contention_and_cannot_cross_a_reward(
     assert third_job is not None and third_job.paid_started and third_job.stored == stored
     assert third_job.result_after_message_id == "6"
     assert third_job.student == student and third_job.presentation == presentation
-    assert third_job.expression is GachaExpression.SMILE
+    assert third_job.expression is GachaExpression.SMILE and third_job.promoted is promoted
     third_job = await repository.checkpoint(
         third_job, replace(third_job, result_message_id="8", teacher_name=None), at=later
     )
@@ -531,7 +559,7 @@ async def test_cycle_eligibility_survives_contention_and_cannot_cross_a_reward(
     )
     assert len(gallery["Items"]) == 1
     result = unmarshal_item(gallery["Items"][0])
-    assert "expression" not in result
+    assert "expression" not in result and "promoted" not in result
     assert result["offer_id"] == offer_id and result["performer"] == performer.value
     expected_student: DynamoItem = {"name": student.name, "school": student.school}
     if rarity is not None:
@@ -562,3 +590,287 @@ async def test_cycle_eligibility_survives_contention_and_cannot_cross_a_reward(
         ConsistentRead=True,
     )
     assert unmarshal_item(stored_activity["Item"])["count"] == 0
+    assert roll.call_args_list == [call(100), call(100)]
+
+
+def _admit(
+    repository: DynamoDbStudentGachaRepository, debate_id: str, *, channel_id: str = "2"
+) -> None:
+    repository._transact(
+        *repository.admission_actions(
+            debate_id=debate_id,
+            owner_key=OWNER,
+            guild_id="1",
+            channel_id=channel_id,
+            status_message_id="3",
+            at=NOW,
+        )
+    )
+
+
+async def _claim_at(repository: DynamoDbStudentGachaRepository, *, at: datetime = NOW) -> GachaJob:
+    job = await repository.claim_next(claim_owner=RUNTIME_OWNER, at=at)
+    assert job is not None
+    return job
+
+
+def _put_debate_owner(repository: DynamoDbStudentGachaRepository, debate_id: str) -> None:
+    repository._transact(
+        repository._put_new(
+            {
+                "PK": f"DEBATE#{debate_id}",
+                "SK": "META",
+                "record_type": "debate_meta",
+                "requester_id": "4",
+            }
+        )
+    )
+
+
+@pytest.mark.asyncio
+async def test_performer_tickets_count_completed_debates_with_a_normal_offer_pending(
+    dynamodb_client: DynamoDBClient,
+    dynamodb_table: str,
+    runtime_repository: DynamoDbRuntimeStateRepository,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    roll = Mock(return_value=0)
+    monkeypatch.setattr("shittim_chest.adapters.dynamodb.student_gacha.secrets.randbelow", roll)
+    repository = DynamoDbStudentGachaRepository(client=dynamodb_client, table_name=dynamodb_table)
+    await _start_runtime(runtime_repository)
+    repository._transact(
+        repository._put_new(
+            {
+                "PK": f"GACHA#OWNER#{OWNER}",
+                "SK": "STATE",
+                "count": 4,
+                "generation": 1,
+                "version": 0,
+            }
+        ),
+        repository._put_new(
+            {
+                "PK": "GACHA#DEBATE#legacy",
+                "SK": "ELIGIBILITY",
+                "generation": 1,
+                "owner_key": OWNER,
+                "status_message_id": "3",
+            }
+        ),
+    )
+    repository._transact(
+        *repository.completion_actions(debate_id="legacy", guild_id="1", channel_id="2", at=NOW)
+    )
+    normal = await _claim_at(repository)
+    assert normal.kind is GachaJobKind.OFFER and not normal.performer_ticket
+
+    ticket_ids: set[str] = set()
+    for number in range(1, 21):
+        debate_id = f"ticket-debate-{number}"
+        _admit(repository, debate_id)
+        # An older Core can read ticket-only eligibility and skip normal credit.
+        eligibility = repository._get({"PK": f"GACHA#DEBATE#{debate_id}", "SK": "ELIGIBILITY"})
+        assert eligibility is not None and eligibility["generation"] == 0
+        actions = repository.completion_actions(
+            debate_id=debate_id, guild_id="1", channel_id="2", at=NOW
+        )
+        repository._transact(*actions)
+        assert not repository.completion_actions(
+            debate_id=debate_id, guild_id="1", channel_id="2", at=NOW
+        )
+        if number in {10, 20}:
+            ticket = await _claim_at(repository)
+            assert ticket.kind is GachaJobKind.OFFER and ticket.performer_ticket
+            assert ticket.offer_id is not None
+            ticket_ids.add(ticket.offer_id)
+            ticket = await repository.checkpoint(
+                ticket, replace(ticket, offer_message_id=f"10{number}"), at=NOW
+            )
+            await repository.finish(ticket, at=NOW)
+        assert await repository.claim_next(claim_owner=RUNTIME_OWNER, at=NOW) is None
+    assert len(ticket_ids) == 2
+    roll.assert_called_once_with(100)
+    user_key: DynamoItem = {"PK": f"GACHA#OWNER#{OWNER}", "SK": "STATE"}
+    owner = repository._get(user_key)
+    assert owner is not None and owner["active_offer_id"] == normal.offer_id
+    assert owner["count"] == 0
+    # A full replacement using the normal owner's original schema preserves the counter.
+    repository._transact(
+        repository._replace(
+            owner,
+            {
+                **user_key,
+                "count": owner["count"],
+                "generation": owner["generation"],
+                "active_offer_id": owner["active_offer_id"],
+            },
+        )
+    )
+    ticket_key: DynamoItem = {**user_key, "SK": "TICKET_PROGRESS"}
+    progress = repository._get(ticket_key)
+    assert progress is not None and progress["completions"] == 20
+
+    # A second completion of one debate loses even if it reloaded the latest progress.
+    _admit(repository, "concurrent")
+    competing = repository.completion_actions(
+        debate_id="concurrent", guild_id="1", channel_id="2", at=NOW
+    )
+    repository._transact(*competing)
+    latest = repository._get(ticket_key)
+    assert latest is not None
+    with pytest.raises(RepositoryConflict):
+        repository._transact(competing[0], repository._replace(latest, latest))
+
+
+@pytest.mark.asyncio
+async def test_ticket_notice_reappears_after_delivery_failure(
+    dynamodb_client: DynamoDBClient,
+    dynamodb_table: str,
+    runtime_repository: DynamoDbRuntimeStateRepository,
+) -> None:
+    repository = DynamoDbStudentGachaRepository(client=dynamodb_client, table_name=dynamodb_table)
+    await _start_runtime(runtime_repository)
+    repository._transact(
+        repository._put_new(
+            {
+                "PK": f"GACHA#OWNER#{OWNER}",
+                "SK": "STATE",
+                "count": 4,
+                "generation": 1,
+                "version": 0,
+            }
+        ),
+        repository._put_new(
+            {
+                "PK": f"GACHA#OWNER#{OWNER}",
+                "SK": "TICKET_PROGRESS",
+                "completions": 9,
+                "version": 0,
+            }
+        ),
+    )
+    _admit(repository, "tenth")
+    _put_debate_owner(repository, "tenth")
+    completion = repository.completion_actions(
+        debate_id="tenth", guild_id="1", channel_id="2", at=NOW
+    )
+    activity: DynamoItem = {
+        **STUDENT_GACHA_ACTIVITY_KEY,
+        "record_type": STUDENT_GACHA_ACTIVITY_TYPE,
+        "count": 0,
+    }
+    dynamodb_client.put_item(
+        TableName=dynamodb_table, Item=marshal_item({**activity, "count": 99_999})
+    )
+    with pytest.raises(RepositoryConflict):
+        repository._transact(*completion)
+    dynamodb_client.put_item(TableName=dynamodb_table, Item=marshal_item(activity))
+    repository._transact(*completion)
+    active = repository._get(dict(STUDENT_GACHA_ACTIVITY_KEY))
+    assert active is not None and active["count"] == 2
+
+    notices = [await _claim_at(repository) for _ in range(2)]
+    ticket = next(job for job in notices if job.performer_ticket)
+    normal = next(job for job in notices if not job.performer_ticket)
+    assert normal.kind is GachaJobKind.OFFER and ticket.kind is GachaJobKind.OFFER
+    normal = await repository.checkpoint(normal, replace(normal, offer_message_id="9"), at=NOW)
+    await repository.finish(normal, at=NOW)
+    await repository.finish(ticket, at=NOW)
+
+    competing = repository.admission_actions(
+        debate_id="simultaneous",
+        owner_key=OWNER,
+        guild_id="1",
+        channel_id="6",
+        status_message_id="3",
+        at=NOW,
+    )
+    _admit(repository, "retry", channel_id="6")
+    with pytest.raises(RepositoryConflict):
+        repository._transact(*competing)
+    reminders = [await _claim_at(repository) for _ in range(2)]
+    retry = next(job for job in reminders if job.performer_ticket)
+    assert retry.offer_id == ticket.offer_id and retry.channel_id == "6"
+    assert retry.offer_id is not None and retry.job_id != ticket.job_id
+    await repository.finish(retry, at=NOW + timedelta(seconds=1))
+
+    _admit(repository, "next-retry", channel_id="7")
+    retry = await _claim_at(repository)
+    assert retry.performer_ticket and retry.offer_id == ticket.offer_id and retry.channel_id == "7"
+    retry = await repository.checkpoint(retry, replace(retry, offer_message_id="8"), at=NOW)
+    await repository.finish(retry, at=NOW)
+    assert retry.offer_id is not None
+    offer = await repository.get_offer(retry.offer_id)
+    assert offer is not None and offer.performer_ticket and offer.live
+    assert offer.channel_id == "7" and offer.message_id == "8"
+
+    _admit(repository, "no-repeat")
+    assert await repository.claim_next(claim_owner=RUNTIME_OWNER, at=NOW) is None
+
+
+@pytest.mark.asyncio
+async def test_performer_choice_survives_claim_replay_and_reopen(
+    dynamodb_client: DynamoDBClient,
+    dynamodb_table: str,
+    runtime_repository: DynamoDbRuntimeStateRepository,
+) -> None:
+    repository = DynamoDbStudentGachaRepository(client=dynamodb_client, table_name=dynamodb_table)
+    await _start_runtime(runtime_repository)
+    offer_id = "1" * 32
+    _put_debate_owner(repository, "tenth")
+    repository._transact(
+        repository._put_new(
+            {
+                "PK": f"GACHA#OFFER#{offer_id}",
+                "SK": "META",
+                "owner_key": OWNER,
+                "debate_id": "tenth",
+                "guild_id": "1",
+                "channel_id": "2",
+                "message_id": "3",
+                "state": "open",
+                "version": 0,
+                "performer_ticket": True,
+            }
+        )
+    )
+
+    async def submit(
+        interaction_id: str,
+        performer: ParticipantSlot | None,
+        *,
+        actor_id: str = "4",
+        performer_ticket: bool = True,
+    ) -> bool:
+        return await repository.submit(
+            offer_id=offer_id,
+            guild_id="1",
+            channel_id="2",
+            message_id="3",
+            requester_id=actor_id,
+            interaction_id=interaction_id,
+            teacher_name="テスト先生",
+            at=NOW,
+            performer_ticket=performer_ticket,
+            performer=performer,
+        )
+
+    first, second = ParticipantSlot.PARTICIPANT_A, ParticipantSlot.PARTICIPANT_C
+    assert not await submit("1", None, performer_ticket=False)
+    assert not await submit("2", None)
+    assert not await submit("3", first, actor_id="7")
+    submitted = await asyncio.gather(submit("4", first), submit("5", second))
+    assert sorted(submitted) == [False, True]
+    winning_id, winner, other = ("4", first, second) if submitted[0] else ("5", second, first)
+    assert await submit(winning_id, winner)
+    assert not await submit(winning_id, other)
+    draw = await _claim_at(repository)
+    assert draw.kind is GachaJobKind.DRAW and draw.performer_ticket and draw.performer == winner
+    assert draw.student is None and not draw.promoted
+    await repository.finish(draw, at=NOW, reopen=True)
+    offer = await repository.get_offer(offer_id)
+    assert offer is not None and offer.live and offer.performer == winner
+    assert not await submit("6", other)
+    assert await submit("7", winner)
+    retry = await _claim_at(repository)
+    assert retry.performer_ticket and retry.performer == winner and retry.offer_id == offer_id

@@ -31,6 +31,8 @@ class GachaOffer:
     message_id: str | None
     requester_id: str = field(repr=False)
     live: bool = True
+    performer_ticket: bool = False
+    performer: ParticipantSlot | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,3 +66,5 @@ class GachaJob:
     version: int = 0
     claim_owner: str | None = field(default=None, repr=False)
     claim_expires_at: datetime | None = None
+    performer_ticket: bool = False
+    promoted: bool = False

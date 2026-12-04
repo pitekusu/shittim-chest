@@ -350,11 +350,11 @@ internal fun AdaptiveRecordsUi(
       }
     }
     val followUpTarget = state.followUpDraftConflict?.takeIf { state.selectedRecordId == it }
-    val startNewDebate = onList && state.newDebateDraftConflict
+    val startNewDebate = state.newDebateDraftConflict
     if (state.canReadRecords && (followUpTarget != null || startNewDebate)) {
       val dismiss = { state.eventSink(if (startNewDebate) BootstrapScreen.Event.DismissNewDebateDraftConflict
         else BootstrapScreen.Event.DismissFollowUpDraftConflict) }
-      val confirm = if (followUpTarget == null) BootstrapScreen.Event.ConfirmNewDebateDraft
+      val confirm = if (startNewDebate || followUpTarget == null) BootstrapScreen.Event.ConfirmNewDebateDraft
         else BootstrapScreen.Event.ComposeFollowUp(followUpTarget, replaceDraft = true)
       AlertDialog(onDismissRequest = dismiss,
         title = { Text(stringResource(R.string.record_followup_replace_title)) },

@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -11,12 +12,20 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import java.io.IOException
+import java.net.ProtocolException
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okio.Buffer
+import okio.ForwardingSource
+import okio.buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -43,13 +52,11 @@ class MobileAuthClientTest {
   @Test
   fun startExchangeSessionAndLogoutUseOnlyTheFixedOriginAndExplicitBearer() = runBlocking {
     val engine = MockEngine { request ->
-      assertEquals("https", request.url.protocol.name)
-      assertEquals("shittim.pitekusu.dev", request.url.host)
-      assertEquals("", request.url.encodedQuery)
+      val route = request.url.encodedPath.substringAfterLast('/')
+      assertEquals("https://shittim.pitekusu.dev/api/v1/auth/mobile/$route", request.url.toString())
       assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
       assertNull(request.headers[HttpHeaders.Cookie])
       assertNull(request.headers[HttpHeaders.Origin])
-      val route = request.url.encodedPath.substringAfterLast('/')
       assertEquals(if (route == "session") HttpMethod.Get else HttpMethod.Post, request.method)
       assertEquals(if (route in setOf("session", "logout")) "Bearer $token" else null,
         request.headers[HttpHeaders.Authorization])
@@ -86,6 +93,7 @@ class MobileAuthClientTest {
       assertTrue(engine.requestHistory.isEmpty()) // Construction never starts a login.
       val begun = client.start(start)
       assertEquals(transaction, begun.transactionId)
+      assertEquals("/api/v1/auth/mobile/authorize?transaction=$transaction", begun.authorizePath)
       assertEquals(Instant.parse("2030-01-01T00:00:00Z"), begun.expiresAt)
       val issued = client.exchange(exchange)
       assertEquals(token, issued.accessToken)
@@ -147,6 +155,35 @@ class MobileAuthClientTest {
   }
 
   @Test
+  fun truncatedOkHttpBodyCannotProduceASuccessfulSession() = runBlocking {
+    var attempts = 0
+    val engine = OkHttp.create {
+      config {
+        addInterceptor { chain ->
+          attempts++
+          val payload = Buffer().writeUtf8(sessionBody)
+          val declaredLength = payload.size + 1
+          val incompleteBody = object : ForwardingSource(payload) {
+            override fun read(sink: Buffer, byteCount: Long): Long {
+              val received = super.read(sink, byteCount)
+              if (received == -1L) throw ProtocolException("incomplete synthetic response")
+              return received
+            }
+          }.buffer()
+          Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+            .code(200).message("OK")
+            .header(HttpHeaders.ContentType, "application/json")
+            .header(HttpHeaders.ContentLength, declaredLength.toString())
+            .body(incompleteBody.asResponseBody("application/json".toMediaType(), declaredLength))
+            .build()
+        }
+      }
+    }
+    MobileAuthClient(engine).use { client -> failure(MobileAuthFailure.NETWORK) { client.session(token) } }
+    assertEquals(1, attempts)
+  }
+
+  @Test
   fun callerCancellationIsNotWrappedAsApiFailure() = runBlocking {
     MobileAuthClient(MockEngine { throw CancellationException("cancelled") }).use { client ->
       try {
@@ -162,6 +199,7 @@ class MobileAuthClientTest {
   fun invalidSuccessPayloadsDoNotExposeSecretsOrAllowExternalNavigation() = runBlocking {
     val invalid = listOf(
       startBody.replace("\"schemaVersion\":1", "\"schemaVersion\":2"),
+      startBody.replace("?transaction=$transaction", "?transaction=$transaction%26next%3D%2F"),
       """{"private":"$token"}""",
       "x".repeat(65_537),
     )

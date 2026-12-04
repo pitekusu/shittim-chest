@@ -5,15 +5,14 @@ import json
 import logging
 from typing import Any
 
-from openai import (
-    APIConnectionError,
-    APIStatusError,
-    APITimeoutError,
-    OpenAIError,
-)
+from openai import APIStatusError, OpenAIError
 from pydantic import BaseModel, Field, create_model
 
-from shittim_records.image_provider import IMAGE_MODEL, create_records_image_client
+from shittim_records.image_provider import (
+    IMAGE_MODEL,
+    create_records_image_client,
+    provider_failure_fields,
+)
 from shittim_records.memorial_adapters import (
     MemorialConfigurationRepository,
     ParticipantReferenceSource,
@@ -44,77 +43,10 @@ from shittim_records.momotalk import (
 
 TEXT_MODEL = "gpt-6.2-sol"
 LOGGER = logging.getLogger(__name__)
-# Provider fields are untrusted: only known classifications may reach logs.
-PROVIDER_CODES = frozenset(
-    {
-        "content_policy_violation",
-        "moderation_blocked",
-        "safety_violations",
-        "invalid_image",
-        "invalid_request_error",
-        "model_not_found",
-        "insufficient_quota",
-        "rate_limit_exceeded",
-        "billing_hard_limit_reached",
-        "organization_verification_required",
-        "invalid_api_key",
-        "unsupported_parameter",
-        "server_error",
-        "image_generation_failed",
-    }
-)
-PROVIDER_PARAMETERS = frozenset(
-    {
-        "image",
-        "prompt",
-        "model",
-        "size",
-        "quality",
-        "output_format",
-        "n",
-        "frame_count",
-        "frame_duration_ms",
-    }
-)
-PROVIDER_TYPES = frozenset(
-    {
-        "invalid_request_error",
-        "image_generation_user_error",
-        "rate_limit_error",
-        "server_error",
-        "authentication_error",
-        "permission_error",
-        "insufficient_quota",
-    }
-)
 
 
 def _log_provider_failure(operation: str, error: Exception) -> None:
-    category = "invalid_output"
-    status = None
-    code = "unclassified"
-    parameter = "unclassified"
-    error_type = "unclassified"
-    if isinstance(error, APIStatusError):
-        category = "api_status"
-        status = error.status_code
-        code = error.code if isinstance(error.code, str) and error.code in PROVIDER_CODES else code
-        parameter = (
-            error.param
-            if isinstance(error.param, str) and error.param in PROVIDER_PARAMETERS
-            else parameter
-        )
-        error_type = (
-            error.type
-            if isinstance(error.type, str) and error.type in PROVIDER_TYPES
-            else error_type
-        )
-    elif isinstance(error, APITimeoutError):
-        category = "timeout"
-    elif isinstance(error, APIConnectionError):
-        category = "connection"
-    elif isinstance(error, OpenAIError):
-        category = "sdk_error"
+    category, status, code, parameter, error_type = provider_failure_fields(error)
     LOGGER.warning(
         "momotalk_provider_failed operation=%s category=%s status=%s code=%s parameter=%s type=%s",
         operation,

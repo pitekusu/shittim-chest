@@ -78,7 +78,7 @@ class RecordNotificationsTest {
     val intent = recordNotificationIntent(context, RecordPublishedHint.parse(payload())!!)
     assertEquals(Intent.ACTION_VIEW, intent.action)
     assertEquals(MainActivity::class.java.name, intent.component?.className)
-    assertEquals("/records/$record", recordDestination(intent.dataString))
+    assertEquals("/records/$record", recordsAppLinkDestination(intent.dataString))
     assertEquals(binding, intent.getStringExtra(RECORD_NOTIFICATION_BINDING))
     assertEquals(setOf(RECORD_NOTIFICATION_BINDING), intent.extras?.keySet())
     assertFalse(intent.toUri(0).contains(stored.accessToken))

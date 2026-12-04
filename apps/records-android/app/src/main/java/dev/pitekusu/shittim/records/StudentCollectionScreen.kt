@@ -80,6 +80,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import dev.pitekusu.shittim.records.ui.ShittimParticipantAvatar
 import dev.pitekusu.shittim.records.ui.ShittimProgress
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -158,10 +159,19 @@ private fun GalleryCollectionContent(collection: StudentCollection, gallery: Stu
     if (cardsView) cardFilters = it else collectionFilters = it
   }
   val gridState = rememberLazyGridState()
-  val tiles = remember(collection, cardsView, filters) {
-    if (cardsView) filters.cards(collection).map { it.tile() }
-    else filters.entries(collection).map {
-      GalleryTile(it.studentId, it.studentName, it.schoolName, it.rarity, it.cards.firstOrNull(), it.cards.size)
+  val entries = remember(collection, cardsView, filters) {
+    if (cardsView) emptyList() else filters.entries(collection)
+  }
+  val tiles = remember(collection, cardsView, filters, entries) {
+    when {
+      cardsView -> filters.cards(collection).map { it.tile() }
+      filters.performer != null -> entries.flatMap { entry ->
+        entry.cards.mapIndexed { index, card -> card.tile(first = index == 0 && entry.cards.size > 1) }
+      }
+      else -> entries.map { entry ->
+        GalleryTile(entry.studentId, entry.studentName, entry.schoolName, entry.rarity,
+          entry.cards.firstOrNull(), entry.cards.size)
+      }
     }
   }
   val acquired = remember(collection) { collection.entries.count { it.cards.isNotEmpty() } }
@@ -189,8 +199,13 @@ private fun GalleryCollectionContent(collection: StudentCollection, gallery: Stu
         }
         GalleryFilterControls(options, search, cardsView, schools, updateFilters)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-          val count = if (cardsView) stringResource(R.string.gallery_cards_count, collection.cards.size)
-            else stringResource(R.string.gallery_collection_count, acquired, collection.entries.size)
+          val count = when {
+            cardsView -> stringResource(R.string.gallery_cards_count,
+              if (filters.performer == null) collection.cards.size else tiles.size)
+            filters.performer != null -> stringResource(R.string.gallery_performer_collection_count,
+              entries.size, tiles.size)
+            else -> stringResource(R.string.gallery_collection_count, acquired, collection.entries.size)
+          }
           Column(Modifier.weight(1f).padding(top = 8.dp)) {
             Text(count, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
               style = MaterialTheme.typography.titleMediumEmphasized)
@@ -212,7 +227,7 @@ private fun GalleryCollectionContent(collection: StudentCollection, gallery: Stu
       }
     })
 
-  val group = collection.entries.firstOrNull { it.studentId == groupId && it.cards.isNotEmpty() }
+  val group = entries.firstOrNull { it.studentId == groupId && it.cards.isNotEmpty() }
   val viewerCards = group?.cards ?: tiles.mapNotNull { it.cover }
   val index = viewerCards.indexOfFirst { it.cardId == cardId }
   if (group != null || index >= 0) {
@@ -265,6 +280,18 @@ private fun GalleryFilterControls(filters: GalleryFilters, searchState: TextFiel
       label = { if (it == null) Text(all) else GalleryRarity(it) }, onPick = { onChange(filters.copy(rarity = it)) },
       modifier = modifier, tag = "gallery-rarity-filter")
   }
+  val performer: @Composable (Modifier) -> Unit = { modifier ->
+    GalleryPicker(stringResource(R.string.gallery_performer_filter), filters.performer,
+      listOf(null) + GalleryPerformer.entries, label = { choice ->
+        if (choice == null) Text(all) else {
+          val name = stringResource(choice.label)
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ShittimParticipantAvatar(name, choice.slot, size = 24.dp)
+            Text(name)
+          }
+        }
+      }, onPick = { onChange(filters.copy(performer = it)) }, modifier = modifier, tag = "gallery-performer-filter")
+  }
   val sort: @Composable (Modifier) -> Unit = { modifier ->
     GalleryPicker(stringResource(R.string.gallery_sort), filters.sort, GallerySort.entries,
       label = { Text(stringResource(it.label(cardsView))) }, onPick = { onChange(filters.copy(sort = it)) },
@@ -274,11 +301,12 @@ private fun GalleryFilterControls(filters: GalleryFilters, searchState: TextFiel
   BoxWithConstraints(Modifier.fillMaxWidth()) {
     val width = maxWidth
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      if (width >= 760.dp && fontScale < 1.3f) {
+      if (width >= 860.dp && fontScale < 1.3f) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
           search(Modifier.weight(1.4f))
           school(Modifier.weight(1f))
           rarity(Modifier.weight(.75f))
+          performer(Modifier.weight(1.1f))
           sort(Modifier.weight(1.5f))
         }
       } else {
@@ -292,7 +320,15 @@ private fun GalleryFilterControls(filters: GalleryFilters, searchState: TextFiel
           school(Modifier.fillMaxWidth())
           rarity(Modifier.fillMaxWidth())
         }
-        sort(Modifier.fillMaxWidth())
+        if (width >= 344.dp && fontScale < 1.3f) {
+          Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
+            performer(Modifier.weight(1.2f))
+            sort(Modifier.weight(1.4f))
+          }
+        } else {
+          performer(Modifier.fillMaxWidth())
+          sort(Modifier.fillMaxWidth())
+        }
       }
       if (!cardsView) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("gallery-acquired-only")
         .toggleable(filters.acquiredOnly, role = Role.Checkbox, onValueChange = { onChange(filters.copy(acquiredOnly = it)) }),
@@ -302,6 +338,13 @@ private fun GalleryFilterControls(filters: GalleryFilters, searchState: TextFiel
       }
     }
   }
+}
+
+@get:StringRes
+private val GalleryPerformer.label: Int get() = when (this) {
+  GalleryPerformer.Arona -> R.string.gallery_performer_a
+  GalleryPerformer.Plana -> R.string.gallery_performer_b
+  GalleryPerformer.Abe -> R.string.gallery_performer_c
 }
 
 @StringRes
@@ -471,12 +514,8 @@ private fun GalleryCardViewer(cards: List<GalleryCard>, index: Int, gallery: Stu
           GalleryRarity(card.rarity)
           Text(galleryDate.format(card.postedAt), style = MaterialTheme.typography.bodySmall)
         }
-        val performer = when (card.performer) {
-          "participant-a" -> R.string.gallery_performer_a
-          "participant-b" -> R.string.gallery_performer_b
-          else -> R.string.gallery_performer_c
-        }
-        Text(stringResource(R.string.gallery_performer, stringResource(performer)), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.gallery_performer, stringResource(card.performer.label)),
+          style = MaterialTheme.typography.bodyMedium)
         val collector = card.collectorName ?: stringResource(if (card.isMine) R.string.gallery_mine else R.string.gallery_unknown)
         Text(stringResource(R.string.gallery_collector, collector), style = MaterialTheme.typography.bodyMedium)
       }

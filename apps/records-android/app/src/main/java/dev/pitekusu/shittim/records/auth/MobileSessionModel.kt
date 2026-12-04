@@ -3,6 +3,8 @@ package dev.pitekusu.shittim.records.auth
 import androidx.annotation.MainThread
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.pitekusu.shittim.records.STUDENT_GALLERY_PATH
+import dev.pitekusu.shittim.records.isRecordsAppLinkPath
 import dev.pitekusu.shittim.records.storage.RecordCacheException
 import java.time.Clock
 import java.time.Duration
@@ -33,7 +35,7 @@ internal sealed interface SessionState {
   data object StorageError : SessionState
 }
 
-// Identity matters: a late consumer must not discard a newer request for the same record.
+// Identity matters: a late consumer must not discard a newer request for the same destination.
 internal class PendingDestination(val returnTo: String)
 
 /** Activity-retained authentication lifetime; Nav3 owns the visible destination. */
@@ -176,8 +178,9 @@ internal class MobileSessionModel(
   }
 
   fun openDestination(destination: String) {
-    if (!destination.startsWith("/records/") || !isMobileReturnTo(destination) ||
-      state.value == SessionState.Browser || state.value == SessionState.SigningOut) return
+    if (!isRecordsAppLinkPath(destination) ||
+      (state.value == SessionState.Browser && destination != STUDENT_GALLERY_PATH) ||
+      state.value == SessionState.SigningOut) return
     mutablePendingDestination.value = PendingDestination(destination)
   }
 
@@ -211,9 +214,11 @@ internal class MobileSessionModel(
 
   // Claim synchronously, before launching the Activity, to ignore double taps.
   fun beginLogin(destination: String = loginDestination): Boolean {
-    if (!isMobileReturnTo(destination) || state.value !is SessionState.SignedOut ||
+    // The gallery remains queued in this model. The OAuth API only needs the home return path.
+    val returnTo = if (destination == STUDENT_GALLERY_PATH) "/" else destination
+    if (!isMobileReturnTo(returnTo) || state.value !is SessionState.SignedOut ||
       operation?.isActive == true) return false
-    loginReturnTo = destination
+    loginReturnTo = returnTo
     mutableState.value = SessionState.Browser
     return true
   }
@@ -358,7 +363,9 @@ internal class MobileSessionModel(
               mutableCachePermit.value = authorized.cacheAuthorization
               mutableState.value = SessionState.SignedIn(response.user, response.cacheAccountId, deadline)
               if (afterLogin) {
-                mutablePendingDestination.value = loginReturnTo.takeIf { it != "/" }?.let(::PendingDestination)
+                if (mutablePendingDestination.value == null && loginReturnTo != "/") {
+                  mutablePendingDestination.value = PendingDestination(loginReturnTo)
+                }
                 mutableLoginCompletion.value++
               }
               scheduleExpiry(deadline)

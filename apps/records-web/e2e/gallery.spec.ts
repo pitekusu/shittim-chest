@@ -504,12 +504,160 @@ test("lists every duplicate card and counts copies within the chosen requester",
 
   await duplicates.click();
   await expect(duplicates).not.toBeChecked();
-  await expect(collection.getByRole("link")).toHaveCount(3);
-  await expect(collection.getByRole("link", { name: /みなと/u })).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText("該当する生徒 3人・カード 6枚");
+  await expect(collection.getByRole("listitem").first()).toHaveAttribute("aria-setsize", "6");
+  await expect(collection.getByRole("heading")).toHaveCount(0);
+  await firstLink.click();
+
+  await expect(viewer.getByText("1 / 6", { exact: true })).toBeVisible();
+  for (const [index, match] of [
+    hinataSecond,
+    hinataNewest,
+    shioriFirst,
+    shioriNewest,
+    aoiFirst,
+  ].entries()) {
+    await next.press("Enter");
+    await expect(viewer.getByText(`${index + 2} / 6`, { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === `/gallery/${match.cardId}` &&
+        url.searchParams.get("requester") === collectors.first.id &&
+        !url.searchParams.has("duplicates") &&
+        !url.searchParams.has("performer"),
+    );
+  }
+  await expect(next).toHaveAttribute("aria-disabled", "true");
+  await viewer.getByRole("button", { name: "拡大表示を閉じる" }).click();
+  await expect(firstLink).toBeFocused();
   await page.getByRole("button", { name: "絞り込みを解除" }).click();
   await expect(page).toHaveURL((url) => url.search === "");
   await expect(requester).toContainText("すべて");
   await expect(page.getByRole("status")).toHaveText("獲得済み 4 / 4体");
+});
+
+test("filters grouped cards by the selected performer and requester", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const card = (
+    index: number,
+    student: number,
+    name: string,
+    performer: GalleryCollectionCard["performer"],
+    collector: GalleryCollectionCard["collector"] = collectors.first,
+  ): GalleryCollectionCard => ({
+    ...cardFixture(index, 10),
+    studentId: studentId(student),
+    studentName: name,
+    rarity: 1,
+    performer,
+    collector,
+  });
+  const planaNewest = card(0, 0, "ひなた", "participant-b");
+  const aronaNewest = card(1, 0, "ひなた", "participant-a");
+  const planaOther = card(2, 1, "しおり", "participant-b", collectors.second);
+  const planaFirst = card(3, 0, "ひなた", "participant-b");
+  const aronaFirst = card(4, 0, "ひなた", "participant-a");
+  const abe = card(5, 2, "あおい", "participant-c", null);
+  await mockGallery(page, 0, {
+    cards: () => [planaNewest, aronaNewest, planaOther, planaFirst, aronaFirst, abe],
+    roster: [
+      ...[aronaFirst, planaOther, abe].map(rosterEntry),
+      { studentId: studentId(3), studentName: "みなと", schoolName: abe.schoolName, rarity: 1 },
+    ],
+  });
+  await page.goto("/gallery");
+  const status = page.getByRole("status");
+  const collection = page.getByRole("list", { name: "生徒図鑑", exact: true });
+  const performer = page.getByRole("combobox", { name: "着用者" });
+  await expect(status).toHaveText("獲得済み 3 / 4体");
+  await performer.click();
+  const avatars = new Set<string>();
+  for (const name of ["アロナ", "プラナ", "安倍晋三"]) {
+    const icon = page.getByRole("option", { name }).locator("img");
+    await expect(icon).toBeVisible();
+    await expect
+      .poll(() => icon.evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0);
+    avatars.add(await icon.evaluate((image: HTMLImageElement) => image.src));
+  }
+  expect(avatars.size).toBe(3);
+  await page.getByRole("option", { name: "安倍晋三" }).click();
+  await expect(performer.locator("img")).toBeVisible();
+  await expect(status).toHaveText("該当する生徒 1人・カード 1枚");
+  await expect(collection.getByRole("link")).toHaveAttribute("href", new RegExp(abe.cardId, "u"));
+  await expect(collection.getByRole("listitem")).toHaveCount(1);
+
+  await performer.click();
+  await page.getByRole("option", { name: "アロナ" }).click();
+  await expect(status).toHaveText("該当する生徒 1人・カード 2枚");
+
+  await performer.click();
+  await page.getByRole("option", { name: "プラナ" }).click();
+  await expect(status).toHaveText("該当する生徒 2人・カード 3枚");
+  const duplicates = page.getByRole("checkbox", { name: "2枚以上の生徒のみ表示" });
+  await expect(duplicates).not.toBeChecked();
+  const multiCardLinks = collection.getByRole("link", { name: /プラナ.*ひなた/u });
+  const singleCardLink = collection.getByRole("link", { name: /プラナ.*しおり/u });
+  await expect(multiCardLinks).toHaveCount(2);
+  await expect(singleCardLink).toBeVisible();
+  const links = collection.getByRole("link");
+  await expect(links).toHaveCount(3);
+  for (const [index, match] of [planaFirst, planaNewest, planaOther].entries()) {
+    await expect(links.nth(index)).toHaveAttribute(
+      "href",
+      `/gallery/${match.cardId}?performer=participant-b`,
+    );
+  }
+
+  const first = links.first();
+  await first.click();
+  const viewer = page.getByRole("dialog");
+  await expect(viewer).toHaveAccessibleName("プラナ（ひなた）");
+  const next = viewer.getByRole("button", { name: "次のカード" });
+  for (const [index, match] of [planaNewest, planaOther].entries()) {
+    await next.press("Enter");
+    await expect(viewer.getByText(`${index + 2} / 3`, { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === `/gallery/${match.cardId}` &&
+        url.searchParams.get("performer") === "participant-b" &&
+        !url.searchParams.has("duplicates"),
+    );
+  }
+  await expect(viewer).toHaveAccessibleName("プラナ（しおり）");
+  await expect(next).toHaveAttribute("aria-disabled", "true");
+  await viewer.getByRole("button", { name: "前のカード" }).press("Enter");
+  await expect(viewer).toHaveAccessibleName("プラナ（ひなた）");
+  await viewer.getByRole("button", { name: "拡大表示を閉じる" }).click();
+  await expect(first).toBeFocused();
+  await expect(performer).toContainText("プラナ");
+
+  await duplicates.check();
+  await expect(status).toHaveText("該当する生徒 1人・カード 2枚");
+  await expect(links).toHaveCount(2);
+  await expect(collection.getByRole("heading", { name: /ひなた.*2枚/u })).toBeVisible();
+  await expect(singleCardLink).toHaveCount(0);
+  await duplicates.uncheck();
+  await expect(status).toHaveText("該当する生徒 2人・カード 3枚");
+  await expect(singleCardLink).toBeVisible();
+
+  const search = page.getByRole("searchbox", { name: "生徒名" });
+  await search.fill("しおり");
+  await expect(status).toHaveText("該当する生徒 1人・カード 1枚");
+  await expect(links).toHaveAttribute("href", new RegExp(planaOther.cardId, "u"));
+  const requester = page.getByRole("combobox", { name: "依頼者" });
+  await requester.click();
+  await page.getByRole("option", { name: collectors.first.displayName }).click();
+  await expect(status).toHaveText("該当する生徒 0人・カード 0枚");
+  await search.clear();
+  await expect(status).toHaveText("該当する生徒 1人・カード 2枚");
+  await expect(links).toHaveCount(2);
+  await expect(multiCardLinks).toHaveCount(2);
+
+  await page.getByRole("button", { name: "絞り込みを解除" }).click();
+  await expect(performer).toContainText("すべて");
+  await expect(page).toHaveURL((url) => url.search === "");
+  await expect(status).toHaveText("獲得済み 3 / 4体");
 });
 
 test("commits a Japanese IME search after composition ends", async ({ page }, testInfo) => {
@@ -958,6 +1106,56 @@ test("uses the first acquisition across pages and restores position after browsi
   );
   await page.getByRole("button", { name: "図鑑に戻る" }).click();
   await expect(acquiredOnly).toBeChecked();
+});
+
+test("restores the deep collection scroll and focus after reflow and browser Back", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const studentCount = 360;
+  const cards = Array.from({ length: studentCount }, (_, index) =>
+    cardFixture(index, studentCount),
+  );
+  const student = cards.at(-2)!;
+  const finalDraw = cardFixture(studentCount, studentCount + 1);
+  const duplicate = { ...student, cardId: finalDraw.cardId, postedAt: finalDraw.postedAt };
+  await mockGallery(page, 0, {
+    cards: () => [...cards, duplicate],
+    roster: cards.map(rosterEntry),
+  });
+  await page.goto("/gallery?sort=newest");
+  await expect(page.getByRole("status")).toHaveText("獲得済み 360 / 360体");
+  const collection = page.getByRole("list", { name: "生徒図鑑" });
+  const slot = collection.getByRole("link", {
+    name: `${student.studentName}、星2つ、2枚のカードを見る`,
+  });
+  const wideHeight = await collection.evaluate((list) => list.getBoundingClientRect().height);
+
+  await page.setViewportSize({ width: 520, height: 800 });
+  await expect
+    .poll(() => collection.evaluate((list) => list.getBoundingClientRect().height))
+    .toBeGreaterThan(wideHeight * 2);
+  await page.keyboard.press("End");
+  await expect(slot).toBeInViewport();
+  await slot.focus();
+  const beforeScroll = await page.evaluate(() => window.scrollY);
+  expect(beforeScroll).toBeGreaterThan(15_000);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL((url) => url.searchParams.get("student") === student.studentId);
+  await expect(page.getByRole("heading", { name: student.studentName })).toBeFocused();
+  await expect(collection).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/gallery\?sort=newest$/u);
+  await expect(slot).toBeFocused();
+  await expect(slot).toBeInViewport();
+  await expect
+    .poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - beforeScroll))
+    .toBeLessThan(3);
+  await page.keyboard.press("Shift+Tab");
+  await expect(collection.getByRole("link", { name: "生徒360、星4つを拡大" })).toBeFocused();
 });
 
 test("opens a legacy card deep link and returns to the filtered collection", async ({

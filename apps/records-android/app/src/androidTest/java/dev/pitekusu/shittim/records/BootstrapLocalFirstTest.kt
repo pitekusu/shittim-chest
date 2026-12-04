@@ -1,9 +1,14 @@
 package dev.pitekusu.shittim.records
 
 import android.annotation.SuppressLint
+import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import androidx.annotation.RequiresApi
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
@@ -25,6 +30,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import androidx.work.impl.WorkManagerImpl
@@ -75,7 +81,13 @@ class BootstrapLocalFirstTest {
   @Test fun newDebateAsksBeforeReplacingAnEditedFollowUp() =
     openNewDebateFromSavedFollowUp("架空の更問の下書き")
 
-  private fun openNewDebateFromSavedFollowUp(draft: String) {
+  @Test
+  @SdkSuppress(minSdkVersion = Build.VERSION_CODES.Q)
+  fun sharedImageAsksBeforeReplacingAnEditedFollowUpAndIsSavedToTheNewDebate() =
+    openNewDebateFromSavedFollowUp("架空の更問の下書き", shareImage = true)
+
+  private fun openNewDebateFromSavedFollowUp(draft: String, shareImage: Boolean = false) {
+    val expectedAttachments = if (shareImage) 1 else 0
     val app = compose.activity.applicationContext
     val directory = Files.createTempDirectory(app.noBackupFilesDir.toPath(), "debate-draft-navigation-").toFile()
     val context = object : ContextWrapper(compose.activity) {
@@ -94,12 +106,31 @@ class BootstrapLocalFirstTest {
     val stored = StoredToken("t".repeat(43), deadline, CacheAuthorization(accountId, now, deadline))
     val client = MobileAuthClient(MockEngine { respond("{}", HttpStatusCode.ServiceUnavailable) })
     var rendered: BootstrapScreen.State? = null
+    var runtime: RecordsRuntime? = null
+    var sharedUri: Uri? = null
     fun readDraft() = runBlocking {
       DebateWorkspaceStore.open(context, accountId, { it == accountId }).use { it.load(accountId) }
     }
     fun label(id: Int) = compose.activity.getString(id)
+    fun startNewDebate() {
+      val uri = sharedUri
+      if (uri == null) compose.onNodeWithTag("debate-compose-open").performClick()
+      else compose.runOnIdle { checkNotNull(runtime).openDebateImageShare(DebateImageShare(listOf(uri))) }
+    }
 
     try {
+      if (shareImage && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val uri = insertSharedImage(app, "${directory.name}.png")
+        sharedUri = uri
+        val png = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        try {
+          checkNotNull(app.contentResolver.openOutputStream(uri)).use {
+            check(png.compress(Bitmap.CompressFormat.PNG, 100, it))
+          }
+        } finally {
+          png.recycle()
+        }
+      }
       runBlocking {
         RecordCacheAccount.activate(context, accountId)
         DebateWorkspaceStore.open(context, accountId, { it == accountId }).use {
@@ -110,7 +141,9 @@ class BootstrapLocalFirstTest {
         val session = MobileSessionModel(client, { stored }, {}, {}, {}, {}, { false }, {},
           { RecordCacheAccount.activate(context, it) }, { RecordCacheAccount.clear(context) })
         owner.viewModelStore.put("session", session)
-        val presenter = BootstrapPresenter(session)
+        val appRuntime = RecordsRuntime(session = session)
+        runtime = appRuntime
+        val presenter = BootstrapPresenter(appRuntime)
         activity.setContent {
           CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides activity,
             LocalViewModelStoreOwner provides owner) {
@@ -123,7 +156,7 @@ class BootstrapLocalFirstTest {
       compose.waitUntil(10_000) {
         rendered?.let { it.session == SessionState.Unavailable && it.debate.workspace?.parentRecordId == parentId } == true
       }
-      compose.onNodeWithTag("debate-compose-open").performClick()
+      startNewDebate()
       if (draft.isNotEmpty()) {
         val message = label(R.string.debate_replace_followup_message)
         compose.waitUntil(10_000) { compose.onAllNodesWithText(message).fetchSemanticsNodes().isNotEmpty() }
@@ -134,15 +167,19 @@ class BootstrapLocalFirstTest {
         val retained = readDraft()
         assertEquals(parentId, retained.parentRecordId)
         assertEquals(draft, retained.draft)
+        assertTrue(retained.attachments.isEmpty())
 
-        compose.onNodeWithTag("debate-compose-open").performClick()
+        startNewDebate()
         compose.waitUntil(10_000) { compose.onAllNodesWithText(message).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(label(R.string.debate_replace_followup)).performClick()
       }
       compose.waitUntil(10_000) {
         rendered?.let {
           it.backStack.lastOrNull() == DebateCompose && !it.debate.saving && it.debate.failure == null &&
-            it.debate.workspace?.let { workspace -> workspace.parentRecordId == null && workspace.draft.isEmpty() } == true
+            it.debate.workspace?.let { workspace ->
+              workspace.parentRecordId == null && workspace.draft.isEmpty() &&
+                workspace.attachments.size == expectedAttachments
+            } == true
         } == true
       }
       compose.onNode(hasText(label(R.string.debate_start)) and !hasTestTag("debate-submit")).assertIsDisplayed()
@@ -151,12 +188,38 @@ class BootstrapLocalFirstTest {
       val saved = readDraft()
       assertNull(saved.parentRecordId)
       assertEquals("", saved.draft)
+      sharedUri?.let { uri ->
+        val image = saved.attachments.single()
+        val source = checkNotNull(app.contentResolver.openInputStream(uri)).use { it.readBytes() }
+        val savedImageBytes = runBlocking {
+          DebateWorkspaceStore.open(context, accountId, { it == accountId }).use { it.image(accountId, image) }
+        }
+        assertEquals("image/png", image.contentType)
+        assertTrue(source.contentEquals(savedImageBytes))
+      }
     } finally {
-      compose.activityRule.scenario.onActivity { it.setContent {}; owner.viewModelStore.clear() }
+      compose.activityRule.scenario.onActivity {
+        it.setContent {}
+        runtime?.deactivate()
+        owner.viewModelStore.clear()
+      }
       client.close()
+      sharedUri?.let { app.contentResolver.delete(it, null, null) }
       runBlocking { RecordCacheAccount.clear(context) }
       directory.deleteRecursively()
     }
+  }
+
+  @RequiresApi(Build.VERSION_CODES.Q)
+  private fun insertSharedImage(context: Context, name: String): Uri {
+    val values = ContentValues().apply {
+      put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+      put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+      put(MediaStore.MediaColumns.IS_PENDING, 1)
+    }
+    return checkNotNull(context.contentResolver.insert(
+      MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values,
+    ))
   }
 
   @Test fun encryptedSavedRecordIsVisibleBeforeNetworkCompletesAndHiddenOnDenial() {

@@ -31,6 +31,7 @@ from shittim_records.read_api import (
     RecordsReadService,
     RequesterProfile,
 )
+from shittim_records.winner_art_metadata import SEXUAL_MODERATION_FALLBACK
 
 HMAC_KEY = b"records-test-key-that-is-longer-than-32-bytes"
 SESSION_KEY = b"session-key-that-is-longer-than-32-bytes"
@@ -1532,3 +1533,55 @@ def test_new_sync_contract_only_revises_entries_with_winner_art():
     )
     assert original.items[0].revision != refreshed.items[0].revision
     assert original.items[0].avatar_revision == refreshed.items[0].avatar_revision
+
+
+@pytest.mark.parametrize(
+    ("kind", "size", "accepted"),
+    [
+        (None, (1024, 1536), True),
+        (None, (1536, 1024), False),
+        ("unknown", (1024, 1536), False),
+        (SEXUAL_MODERATION_FALLBACK, (1024, 1536), True),
+        (SEXUAL_MODERATION_FALLBACK, (1536, 1024), False),
+    ],
+)
+def test_winner_c_requires_portrait_for_generated_and_moderated_art(kind, size, accepted):
+    snapshot = completed_snapshot()
+    assert snapshot.final_decision is not None
+    winner = ParticipantSlot.PARTICIPANT_C
+    snapshot = replace(
+        snapshot,
+        votes=tuple(
+            replace(vote, candidate=winner) if vote.voter is not winner else vote
+            for vote in snapshot.votes
+        ),
+        final_decision=replace(snapshot.final_decision, winner=winner),
+    )
+    projection = project_completed_debate(
+        snapshot, identity_hmac_key=HMAC_KEY, presentation=presentation(), projected_at=NOW
+    )
+    records, reader = service()
+    reader.record_id = projection.record_id
+    reader.items = projection.items
+    rows = {item["SK"]: item for item in reader.items}
+    digest = "a" * 64
+    rows["META"]["illustration_sha256"] = digest
+    rows["DECISION"]["illustration"] = {
+        "key": f"winner-illustrations/{reader.record_id}.webp",
+        "version_id": "v1",
+        "sha256": digest,
+        "size_bytes": 42,
+        "width": size[0],
+        "height": size[1],
+        **({"kind": kind} if kind is not None else {}),
+    }
+
+    if accepted:
+        record = records.get_record(record_id=reader.record_id, now=NOW, include_illustration=True)
+        assert record.winner_illustration is not None
+        art = record.winner_illustration
+        assert (art.width, art.height) == size
+        assert "?versionId=v1" in art.url
+    else:
+        with pytest.raises(ReadFailure, match="ARCHIVE_UNAVAILABLE"):
+            records.get_record(record_id=reader.record_id, now=NOW, include_illustration=True)

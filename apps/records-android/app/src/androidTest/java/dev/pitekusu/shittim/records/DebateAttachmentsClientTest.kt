@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
@@ -21,6 +22,9 @@ class DebateAttachmentsClientTest {
   private val imageId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
   private val token = "t".repeat(43)
   private val headers = headersOf(HttpHeaders.ContentType, "application/json")
+  private val uploads = "https://shittim.pitekusu.dev/api/v1/debate-attachments/uploads"
+  private val s3Upload = "https://shittim-chest-production-records-memorial-upload-000000000000.s3.ap-northeast-1.amazonaws.com/"
+  private val missingAttachment = """{"error":{"code":"ATTACHMENT_NOT_FOUND"}}"""
   private fun source(): ByteArray {
     val bitmap = Bitmap.createBitmap(8, 4, Bitmap.Config.ARGB_8888)
     return try { ByteArrayOutputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it); it.toByteArray() } }
@@ -33,15 +37,24 @@ class DebateAttachmentsClientTest {
       "sha256":"${draft.sha256}","width":8,"height":4}}
     """.trimIndent()
 
+  private fun uploadTicket(draft: DraftAttachment, uploadUrl: String = s3Upload): String {
+    val checksum = Base64.getEncoder().encodeToString(
+      draft.sha256.chunked(2).map { it.toInt(16).toByte() }.toByteArray(),
+    )
+    return """{"schemaVersion":1,"attachmentId":"$imageId","method":"POST","uploadUrl":"$uploadUrl",
+      "expiresAt":"${Instant.now().plusSeconds(600)}","fields":{"key":"debate-uploads/synthetic.bin",
+      "Content-Type":"image/png","x-amz-checksum-sha256":"$checksum","x-amz-algorithm":"AWS4-HMAC-SHA256",
+      "x-amz-credential":"synthetic","x-amz-date":"synthetic","policy":"synthetic","x-amz-signature":"synthetic"}}"""
+  }
+
   @Test fun readyOriginalIsNeverUploadedAgain() = runBlocking {
     val draft = image(source())
     var calls = 0
     DebateAttachmentsClient(MockEngine { network ->
       calls++
-      assertEquals("GET", network.method.value)
-      assertTrue(network.url.encodedPath.endsWith(imageId))
+      assertEquals(HttpMethod.Get, network.method)
+      assertEquals("$uploads/$imageId", network.url.toString())
       assertEquals("Bearer $token", network.headers[HttpHeaders.Authorization])
-      assertNull(network.url.parameters["parentRecordId"])
       respond(status(draft), HttpStatusCode.OK, headers)
     }).use { it.prepare(token, request, listOf(draft)) { error("ready image must not read draft bytes") } }
     assertEquals(1, calls)
@@ -55,7 +68,7 @@ class DebateAttachmentsClientTest {
       if (network.method.value == "GET") respond("""{"schemaVersion":1,"attachmentId":"$imageId",
         "requestId":"$request","status":"reserved","image":null}""", HttpStatusCode.OK, headers)
       else {
-        assertTrue(network.url.encodedPath.endsWith("/$imageId/complete"))
+        assertEquals("$uploads/$imageId/complete", network.url.toString())
         respond(status(draft), HttpStatusCode.OK, headers)
       }
     }).use { it.prepare(token, request, listOf(draft)) { error("completed prior upload must not be replayed") } }
@@ -65,25 +78,22 @@ class DebateAttachmentsClientTest {
   @Test fun followUpUsesParentOnRecordsCallsAndS3GetsNoAppCredentials() = runBlocking {
     val bytes = source()
     val draft = image(bytes)
-    val parent = "p".repeat(43)
-    val checksum = Base64.getEncoder().encodeToString(draft.sha256.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+    val parent = "p".repeat(41) + "-_"
+    val expected = listOf(
+      HttpMethod.Get to "$uploads/$imageId?parentRecordId=$parent",
+      HttpMethod.Post to "$uploads?parentRecordId=$parent",
+      HttpMethod.Post to s3Upload,
+      HttpMethod.Post to "$uploads/$imageId/complete?parentRecordId=$parent",
+    )
     var calls = 0
     DebateAttachmentsClient(MockEngine { network ->
-      calls++
-      assertEquals(if (calls == 3) null else parent, network.url.parameters["parentRecordId"])
-      when (calls) {
-        1 -> respond("""{"error":{"code":"ATTACHMENT_NOT_FOUND"}}""", HttpStatusCode.NotFound, headers)
-        2 -> respond("""{"schemaVersion":1,"attachmentId":"$imageId","method":"POST",
-          "uploadUrl":"https://shittim-chest-production-records-memorial-upload-000000000000.s3.ap-northeast-1.amazonaws.com/",
-          "expiresAt":"${Instant.now().plusSeconds(600)}","fields":{"key":"debate-uploads/synthetic.bin",
-          "Content-Type":"image/png","x-amz-checksum-sha256":"$checksum","x-amz-algorithm":"AWS4-HMAC-SHA256",
-          "x-amz-credential":"synthetic","x-amz-date":"synthetic","policy":"synthetic","x-amz-signature":"synthetic"}}""",
-          HttpStatusCode.OK, headers)
+      assertEquals(expected.getOrNull(calls), network.method to network.url.toString())
+      assertEquals(if (calls == 2) null else "Bearer $token", network.headers[HttpHeaders.Authorization])
+      when (++calls) {
+        1 -> respond(missingAttachment, HttpStatusCode.NotFound, headers)
+        2 -> respond(uploadTicket(draft), HttpStatusCode.OK, headers)
         3 -> {
-          assertTrue(network.url.host.contains("records-memorial-upload"))
-          assertNull(network.headers[HttpHeaders.Authorization])
           assertNull(network.headers[HttpHeaders.Cookie])
-          assertEquals("POST", network.method.value)
           respond("", HttpStatusCode.NoContent)
         }
         4 -> respond(status(draft), HttpStatusCode.OK, headers)
@@ -91,6 +101,28 @@ class DebateAttachmentsClientTest {
       }
     }).use { it.prepare(token, request, listOf(draft), parent) { bytes.copyOf() } }
     assertEquals(4, calls)
+  }
+
+  @Test fun uploadTicketWithEncodedSlashDoesNotReadOrSendTheImage() = runBlocking {
+    val draft = image(source())
+    val engine = MockEngine { network ->
+      when (network.url.toString()) {
+        "$uploads/$imageId" -> respond(missingAttachment, HttpStatusCode.NotFound, headers)
+        uploads -> respond(uploadTicket(draft, "$s3Upload%2F"), HttpStatusCode.OK, headers)
+        else -> throw AssertionError("unexpected request after rejecting the ticket")
+      }
+    }
+    DebateAttachmentsClient(engine).use {
+      try {
+        it.prepare(token, request, listOf(draft)) {
+          throw AssertionError("invalid upload ticket must not read draft bytes")
+        }
+        fail("expected invalid upload ticket")
+      } catch (error: DebateRequestException) {
+        assertEquals(DebateFailure.INVALID_RESPONSE, error.failure)
+      }
+    }
+    assertEquals(2, engine.requestHistory.size)
   }
 
   @Test fun expiredReservationDoesNotReadOrSendTheImage() = runBlocking {

@@ -13,6 +13,7 @@ from shittim_chest.application.ingress import GUILD_TEXT_CHANNEL
 
 if TYPE_CHECKING:
     from shittim_chest.application.student_gacha_state import GachaOffer
+    from shittim_chest.domain import ParticipantSlot
 
 
 class GachaDeliveryFailure(RuntimeError):
@@ -40,6 +41,8 @@ class DiscordStudentGachaOperation:
     received_at: datetime
     teacher_name: str | None = field(default=None, repr=False)
     is_modal: bool = False
+    performer_ticket: bool = False
+    performer: ParticipantSlot | None = None
 
 
 class GachaInteractionOutcome(StrEnum):
@@ -54,6 +57,7 @@ class GachaInteractionOutcome(StrEnum):
 class GachaInteractionResult:
     outcome: GachaInteractionOutcome
     warned_users: tuple[str, str] | None = field(default=None, repr=False)
+    locked_performer: ParticipantSlot | None = None
 
 
 class _GachaInteractionStore(Protocol):
@@ -74,6 +78,8 @@ class _GachaInteractionStore(Protocol):
         interaction_id: str,
         teacher_name: str,
         at: datetime,
+        performer_ticket: bool = False,
+        performer: ParticipantSlot | None = None,
     ) -> bool: ...
 
 
@@ -106,10 +112,14 @@ class StudentGachaInteractions:
             or offer.guild_id != operation.guild_id
             or offer.channel_id != operation.channel_id
             or offer.message_id != operation.message_id
+            or offer.performer_ticket != operation.performer_ticket
         ):
             return GachaInteractionResult(GachaInteractionOutcome.UNAVAILABLE)
         if offer.requester_id == operation.requester_id:
-            return GachaInteractionResult(GachaInteractionOutcome.OPEN_MODAL)
+            return GachaInteractionResult(
+                GachaInteractionOutcome.OPEN_MODAL,
+                locked_performer=offer.performer if offer.performer_ticket else None,
+            )
         if (
             _is_discord_user_id(offer.requester_id)
             and _is_discord_user_id(operation.requester_id)
@@ -139,6 +149,8 @@ class StudentGachaInteractions:
             interaction_id=operation.interaction_id,
             teacher_name=operation.teacher_name,
             at=operation.received_at,
+            performer_ticket=operation.performer_ticket,
+            performer=operation.performer,
         )
         return GachaInteractionOutcome.ACCEPTED if accepted else GachaInteractionOutcome.UNAVAILABLE
 
