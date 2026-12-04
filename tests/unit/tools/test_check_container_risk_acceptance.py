@@ -355,6 +355,34 @@ def test_verified_vendor_vex_suppression_needs_no_local_acceptance(tmp_path: Pat
     ) == (1, 0)
 
 
+@pytest.mark.parametrize("severity", ["High", "Critical"])
+def test_omitted_ignores_cannot_suppress_untracked_findings(tmp_path: Path, severity: str) -> None:
+    report = tmp_path / "vex-report.json"
+    report.write_text(json.dumps({"matches": []}), encoding="utf-8")
+    suppressions = load_vendor_vex_suppressions(report)
+    assert suppressions == frozenset()
+    policy = _write_policy(tmp_path / "policy.json", [])
+
+    with pytest.raises(ValueError, match="untracked"):
+        validate_acceptances(
+            policy,
+            findings=(Finding(FINDING.key, severity, FINDING.fix_state),),
+            vendor_suppressions=suppressions,
+            image_kind="production",
+            image_config_digest=DIGEST,
+            today=TODAY,
+        )
+
+
+@pytest.mark.parametrize("invalid", [None, {}, "not an array"])
+def test_present_grype_ignores_must_be_an_array(tmp_path: Path, invalid: object) -> None:
+    report = tmp_path / "vex-report.json"
+    report.write_text(json.dumps({"ignoredMatches": invalid}), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=r"ignoredMatches must be an array"):
+        load_vendor_vex_suppressions(report)
+
+
 def test_only_explicit_vex_rules_are_recognized(tmp_path: Path) -> None:
     report = {
         "ignoredMatches": [

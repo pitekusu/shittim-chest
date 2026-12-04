@@ -32,6 +32,7 @@ SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 SHA1 = re.compile(r"[0-9a-f]{40}\Z")
 CVE = re.compile(r"CVE-[0-9]{4}-[0-9]{4,}\Z")
 GHSA = re.compile(r"GHSA-[23456789cfghjmpqrvwx]{4}(?:-[23456789cfghjmpqrvwx]{4}){2}\Z")
+DHI_ADVISORY = re.compile(r"DHI-[a-z0-9]{4}(?:-[a-z0-9]{4}){3}")
 DEBIAN_NO_DSA_ONLY = re.compile(
     r"marked no-dsa by debian security team; see "
     r"https://security-tracker\.debian\.org/tracker/(?P<cve>cve-[0-9]{4}-[0-9]{4,})\Z"
@@ -64,6 +65,7 @@ class Inventory:
     owned: dict[str, set[str]]
     manifest_digest: str
     config_digest: str
+    distro_id: str
 
 
 def _object(value: object, label: str) -> dict[str, object]:
@@ -359,12 +361,12 @@ def _inventory(
     if _object(manifest.get("config"), "manifest config").get("digest") != actual_config:
         raise DerivationError("embedded manifest refers to another config")
     distro = _object(document.get("distro"), "Syft distro")
-    if (
-        distro.get("id") != "debian"
-        or re.fullmatch(r"13(?:\.[0-9]+)?", _text(distro.get("versionID"), "distro version"))
-        is None
-    ):
-        raise DerivationError("completed image must be Debian 13")
+    distro_id = _text(distro.get("id"), "Syft distro ID")
+    version = _text(distro.get("versionID"), "distro version")
+    legacy_debian = distro_id == "debian" and re.fullmatch(r"13(?:\.[0-9]+)?", version)
+    native_debian = distro_id == "dhi" and version == "13" and distro.get("idLike") == ["debian"]
+    if not (legacy_debian or native_debian):
+        raise DerivationError("image must be Debian 13 or native DHI of Debian 13 lineage")
     descriptor = _object(document.get("descriptor"), "Syft descriptor")
     configuration = _object(descriptor.get("configuration"), "Syft configuration")
     if _object(configuration.get("files"), "Syft file configuration").get("selection") != "all":
@@ -417,6 +419,7 @@ def _inventory(
         dict(owned),
         manifest_digest,
         actual_config,
+        distro_id,
     )
 
 
@@ -514,7 +517,7 @@ def _bind_spdx_image(document: dict[str, object], manifest_digest: str, config_d
 def derive_vex(
     *,
     vendor_sbom: Path,
-    vendor_vex: Path,
+    vendor_vex: Path | list[Path],
     package_inventory: Path,
     base_package_inventory: Path,
     image_sbom: Path,
@@ -525,9 +528,16 @@ def derive_vex(
 
     _digest(base_digest)
     _digest(image_config_digest)
+    vex_paths = [vendor_vex] if isinstance(vendor_vex, Path) else vendor_vex
+    if not vex_paths:
+        raise DerivationError("at least one original VEX attestation is required")
+    vex_inputs = {
+        f"vendor_vex_{index:03d}" if index else "vendor_vex": _read(path)
+        for index, path in enumerate(vex_paths)
+    }
     inputs = {
         "vendor_sbom": _read(vendor_sbom),
-        "vendor_vex": _read(vendor_vex),
+        **vex_inputs,
         "package_inventory": _read(package_inventory),
         "base_package_inventory": _read(base_package_inventory),
         "image_sbom": _read(image_sbom),
@@ -537,15 +547,18 @@ def derive_vex(
         predicate_type="https://spdx.dev/Document",
         base_digest=base_digest,
     )
-    signed_vex = _attestation(
-        inputs["vendor_vex"][0], predicate_type=CONTEXT, base_digest=base_digest
-    )
-    if signed_vex.get("@context") != CONTEXT:
+    signed_vex = [
+        _attestation(document, predicate_type=CONTEXT, base_digest=base_digest)
+        for document, _ in vex_inputs.values()
+    ]
+    if any(document.get("@context") != CONTEXT for document in signed_vex):
         raise DerivationError("unsupported vendor VEX context")
     signed_packages, signed_owned = _spdx(signed_sbom)
     image_packages, image_owned = _spdx(inputs["image_sbom"][0])
     final = _inventory(inputs["package_inventory"][0], config_digest=image_config_digest)
     base = _inventory(inputs["base_package_inventory"][0], base_digest=base_digest)
+    if final.distro_id != base.distro_id:
+        raise DerivationError("base and completed image must use the same Debian 13 identity")
     artifacts, actual_files, manifest_digest = final.packages, final.files, final.manifest_digest
     # Conservative: any changed or missing existing base link invalidates all
     # mappings. New venv and regenerated CA aliases do not change existing links.
@@ -554,26 +567,36 @@ def derive_vex(
     )
     _bind_spdx_image(inputs["image_sbom"][0], manifest_digest, image_config_digest)
     statements_by_source: dict[tuple[str, str, str], list[dict[str, object]]] = defaultdict(list)
-    for raw in _array(signed_vex.get("statements"), "vendor VEX statements"):
-        statement = _object(raw, "vendor VEX statement")
-        vulnerability = _object(statement.get("vulnerability"), "vulnerability")
-        cve = _text(vulnerability.get("name"), "vulnerability name")
-        if GHSA.fullmatch(cve) is not None:
-            continue
-        if CVE.fullmatch(cve) is None:
-            raise DerivationError("vendor vulnerability must be a complete CVE identifier")
-        _text(statement.get("status"), "VEX status")
-        for raw_product in _array(statement.get("products"), "VEX products"):
-            product = _object(raw_product, "VEX product")
-            purl = _vex_product_purl(product.get("@id"))
-            if purl is not None and _debian13(purl, vendor=True):
-                key = (_text(purl.name, "source name"), _text(purl.version, "source version"), cve)
-                if statement not in statements_by_source[key]:
-                    statements_by_source[key].append(statement)
+    for document in signed_vex:
+        for raw in _array(document.get("statements"), "vendor VEX statements"):
+            statement = _object(raw, "vendor VEX statement")
+            vulnerability = _object(statement.get("vulnerability"), "vulnerability")
+            cve = _text(vulnerability.get("name"), "vulnerability name")
+            # Native DHI advisories are matched by Grype's release-scoped OSV feed.
+            # Keep each signed document as evidence without deriving a Debian CVE suppression.
+            if DHI_ADVISORY.fullmatch(cve) is not None or GHSA.fullmatch(cve) is not None:
+                continue
+            if CVE.fullmatch(cve) is None:
+                raise DerivationError("vendor vulnerability must be a complete CVE identifier")
+            _text(statement.get("status"), "VEX status")
+            for raw_product in _array(statement.get("products"), "VEX products"):
+                product = _object(raw_product, "VEX product")
+                purl = _vex_product_purl(product.get("@id"))
+                if purl is not None and _debian13(purl, vendor=True):
+                    key = (
+                        _text(purl.name, "source name"),
+                        _text(purl.version, "source version"),
+                        cve,
+                    )
+                    if statement not in statements_by_source[key]:
+                        statements_by_source[key].append(statement)
     derived: list[dict[str, object]] = []
     mappings: list[dict[str, object]] = []
     skipped: list[dict[str, object]] = []
-    for name in sorted(artifacts):
+    # Native DHI findings come from its scoped OSV feed; legacy VEX suppressions
+    # only apply to images still using the Debian advisory namespace.
+    legacy_packages = sorted(artifacts) if final.distro_id == "debian" else []
+    for name in legacy_packages:
         identity = _binary_identity(artifacts[name], image_packages.get(name, []))
         if identity is None:
             skipped.append({"package": name, "reason": "ambiguous_or_unproven_dpkg_identity"})
@@ -680,10 +703,16 @@ def derive_vex(
                         ).hexdigest(),
                     }
                 )
-    timestamp = _text(signed_vex.get("last_updated", signed_vex.get("timestamp")), "VEX timestamp")
+    timestamps = [
+        _text(document.get("last_updated", document.get("timestamp")), "VEX timestamp")
+        for document in signed_vex
+    ]
     try:
-        dt.datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
-    except ValueError as error:
+        timestamp = max(
+            timestamps,
+            key=lambda value: dt.datetime.fromisoformat(value.replace("Z", "+00:00")),
+        )
+    except (TypeError, ValueError) as error:
         raise DerivationError("vendor VEX timestamp is invalid") from error
     hashes = {name: digest for name, (_, digest) in inputs.items()}
     identity_hash = hashlib.sha256(
@@ -726,12 +755,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in (
         "vendor-sbom",
-        "vendor-vex",
         "package-inventory",
         "base-package-inventory",
         "image-sbom",
     ):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--vendor-vex", type=Path, nargs="+", required=True)
     parser.add_argument("--base-digest", required=True)
     parser.add_argument("--image-config-digest-file", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -742,7 +771,7 @@ def main() -> int:
             path.resolve()
             for path in (
                 args.vendor_sbom,
-                args.vendor_vex,
+                *args.vendor_vex,
                 args.package_inventory,
                 args.base_package_inventory,
                 args.image_sbom,

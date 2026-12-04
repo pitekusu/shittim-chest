@@ -115,6 +115,20 @@ class Registry:
         self.bad_signature = False
         self.bad_scout = False
 
+    def add_vex_shard(self) -> tuple[str, bytes]:
+        original = self.descriptors[-1]
+        statement = json.loads(self.statements["vex"])
+        statement["predicate"]["statements"][0]["status"] = "affected"
+        blob = encoded(statement)
+        artifact = json.loads(self.data[original["digest"]])
+        artifact["layers"][0].update(digest=digest(blob), size=len(blob))
+        manifest = encoded(artifact)
+        manifest_digest = digest(manifest)
+        self.data[manifest_digest] = manifest
+        self.blobs[manifest_digest] = blob
+        self.descriptors.append(dict(original, digest=manifest_digest, size=len(manifest)))
+        return manifest_digest, blob
+
     def command(self, args: list[str]) -> bytes:
         self.commands.append(args)
         if args[0] == "cosign":
@@ -175,6 +189,60 @@ def test_retains_originals_and_binds_every_signature(tmp_path: Path, key: bytes)
     assert receipt["transparency_log_checked"] is False
     for name, expected in receipt["files"].items():
         assert digest((path / name).read_bytes()) == expected
+
+
+@pytest.mark.parametrize("tamper", [False, True])
+def test_verifies_every_vex_shard_before_receipt(tmp_path: Path, key: bytes, tamper: bool) -> None:
+    registry = Registry()
+    original_digest = registry.descriptors[-1]["digest"]
+    extra_digest, extra_blob = registry.add_vex_shard()
+    output = tmp_path / "output"
+    if tamper:
+        registry.blobs[extra_digest] += b" "
+        with pytest.raises(fetch.EvidenceError, match="dhi_blob_digest_mismatch"):
+            execute(registry, output)
+        assert not (output / "verification-receipt.json").exists()
+        return
+
+    receipt = execute(registry, output)
+    assert [item["manifest_digest"] for item in receipt["artifacts"]["vex"]] == sorted(
+        [extra_digest, original_digest]
+    )
+    assert {path.read_bytes() for path in output.glob("vendor-vex*.intoto.json")} == {
+        registry.statements["vex"],
+        extra_blob,
+    }
+    verified = {entry[-1].split("@")[1] for entry in registry.commands if entry[0] == "cosign"}
+    assert {original_digest, extra_digest} <= verified
+
+
+@pytest.mark.parametrize(
+    ("boundary", "field"),
+    [("referrers", "referrers.manifests"), ("vex_signature", "vex.signature.json claims")],
+)
+def test_malformed_array_identifies_the_field_without_its_content(
+    tmp_path: Path, key: bytes, monkeypatch: pytest.MonkeyPatch, boundary: str, field: str
+) -> None:
+    registry = Registry()
+    original_command = registry.command
+
+    def command(args: list[str]) -> bytes:
+        if boundary == "referrers" and args[1:3] == ["artifact", "list"]:
+            return encoded({"manifests": {"data": "untrusted response content"}})
+        if (
+            boundary == "vex_signature"
+            and args[0] == "cosign"
+            and args[-1].endswith(registry.descriptors[-1]["digest"])
+        ):
+            return encoded({"data": "untrusted response content"})
+        return original_command(args)
+
+    monkeypatch.setattr(registry, "command", command)
+    output = tmp_path / "output"
+    with pytest.raises(fetch.EvidenceError) as error:
+        execute(registry, output)
+    assert str(error.value) == f"dhi_array_required ({field})"
+    assert not (output / "verification-receipt.json").exists()
 
 
 @pytest.mark.parametrize(

@@ -176,6 +176,7 @@ def run(
     values: tuple[
         dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any], str, dict[str, Any]
     ],
+    extra_vex: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     paths = []
     for index, document in enumerate(values[:4]):
@@ -184,9 +185,14 @@ def run(
         paths.append(path)
     base_path = tmp_path / "base-inventory.json"
     base_path.write_text(json.dumps(values[5]))
+    vendor_vex = [paths[1]]
+    if extra_vex is not None:
+        shard_path = tmp_path / "vex-shard.json"
+        shard_path.write_text(json.dumps(extra_vex))
+        vendor_vex.append(shard_path)
     return derive_vex(
         vendor_sbom=paths[0],
-        vendor_vex=paths[1],
+        vendor_vex=vendor_vex,
         package_inventory=paths[2],
         base_package_inventory=base_path,
         image_sbom=paths[3],
@@ -397,6 +403,51 @@ def test_self_source_debian_binary_requires_one_exact_signed_match(
         assert report["mappings"] == []
 
 
+def test_native_dhi_advisory_is_retained_without_debian_suppression(tmp_path: Path) -> None:
+    values = evidence()
+    statement = values[1]["predicate"]["statements"][0]
+    statement["vulnerability"] = {
+        "name": "DHI-ynin-dcbp-wo6z-uoou",
+        "aliases": ["CVE-2026-137992"],
+    }
+    result, report = run(tmp_path, values)
+    assert result["statements"] == []
+    assert report["mappings"] == []
+    assert report["input_sha256"]["vendor_vex"]
+
+
+@pytest.mark.parametrize(
+    ("base_mode", "final_mode", "error"),
+    [
+        ("native", "native", None),
+        ("legacy", "native", "same Debian 13 identity"),
+        ("native", "legacy", "same Debian 13 identity"),
+        ("native", "wrong-version", "native DHI"),
+        ("wrong-lineage", "native", "native DHI"),
+    ],
+)
+def test_native_dhi_requires_matching_debian_13_lineage_without_legacy_suppressions(
+    tmp_path: Path, base_mode: str, final_mode: str, error: str | None
+) -> None:
+    values = evidence()
+    native = {"id": "dhi", "versionID": "13", "idLike": ["debian"]}
+    modes = {
+        "native": native,
+        "legacy": {"id": "debian", "versionID": "13.7"},
+        "wrong-version": dict(native, versionID="12"),
+        "wrong-lineage": dict(native, idLike=["alpine"]),
+    }
+    values[2]["distro"] = modes[final_mode]
+    values[5]["distro"] = modes[base_mode]
+    if error is not None:
+        with pytest.raises(DerivationError, match=error):
+            run(tmp_path, values)
+        return
+    result, report = run(tmp_path, values)
+    assert result["statements"] == []
+    assert report["mappings"] == []
+
+
 @pytest.mark.parametrize("status", ["affected", "fixed", "under_investigation", "unknown"])
 def test_other_vendor_status_is_never_derived(tmp_path: Path, status: str) -> None:
     values = evidence()
@@ -405,12 +456,20 @@ def test_other_vendor_status_is_never_derived(tmp_path: Path, status: str) -> No
     assert result["statements"] == []
 
 
-def test_conflicting_vendor_status_does_not_select_not_affected(tmp_path: Path) -> None:
+@pytest.mark.parametrize("separate_shard", [False, True])
+def test_conflicting_vendor_status_does_not_select_not_affected(
+    tmp_path: Path, separate_shard: bool
+) -> None:
     values = evidence()
     conflict = copy.deepcopy(values[1]["predicate"]["statements"][0])
     conflict["status"] = "affected"
-    values[1]["predicate"]["statements"].append(conflict)
-    result, _ = run(tmp_path, values)
+    if separate_shard:
+        shard = copy.deepcopy(values[1])
+        shard["predicate"]["statements"] = [conflict]
+        result, _ = run(tmp_path, values, extra_vex=shard)
+    else:
+        values[1]["predicate"]["statements"].append(conflict)
+        result, _ = run(tmp_path, values)
     assert result["statements"] == []
 
 

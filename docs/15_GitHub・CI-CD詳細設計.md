@@ -383,7 +383,8 @@ PRの必須条件として固定された旧基準値や別実行との完全な
 ### SBOM・VEX・期限付きリスク受容
 
 CIとCore Releaseは、固定したDocker公式公開鍵でDHIのindexとARM64のattestation manifestを照合し、署名済みSPDX／OpenVEXを原本のまま保存する。
-SPDXはScoutでも独立に検証する。検証ツールと配布物のチェックサムは固定する。
+SPDXはScoutでも独立に検証する。OpenVEXが複数ある場合は各文書の署名と同じARM64対象を確認して原本を残し、全件を派生VEXの判定に使う。検証ツールと配布物のチェックサムは固定する。
+配列の形式エラーには検査対象のフィールドと証明文書の識別名を記録し、取得した応答内容は出力しない。
 
 提供元の `not_affected` を派生VEXに使う場合は、署名した原本から完全なバイナリPURL・版・実ファイルSHA-256による対応を確認する。
 dpkgのSource名と版がともに省略される場合は、Debian Policyに従ってPURLと整合するバイナリのPackageとVersionを使う。この場合も、署名付きSPDXの同名・同版ノードからpackage verification codeと所有ファイル全体のSHA-256が一致する唯一のノードを選ぶ。[DebianのSource規則](https://www.debian.org/doc/debian-policy/ch-controlfields.html#source)
@@ -391,7 +392,9 @@ dpkgのSource名と版がともに省略される場合は、Debian Policyに従
 同名の別版、変更されたファイル、照合に必要な情報の欠落、矛盾する判定では適用しない。Debianの `no-dsa` とtracker URLだけでは非影響の根拠にならない。
 原本、比較用inventory、完成SPDX、対応レポートと入力ハッシュを保存し、配信前に派生VEXとレポートの再計算が一致することを確認する。
 
+GrypeはDHI固有のDebian 13パッケージを公式DHIアドバイザリで検査する。通常のDebianパッケージは既存の照合を使う。
 GrypeのDBキャッシュには版・OS・UTC日付を用いる。キャッシュがあっても `db update` の成功を要求し、実スキャン、署名済みVEXの取得、ARM64での再検証を行う。
+Grypeが `ignoredMatches` を省略した場合は、抑制0件として生の検出結果を評価する。[Grypeの出力仕様](https://github.com/anchore/grype/blob/v0.122.1/grype/presenter/models/document.go#L16-L20)
 CIとCore Releaseは `docker image save` 内のconfig実体をSHA-256で測定し、配信時はECR manifestの `config.digest` と一致させる。
 ビルドで使うbytecode・時刻・ファイルなどの再現性に関わる設定はDockerfileとコンテナ検証で管理する。
 

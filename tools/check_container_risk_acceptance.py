@@ -134,7 +134,8 @@ def load_vendor_vex_suppressions(report_path: Path) -> frozenset[FindingKey]:
     """Return only suppressions that Grype explicitly attributes to verified VEX."""
 
     report = _object(_read_json(report_path, "VEX-applied Grype report"), "Grype report")
-    ignored = report.get("ignoredMatches")
+    # Grype omits the field when its ignored-match list is empty.
+    ignored = report.get("ignoredMatches", [])
     if not isinstance(ignored, list):
         raise ValueError("VEX-applied Grype report.ignoredMatches must be an array")
     suppressed: set[FindingKey] = set()

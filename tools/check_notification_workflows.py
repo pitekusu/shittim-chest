@@ -1513,7 +1513,7 @@ def _validate_dhi_vex_evidence(directory: Path) -> None:
             '"registry:dhi.io/python@$(cat "${RUNNER_TEMP}/dhi-evidence/base-digest.txt")"',
             "python -m tools.derive_dhi_vex",
             '--vendor-sbom "${RUNNER_TEMP}/dhi-evidence/vendor-spdx.intoto.json"',
-            '--vendor-vex "${RUNNER_TEMP}/dhi-evidence/vendor-vex.intoto.json"',
+            '--vendor-vex "${RUNNER_TEMP}/dhi-evidence"/vendor-vex*.intoto.json',
             '--base-package-inventory "${RUNNER_TEMP}/dhi-evidence/base.syft.json"',
             "--package-inventory",
             "--image-config-digest-file",
@@ -1533,7 +1533,7 @@ def _validate_dhi_vex_evidence(directory: Path) -> None:
             required_replay = (
                 "python -m tools.derive_dhi_vex",
                 '--vendor-sbom "${RUNNER_TEMP}/release/dhi-evidence/vendor-spdx.intoto.json"',
-                '--vendor-vex "${RUNNER_TEMP}/release/dhi-evidence/vendor-vex.intoto.json"',
+                '--vendor-vex "${RUNNER_TEMP}/release/dhi-evidence"/vendor-vex*.intoto.json',
                 '--base-package-inventory "${RUNNER_TEMP}/release/dhi-evidence/base.syft.json"',
                 '--package-inventory "${RUNNER_TEMP}/release/normal.syft.json"',
                 (
