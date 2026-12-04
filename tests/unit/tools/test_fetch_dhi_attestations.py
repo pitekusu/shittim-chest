@@ -217,6 +217,35 @@ def test_verifies_every_vex_shard_before_receipt(tmp_path: Path, key: bytes, tam
 
 
 @pytest.mark.parametrize(
+    ("boundary", "field"),
+    [("referrers", "referrers.manifests"), ("vex_signature", "vex.signature.json claims")],
+)
+def test_malformed_array_identifies_the_field_without_its_content(
+    tmp_path: Path, key: bytes, monkeypatch: pytest.MonkeyPatch, boundary: str, field: str
+) -> None:
+    registry = Registry()
+    original_command = registry.command
+
+    def command(args: list[str]) -> bytes:
+        if boundary == "referrers" and args[1:3] == ["artifact", "list"]:
+            return encoded({"manifests": {"data": "untrusted response content"}})
+        if (
+            boundary == "vex_signature"
+            and args[0] == "cosign"
+            and args[-1].endswith(registry.descriptors[-1]["digest"])
+        ):
+            return encoded({"data": "untrusted response content"})
+        return original_command(args)
+
+    monkeypatch.setattr(registry, "command", command)
+    output = tmp_path / "output"
+    with pytest.raises(fetch.EvidenceError) as error:
+        execute(registry, output)
+    assert str(error.value) == f"dhi_array_required ({field})"
+    assert not (output / "verification-receipt.json").exists()
+
+
+@pytest.mark.parametrize(
     "reference",
     [
         "file:///private",

@@ -74,8 +74,8 @@ def _object(data: object) -> dict[str, Any]:
     return cast(dict[str, Any], data)
 
 
-def _array(data: object) -> list[Any]:
-    _require(isinstance(data, list), "dhi_array_required")
+def _array(data: object, field: str) -> list[Any]:
+    _require(isinstance(data, list), f"dhi_array_required ({field})")
     return cast(list[Any], data)
 
 
@@ -122,7 +122,7 @@ def select_arm64(index: object) -> dict[str, Any]:
         value.get("mediaType") == "application/vnd.oci.image.index.v1+json",
         "dhi_index_type_invalid",
     )
-    manifests = _array(value.get("manifests"))
+    manifests = _array(value.get("manifests"), "index.manifests")
     candidates = [
         item
         for item in manifests
@@ -134,7 +134,7 @@ def select_arm64(index: object) -> dict[str, Any]:
 
 
 def matching_attestations(referrers: object, predicate_type: str) -> list[dict[str, Any]]:
-    values = _array(_object(referrers).get("manifests"))
+    values = _array(_object(referrers).get("manifests"), "referrers.manifests")
     return [
         item
         for item in values
@@ -165,7 +165,9 @@ def select_vex_attestations(referrers: object) -> list[dict[str, Any]]:
     return sorted(result, key=lambda item: item["digest"])
 
 
-def validate_statement(value: object, predicate_type: str, base_digest: str) -> dict[str, Any]:
+def validate_statement(
+    value: object, predicate_type: str, base_digest: str, *, kind: str
+) -> dict[str, Any]:
     """Bind every in-toto subject to the selected ARM64 image, retaining versions."""
     statement = _object(value)
     _require(
@@ -174,7 +176,7 @@ def validate_statement(value: object, predicate_type: str, base_digest: str) -> 
         "dhi_statement_type",
     )
     _require(statement.get("predicateType") == predicate_type, "dhi_predicate_type")
-    subjects = _array(statement.get("subject"))
+    subjects = _array(statement.get("subject"), f"{kind} statement.subject")
     _require(subjects, "dhi_subject_missing")
     for subject in subjects:
         subject = _object(subject)
@@ -246,7 +248,7 @@ def fetch_attestations(
                 "dhi.io/python@" + target,
             ]
         )
-        claims = _array(_json(signature))
+        claims = _array(_json(signature), f"{name} claims")
         _require(claims, "dhi_signature_claim_missing")
         for claim in claims:
             critical = _object(_object(claim).get("critical"))
@@ -279,7 +281,7 @@ def fetch_attestations(
             _object(artifact.get("annotations")).get("in-toto.io/predicate-type") == predicate_type,
             "dhi_manifest_predicate_mismatch",
         )
-        layers = _array(artifact.get("layers"))
+        layers = _array(artifact.get("layers"), f"{kind} manifest.layers")
         _require(len(layers) == 1, "dhi_blob_ambiguous")
         layer = _descriptor(layers[0], media_type=INTOTO_TYPE)
         save(f"{kind}.attestation.manifest.json", raw)
@@ -287,7 +289,7 @@ def fetch_attestations(
         blob = command([regctl, "artifact", "get", artifact_reference])
         _require(_digest(blob) == layer["digest"], "dhi_blob_digest_mismatch")
         _require(len(blob) == layer["size"], "dhi_blob_size_mismatch")
-        statement = validate_statement(_json(blob), predicate_type, base_digest)
+        statement = validate_statement(_json(blob), predicate_type, base_digest, kind=kind)
         save(f"vendor-{kind}.intoto.json", blob)
         if predicate_type == SPDX_TYPE:
             scout_path = output_dir / "scout-verified-spdx.intoto.json"
