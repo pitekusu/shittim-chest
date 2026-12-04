@@ -1785,11 +1785,28 @@ def _validate_ci_path_isolation(directory: Path) -> None:
     )
     if any(marker not in setup for marker in required_setup):
         raise WorkflowPolicyError("Records CI must use the pinned Records Web setup")
-    web_install = _workflow_step_block(records_web, "Install locked Records web dependencies")
+    web_install_name = "Install locked Records web dependencies"
+    web_install = _workflow_step_block(records_web, web_install_name)
     if f"{PINNED_PNPM_VERSION_CHECK}\n          vp install --frozen-lockfile" not in web_install:
         raise WorkflowPolicyError(
             "Records CI must verify the pinned pnpm version before the frozen install"
         )
+    engine_audit_name = "Audit Records web dependency engines"
+    if f"name: {engine_audit_name}" not in records_web:
+        raise WorkflowPolicyError("Records CI must report Web dependency engine compatibility")
+    engine_audit = _workflow_step_block(records_web, engine_audit_name)
+    web_check_name = "Check Records web formatting, lint, and types"
+    if (
+        "pnpm audit engines --json" not in engine_audit
+        or "${GITHUB_STEP_SUMMARY}" not in engine_audit
+        or re.search(r"(?m)^\s*(?:if|continue-on-error):", engine_audit)
+        or not (
+            records_web.index(web_install_name)
+            < records_web.index(engine_audit_name)
+            < records_web.index(web_check_name)
+        )
+    ):
+        raise WorkflowPolicyError("Records CI must report Web dependency engine compatibility")
     signature_step_name = "Verify Records web dependency signatures"
     if f"name: {signature_step_name}" not in records_web:
         raise WorkflowPolicyError("Records CI must retain the dependency signature audit")
@@ -1799,8 +1816,7 @@ def _validate_ci_path_isolation(directory: Path) -> None:
         signature_condition not in signatures
         or "run: pnpm audit signatures" not in signatures
         or "continue-on-error:" in signatures
-        or records_web.index(signature_step_name)
-        < records_web.index("Install locked Records web dependencies")
+        or records_web.index(signature_step_name) < records_web.index(web_install_name)
     ):
         raise WorkflowPolicyError("Records CI must fail closed on dependency signature errors")
     changes = _workflow_job_block(records_text, "records-changes")
@@ -1822,7 +1838,7 @@ def _validate_ci_path_isolation(directory: Path) -> None:
         marker not in dependency_classification for marker in required_dependency_inputs
     ):
         raise WorkflowPolicyError("Records CI must classify dependency signature audit inputs")
-    web_check = _workflow_step_block(records_web, "Check Records web formatting, lint, and types")
+    web_check = _workflow_step_block(records_web, web_check_name)
     if "        run: pnpm run check" not in web_check.splitlines() or re.search(
         r"(?m)^\s*(?:if|continue-on-error):", web_check
     ):

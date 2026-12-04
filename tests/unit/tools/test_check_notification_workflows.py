@@ -779,6 +779,29 @@ def test_records_dependency_signature_audit_cannot_be_bypassed(
 
 
 @pytest.mark.parametrize(
+    "before,after",
+    (
+        ("pnpm audit engines --json", "echo '[]'"),
+        (
+            "name: Audit Records web dependency engines\n",
+            "name: Audit Records web dependency engines\n        if: false\n",
+        ),
+        (
+            "name: Audit Records web dependency engines\n",
+            "name: Audit Records web dependency engines\n        continue-on-error: true\n",
+        ),
+    ),
+)
+def test_records_dependency_engine_audit_cannot_be_bypassed(
+    directory: Path, before: str, after: str
+) -> None:
+    _replace(directory / RECORDS_CI_WORKFLOW, before, after, 1)
+
+    with pytest.raises(WorkflowPolicyError, match="dependency engine compatibility"):
+        validate_notification_workflows(directory)
+
+
+@pytest.mark.parametrize(
     "changed_path,full_check,required",
     (
         ("apps/records-web/package.json", False, True),
