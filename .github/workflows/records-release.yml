@@ -25,7 +25,7 @@ env:
   SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
   SSL_CERT_DIR: /etc/ssl/certs
   AWS_REGION: ap-northeast-1
-  NODE_VERSION: "26.13.1"
+  NODE_VERSION: "26.14.0"
   PYTHON_VERSION: "3.15.2"
   UV_VERSION: "0.13.12"
   UV_LINUX_X64_SHA256: 0bc2e0afabc7791518b20545e54bc5dec8c401b4063ce4b5060133a73210f8ee
