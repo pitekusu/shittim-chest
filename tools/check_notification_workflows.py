@@ -1799,7 +1799,7 @@ def _validate_ci_path_isolation(directory: Path) -> None:
     if (
         "pnpm audit engines --json" not in engine_audit
         or "${GITHUB_STEP_SUMMARY}" not in engine_audit
-        or re.search(r"(?m)^\s*if:", engine_audit)
+        or re.search(r"(?m)^\s*(?:if|continue-on-error):", engine_audit)
         or not (
             records_web.index(web_install_name)
             < records_web.index(engine_audit_name)

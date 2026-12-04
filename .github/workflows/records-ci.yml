@@ -308,7 +308,6 @@ jobs:
           test "$(pnpm --version)" = "$(node -p 'require("./package.json").packageManager.slice("pnpm@".length)')"
           vp install --frozen-lockfile
       - name: Audit Records web dependency engines
-        continue-on-error: true
         shell: bash
         run: |
           printf '### Records Web dependency engine compatibility\n\n' >> "${GITHUB_STEP_SUMMARY}"
@@ -316,7 +315,8 @@ jobs:
           report=$(pnpm audit engines --json) || status=$?
           if ! count=$(jq -ers '
             select(length == 1) | .[0] | arrays
-            | select(all(.[]; objects | (.name | type == "string") and (.version | type == "string")))
+            | select(all(.[]; type == "object"
+              and (.name | type == "string") and (.version | type == "string")))
             | length
           ' <<< "${report}") || (( status != (count > 0) )); then
             printf 'Could not verify dependency compatibility (pnpm exit %s).\n' "${status}" | tee -a "${GITHUB_STEP_SUMMARY}"

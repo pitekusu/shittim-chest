@@ -786,9 +786,13 @@ def test_records_dependency_signature_audit_cannot_be_bypassed(
             "name: Audit Records web dependency engines\n",
             "name: Audit Records web dependency engines\n        if: false\n",
         ),
+        (
+            "name: Audit Records web dependency engines\n",
+            "name: Audit Records web dependency engines\n        continue-on-error: true\n",
+        ),
     ),
 )
-def test_records_dependency_engine_audit_reports_compatibility(
+def test_records_dependency_engine_audit_cannot_be_bypassed(
     directory: Path, before: str, after: str
 ) -> None:
     _replace(directory / RECORDS_CI_WORKFLOW, before, after, 1)

@@ -218,7 +218,7 @@ Records WebのCIとReleaseは同じ固定 `setup-vp` でNode・Vite+・pnpmを�
 `packageManager` と実行中pnpmの完全一致を確認して `vp install --frozen-lockfile` を実行する。
 キャッシュの保存はmainだけとし、検証に失敗した場合は通常の導入へ戻す。
 Records WebのCIでは凍結インストール後に `pnpm audit engines` を実行し、固定Node.jsと実行環境に対する依存の互換性をジョブサマリーに記録する。
-試行中は非互換と監査不能を区別して報告し、後続の検証を続行する。
+非互換と監査不能を区別して報告し、いずれの場合も書式・ビルド・ブラウザ試験へ進む前に不合格とする。
 パッケージ・lock・workspace設定・関係するnpm設定が変わる場合と手動全検証では `pnpm audit signatures` も実行し、署名検証失敗は不合格とする。
 
 書式・lint・型は `pnpm run check` に集約する。workspace外にある共有契約やnpm設定も検証入力であるため、通常の検証では依存キャッシュとタスク結果キャッシュを区別する。
