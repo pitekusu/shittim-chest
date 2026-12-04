@@ -392,6 +392,7 @@ dpkgのSource名と版がともに省略される場合は、Debian Policyに従
 原本、比較用inventory、完成SPDX、対応レポートと入力ハッシュを保存し、配信前に派生VEXとレポートの再計算が一致することを確認する。
 
 GrypeのDBキャッシュには版・OS・UTC日付を用いる。キャッシュがあっても `db update` の成功を要求し、実スキャン、署名済みVEXの取得、ARM64での再検証を行う。
+Grypeが `ignoredMatches` を省略した場合は、抑制0件として生の検出結果を評価する。[Grypeの出力仕様](https://github.com/anchore/grype/blob/v0.122.1/grype/presenter/models/document.go#L16-L20)
 CIとCore Releaseは `docker image save` 内のconfig実体をSHA-256で測定し、配信時はECR manifestの `config.digest` と一致させる。
 ビルドで使うbytecode・時刻・ファイルなどの再現性に関わる設定はDockerfileとコンテナ検証で管理する。
 

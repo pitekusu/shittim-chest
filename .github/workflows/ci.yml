@@ -25,9 +25,9 @@ env:
   SSL_CERT_DIR: /etc/ssl/certs
   DOCKER_BUILD_RECORD_RETENTION_DAYS: "30"
   PYTHON_VERSION: "3.15.2"
-  UV_VERSION: "0.13.10"
-  UV_LINUX_X64_SHA256: bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c
-  UV_LINUX_ARM64_SHA256: 14590f644805a6234ffe071154340669e38137f38e60aa9629690119704107d2
+  UV_VERSION: "0.13.12"
+  UV_LINUX_X64_SHA256: 0bc2e0afabc7791518b20545e54bc5dec8c401b4063ce4b5060133a73210f8ee
+  UV_LINUX_ARM64_SHA256: 33566e9a9736a658745e843cae59e9d749c46b370ec1a96394a1bbae4cfc64bc
 
 jobs:
   changes:
@@ -542,7 +542,7 @@ jobs:
         if: ${{ steps.scope.outputs.required == 'true' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "26.13.1"
+          node-version: "26.14.0"
           cache: npm
       - name: Install locked CDK dependencies
         if: ${{ steps.scope.outputs.required == 'true' }}

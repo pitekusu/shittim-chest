@@ -37,10 +37,10 @@
     },
     "regctl": {
       "archive_name": "regctl-linux-arm64",
-      "archive_sha256": "9f349bab5c407ac04f3dabf99c7c7a6b0f9e9723c23f2775380e804d02c6dbb9",
+      "archive_sha256": "e9fff169d2e659241f04d385306d1c2bf057d2e0de607367c9f7506c9787014d",
       "repository": "regclient/regclient",
       "tag_prefix": "v",
-      "version": "0.11.7"
+      "version": "0.12.0"
     },
     "docker-scout": {
       "archive_name": "docker-scout_1.30.0_linux_arm64.tar.gz",
