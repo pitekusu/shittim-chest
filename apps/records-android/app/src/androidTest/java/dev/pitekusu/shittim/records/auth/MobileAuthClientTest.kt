@@ -179,7 +179,10 @@ class MobileAuthClientTest {
         }
       }
     }
-    MobileAuthClient(engine).use { client -> failure(MobileAuthFailure.NETWORK) { client.session(token) } }
+    // The synthetic length mismatch can surface as a read failure or as an invalid response.
+    MobileAuthClient(engine).use { client ->
+      failure(MobileAuthFailure.NETWORK, MobileAuthFailure.INVALID_RESPONSE) { client.session(token) }
+    }
     assertEquals(1, attempts)
   }
 
@@ -222,13 +225,13 @@ class MobileAuthClientTest {
     }
   }
 
-  private suspend fun failure(expected: MobileAuthFailure, operation: suspend () -> Unit) {
+  private suspend fun failure(vararg expected: MobileAuthFailure, operation: suspend () -> Unit) {
     try {
       operation()
       fail("expected safe API failure")
     } catch (error: MobileAuthException) {
-      assertEquals(expected, error.failure)
-      assertEquals("mobile_auth_${expected.name.lowercase()}", error.message)
+      assertTrue("expected ${expected.joinToString(" or ")} but was ${error.failure}", error.failure in expected)
+      assertEquals("mobile_auth_${error.failure.name.lowercase()}", error.message)
       assertNull(error.cause)
       assertTrue(error.suppressed.isEmpty())
     }
