@@ -24,9 +24,9 @@ minimumReleaseAgeExclude:
 
 overrides:
   fast-uri: "4.2.4"
-  vite: "npm:@voidzero-dev/vite-plus-core@8.3.8001"
+  vite: "npm:@voidzero-dev/vite-plus-core@8.4.0"
   vitest: "5.1.2"
-  # Vite+ 1.8.0 bundles 5.1.1. Keep its exact Vitest family on the project patch.
+  # Keep Vite+, its Vitest dependencies, and the direct Vitest version aligned.
   "@vitest/browser": "5.1.2"
   "@vitest/browser-preview": "5.1.2"
   "@vitest/mocker": "5.1.2"
