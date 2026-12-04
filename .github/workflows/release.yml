@@ -673,6 +673,8 @@ jobs:
           fixable_status=0
           "${RUNNER_TEMP}/grype" "sbom:${RUNNER_TEMP}/normal.spdx.json" \
             --output "json=${RUNNER_TEMP}/normal.raw-grype.json"
+          python3 tools/report_grype_db.py "${RUNNER_TEMP}/normal.raw-grype.json" \
+            | tee -a "${GITHUB_STEP_SUMMARY}"
           "${RUNNER_TEMP}/grype" "sbom:${RUNNER_TEMP}/normal.spdx.json" \
             --vex "${RUNNER_TEMP}/normal.openvex.json" \
             --output "json=${RUNNER_TEMP}/normal.vex-grype.json"

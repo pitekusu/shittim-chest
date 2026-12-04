@@ -393,6 +393,9 @@ dpkgのSource名と版がともに省略される場合は、Debian Policyに従
 
 GrypeのDBキャッシュには版・OS・UTC日付を用いる。キャッシュがあっても `db update` の成功を要求し、実スキャン、署名済みVEXの取得、ARM64での再検証を行う。
 Grypeが `ignoredMatches` を省略した場合は、抑制0件として生の検出結果を評価する。[Grypeの出力仕様](https://github.com/anchore/grype/blob/v0.122.1/grype/presenter/models/document.go#L16-L20)
+PR CIとCore Releaseのジョブサマリーには、完成ARM64イメージの未加工GrypeレポートからDB作成時刻とDHI提供元データの取得時刻を表示する。
+時刻はそれぞれ `descriptor.db.status.built` と `descriptor.db.providers.dhi.captured` をUTCで表示し、取得できない項目は `Unavailable` と表示する。
+この表示は診断用で、署名済みVEXの検証やリスク判定には使わない。
 CIとCore Releaseは `docker image save` 内のconfig実体をSHA-256で測定し、配信時はECR manifestの `config.digest` と一致させる。
 ビルドで使うbytecode・時刻・ファイルなどの再現性に関わる設定はDockerfileとコンテナ検証で管理する。
 

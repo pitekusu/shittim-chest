@@ -43,6 +43,7 @@ RUNTIME_VALIDATION_FILES = frozenset(
         "tools/derive_dhi_vex.py",
         "tools/fetch_dhi_attestations.py",
         "tools/install_dhi_verification_tools.sh",
+        "tools/report_grype_db.py",
         "tests/unit/tools/test_derive_dhi_vex.py",
         "tests/unit/tools/test_fetch_dhi_attestations.py",
     }

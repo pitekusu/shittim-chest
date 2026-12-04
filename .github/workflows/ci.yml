@@ -1233,6 +1233,8 @@ jobs:
             "sbom:${RUNNER_TEMP}/grype-input/image/image-sbom-arm64.spdx.json" \
             --name "image-sbom-arm64" \
             --output "json=${RUNNER_TEMP}/grype-image-arm64.full.json"
+          python3 tools/report_grype_db.py "${RUNNER_TEMP}/grype-image-arm64.full.json" \
+            | tee -a "${GITHUB_STEP_SUMMARY}"
       - name: Apply verified DHI VEX for residual-risk classification
         if: ${{ steps.scope.outputs.required == 'true' }}
         env:

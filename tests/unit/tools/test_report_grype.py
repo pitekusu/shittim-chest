@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from tools.report_grype import image_inventory, summarize_report
+from tools.report_grype_db import summary
 
 
 def _match(identifier: str, severity: str, fix_state: str) -> dict[str, object]:
@@ -65,3 +66,34 @@ def test_image_inventory_counts_debian_purls() -> None:
         "packages": 2,
         "debian_packages": 1,
     }
+
+
+def test_database_summary_uses_report_metadata_and_normalizes_to_utc() -> None:
+    report = {
+        "descriptor": {
+            "timestamp": "2026-12-05T03:04:05Z",
+            "db": {
+                "status": {"built": "2026-12-04T06:21:49Z"},
+                "providers": {"dhi": {"captured": "2026-12-04T02:29:00+02:00"}},
+            },
+        },
+    }
+    assert summary(report) == (
+        "### Grype image scan database\n\n"
+        "- Grype database built: `2026-12-04T06:21:49Z`\n"
+        "- DHI provider data captured: `2026-12-04T00:29:00Z`\n"
+    )
+
+
+def test_database_summary_does_not_echo_malformed_metadata() -> None:
+    report = {
+        "descriptor": {
+            "db": {
+                "status": {"built": "2026-12-04T06:21:49Z\n### injected"},
+                "providers": [],
+            },
+        },
+    }
+    assert "- Grype database built: Unavailable\n" in summary(report)
+    assert "- DHI provider data captured: Unavailable\n" in summary(report)
+    assert "injected" not in summary(report)
