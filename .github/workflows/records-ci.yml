@@ -307,6 +307,30 @@ jobs:
         run: |
           test "$(pnpm --version)" = "$(node -p 'require("./package.json").packageManager.slice("pnpm@".length)')"
           vp install --frozen-lockfile
+      - name: Audit Records web dependency engines
+        continue-on-error: true
+        shell: bash
+        run: |
+          printf '### Records Web dependency engine compatibility\n\n' >> "${GITHUB_STEP_SUMMARY}"
+          status=0
+          report=$(pnpm audit engines --json) || status=$?
+          if ! count=$(jq -ers '
+            select(length == 1) | .[0] | arrays
+            | select(all(.[]; objects | (.name | type == "string") and (.version | type == "string")))
+            | length
+          ' <<< "${report}") || (( status != (count > 0) )); then
+            printf 'Could not verify dependency compatibility (pnpm exit %s).\n' "${status}" | tee -a "${GITHUB_STEP_SUMMARY}"
+            exit 2
+          fi
+          if (( count == 0 )); then
+            echo 'No incompatible packages found.' | tee -a "${GITHUB_STEP_SUMMARY}"
+          else
+            {
+              printf '%s incompatible package(s).\n\n' "${count}"
+              jq -r '.[] | {name, version, unsupported, wanted, current} | "    \(@json)"' <<< "${report}"
+            } | tee -a "${GITHUB_STEP_SUMMARY}"
+          fi
+          exit "${status}"
       - name: Verify Records web dependency signatures
         if: needs.records-changes.outputs.records_web_dependencies == 'true'
         run: pnpm audit signatures
