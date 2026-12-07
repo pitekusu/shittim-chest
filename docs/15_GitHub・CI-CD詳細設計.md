@@ -401,11 +401,16 @@ PR CIとCore Releaseのジョブサマリーには、完成ARM64イメージの�
 CIとCore Releaseは `docker image save` 内のconfig実体をSHA-256で測定し、配信時はECR manifestの `config.digest` と一致させる。
 ビルドで使うbytecode・時刻・ファイルなどの再現性に関わる設定はDockerfileとコンテナ検証で管理する。
 
-修正可能なHigh／Criticalは不合格。未修正リスクの承認は、該当項目、パッケージと実測config digest、根拠、期限、削除条件を `security/container-risk-acceptance.json` へ記録する。
+修正可能なHigh／Criticalは原則不合格。未修正リスクの承認は、該当項目、パッケージと実測config digest、根拠、期限、削除条件を `security/container-risk-acceptance.json` へ記録する。
 ベンダー修正済みでスキャナーDBへの反映だけが遅い場合は、公式の修正版と実イメージのSBOMを照合する。
 期限はUTCの最終有効日までで、承認日から最大90日とする。登録できるdigestはイメージ種別ごとに最大4個。
 正式修正・新しい検出・パッケージやdigestの変更・期限到達で再評価する。
 同じ系統でも別digestや別イメージへ承認は広げない。対象が解消した承認は削除する。
+
+保守者が個別承認した期限付きOpenSSL例外は、実測した完成ARM64イメージ1件のDebian 13向け検出に限る。
+CIとCore Releaseは、原本および署名付きDHI VEXの適用後に、CVE、パッケージ名、導入版、重大度High、修正状態 `fixed`、修正版を照合する。
+承認の有効期間は承認日を含むUTCで最大7日とし、別の修正可能なHighとCriticalは不合格とする。
+今回の27組の有効期限は2026年12月14日09:00（日本時間）。修正版を含むDHIベースの提供、対象の検出内容の変化、期限到達で再評価し、対象の解消後は例外を削除する。
 
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。

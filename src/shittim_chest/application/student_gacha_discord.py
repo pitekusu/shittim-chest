@@ -43,6 +43,7 @@ class DiscordStudentGachaOperation:
     is_modal: bool = False
     performer_ticket: bool = False
     performer: ParticipantSlot | None = None
+    revenge: bool = False
 
 
 class GachaInteractionOutcome(StrEnum):
@@ -58,6 +59,7 @@ class GachaInteractionResult:
     outcome: GachaInteractionOutcome
     warned_users: tuple[str, str] | None = field(default=None, repr=False)
     locked_performer: ParticipantSlot | None = None
+    locked_revenge: bool | None = None
 
 
 class _GachaInteractionStore(Protocol):
@@ -80,6 +82,7 @@ class _GachaInteractionStore(Protocol):
         at: datetime,
         performer_ticket: bool = False,
         performer: ParticipantSlot | None = None,
+        revenge: bool = False,
     ) -> bool: ...
 
 
@@ -119,6 +122,7 @@ class StudentGachaInteractions:
             return GachaInteractionResult(
                 GachaInteractionOutcome.OPEN_MODAL,
                 locked_performer=offer.performer if offer.performer_ticket else None,
+                locked_revenge=offer.locked_revenge,
             )
         if (
             _is_discord_user_id(offer.requester_id)
@@ -151,6 +155,7 @@ class StudentGachaInteractions:
             at=operation.received_at,
             performer_ticket=operation.performer_ticket,
             performer=operation.performer,
+            revenge=operation.revenge,
         )
         return GachaInteractionOutcome.ACCEPTED if accepted else GachaInteractionOutcome.UNAVAILABLE
 

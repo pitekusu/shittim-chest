@@ -21,11 +21,16 @@ from shittim_chest.adapters.dynamodb.student_gacha_activity import (
 from shittim_chest.application.ports import RepositoryConflict
 from shittim_chest.application.scale_to_zero import RuntimeState, RuntimeStatus
 from shittim_chest.application.student_gacha_models import (
+    GACHA_REVENGE_NO_CANDIDATES,
+    GACHA_REVENGE_RESULT_MISSING,
     GACHA_SEXUAL_MODERATION_BLOCKED,
     GachaExpression,
+    GachaImageFormat,
     GachaPresentation,
     StoredGachaImage,
     Student,
+    revenge_result_id,
+    student_gacha_image_key,
 )
 from shittim_chest.application.student_gacha_state import GachaJob, GachaJobKind
 from shittim_chest.domain import ParticipantSlot
@@ -817,23 +822,7 @@ async def test_performer_choice_survives_claim_replay_and_reopen(
     repository = DynamoDbStudentGachaRepository(client=dynamodb_client, table_name=dynamodb_table)
     await _start_runtime(runtime_repository)
     offer_id = "1" * 32
-    _put_debate_owner(repository, "tenth")
-    repository._transact(
-        repository._put_new(
-            {
-                "PK": f"GACHA#OFFER#{offer_id}",
-                "SK": "META",
-                "owner_key": OWNER,
-                "debate_id": "tenth",
-                "guild_id": "1",
-                "channel_id": "2",
-                "message_id": "3",
-                "state": "open",
-                "version": 0,
-                "performer_ticket": True,
-            }
-        )
-    )
+    _open_performer_ticket(repository, offer_id)
 
     async def submit(
         interaction_id: str,
@@ -870,7 +859,231 @@ async def test_performer_choice_survives_claim_replay_and_reopen(
     await repository.finish(draw, at=NOW, reopen=True)
     offer = await repository.get_offer(offer_id)
     assert offer is not None and offer.live and offer.performer == winner
+    assert offer.locked_revenge is False
     assert not await submit("6", other)
     assert await submit("7", winner)
     retry = await _claim_at(repository)
     assert retry.performer_ticket and retry.performer == winner and retry.offer_id == offer_id
+
+
+def _open_performer_ticket(repository: DynamoDbStudentGachaRepository, offer_id: str) -> None:
+    _put_debate_owner(repository, "tenth")
+    repository._transact(
+        repository._put_new(
+            {
+                "PK": f"GACHA#OFFER#{offer_id}",
+                "SK": "META",
+                "owner_key": OWNER,
+                "debate_id": "tenth",
+                "guild_id": "1",
+                "channel_id": "2",
+                "message_id": "3",
+                "state": "open",
+                "version": 0,
+                "performer_ticket": True,
+            }
+        )
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("success", [False, True])
+async def test_revenge_recovery_repeated_exclusion_and_settlement(
+    dynamodb_client: DynamoDBClient,
+    dynamodb_table: str,
+    runtime_repository: DynamoDbRuntimeStateRepository,
+    success: bool,
+) -> None:
+    repository = DynamoDbStudentGachaRepository(client=dynamodb_client, table_name=dynamodb_table)
+    await _start_runtime(runtime_repository)
+    offer_id = "a" * 32
+    _open_performer_ticket(repository, offer_id)
+    performer = ParticipantSlot.PARTICIPANT_A
+    student = Student("生徒(水着)", "トリニティ", rarity=3)
+    submission = {
+        "offer_id": offer_id,
+        "guild_id": "1",
+        "channel_id": "2",
+        "message_id": "3",
+        "requester_id": "4",
+        "interaction_id": "9",
+        "teacher_name": "先生",
+    }
+    assert not await repository.submit(
+        **submission, at=NOW, performer_ticket=False, performer=None, revenge=True
+    )
+    assert await repository.submit(
+        **submission, at=NOW, performer_ticket=True, performer=performer, revenge=True
+    )
+    assert await repository.submit(
+        **submission, at=NOW, performer_ticket=True, performer=performer, revenge=True
+    )
+    assert not await repository.submit(
+        **submission, at=NOW, performer_ticket=True, performer=performer, revenge=False
+    )
+
+    draw = await _claim_at(repository)
+    assert draw.revenge_attempt == 1 and draw.result_after_message_id == "9"
+    assert draw.after_message_id == "3"
+    await repository.finish(draw, at=NOW, park=True)
+    assert await repository.recovery_state(offer_id) == "revenge_delivery_unconfirmed"
+    assert await repository.resume_parked(offer_id, at=NOW)
+    draw = await _claim_at(repository)
+    assert draw.revenge_attempt == 1 and draw.teacher_name == "先生" and draw.failure_code is None
+    with pytest.raises(RepositoryConflict):
+        await repository.checkpoint(draw, replace(draw, student=student, paid_started=True), at=NOW)
+
+    dynamodb_client.put_item(
+        TableName=dynamodb_table,
+        Item=marshal_item(
+            {
+                "PK": "GACHA#COSTUME_EXCLUSIONS",
+                "SK": student.name,
+                "record_type": "gacha_costume_exclusion",
+            }
+        ),
+    )
+    gallery = None
+    card_id = revenge_result_id(offer_id, 2)
+    for attempt in range(1, 3 if success else 4):
+        assert draw.revenge_attempt == attempt and draw.student is None and not draw.paid_started
+        assert draw.performer is performer and draw.teacher_name == "先生"
+        assert draw.loading_message_id is None and draw.revenge_failure_message_id is None
+        if attempt > 1:
+            assert draw.result_after_message_id == str(10 + attempt - 1)
+            assert draw.expression is GachaExpression.NEUTRAL
+        paid = await repository.checkpoint(
+            draw,
+            replace(
+                draw,
+                student=student,
+                expression=GachaExpression.NEUTRAL,
+                paid_started=True,
+                loading_message_id=str(attempt + 20),
+            ),
+            at=NOW,
+        )
+        if attempt == 2 and success:
+            gallery = StoredGachaImage(
+                student_gacha_image_key(card_id, GachaImageFormat.APNG), "new", "2" * 64
+            )
+            saving = await repository.checkpoint(
+                paid, replace(paid, revenge_save_sha256=gallery.sha256), at=NOW
+            )
+            await repository.finish(saving, at=NOW, park=True)
+            assert await repository.resume_parked(offer_id, at=NOW)
+            restored = await _claim_at(repository)
+            assert restored.revenge_attempt == 2 and restored.revenge_save_sha256 == gallery.sha256
+            assert restored.paid_started and restored.student == student
+            posted = await repository.checkpoint(
+                restored, replace(restored, stored=gallery, result_message_id="31"), at=NOW
+            )
+            await repository.finish(posted, at=NOW, result_message_id="31")
+            break
+
+        failure = GACHA_SEXUAL_MODERATION_BLOCKED
+        if attempt == 2:
+            paid = await repository.checkpoint(
+                paid, replace(paid, revenge_save_sha256="2" * 64), at=NOW
+            )
+            failure = GACHA_REVENGE_RESULT_MISSING
+        failed = await repository.checkpoint(paid, replace(paid, failure_code=failure), at=NOW)
+        with pytest.raises(ValueError, match="posted"):
+            if attempt < 3:
+                await repository.advance_revenge(failed, at=NOW)
+            else:
+                await repository.finish(failed, at=NOW, revenge_failed=True)
+        posted = await repository.checkpoint(
+            failed, replace(failed, revenge_failure_message_id=str(10 + attempt)), at=NOW
+        )
+        if attempt < 3:
+            await repository.advance_revenge(posted, at=NOW)
+            with pytest.raises(RepositoryConflict):
+                await repository.advance_revenge(posted, at=NOW)
+            draw = await _claim_at(repository)
+        else:
+            await repository.finish(posted, at=NOW, revenge_failed=True)
+
+    assert await repository.excluded_costumes() == {student.name}
+    assert await repository.recovery_state(offer_id) == (
+        "redeemed" if success else "revenge_failed"
+    )
+    assert not await repository.resume_parked(offer_id, at=NOW)
+    assert not await repository.submit(
+        **{**submission, "interaction_id": "new"},
+        at=NOW,
+        performer_ticket=True,
+        performer=performer,
+        revenge=True,
+    )
+    rows = dynamodb_client.query(
+        TableName=dynamodb_table,
+        ConsistentRead=True,
+        KeyConditionExpression="PK=:guild",
+        ExpressionAttributeValues=marshal_item({":guild": "GACHA#GUILD#1"}),
+    )["Items"]
+    assert [row["stored"]["M"]["key"]["S"] for row in rows] == (
+        [] if gallery is None else [gallery.key]
+    )
+    collector = dynamodb_client.get_item(
+        TableName=dynamodb_table,
+        Key=marshal_item({"PK": f"GACHA#OFFER#{card_id}", "SK": "META"}),
+        ConsistentRead=True,
+    ).get("Item")
+    if success:
+        assert rows[0]["offer_id"]["S"] == card_id
+        assert collector is not None and collector["owner_key"]["S"] == OWNER
+        assert collector["state"]["S"] == "redeemed"
+    else:
+        assert collector is None
+
+
+@pytest.mark.asyncio
+async def test_revenge_with_no_candidates_reopens_ticket_without_locking_mode(
+    dynamodb_client: DynamoDBClient,
+    dynamodb_table: str,
+    runtime_repository: DynamoDbRuntimeStateRepository,
+) -> None:
+    repository = DynamoDbStudentGachaRepository(client=dynamodb_client, table_name=dynamodb_table)
+    await _start_runtime(runtime_repository)
+    offer_id = "a" * 32
+    _open_performer_ticket(repository, offer_id)
+    performer = ParticipantSlot.PARTICIPANT_B
+    submission = {
+        "offer_id": offer_id,
+        "guild_id": "1",
+        "channel_id": "2",
+        "message_id": "3",
+        "requester_id": "4",
+        "teacher_name": "先生",
+    }
+    assert await repository.submit(
+        **submission,
+        interaction_id="4",
+        at=NOW,
+        performer_ticket=True,
+        performer=performer,
+        revenge=True,
+    )
+    draw = await _claim_at(repository)
+    empty = await repository.checkpoint(
+        draw, replace(draw, failure_code=GACHA_REVENGE_NO_CANDIDATES, teacher_name=None), at=NOW
+    )
+    await repository.finish(empty, at=NOW, reopen=True)
+    offer = await repository.get_offer(offer_id)
+    assert offer is not None and offer.live and offer.performer is performer
+    assert offer.locked_revenge is None
+    assert await repository.submit(
+        offer_id=offer_id,
+        guild_id="1",
+        channel_id="2",
+        message_id="3",
+        requester_id="4",
+        teacher_name="先生",
+        interaction_id="5",
+        at=NOW,
+        performer_ticket=True,
+        performer=performer,
+    )
+    ordinary = await _claim_at(repository)
+    assert ordinary.revenge_attempt is None and ordinary.performer is performer

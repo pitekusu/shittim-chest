@@ -6,11 +6,15 @@ import re
 from dataclasses import dataclass, field
 from enum import StrEnum
 from unicodedata import normalize
+from uuid import NAMESPACE_URL, uuid5
 
 from shittim_chest.domain import ParticipantSlot
 
 STUDENT_GACHA_IMAGE_PREFIX = "student-gacha/results/"
 GACHA_SEXUAL_MODERATION_BLOCKED = "gacha_image_sexual_moderation_blocked"
+GACHA_REVENGE_MAX_ATTEMPTS = 3
+GACHA_REVENGE_NO_CANDIDATES = "gacha_revenge_no_candidates"
+GACHA_REVENGE_RESULT_MISSING = "gacha_revenge_result_missing"
 TEACHER_PLACEHOLDER = "{teacher}"
 STUDENT_GACHA_RARITIES = frozenset(range(5))
 GACHA_GIF_FRAME_DURATIONS = (170, 160, 170) * 4
@@ -21,6 +25,11 @@ GACHA_GIF_SIZE = (1024, 473)
 _DRAW_ID = re.compile(r"[0-9a-f]{32}")
 _IMAGE_KEY = re.compile(re.escape(STUDENT_GACHA_IMAGE_PREFIX) + r"[0-9a-f]{32}\.(?:png|gif|apng)")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def revenge_result_id(offer_id: str, attempt: int) -> str:
+    """Give each attempt its own immutable result even across lease recovery."""
+    return uuid5(NAMESPACE_URL, f"shittim-chest:student-gacha:revenge:{offer_id}:{attempt}").hex
 
 
 class GachaExpression(StrEnum):

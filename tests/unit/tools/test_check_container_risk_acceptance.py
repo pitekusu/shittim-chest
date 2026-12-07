@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from tools.check_container_risk_acceptance import (
     Finding,
     FindingKey,
+    load_findings,
     load_vendor_vex_suppressions,
     validate_acceptances,
     validate_config_digest_bindings,
@@ -21,6 +23,16 @@ OTHER_DIGEST = "sha256:" + "c" * 64
 ALTERNATE_DIGEST = "sha256:" + "d" * 64
 TODAY = dt.date(2026, 7, 22)
 FINDING = Finding(FindingKey("CVE-2026-12345", "libexample"), "High", "not-fixed")
+OPENSSL_APPROVED = dt.date(2026, 12, 7)
+OPENSSL_FINDING = Finding(
+    FindingKey("CVE-2026-107493", "openssl"),
+    "High",
+    "fixed",
+    package_type="deb",
+    namespace="debian:distro:debian:13",
+    installed_version="3.5.9-1~deb13u1+dhi2",
+    fixed_versions=("3.5.10-1~deb13u1",),
+)
 
 
 def _write_policy(
@@ -78,7 +90,7 @@ def test_current_digest_bound_acceptance_covers_residual_finding(
         image_kind="production",
         image_config_digest=DIGEST,
         today=TODAY,
-    ) == (0, 1)
+    ) == (0, 1, 0)
 
 
 @pytest.mark.parametrize("expires_on", ("2026-08-21", "2026-07-22"))
@@ -206,7 +218,7 @@ def test_acceptance_can_bind_independent_ci_and_release_digests(
         image_kind="production",
         image_config_digest=measured_digest,
         today=TODAY,
-    ) == (0, 1)
+    ) == (0, 1, 0)
 
 
 def test_config_digest_preflight_rejects_expired_policy_before_push(tmp_path: Path) -> None:
@@ -269,7 +281,7 @@ def test_full_validation_with_empty_acceptances_has_no_static_baseline(tmp_path:
         image_kind="production",
         image_config_digest=OTHER_DIGEST,
         today=TODAY,
-    ) == (0, 0)
+    ) == (0, 0, 0)
 
 
 @pytest.mark.parametrize(
@@ -352,7 +364,7 @@ def test_verified_vendor_vex_suppression_needs_no_local_acceptance(tmp_path: Pat
         image_kind="production",
         image_config_digest=DIGEST,
         today=TODAY,
-    ) == (1, 0)
+    ) == (1, 0, 0)
 
 
 @pytest.mark.parametrize("severity", ["High", "Critical"])
@@ -401,3 +413,182 @@ def test_only_explicit_vex_rules_are_recognized(tmp_path: Path) -> None:
     path.write_text(json.dumps(report), encoding="utf-8")
 
     assert load_vendor_vex_suppressions(path) == frozenset({FINDING.key})
+
+
+def _temporary_openssl(**overrides: object) -> dict[str, object]:
+    exception: dict[str, object] = {
+        "image_config_digest": DIGEST,
+        "approved_on": "2026-12-07",
+        "expires_on": "2026-12-13",
+        "owner": "security-owner",
+        "approval": "The owner approved this seven-day scope.",
+        "evidence": "Verified Debian advisory and measured raw ARM64 Grype report.",
+        "installed_version": "3.5.9-1~deb13u1+dhi2",
+        "fixed_version": "3.5.10-1~deb13u1",
+        "findings": [{"vulnerability_id": "CVE-2026-107493", "package": "openssl"}],
+    }
+    return {"temporary_openssl_exception": {**exception, **overrides}}
+
+
+@pytest.mark.parametrize("severity", ["High", "Critical"])
+def test_raw_fixable_gate_rejects_high_and_critical_even_with_vex(
+    tmp_path: Path, severity: str
+) -> None:
+    finding = replace(FINDING, severity=severity, fix_state="fixed")
+    policy = _write_policy(tmp_path / "policy.json", [])
+
+    with pytest.raises(ValueError, match="unapproved fixable High/Critical"):
+        validate_acceptances(
+            policy,
+            findings=(finding,),
+            vendor_suppressions=frozenset({finding.key}),
+            image_kind="production",
+            image_config_digest=DIGEST,
+            today=TODAY,
+        )
+
+
+@pytest.mark.parametrize(
+    "finding",
+    [replace(FINDING, fix_state="new-state"), replace(FINDING, severity="new-severity")],
+)
+def test_raw_gate_rejects_unknown_grype_values(tmp_path: Path, finding: Finding) -> None:
+    policy = _write_policy(tmp_path / "policy.json", [])
+
+    with pytest.raises(ValueError, match="unsupported Grype severity or fix state"):
+        validate_acceptances(
+            policy,
+            findings=(finding,),
+            vendor_suppressions=frozenset(),
+            image_kind="production",
+            image_config_digest=DIGEST,
+            today=TODAY,
+        )
+
+
+def test_temporary_openssl_accepts_exact_raw_match_alongside_existing_policy(
+    tmp_path: Path,
+) -> None:
+    policy = _write_policy(
+        tmp_path / "policy.json",
+        [_acceptance(approved_on="2026-12-07", expires_on="2026-12-31")],
+        extra_root=_temporary_openssl(),
+    )
+    # The package and fixed-version fields come from the raw report rather than the VEX result.
+    report = tmp_path / "raw-report.json"
+    report.write_text(
+        json.dumps(
+            {
+                "matches": [
+                    {
+                        "vulnerability": {
+                            "id": "CVE-2026-107493",
+                            "severity": "High",
+                            "namespace": "debian:distro:debian:13",
+                            "fix": {"state": "fixed", "versions": ["3.5.10-1~deb13u1"]},
+                        },
+                        "artifact": {
+                            "name": "openssl",
+                            "version": "3.5.9-1~deb13u1+dhi2",
+                            "type": "deb",
+                        },
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert load_findings(report) == (OPENSSL_FINDING,)
+
+    assert validate_acceptances(
+        policy,
+        findings=(*load_findings(report), FINDING),
+        vendor_suppressions=frozenset(),
+        image_kind="production",
+        image_config_digest=DIGEST,
+        today=dt.date(2026, 12, 13),
+    ) == (0, 1, 1)
+    assert (
+        validate_config_digest_bindings(
+            policy, image_kind="production", image_config_digest=DIGEST, today=OPENSSL_APPROVED
+        )
+        == 2
+    )
+
+
+@pytest.mark.parametrize(
+    "unapproved",
+    [
+        replace(OPENSSL_FINDING, severity="Critical"),
+        replace(OPENSSL_FINDING, package_type="python"),
+        replace(OPENSSL_FINDING, namespace="debian:distro:debian:12"),
+        replace(OPENSSL_FINDING, installed_version="3.5.9-1~deb13u1+dhi3"),
+        replace(OPENSSL_FINDING, fixed_versions=("3.5.11-1~deb13u1",)),
+        replace(OPENSSL_FINDING, fixed_versions=()),
+        replace(OPENSSL_FINDING, key=FindingKey("CVE-2026-107494", "openssl")),
+        replace(OPENSSL_FINDING, key=FindingKey("CVE-2026-107493", "libssl3t64")),
+    ],
+)
+def test_openssl_scope_cannot_hide_an_unapproved_raw_match(
+    tmp_path: Path, unapproved: Finding
+) -> None:
+    policy = _write_policy(tmp_path / "policy.json", [], extra_root=_temporary_openssl())
+
+    with pytest.raises(ValueError, match="unapproved fixable High/Critical"):
+        validate_acceptances(
+            policy,
+            findings=(OPENSSL_FINDING, unapproved),
+            vendor_suppressions=frozenset({unapproved.key}),
+            image_kind="production",
+            image_config_digest=DIGEST,
+            today=OPENSSL_APPROVED,
+        )
+
+
+def test_openssl_temporary_record_rejects_a_stale_finding(tmp_path: Path) -> None:
+    policy = _write_policy(tmp_path / "policy.json", [], extra_root=_temporary_openssl())
+
+    with pytest.raises(ValueError, match="temporary OpenSSL findings are stale"):
+        validate_acceptances(
+            policy,
+            findings=(),
+            vendor_suppressions=frozenset(),
+            image_kind="production",
+            image_config_digest=DIGEST,
+            today=OPENSSL_APPROVED,
+        )
+
+
+@pytest.mark.parametrize(
+    ("overrides", "digest", "today", "message"),
+    [
+        ({}, OTHER_DIGEST, OPENSSL_APPROVED, "digest does not match"),
+        ({}, DIGEST, dt.date(2026, 12, 14), "expired"),
+        ({}, DIGEST, dt.date(2026, 12, 6), "approval date is in the future"),
+        ({"expires_on": "2026-12-14"}, DIGEST, OPENSSL_APPROVED, "within 7 inclusive UTC days"),
+        ({"installed_version": "3.5.9"}, DIGEST, OPENSSL_APPROVED, "versions are outside"),
+        ({"fixed_version": "3.5.11"}, DIGEST, OPENSSL_APPROVED, "versions are outside"),
+        ({"findings": []}, DIGEST, OPENSSL_APPROVED, "non-empty array"),
+        (
+            {"findings": [{"vulnerability_id": "*", "package": "openssl"}]},
+            DIGEST,
+            OPENSSL_APPROVED,
+            "outside the approved OpenSSL scope",
+        ),
+        (
+            {"findings": [{"vulnerability_id": "CVE-2026-107493", "package": "openssl"}] * 2},
+            DIGEST,
+            OPENSSL_APPROVED,
+            "duplicate OpenSSL finding",
+        ),
+    ],
+)
+def test_openssl_preflight_enforces_the_approval_boundary(
+    tmp_path: Path, overrides: dict[str, object], digest: str, today: dt.date, message: str
+) -> None:
+    policy = _write_policy(tmp_path / "policy.json", [], extra_root=_temporary_openssl(**overrides))
+
+    with pytest.raises(ValueError, match=message):
+        validate_config_digest_bindings(
+            policy, image_kind="production", image_config_digest=digest, today=today
+        )

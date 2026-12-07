@@ -30,11 +30,18 @@ def test_list_parked_traverses_an_empty_page_and_hides_scan_keys(
     expected = {
         "TableName": "test-table",
         "ConsistentRead": True,
-        "FilterExpression": "begins_with(PK, :prefix) AND SK=:meta AND #state=:parked",
+        "FilterExpression": (
+            "begins_with(PK, :prefix) AND SK=:meta AND #state IN (:parked, :revenge_parked)"
+        ),
         "ProjectionExpression": "PK, parked_at",
         "ExpressionAttributeNames": {"#state": "state"},
         "ExpressionAttributeValues": marshal_item(
-            {":prefix": "GACHA#OFFER#", ":meta": "META", ":parked": "delivery_unconfirmed"}
+            {
+                ":prefix": "GACHA#OFFER#",
+                ":meta": "META",
+                ":parked": "delivery_unconfirmed",
+                ":revenge_parked": "revenge_delivery_unconfirmed",
+            }
         ),
         "Limit": 250,
     }

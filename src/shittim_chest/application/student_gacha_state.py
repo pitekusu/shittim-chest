@@ -33,6 +33,7 @@ class GachaOffer:
     live: bool = True
     performer_ticket: bool = False
     performer: ParticipantSlot | None = None
+    locked_revenge: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,3 +69,6 @@ class GachaJob:
     claim_expires_at: datetime | None = None
     performer_ticket: bool = False
     promoted: bool = False
+    revenge_attempt: int | None = None
+    revenge_save_sha256: str | None = None
+    revenge_failure_message_id: str | None = field(default=None, repr=False)

@@ -58,6 +58,58 @@
           "owner": { "type": "string", "minLength": 1 }
         }
       }
+    },
+    "temporary_openssl_exception": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "image_config_digest",
+        "approved_on",
+        "expires_on",
+        "owner",
+        "approval",
+        "evidence",
+        "installed_version",
+        "fixed_version",
+        "findings"
+      ],
+      "properties": {
+        "image_config_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "approved_on": { "type": "string", "format": "date" },
+        "expires_on": { "type": "string", "format": "date" },
+        "owner": { "type": "string", "minLength": 1 },
+        "approval": { "type": "string", "minLength": 10 },
+        "evidence": { "type": "string", "minLength": 10 },
+        "installed_version": { "const": "3.5.9-1~deb13u1+dhi2" },
+        "fixed_version": { "const": "3.5.10-1~deb13u1" },
+        "findings": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 27,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["vulnerability_id", "package"],
+            "properties": {
+              "vulnerability_id": {
+                "enum": [
+                  "CVE-2026-107493",
+                  "CVE-2026-107494",
+                  "CVE-2026-107496",
+                  "CVE-2026-121482",
+                  "CVE-2026-124709",
+                  "CVE-2026-84786",
+                  "CVE-2026-88823",
+                  "CVE-2026-95691",
+                  "CVE-2026-95692"
+                ]
+              },
+              "package": { "enum": ["libssl3t64", "openssl", "openssl-provider-legacy"] }
+            }
+          }
+        }
+      }
     }
   }
 }

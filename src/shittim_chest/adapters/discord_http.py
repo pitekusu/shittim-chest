@@ -51,7 +51,9 @@ _MODAL_SUBMIT = 5
 _LABEL_COMPONENT = 18
 _TEXT_INPUT_COMPONENT = 4
 _STRING_SELECT_COMPONENT = 3
+_TEXT_DISPLAY_COMPONENT = 10
 _FILE_UPLOAD_COMPONENT = 19
+_CHECKBOX_COMPONENT = 23
 _FOLLOW_UP_IMAGES_FIELD = "follow_up_images"
 _FOLLOW_UP_IMAGE_LIMITS = (
     f"JPEG・PNG・静止WebP、1枚{MAX_IMAGE_BYTES // (1024 * 1024)} MiBまで、"
@@ -66,6 +68,12 @@ STUDENT_GACHA_TICKET_BUTTON_PREFIX = "shittim:gacha:v1:ticket:"
 STUDENT_GACHA_TICKET_MODAL_PREFIX = "shittim:gacha:v1:ticket-form:"
 _STUDENT_GACHA_TEACHER_FIELD = "teacher_name"
 _STUDENT_GACHA_PERFORMER_FIELD = "performer"
+_STUDENT_GACHA_REVENGE_FIELD = "revenge"
+_STUDENT_GACHA_REVENGE_HELP = (
+    "エッチ判定になったキャラクターにリベンジできます。"
+    "このガチャに限り、排出確率は★に関係なく同一です。"
+    "ガチャは最大３回試行され、３回とも失敗した場合は**ガチャ失敗**となります"
+)
 _STUDENT_GACHA_PERFORMER_LABELS = {
     ParticipantSlot.PARTICIPANT_A: "アロナ",
     ParticipantSlot.PARTICIPANT_B: "プラナ",
@@ -535,16 +543,19 @@ def _parse_student_gacha(
         raise DiscordHttpPayloadError
     teacher_name = None
     performer = None
+    revenge = False
     if is_modal:
         if STUDENT_GACHA_OFFER_ID.fullmatch(binding) is None:
             raise DiscordHttpPayloadError
         offer_id = binding
         components = _sequence(data.get("components"))
-        if len(components) != (2 if performer_ticket else 1):
+        if len(components) not in ((2, 3, 4) if performer_ticket else (1,)):
             raise DiscordHttpPayloadError
-        teacher_name = _parse_teacher_name(components[-1])
+        teacher_name = _parse_teacher_name(components[1 if performer_ticket else 0])
         if performer_ticket:
             performer = _parse_gacha_performer(components[0])
+            if len(components) > 2:
+                revenge = _parse_gacha_revenge(components[2:])
     else:
         button = STUDENT_GACHA_OFFER_BUTTON.fullmatch(binding)
         if _integer(data.get("component_type")) != _BUTTON_COMPONENT or button is None:
@@ -572,6 +583,7 @@ def _parse_student_gacha(
         is_modal=is_modal,
         performer_ticket=performer_ticket,
         performer=performer,
+        revenge=revenge,
     )
 
 
@@ -598,6 +610,25 @@ def _parse_gacha_performer(component: object) -> ParticipantSlot:
         return ParticipantSlot(_text(values[0]))
     except ValueError:
         raise DiscordHttpPayloadError from None
+
+
+def _parse_gacha_revenge(components: tuple[object, ...]) -> bool:
+    checkbox = _parse_modal_label(components[0])
+    value = checkbox.get("value")
+    if (
+        _integer(checkbox.get("type")) != _CHECKBOX_COMPONENT
+        or checkbox.get("custom_id") != _STUDENT_GACHA_REVENGE_FIELD
+        or not isinstance(value, bool)
+    ):
+        raise DiscordHttpPayloadError
+    if len(components) == 2:
+        explanation = _mapping(components[1])
+        if (
+            _integer(explanation.get("type")) != _TEXT_DISPLAY_COMPONENT
+            or _integer(explanation.get("id")) < 1
+        ):
+            raise DiscordHttpPayloadError
+    return value
 
 
 def _parse_modal_label(raw_label: object) -> Mapping[str, object]:
@@ -666,6 +697,7 @@ def student_gacha_modal_response(
     *,
     performer_ticket: bool = False,
     locked_performer: ParticipantSlot | None = None,
+    locked_revenge: bool | None = None,
 ) -> ApiGatewayV2Response:
     """Open the modal directly in the button interaction's initial response."""
 
@@ -705,6 +737,19 @@ def student_gacha_modal_response(
                 },
             },
         )
+        revenge: dict[str, object] = {
+            "type": _LABEL_COMPONENT,
+            "label": "リベンジガチャ",
+            "component": {
+                "type": _CHECKBOX_COMPONENT,
+                "custom_id": _STUDENT_GACHA_REVENGE_FIELD,
+                "default": locked_revenge is True,
+            },
+        }
+        if locked_revenge is not None:
+            revenge["description"] = "最初に選んだ設定で再開します。"
+        components.append(revenge)
+        components.append({"type": _TEXT_DISPLAY_COMPONENT, "content": _STUDENT_GACHA_REVENGE_HELP})
     prefix = STUDENT_GACHA_TICKET_MODAL_PREFIX if performer_ticket else STUDENT_GACHA_MODAL_PREFIX
     return _json_response(
         200,
@@ -729,6 +774,7 @@ def student_gacha_response(
             operation.offer_id,
             performer_ticket=operation.performer_ticket,
             locked_performer=result.locked_performer,
+            locked_revenge=result.locked_revenge,
         )
     if result.warned_users is not None:
         owner, clicker = result.warned_users
@@ -746,7 +792,11 @@ def student_gacha_response(
             },
         )
     content = {
-        GachaInteractionOutcome.ACCEPTED: "✅ 生徒募集を受け付けました!",
+        GachaInteractionOutcome.ACCEPTED: (
+            "✅ リベンジガチャを受け付けました!"
+            if operation.revenge
+            else "✅ 生徒募集を受け付けました!"
+        ),
         GachaInteractionOutcome.UNAVAILABLE: (
             "この募集ボタンは利用できません。最新の案内をご確認ください。"
         ),

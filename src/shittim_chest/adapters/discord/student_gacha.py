@@ -33,7 +33,11 @@ from shittim_chest.adapters.discord_http import (
 )
 from shittim_chest.application.discord import DiscordBotSlot, DiscordRuntimeConfig
 from shittim_chest.application.student_gacha_discord import GachaDeliveryFailure
-from shittim_chest.application.student_gacha_models import GachaGenerationFailure, GachaImageFormat
+from shittim_chest.application.student_gacha_models import (
+    GACHA_REVENGE_MAX_ATTEMPTS,
+    GachaGenerationFailure,
+    GachaImageFormat,
+)
 
 _LOADING_TEXT = "⏳ 生徒を募集しています!"
 _GALLERY_NOTICE = (
@@ -132,6 +136,7 @@ class DiscordStudentGacha:
         publication_id: str,
         after_message_id: str | None,
         content: bytes,
+        revenge_attempt: int | None = None,
     ) -> str:
         delivery_id = f"{publication_id}:loading"
         return await self._send(
@@ -139,7 +144,7 @@ class DiscordStudentGacha:
             channel_id,
             delivery_id,
             after_message_id,
-            _loading_publication(delivery_id, content),
+            _loading_publication(delivery_id, content, revenge_attempt=revenge_attempt),
         )
 
     async def find_loading(
@@ -150,11 +155,12 @@ class DiscordStudentGacha:
         publication_id: str,
         after_message_id: str | None,
         content: bytes,
+        revenge_attempt: int | None = None,
     ) -> str | None:
         """Reconcile an unresolved loading message without publishing one."""
 
         delivery_id = f"{publication_id}:loading"
-        publication = _loading_publication(delivery_id, content)
+        publication = _loading_publication(delivery_id, content, revenge_attempt=revenge_attempt)
         async with _delivery_boundary():
             channel = await self._channel(guild_id, channel_id, send_messages=False)
             anchor = None if after_message_id is None else discord.Object(id=int(after_message_id))
@@ -170,6 +176,7 @@ class DiscordStudentGacha:
         after_message_id: str | None,
         content: bytes,
         image_format: GachaImageFormat,
+        revenge_attempt: int | None = None,
     ) -> str:
         delivery_id = f"{publication_id}:result"
         # The saved source identifies the publication across encoder upgrades and retries.
@@ -189,7 +196,9 @@ class DiscordStudentGacha:
             delivery_id,
             after_message_id,
             _Publication(
-                "✨ 生徒募集の結果です!",
+                "✨ 生徒募集の結果です!"
+                if revenge_attempt is None
+                else f"✨ リベンジ成功! ({_revenge_attempt_label(revenge_attempt)})",
                 f"student-{_nonce(delivery_id)}-{digest_prefix}.{extension}",
                 content_type,
                 content,
@@ -217,6 +226,55 @@ class DiscordStudentGacha:
                 f"moderation-{_nonce(delivery_id)}-{digest_prefix}.png",
                 GachaImageFormat.PNG.content_type,
                 content,
+            ),
+        )
+
+    async def send_revenge_failure(
+        self,
+        *,
+        guild_id: str,
+        channel_id: str,
+        publication_id: str,
+        after_message_id: str | None,
+        content: bytes,
+        attempt: int,
+    ) -> str:
+        delivery_id = f"{publication_id}:revenge-failure"
+        label = _revenge_attempt_label(attempt)
+        next_step = (
+            "**ガチャ失敗**です。"
+            if attempt == GACHA_REVENGE_MAX_ATTEMPTS
+            else "次の試行へ進みます。"
+        )
+        return await self._send(
+            guild_id,
+            channel_id,
+            delivery_id,
+            after_message_id,
+            _Publication(
+                f"リベンジガチャ ({label}) の生成に失敗しました。{next_step}",
+                f"moderation-{_nonce(delivery_id)}.png",
+                GachaImageFormat.PNG.content_type,
+                content,
+            ),
+        )
+
+    async def send_revenge_no_candidates(
+        self,
+        *,
+        guild_id: str,
+        channel_id: str,
+        publication_id: str,
+        after_message_id: str | None,
+    ) -> str:
+        return await self._send(
+            guild_id,
+            channel_id,
+            f"{publication_id}:revenge-no-candidates",
+            after_message_id,
+            _Publication(
+                "リベンジガチャの対象となる衣装が見つかりませんでした。"
+                "同じチケットを「キャラ確定生徒募集」から使えます。"
             ),
         )
 
@@ -284,14 +342,21 @@ class DiscordStudentGacha:
                 if error.code != _UNKNOWN_MESSAGE:
                     raise DiscordUnavailable from None
 
-    async def delete_loading(self, *, guild_id: str, channel_id: str, message_id: str) -> None:
+    async def delete_loading(
+        self,
+        *,
+        guild_id: str,
+        channel_id: str,
+        message_id: str,
+        revenge_attempt: int | None = None,
+    ) -> None:
         async with _delivery_boundary():
             channel = await self._channel(guild_id, channel_id)
             try:
                 message = await channel.fetch_message(int(message_id))
                 self._require_message_target(message, channel)
                 if (
-                    message.content != _LOADING_TEXT
+                    message.content != _loading_text(revenge_attempt)
                     or len(message.attachments) != 1
                     or _LOADING_FILENAME.fullmatch(message.attachments[0].filename) is None
                 ):
@@ -527,10 +592,26 @@ def _nonce(publication_id: str) -> str:
     return base64.urlsafe_b64encode(digest[:16]).decode().rstrip("=")
 
 
-def _loading_publication(delivery_id: str, content: bytes) -> _Publication:
+def _revenge_attempt_label(attempt: int) -> str:
+    if not 1 <= attempt <= GACHA_REVENGE_MAX_ATTEMPTS:
+        raise ValueError("student gacha revenge attempt is outside its bounds")
+    return f"{attempt}/{GACHA_REVENGE_MAX_ATTEMPTS}回目"
+
+
+def _loading_text(revenge_attempt: int | None) -> str:
+    if revenge_attempt is None:
+        return _LOADING_TEXT
+    return f"⏳ リベンジガチャを生成中 ({_revenge_attempt_label(revenge_attempt)})"
+
+
+def _loading_publication(
+    delivery_id: str, content: bytes, *, revenge_attempt: int | None
+) -> _Publication:
     if not content or len(content) > _MAX_ATTACHMENT_BYTES:
         raise GachaDeliveryFailure(retryable=False)
-    return _Publication(_LOADING_TEXT, f"show-{_nonce(delivery_id)}.gif", "image/gif", content)
+    return _Publication(
+        _loading_text(revenge_attempt), f"show-{_nonce(delivery_id)}.gif", "image/gif", content
+    )
 
 
 def _marker_embed(marker: str) -> discord.Embed:

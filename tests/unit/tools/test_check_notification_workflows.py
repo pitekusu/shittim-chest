@@ -2269,12 +2269,32 @@ def test_release_keeps_the_saved_local_image_bound_to_the_pushed_tag(directory: 
         validate_notification_workflows(directory)
 
 
-def test_release_gates_the_rebuilt_image_on_fixable_high_findings(
-    directory: Path,
+@pytest.mark.parametrize(
+    ("workflow", "raw_report"),
+    [
+        ("ci.yml", "grype-image-arm64.full.json"),
+        (RELEASE_WORKFLOW, "normal.raw-grype.json"),
+        (RELEASE_WORKFLOW, "release/normal.raw-grype.json"),
+    ],
+)
+def test_container_risk_gate_requires_the_unfiltered_image_report(
+    directory: Path, workflow: str, raw_report: str
 ) -> None:
-    _replace(directory / RELEASE_WORKFLOW, "            --only-fixed \\\n", "", 1)
+    _replace(
+        directory / workflow,
+        f'--raw-report "${{RUNNER_TEMP}}/{raw_report}"',
+        f'--raw-report "${{RUNNER_TEMP}}/{raw_report}.filtered"',
+        1,
+    )
 
     with pytest.raises(WorkflowPolicyError, match="fixable High/Critical"):
+        validate_notification_workflows(directory)
+
+
+def test_ci_keeps_the_independent_source_sbom_gate(directory: Path) -> None:
+    _replace(directory / "ci.yml", "--fail-on high || status=$?", "--fail-on critical", 1)
+
+    with pytest.raises(WorkflowPolicyError, match="independent fixable source SBOM gate"):
         validate_notification_workflows(directory)
 
 

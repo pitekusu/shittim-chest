@@ -20,7 +20,41 @@ VULNERABILITY_PATTERN: Final = re.compile(
     r"^(?:CVE-[0-9]{4}-[0-9]{4,}|GHSA-[23456789cfghjmpqrvwx]{4}(?:-[23456789cfghjmpqrvwx]{4}){2})$"
 )
 TRACKED_SEVERITIES: Final = frozenset({"Critical", "High"})
+GRYPE_SEVERITIES: Final = TRACKED_SEVERITIES | {"Unknown", "Negligible", "Low", "Medium"}
 UNFIXED_STATES: Final = frozenset({"", "unknown", "not-fixed", "wont-fix"})
+GRYPE_FIX_STATES: Final = UNFIXED_STATES | {"fixed"}
+TEMPORARY_OPENSSL_EXCEPTION: Final = "temporary_openssl_exception"
+OPENSSL_NAMESPACE: Final = "debian:distro:debian:13"
+OPENSSL_INSTALLED_VERSION: Final = "3.5.9-1~deb13u1+dhi2"
+OPENSSL_FIXED_VERSION: Final = "3.5.10-1~deb13u1"
+OPENSSL_PACKAGES: Final = frozenset({"libssl3t64", "openssl", "openssl-provider-legacy"})
+OPENSSL_CVES: Final = frozenset(
+    {
+        "CVE-2026-107493",
+        "CVE-2026-107494",
+        "CVE-2026-107496",
+        "CVE-2026-121482",
+        "CVE-2026-124709",
+        "CVE-2026-84786",
+        "CVE-2026-88823",
+        "CVE-2026-95691",
+        "CVE-2026-95692",
+    }
+)
+OPENSSL_EXCEPTION_FIELDS: Final = frozenset(
+    {
+        "image_config_digest",
+        "approved_on",
+        "expires_on",
+        "owner",
+        "approval",
+        "evidence",
+        "installed_version",
+        "fixed_version",
+        "findings",
+    }
+)
+OPENSSL_MAX_INCLUSIVE_DAYS: Final = 7
 VENDOR_VEX_STATUS: Final = "not_affected"
 REQUIRED_ACCEPTANCE_FIELDS: Final = frozenset(
     {
@@ -66,6 +100,10 @@ class Finding:
     key: FindingKey
     severity: str
     fix_state: str
+    package_type: str | None = None
+    namespace: str | None = None
+    installed_version: str | None = None
+    fixed_versions: tuple[str, ...] = ()
 
 
 def _pairs_without_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -102,6 +140,16 @@ def _string(data: dict[str, object], field: str, label: str) -> str:
     return value
 
 
+def _optional_string(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _fixed_versions(value: object) -> tuple[str, ...]:
+    if not isinstance(value, list) or not all(isinstance(item, str) and item for item in value):
+        return ()
+    return tuple(cast(list[str], value))
+
+
 def _finding(value: object, label: str) -> Finding:
     match = _object(value, label)
     vulnerability = _object(match.get("vulnerability"), f"{label}.vulnerability")
@@ -114,6 +162,10 @@ def _finding(value: object, label: str) -> Finding:
         ),
         severity=_string(vulnerability, "severity", f"{label}.vulnerability"),
         fix_state=cast(str, fix.get("state", "")),
+        package_type=_optional_string(artifact.get("type")),
+        namespace=_optional_string(vulnerability.get("namespace")),
+        installed_version=_optional_string(artifact.get("version")),
+        fixed_versions=_fixed_versions(fix.get("versions")),
     )
     if not isinstance(finding.fix_state, str):
         raise ValueError(f"{label}.vulnerability.fix.state must be a string")
@@ -167,16 +219,73 @@ def _validate_image_scope(image_kind: str, image_config_digest: str) -> None:
         raise ValueError("image config digest must be sha256:<64 lowercase hex>")
 
 
-def _load_policy(policy_path: Path) -> list[object]:
+def _load_policy(policy_path: Path) -> tuple[list[object], dict[str, object] | None]:
     root = _object(_read_json(policy_path, "risk acceptance policy"), "risk policy")
-    if set(root) != REQUIRED_POLICY_FIELDS:
+    if (
+        not REQUIRED_POLICY_FIELDS
+        <= root.keys()
+        <= REQUIRED_POLICY_FIELDS | {TEMPORARY_OPENSSL_EXCEPTION}
+    ):
         raise ValueError("risk acceptance policy has unexpected root fields")
     if root["schema_version"] != 6 or root["maximum_validity_days"] != 90:
         raise ValueError("risk acceptance policy version or maximum validity is unsupported")
     raw_acceptances = root["acceptances"]
     if not isinstance(raw_acceptances, list):
         raise ValueError("acceptances must be an array")
-    return cast(list[object], raw_acceptances)
+    exception = (
+        _object(root[TEMPORARY_OPENSSL_EXCEPTION], TEMPORARY_OPENSSL_EXCEPTION)
+        if TEMPORARY_OPENSSL_EXCEPTION in root
+        else None
+    )
+    return cast(list[object], raw_acceptances), exception
+
+
+def _temporary_openssl_scope(
+    declared: dict[str, object] | None, *, image_config_digest: str, today: dt.date
+) -> frozenset[FindingKey]:
+    if declared is None:
+        return frozenset()
+    label = TEMPORARY_OPENSSL_EXCEPTION
+    if declared.keys() != OPENSSL_EXCEPTION_FIELDS:
+        raise ValueError(f"{label} fields are invalid")
+    if declared["image_config_digest"] != image_config_digest:
+        raise ValueError(f"{label} config digest does not match the tested image")
+    if (
+        declared["installed_version"] != OPENSSL_INSTALLED_VERSION
+        or declared["fixed_version"] != OPENSSL_FIXED_VERSION
+    ):
+        raise ValueError(f"{label} package versions are outside the approved scope")
+    for field in ("approval", "evidence"):
+        if len(_string(declared, field, label).strip()) < 10:
+            raise ValueError(f"{label}.{field} requires concrete evidence")
+    if not _string(declared, "owner", label).strip():
+        raise ValueError(f"{label}.owner is invalid")
+    approved = _parse_date(_string(declared, "approved_on", label), f"{label}.approved_on")
+    expires = _parse_date(_string(declared, "expires_on", label), f"{label}.expires_on")
+    if approved > today:
+        raise ValueError(f"{label} approval date is in the future")
+    if expires < today:
+        raise ValueError(f"{label} is expired")
+    if not 0 <= (expires - approved).days < OPENSSL_MAX_INCLUSIVE_DAYS:
+        raise ValueError(f"{label} must expire within 7 inclusive UTC days of approval")
+    entries = declared["findings"]
+    if not isinstance(entries, list) or not entries:
+        raise ValueError(f"{label}.findings must be a non-empty array")
+    approved_findings: set[FindingKey] = set()
+    for index, raw_entry in enumerate(entries):
+        entry_label = f"{label}.findings[{index}]"
+        entry = _object(raw_entry, entry_label)
+        if entry.keys() != {"vulnerability_id", "package"}:
+            raise ValueError(f"{entry_label} fields are invalid")
+        cve = _string(entry, "vulnerability_id", entry_label)
+        package = _string(entry, "package", entry_label)
+        if cve not in OPENSSL_CVES or package not in OPENSSL_PACKAGES:
+            raise ValueError(f"{entry_label} is outside the approved OpenSSL scope")
+        key = FindingKey(cve, package)
+        if key in approved_findings:
+            raise ValueError(f"{entry_label} is a duplicate OpenSSL finding")
+        approved_findings.add(key)
+    return frozenset(approved_findings)
 
 
 def _acceptance_record(value: object, label: str) -> dict[str, object]:
@@ -259,15 +368,59 @@ def _register_acceptance_scopes(
         seen.add(scoped_key)
 
 
+def _format_finding_keys(findings: set[FindingKey]) -> str:
+    return ", ".join(
+        f"{finding.vulnerability_id}/{finding.package}" for finding in sorted(findings)
+    )
+
+
+def _validate_fixable_findings(
+    findings: tuple[Finding, ...], temporary_scope: frozenset[FindingKey]
+) -> int:
+    """Apply the image's fixable severity gate to raw matches before any VEX."""
+
+    matched: set[FindingKey] = set()
+    blocked: set[FindingKey] = set()
+    for finding in findings:
+        if finding.severity not in GRYPE_SEVERITIES or finding.fix_state not in GRYPE_FIX_STATES:
+            rendered = _format_finding_keys({finding.key})
+            raise ValueError(f"unsupported Grype severity or fix state for {rendered}")
+        if finding.severity not in TRACKED_SEVERITIES or finding.fix_state != "fixed":
+            continue
+        if (
+            finding.key in temporary_scope
+            and finding.severity == "High"
+            and finding.package_type == "deb"
+            and finding.namespace == OPENSSL_NAMESPACE
+            and finding.installed_version == OPENSSL_INSTALLED_VERSION
+            and finding.fixed_versions == (OPENSSL_FIXED_VERSION,)
+        ):
+            matched.add(finding.key)
+        else:
+            blocked.add(finding.key)
+    if blocked:
+        raise ValueError(
+            f"unapproved fixable High/Critical findings: {_format_finding_keys(blocked)}"
+        )
+    if stale := temporary_scope - matched:
+        raise ValueError(
+            f"temporary OpenSSL findings are stale: {_format_finding_keys(set(stale))}"
+        )
+    return len(matched)
+
+
 def validate_config_digest_bindings(
     policy_path: Path, *, image_kind: str, image_config_digest: str, today: dt.date
 ) -> int:
     """Fail before push on stale acceptance metadata or a changed scoped image."""
 
     _validate_image_scope(image_kind, image_config_digest)
-    raw_acceptances = _load_policy(policy_path)
-    bound = 0
-    seen: set[tuple[str, FindingKey]] = set()
+    raw_acceptances, temporary_openssl = _load_policy(policy_path)
+    temporary_scope = _temporary_openssl_scope(
+        temporary_openssl, image_config_digest=image_config_digest, today=today
+    )
+    bound = len(temporary_scope)
+    seen = {(image_kind, key) for key in temporary_scope}
     for index, value in enumerate(raw_acceptances):
         label = f"acceptances[{index}]"
         key, config_digests = _validated_acceptance(value, label, today)
@@ -289,11 +442,15 @@ def validate_acceptances(
     image_kind: str,
     image_config_digest: str,
     today: dt.date,
-) -> tuple[int, int]:
-    """Validate records and require coverage for every unfixable High/Critical."""
+) -> tuple[int, int, int]:
+    """Validate raw fixable findings, then the VEX and unfixable risk records."""
 
     _validate_image_scope(image_kind, image_config_digest)
-    raw_acceptances = _load_policy(policy_path)
+    raw_acceptances, temporary_openssl = _load_policy(policy_path)
+    temporary_scope = _temporary_openssl_scope(
+        temporary_openssl, image_config_digest=image_config_digest, today=today
+    )
+    temporary_count = _validate_fixable_findings(findings, temporary_scope)
 
     tracked = {
         finding.key
@@ -301,7 +458,7 @@ def validate_acceptances(
         if finding.severity in TRACKED_SEVERITIES and finding.fix_state in UNFIXED_STATES
     }
     active: set[FindingKey] = set()
-    seen: set[tuple[str, FindingKey]] = set()
+    seen = {(image_kind, key) for key in temporary_scope}
     for index, value in enumerate(raw_acceptances):
         label = f"acceptances[{index}]"
         key, config_digests = _validated_acceptance(value, label, today)
@@ -324,7 +481,7 @@ def validate_acceptances(
     if stale:
         rendered = ", ".join(f"{item.vulnerability_id}/{item.package}" for item in sorted(stale))
         raise ValueError(f"risk acceptances are stale or superseded by vendor VEX: {rendered}")
-    return len(vendor_suppressions & tracked), len(active)
+    return len(vendor_suppressions & tracked), len(active), temporary_count
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -356,7 +513,7 @@ def main() -> int:
             return 0
         if args.raw_report is None or args.vex_report is None:
             raise ValueError("raw and VEX reports are required unless config-digest-only is set")
-        vendor_count, accepted_count = validate_acceptances(
+        vendor_count, accepted_count, temporary_count = validate_acceptances(
             args.policy,
             findings=load_findings(args.raw_report),
             vendor_suppressions=load_vendor_vex_suppressions(args.vex_report),
@@ -369,7 +526,8 @@ def main() -> int:
         return 1
     print(
         "container risk acceptance check passed: "
-        f"vendor_vex={vendor_count}, time_limited_acceptances={accepted_count}"
+        f"vendor_vex={vendor_count}, time_limited_acceptances={accepted_count}, "
+        f"temporary_openssl={temporary_count}"
     )
     return 0
 

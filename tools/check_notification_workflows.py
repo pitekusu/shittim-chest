@@ -846,6 +846,7 @@ def _validate_release(directory: Path) -> None:
     if (
         "steps.build-normal.outputs.imageid" in text
         or any(marker not in local_config_block for marker in required_config_archive)
+        or "--config-digest-only" not in local_config_block
         or 'NORMAL_CONFIG_DIGEST=$(cat "${RUNNER_TEMP}/normal.config-digest")' not in push_block
         or '"$(cat "${RUNNER_TEMP}/normal.local-id")"' not in push_block
         or 'test "${normal_config_digest}" = "$(cat "${RUNNER_TEMP}/normal.config-digest")"'
@@ -857,18 +858,30 @@ def _validate_release(directory: Path) -> None:
     release_risk_block = _workflow_step_block(
         text, "Apply signed vendor VEX and the time-bounded risk policy"
     )
-    required_fixable_gate = (
-        'GRYPE_DB_AUTO_UPDATE: "false"',
-        '--name "normal-image-actionable"',
-        "--only-fixed",
-        "--fail-on high || fixable_status=$?",
-        'if [ "${fixable_status}" -ne 0 ]',
-        'exit "${fixable_status}"',
-    )
-    if any(marker not in release_risk_block for marker in required_fixable_gate):
+    if 'GRYPE_DB_AUTO_UPDATE: "false"' not in release_risk_block:
         raise WorkflowPolicyError(
-            "Release must gate the rebuilt image on fixable High/Critical findings"
+            "Release image risk checking must use the prepared Grype database"
         )
+    deploy_manifest_block = _workflow_step_block(
+        text, "Revalidate the manifest and its GitHub attestation"
+    )
+    for block, evidence in (
+        (release_risk_block, "${RUNNER_TEMP}"),
+        (deploy_manifest_block, "${RUNNER_TEMP}/release"),
+    ):
+        required_image_risk_gate = (
+            "uv run --frozen python tools/check_container_risk_acceptance.py \\",
+            "--policy security/container-risk-acceptance.json \\",
+            f'--raw-report "{evidence}/normal.raw-grype.json" \\',
+            f'--vex-report "{evidence}/normal.vex-grype.json" \\',
+            "--image-kind production \\",
+            f'--image-config-digest-file "{evidence}/normal.config-digest"',
+        )
+        gate_lines = {line.strip() for line in block.splitlines()}
+        if any(marker not in gate_lines for marker in required_image_risk_gate):
+            raise WorkflowPolicyError(
+                "Release plan and deploy must verify fixable High/Critical and residual image risk"
+            )
     if text.count("docker image push --quiet") != 1:
         raise WorkflowPolicyError("Release must push the prevalidated loaded image exactly once")
     if "steps.build-normal.outputs.digest" in text:
@@ -1486,6 +1499,29 @@ def _validate_ci_container_risk(directory: Path) -> None:
         raise WorkflowPolicyError(
             "CI Docker context proof must compare clean src with actual .dockerignore output"
         )
+
+    risk_block = _workflow_step_block(text, "Enforce fixable severity and residual-risk gates")
+    image_risk_markers = (
+        "python tools/check_container_risk_acceptance.py \\",
+        "--policy security/container-risk-acceptance.json",
+        '--raw-report "${RUNNER_TEMP}/grype-image-arm64.full.json"',
+        '--vex-report "${RUNNER_TEMP}/grype-image-arm64.vex.json"',
+        "--image-kind production",
+        "--image-config-digest-file",
+        '"${RUNNER_TEMP}/grype-input/image/production-image-config-digest.txt" || status=$?',
+    )
+    if any(marker not in risk_block for marker in image_risk_markers):
+        raise WorkflowPolicyError("CI must verify fixable High/Critical and residual image risk")
+    source_risk_markers = (
+        '"sbom:${RUNNER_TEMP}/grype-input/source/source-sbom.cdx.json"',
+        '--name "source-sbom-actionable"',
+        "--only-fixed",
+        "--fail-on high || status=$?",
+    )
+    if risk_block.count("--fail-on high") != 1 or any(
+        marker not in risk_block for marker in source_risk_markers
+    ):
+        raise WorkflowPolicyError("CI must retain the independent fixable source SBOM gate")
 
 
 def _validate_dhi_vex_evidence(directory: Path) -> None:
