@@ -74,7 +74,11 @@ def _config() -> DiscordRuntimeConfig:
 
 class _Store:
     def __init__(
-        self, *, performer_ticket: bool = False, performer: ParticipantSlot | None = None
+        self,
+        *,
+        performer_ticket: bool = False,
+        performer: ParticipantSlot | None = None,
+        locked_revenge: bool | None = None,
     ) -> None:
         self.warning_available = True
         self.owner_id = "104"
@@ -83,6 +87,7 @@ class _Store:
         self.reads = 0
         self.performer_ticket = performer_ticket
         self.performer = performer
+        self.locked_revenge = locked_revenge
 
     async def get_offer(self, offer_id: str) -> GachaOffer | None:
         self.reads += 1
@@ -95,6 +100,7 @@ class _Store:
             requester_id=self.owner_id,
             performer_ticket=self.performer_ticket,
             performer=self.performer,
+            locked_revenge=self.locked_revenge,
         )
 
     async def claim_warning(
@@ -119,6 +125,7 @@ class _Store:
             and values["message_id"] == "103"
             and values["performer_ticket"] == self.performer_ticket
             and (self.performer is None or values["performer"] == self.performer)
+            and (self.locked_revenge is None or values["revenge"] is self.locked_revenge)
         )
 
 
@@ -149,6 +156,7 @@ def _event(
     channel_type: int = 0,
     performer_ticket: bool = False,
     performer_values: tuple[object, ...] = (),
+    extra_modal_components: tuple[dict[str, object], ...] = (),
 ) -> dict[str, object]:
     prefix = STUDENT_GACHA_TICKET_BUTTON_PREFIX if performer_ticket else STUDENT_GACHA_BUTTON_PREFIX
     data: dict[str, object] = {
@@ -173,6 +181,7 @@ def _event(
                     "component": {"type": 3, "custom_id": "performer", "values": performer_values},
                 },
             )
+        components.extend(extra_modal_components)
         data = {
             "custom_id": prefix + OFFER_ID,
             "components": components,
@@ -199,6 +208,10 @@ def _event(
         "headers": {"x-signature-ed25519": signature, "x-signature-timestamp": timestamp},
         "body": body,
     }
+
+
+def _revenge_checkbox(**component: object) -> dict[str, object]:
+    return {"type": 18, "component": {"type": 23, "custom_id": "revenge", **component}}
 
 
 def _body(response: dict[str, object]) -> dict[str, object]:
@@ -235,16 +248,19 @@ def test_owner_opens_current_label_modal_and_submits_normalized_name() -> None:
     assert store.submissions[0]["message_id"] == "103"
     assert store.submissions[0]["performer_ticket"] is False
     assert store.submissions[0]["performer"] is None
+    assert store.submissions[0]["revenge"] is False
 
 
-def test_ticket_modal_offers_all_performers_and_submits_one() -> None:
+def test_ticket_modal_offers_performers_and_revenge_and_accepts_old_form() -> None:
     store = _Store(performer_ticket=True)
     handler = _lambda(store)
     modal = _body(handler.handle(_event(performer_ticket=True)))
     assert modal["type"] == 9
     data = cast(dict[str, object], modal["data"])
     assert data["custom_id"] == STUDENT_GACHA_TICKET_MODAL_PREFIX + OFFER_ID
-    performer, teacher_name = cast(list[dict[str, object]], data["components"])
+    performer, teacher_name, revenge, description = cast(
+        list[dict[str, object]], data["components"]
+    )
     assert performer["component"] == {
         "type": 3,
         "custom_id": "performer",
@@ -258,6 +274,19 @@ def test_ticket_modal_offers_all_performers_and_submits_one() -> None:
         ],
     }
     assert teacher_name["label"] == "先生の名前"
+    assert revenge == {
+        "type": 18,
+        "label": "リベンジガチャ",
+        "component": {"type": 23, "custom_id": "revenge", "default": False},
+    }
+    assert description == {
+        "type": 10,
+        "content": (
+            "エッチ判定になったキャラクターにリベンジできます。"
+            "このガチャに限り、排出確率は★に関係なく同一です。"
+            "ガチャは最大３回試行され、３回とも失敗した場合は**ガチャ失敗**となります"
+        ),
+    }
     assert store.submissions == []
 
     response = _body(
@@ -272,15 +301,72 @@ def test_ticket_modal_offers_all_performers_and_submits_one() -> None:
     assert store.submissions[0]["teacher_name"] == "先生"
     assert store.submissions[0]["performer_ticket"] is True
     assert store.submissions[0]["performer"] is ParticipantSlot.PARTICIPANT_C
+    assert store.submissions[0]["revenge"] is False
 
 
-def test_ticket_retry_displays_only_the_locked_performer() -> None:
-    store = _Store(performer_ticket=True, performer=ParticipantSlot.PARTICIPANT_B)
+@pytest.mark.parametrize("revenge", [False, True])
+def test_ticket_submits_checkbox_value(revenge: bool) -> None:
+    store = _Store(performer_ticket=True)
+    response = _body(
+        _lambda(store).handle(
+            _event(
+                teacher_name="先生",
+                performer_ticket=True,
+                performer_values=("participant-b",),
+                extra_modal_components=(_revenge_checkbox(value=revenge), {"type": 10, "id": 7}),
+            )
+        )
+    )
+    content = cast(dict[str, object], response["data"])["content"]
+    assert content == (
+        "✅ リベンジガチャを受け付けました!" if revenge else "✅ 生徒募集を受け付けました!"
+    )
+    assert store.submissions[0]["revenge"] is revenge
+    assert store.submissions[0]["performer"] is ParticipantSlot.PARTICIPANT_B
+
+
+@pytest.mark.parametrize("locked_revenge", [False, True])
+def test_ticket_retry_prefills_the_locked_selection(locked_revenge: bool) -> None:
+    store = _Store(
+        performer_ticket=True,
+        performer=ParticipantSlot.PARTICIPANT_B,
+        locked_revenge=locked_revenge,
+    )
     modal = _body(_lambda(store).handle(_event(performer_ticket=True)))
     data = cast(dict[str, object], modal["data"])
-    performer = cast(list[dict[str, object]], data["components"])[0]
+    performer, _, revenge, _ = cast(list[dict[str, object]], data["components"])
     select = cast(dict[str, object], performer["component"])
     assert select["options"] == [{"label": "プラナ", "value": "participant-b", "default": True}]
+    assert cast(dict[str, object], revenge["component"])["default"] is locked_revenge
+    assert revenge["description"] == "最初に選んだ設定で再開します。"
+    assert store.submissions == []
+
+
+@pytest.mark.parametrize(
+    ("performer_ticket", "extra_modal_components"),
+    [
+        (False, (_revenge_checkbox(value=True),)),
+        (True, (_revenge_checkbox(value=1),)),
+        (True, (_revenge_checkbox(value="true"),)),
+        (True, (_revenge_checkbox(),)),
+        (True, (_revenge_checkbox(custom_id="other", value=True),)),
+        (True, (_revenge_checkbox(type=4, value=True),)),
+        (True, (_revenge_checkbox(value=True), _revenge_checkbox(value=False))),
+    ],
+)
+def test_gacha_rejects_forged_checkbox_payloads(
+    performer_ticket: bool, extra_modal_components: tuple[dict[str, object], ...]
+) -> None:
+    store = _Store(performer_ticket=performer_ticket)
+    response = _lambda(store).handle(
+        _event(
+            teacher_name="先生",
+            performer_ticket=performer_ticket,
+            performer_values=("participant-b",),
+            extra_modal_components=extra_modal_components,
+        )
+    )
+    assert response["statusCode"] == 400
     assert store.submissions == []
 
 
@@ -475,8 +561,9 @@ async def test_gallery_notice_links_to_gallery_and_recovers_the_same_reply(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("image_format", (GachaImageFormat.PNG, GachaImageFormat.GIF))
+@pytest.mark.parametrize("revenge_attempt", [None, 2])
 async def test_result_attachment_keeps_its_saved_format_when_reconciling(
-    monkeypatch: pytest.MonkeyPatch, image_format: GachaImageFormat
+    monkeypatch: pytest.MonkeyPatch, image_format: GachaImageFormat, revenge_attempt: int | None
 ) -> None:
     gateway = delivery.DiscordStudentGacha(
         clients={DiscordBotSlot.PARTICIPANT_A: cast(discord.Client, object())},
@@ -492,7 +579,9 @@ async def test_result_attachment_keeps_its_saved_format_when_reconciling(
         author=SimpleNamespace(id=202),
         channel=channel,
         nonce=None,
-        content="✨ 生徒募集の結果です!",
+        content="✨ 生徒募集の結果です!"
+        if revenge_attempt is None
+        else "✨ リベンジ成功! (2/3回目)",
         components=[],
         attachments=[
             SimpleNamespace(
@@ -518,6 +607,7 @@ async def test_result_attachment_keeps_its_saved_format_when_reconciling(
                 after_message_id="103",
                 content=content,
                 image_format=image_format,
+                revenge_attempt=revenge_attempt,
             )
             == "120"
         )
@@ -577,6 +667,57 @@ async def test_moderation_post_uses_arona_and_reconciles_the_same_attachment(
             == "120"
         )
     channel.send.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("attempt", "next_step"), [(1, "次の試行へ進みます。"), (3, "**ガチャ失敗**です。")]
+)
+async def test_revenge_failure_recovers_the_same_discord_only_fallback(
+    monkeypatch: pytest.MonkeyPatch, attempt: int, next_step: str
+) -> None:
+    gateway = delivery.DiscordStudentGacha(
+        clients={DiscordBotSlot.PARTICIPANT_A: cast(discord.Client, object())},
+        config=_config(),
+    )
+    channel = SimpleNamespace(id=102, send=AsyncMock())
+    publication_id = f"{OFFER_ID}-{attempt}"
+    nonce = delivery._nonce(f"{publication_id}:revenge-failure")
+    filename = f"moderation-{nonce}.png"
+    message = SimpleNamespace(
+        id=120,
+        author=SimpleNamespace(id=202),
+        channel=channel,
+        nonce=None,
+        content=f"リベンジガチャ ({attempt}/3回目) の生成に失敗しました。{next_step}",
+        components=[],
+        attachments=[SimpleNamespace(filename=filename, size=6, content_type="image/png")],
+    )
+
+    async def history(**_kwargs: object) -> AsyncIterator[object]:
+        if channel.send.await_count:
+            yield message
+
+    channel.history = history
+    channel.send.return_value = message
+    monkeypatch.setattr(gateway, "_channel", AsyncMock(return_value=channel))
+
+    for content in (b"original fallback", b"updated fallback"):
+        assert (
+            await gateway.send_revenge_failure(
+                guild_id="101",
+                channel_id="102",
+                publication_id=publication_id,
+                after_message_id="103",
+                content=content,
+                attempt=attempt,
+            )
+            == "120"
+        )
+
+    channel.send.assert_awaited_once()
+    assert channel.send.await_args.args == (message.content,)
+    assert channel.send.await_args.kwargs["files"][0].filename == filename
 
 
 @pytest.mark.asyncio
@@ -691,6 +832,74 @@ async def test_loading_cleanup_checks_sender_and_attachment_before_delete(
     message.attachments[0].filename = f"show-{delivery._nonce('draw')}.gif"
     await gateway.delete_loading(guild_id="101", channel_id="102", message_id="150")
     message.delete.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_revenge_loading_shows_each_attempt_and_reconciles_without_reposting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gateway = delivery.DiscordStudentGacha(
+        clients={DiscordBotSlot.PARTICIPANT_A: cast(discord.Client, object())},
+        config=_config(),
+    )
+    channel = SimpleNamespace(id=102, send=AsyncMock(), fetch_message=AsyncMock())
+    posted: list[SimpleNamespace] = []
+
+    async def history(**_kwargs: object) -> AsyncIterator[object]:
+        for message in posted:
+            yield message
+
+    def send(text: str, *, files: list[discord.File], **_kwargs: object) -> SimpleNamespace:
+        message = SimpleNamespace(
+            id=120 + len(posted),
+            author=SimpleNamespace(id=202),
+            channel=channel,
+            nonce=None,
+            content=text,
+            components=[],
+            attachments=[
+                SimpleNamespace(filename=files[0].filename, size=6, content_type="image/gif")
+            ],
+            delete=AsyncMock(),
+        )
+        posted.append(message)
+        return message
+
+    channel.history = history
+    channel.send.side_effect = send
+    monkeypatch.setattr(gateway, "_channel", AsyncMock(return_value=channel))
+
+    for attempt in range(1, 4):
+        message_id = await gateway.send_loading(
+            guild_id="101",
+            channel_id="102",
+            publication_id=f"{OFFER_ID}-{attempt}",
+            after_message_id="103",
+            content=b"GIF89a",
+            revenge_attempt=attempt,
+        )
+        assert posted[-1].content == f"⏳ リベンジガチャを生成中 ({attempt}/3回目)"
+        recovered = await gateway.find_loading(
+            guild_id="101",
+            channel_id="102",
+            publication_id=f"{OFFER_ID}-{attempt}",
+            after_message_id="103",
+            content=b"GIF89a",
+            revenge_attempt=attempt,
+        )
+        assert recovered == message_id == str(119 + attempt)
+
+    assert channel.send.await_count == len(posted) == 3
+    channel.fetch_message.return_value = posted[1]
+    with pytest.raises(GachaDeliveryFailure):
+        await gateway.delete_loading(
+            guild_id="101", channel_id="102", message_id="121", revenge_attempt=1
+        )
+    posted[1].delete.assert_not_awaited()
+    await gateway.delete_loading(
+        guild_id="101", channel_id="102", message_id="121", revenge_attempt=2
+    )
+    posted[1].delete.assert_awaited_once()
 
 
 @pytest.mark.asyncio

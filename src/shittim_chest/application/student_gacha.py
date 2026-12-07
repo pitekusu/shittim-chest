@@ -8,6 +8,7 @@ import secrets
 from bisect import bisect_right
 from dataclasses import replace
 from datetime import datetime
+from hashlib import sha256
 from itertools import accumulate
 from typing import TYPE_CHECKING, Protocol
 from uuid import NAMESPACE_URL, uuid5
@@ -15,10 +16,15 @@ from uuid import NAMESPACE_URL, uuid5
 from shittim_chest.application.ports import RepositoryConflict, RepositoryUnavailable
 from shittim_chest.application.student_gacha_discord import GachaDeliveryFailure
 from shittim_chest.application.student_gacha_models import (
+    GACHA_REVENGE_MAX_ATTEMPTS,
+    GACHA_REVENGE_NO_CANDIDATES,
+    GACHA_REVENGE_RESULT_MISSING,
     GACHA_SEXUAL_MODERATION_BLOCKED,
     GachaExpression,
     GachaGenerationFailure,
     GachaImageFormat,
+    revenge_result_id,
+    student_gacha_image_key,
 )
 from shittim_chest.domain import PARTICIPANTS
 
@@ -50,6 +56,7 @@ class _Store(Protocol):
         self, expected: GachaJob, updated: GachaJob, *, at: datetime
     ) -> GachaJob: ...
     async def reschedule(self, expected: GachaJob, *, at: datetime) -> None: ...
+    async def advance_revenge(self, expected: GachaJob, *, at: datetime) -> None: ...
     async def reroll(
         self,
         expected: GachaJob,
@@ -66,6 +73,7 @@ class _Store(Protocol):
         result_message_id: str | None = None,
         reopen: bool = False,
         park: bool = False,
+        revenge_failed: bool = False,
     ) -> None: ...
 
 
@@ -79,6 +87,7 @@ class _Media(Protocol):
     async def save_moderation(
         self, draw_id: str, *, performer: ParticipantSlot
     ) -> StoredGachaImage: ...
+    async def moderation_image(self, performer: ParticipantSlot) -> bytes: ...
     async def load(self, stored: StoredGachaImage) -> bytes: ...
     async def find(self, draw_id: str) -> StoredGachaImage | None: ...
 
@@ -131,6 +140,7 @@ class _Discord(Protocol):
         publication_id: str,
         after_message_id: str | None,
         content: bytes,
+        revenge_attempt: int | None = None,
     ) -> str: ...
     async def find_loading(
         self,
@@ -150,6 +160,7 @@ class _Discord(Protocol):
         after_message_id: str | None,
         content: bytes,
         image_format: GachaImageFormat,
+        revenge_attempt: int | None = None,
     ) -> str: ...
     async def send_gallery_notice(
         self,
@@ -178,8 +189,33 @@ class _Discord(Protocol):
         after_message_id: str | None,
         content: bytes,
     ) -> str: ...
+    async def send_revenge_failure(
+        self,
+        *,
+        guild_id: str,
+        channel_id: str,
+        publication_id: str,
+        after_message_id: str | None,
+        content: bytes,
+        attempt: int,
+    ) -> str: ...
+    async def send_revenge_no_candidates(
+        self,
+        *,
+        guild_id: str,
+        channel_id: str,
+        publication_id: str,
+        after_message_id: str | None,
+    ) -> str: ...
     async def disable_offer(self, *, guild_id: str, channel_id: str, message_id: str) -> None: ...
-    async def delete_loading(self, *, guild_id: str, channel_id: str, message_id: str) -> None: ...
+    async def delete_loading(
+        self,
+        *,
+        guild_id: str,
+        channel_id: str,
+        message_id: str,
+        revenge_attempt: int | None = None,
+    ) -> None: ...
 
 
 class StudentGachaWorker:
@@ -288,6 +324,9 @@ class StudentGachaWorker:
             _LOGGER.warning("student_gacha_disable_button_failed")
 
     async def _draw(self, job: GachaJob) -> None:
+        if job.revenge_attempt is not None:
+            await self._draw_revenge(job, attempt=job.revenge_attempt)
+            return
         if job.failure_code is None and job.stored is None:
             prepared = await self._prepare_draw(job)
             if prepared is None:
@@ -313,6 +352,107 @@ class StudentGachaWorker:
         except GachaGenerationFailure:
             # Read the same immutable S3 object again after a transient failure.
             await self._reschedule_draw(job, ambiguous=True)
+
+    async def _draw_revenge(self, job: GachaJob, *, attempt: int) -> None:
+        try:
+            if job.failure_code is None and job.stored is None:
+                if job.paid_started:
+                    job = await self._recover_revenge_result(job)
+                else:
+                    job = await self._select_revenge_costume(job, attempt=attempt)
+                    if job.failure_code is None:
+                        job = await self._start_revenge_loading(job, attempt=attempt)
+                        generated = await self._generate(job)
+                        if generated is None:
+                            return
+                        job = generated
+            if job.failure_code == GACHA_REVENGE_NO_CANDIDATES:
+                await self._discord.send_revenge_no_candidates(
+                    guild_id=job.guild_id,
+                    channel_id=job.channel_id,
+                    publication_id=job.job_id,
+                    after_message_id=job.result_after_message_id or job.after_message_id,
+                )
+                await self._store.finish(job, at=self._clock.now(), reopen=True)
+            elif job.failure_code is not None:
+                job = await self._publish_revenge_failure(job, attempt=attempt)
+                await self._remove_loading(job)
+                if attempt < GACHA_REVENGE_MAX_ATTEMPTS:
+                    await self._store.advance_revenge(job, at=self._clock.now())
+                else:
+                    await self._store.finish(job, at=self._clock.now(), revenge_failed=True)
+                    await self._disable(job.guild_id, job.channel_id, job.after_message_id)
+            else:
+                await self._publish_result(job)
+        except GachaDeliveryFailure as error:
+            _LOGGER.warning("student_gacha_delivery_failed", extra={"draw_job_id": job.job_id})
+            if error.retryable:
+                await self._reschedule_draw(job, ambiguous=True)
+            else:
+                await self._park(job)
+        except GachaGenerationFailure:
+            await self._reschedule_draw(job, ambiguous=True)
+
+    async def _select_revenge_costume(self, job: GachaJob, *, attempt: int) -> GachaJob:
+        if job.student is not None:
+            return job
+        excluded = await self._store.excluded_costumes()
+        if excluded:
+            candidates = tuple(
+                student for student in await self._media.roster() if student.name in excluded
+            )
+        else:
+            candidates = ()
+        if candidates:
+            return await self._checkpoint(job, student=secrets.choice(candidates))
+        if attempt == 1:
+            return await self._checkpoint(
+                job, failure_code=GACHA_REVENGE_NO_CANDIDATES, teacher_name=None
+            )
+        raise GachaGenerationFailure("gacha_revenge_candidate_unavailable")
+
+    async def _start_revenge_loading(self, job: GachaJob, *, attempt: int) -> GachaJob:
+        if job.loading_message_id is not None:
+            return job
+        message_id = await self._discord.send_loading(
+            guild_id=job.guild_id,
+            channel_id=job.channel_id,
+            publication_id=f"{job.job_id}:revenge:{attempt}",
+            after_message_id=job.result_after_message_id or job.after_message_id,
+            content=await self._media.loading_gif(),
+            revenge_attempt=attempt,
+        )
+        return await self._checkpoint(job, loading_message_id=message_id)
+
+    async def _recover_revenge_result(self, job: GachaJob) -> GachaJob:
+        if job.revenge_save_sha256 is None:
+            # No worker can have saved this attempt without first recording its digest.
+            return await self._checkpoint(job, failure_code="image_response_unknown")
+        result_id = _result_id(job)
+        stored = await self._media.find(result_id)
+        if stored is None:
+            return await self._checkpoint(job, failure_code=GACHA_REVENGE_RESULT_MISSING)
+        if (
+            stored.key != student_gacha_image_key(result_id, GachaImageFormat.APNG)
+            or stored.sha256 != job.revenge_save_sha256
+        ):
+            raise GachaGenerationFailure("gacha_result_conflict", ambiguous=True)
+        return await self._checkpoint(job, stored=stored, teacher_name=None)
+
+    async def _publish_revenge_failure(self, job: GachaJob, *, attempt: int) -> GachaJob:
+        if job.revenge_failure_message_id is not None:
+            return job
+        message_id = await self._discord.send_revenge_failure(
+            guild_id=job.guild_id,
+            channel_id=job.channel_id,
+            publication_id=f"{job.job_id}:revenge:{attempt}",
+            after_message_id=job.loading_message_id
+            or job.result_after_message_id
+            or job.after_message_id,
+            content=await self._media.moderation_image(_required(job.performer)),
+            attempt=attempt,
+        )
+        return await self._checkpoint(job, revenge_failure_message_id=message_id)
 
     async def _prepare_draw(self, job: GachaJob) -> GachaJob | None:
         if job.paid_started:
@@ -370,21 +510,11 @@ class StudentGachaWorker:
             teacher_name = job.teacher_name
             if teacher_name is None:
                 raise GachaGenerationFailure("gacha_recovery_without_name")
-            excluded = await self._store.excluded_costumes()
-            if job.student is not None and job.student.name in excluded:
-                await self._store.reroll(job, at=self._clock.now())
-                return None
-            if job.student is None:
-                roster = tuple(
-                    student
-                    for student in await self._media.roster()
-                    if student.name not in excluded
-                )
-                job = await self._checkpoint(
-                    job,
-                    student=_draw_student(roster, promoted=job.promoted),
-                    performer=job.performer or secrets.choice(PARTICIPANTS),
-                )
+            if job.revenge_attempt is None:
+                selected = await self._select_costume(job)
+                if selected is None:
+                    return None
+                job = selected
             performer = _required(job.performer)
             student = _required(job.student)
             if job.expression is None:
@@ -407,7 +537,9 @@ class StudentGachaWorker:
                 school_branding=school_branding,
                 expression=_required(job.expression),
             )
-            stored = await self._media.save(offer_id, apng)
+            if job.revenge_attempt is not None:
+                job = await self._checkpoint(job, revenge_save_sha256=sha256(apng).hexdigest())
+            stored = await self._media.save(_result_id(job), apng)
             return await self._checkpoint(job, stored=stored, teacher_name=None)
         except GachaGenerationFailure as error:
             _LOGGER.warning(
@@ -415,12 +547,33 @@ class StudentGachaWorker:
                 offer_id,
                 error.code,
             )
+            if job.revenge_attempt is not None:
+                if job.revenge_save_sha256 is not None:
+                    await self._reschedule_draw(job, ambiguous=True)
+                    return None
+                return await self._checkpoint(job, failure_code=error.code)
             if error.ambiguous and job.paid_started:
                 # Recovery consults S3 before allowing an explicit retry.
                 return job
             if error.code == GACHA_SEXUAL_MODERATION_BLOCKED:
                 return await self._checkpoint(job, failure_code=error.code)
             return await self._checkpoint(job, failure_code=error.code, teacher_name=None)
+
+    async def _select_costume(self, job: GachaJob) -> GachaJob | None:
+        excluded = await self._store.excluded_costumes()
+        if job.student is not None:
+            if job.student.name in excluded:
+                await self._store.reroll(job, at=self._clock.now())
+                return None
+            return job
+        roster = tuple(
+            student for student in await self._media.roster() if student.name not in excluded
+        )
+        return await self._checkpoint(
+            job,
+            student=_draw_student(roster, promoted=job.promoted),
+            performer=job.performer or secrets.choice(PARTICIPANTS),
+        )
 
     async def _draw_expression(self, offer_id: str, performer: ParticipantSlot) -> GachaExpression:
         try:
@@ -440,6 +593,7 @@ class StudentGachaWorker:
                 guild_id=job.guild_id,
                 channel_id=job.channel_id,
                 message_id=job.loading_message_id,
+                revenge_attempt=job.revenge_attempt,
             )
 
     async def _settle_failure(self, job: GachaJob) -> None:
@@ -501,7 +655,7 @@ class StudentGachaWorker:
         await self._store.reroll(job, at=self._clock.now(), award_id=award_id, image=image)
 
     async def _publish_result(self, job: GachaJob) -> None:
-        offer_id = _required(job.offer_id)
+        result_id = _result_id(job)
         if job.result_message_id is None:
             stored = _required(job.stored)
             content = await self._media.load(stored)
@@ -509,10 +663,11 @@ class StudentGachaWorker:
             message_id = await self._discord.send_result(
                 guild_id=job.guild_id,
                 channel_id=job.channel_id,
-                publication_id=offer_id,
+                publication_id=result_id,
                 after_message_id=job.result_after_message_id or job.after_message_id,
                 content=content,
                 image_format=stored.image_format,
+                revenge_attempt=job.revenge_attempt,
             )
             job = await self._checkpoint(job, result_message_id=message_id)
         result_message_id = _required(job.result_message_id)
@@ -521,7 +676,7 @@ class StudentGachaWorker:
             await self._discord.send_gallery_notice(
                 guild_id=job.guild_id,
                 channel_id=job.channel_id,
-                publication_id=offer_id,
+                publication_id=result_id,
                 result_message_id=result_message_id,
             )
         except GachaDeliveryFailure:
@@ -538,6 +693,13 @@ def _required[Value](value: Value | None) -> Value:
     if value is None:
         raise RepositoryConflict("student gacha job is incomplete")
     return value
+
+
+def _result_id(job: GachaJob) -> str:
+    offer_id = _required(job.offer_id)
+    if job.revenge_attempt is None:
+        return offer_id
+    return revenge_result_id(offer_id, job.revenge_attempt)
 
 
 def _draw_student(roster: tuple[Student, ...], *, promoted: bool = False) -> Student:

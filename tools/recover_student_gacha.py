@@ -65,11 +65,18 @@ def _parked_offers(client: DynamoDBClient, *, table_name: str, limit: int) -> li
     pages = client.get_paginator("scan").paginate(
         TableName=table_name,
         ConsistentRead=True,
-        FilterExpression="begins_with(PK, :prefix) AND SK=:meta AND #state=:parked",
+        FilterExpression=(
+            "begins_with(PK, :prefix) AND SK=:meta AND #state IN (:parked, :revenge_parked)"
+        ),
         ProjectionExpression="PK, parked_at",
         ExpressionAttributeNames={"#state": "state"},
         ExpressionAttributeValues=marshal_item(
-            {":prefix": "GACHA#OFFER#", ":meta": "META", ":parked": "delivery_unconfirmed"}
+            {
+                ":prefix": "GACHA#OFFER#",
+                ":meta": "META",
+                ":parked": "delivery_unconfirmed",
+                ":revenge_parked": "revenge_delivery_unconfirmed",
+            }
         ),
         PaginationConfig={"PageSize": _SCAN_PAGE_SIZE},
     )

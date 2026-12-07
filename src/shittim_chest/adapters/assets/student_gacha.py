@@ -133,6 +133,9 @@ class StudentGachaMedia:
     ) -> StoredGachaImage:
         return await asyncio.to_thread(self._save_moderation, draw_id, performer)
 
+    async def moderation_image(self, performer: ParticipantSlot) -> bytes:
+        return await asyncio.to_thread(_moderation_image, performer)
+
     async def load(self, stored: StoredGachaImage) -> bytes:
         return await asyncio.to_thread(self._load, stored)
 
@@ -197,11 +200,7 @@ class StudentGachaMedia:
             raise GachaGenerationFailure("gacha_media_unavailable") from None
 
     def _save_moderation(self, draw_id: str, performer: ParticipantSlot) -> StoredGachaImage:
-        try:
-            content = load_sexual_moderation_image(performer)
-        except OSError:
-            raise GachaGenerationFailure("gacha_media_unavailable") from None
-        return self._save(draw_id, content, image_format=GachaImageFormat.PNG)
+        return self._save(draw_id, _moderation_image(performer), image_format=GachaImageFormat.PNG)
 
     def _save(
         self, draw_id: str, content: bytes, *, image_format: GachaImageFormat
@@ -304,6 +303,13 @@ def _read_body(response: GetObjectOutputTypeDef, *, maximum: int) -> bytes:
     if len(content) != size:
         raise GachaGenerationFailure("gacha_media_invalid")
     return content
+
+
+def _moderation_image(performer: ParticipantSlot) -> bytes:
+    try:
+        return load_sexual_moderation_image(performer)
+    except OSError:
+        raise GachaGenerationFailure("gacha_media_unavailable") from None
 
 
 def _receipt(key: str, head: HeadObjectOutputTypeDef, *, content_type: str) -> StoredGachaImage:

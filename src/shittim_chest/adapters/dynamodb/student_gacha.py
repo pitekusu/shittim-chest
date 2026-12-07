@@ -25,13 +25,18 @@ from shittim_chest.adapters.dynamodb.student_gacha_activity import (
 from shittim_chest.application.ports import RepositoryConflict, RepositoryUnavailable
 from shittim_chest.application.scale_to_zero import RuntimeStatus
 from shittim_chest.application.student_gacha_models import (
+    GACHA_REVENGE_MAX_ATTEMPTS,
+    GACHA_REVENGE_NO_CANDIDATES,
+    GACHA_REVENGE_RESULT_MISSING,
     GACHA_SEXUAL_MODERATION_BLOCKED,
     STUDENT_GACHA_RARITIES,
     GachaExpression,
+    GachaImageFormat,
     GachaPresentation,
     StoredGachaImage,
     Student,
     normalize_teacher_name,
+    revenge_result_id,
     student_gacha_image_key,
 )
 from shittim_chest.application.student_gacha_state import GachaJob, GachaJobKind, GachaOffer
@@ -39,7 +44,7 @@ from shittim_chest.domain import ParticipantSlot
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
-    from mypy_boto3_dynamodb.type_defs import TransactWriteItemTypeDef
+    from mypy_boto3_dynamodb.type_defs import ConditionCheckTypeDef, TransactWriteItemTypeDef
 
 _GACHA_INTERVAL = 3
 _GACHA_PROMOTION_PERCENT = 5
@@ -54,6 +59,8 @@ _JOB_QUERY_LIMIT = 16
 _ACTIVITY_LIMIT = 100_000
 _COSTUME_EXCLUSIONS = "GACHA#COSTUME_EXCLUSIONS"
 _COSTUME_EXCLUSION_TYPE = "gacha_costume_exclusion"
+_PARKED_STATES = frozenset({"delivery_unconfirmed", "revenge_delivery_unconfirmed"})
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 P = ParamSpec("P")
 T = TypeVar("T")
 
@@ -242,7 +249,7 @@ class DynamoDbStudentGachaRepository:
         return await self._run(self._recovery_state, offer_id)
 
     async def resume_parked(self, offer_id: str, *, at: datetime) -> bool:
-        """Requeue a parked job without selecting or generating a new result."""
+        """Requeue a parked job at its saved draw and delivery checkpoints."""
 
         _validate_offer_id(offer_id)
         return await self._run(self._resume_parked, offer_id, at)
@@ -268,9 +275,13 @@ class DynamoDbStudentGachaRepository:
         at: datetime,
         performer_ticket: bool = False,
         performer: ParticipantSlot | None = None,
+        revenge: bool = False,
     ) -> bool:
-        if performer_ticket != (performer is not None) or (
-            performer is not None and not isinstance(performer, ParticipantSlot)
+        if (
+            type(revenge) is not bool
+            or (revenge and not performer_ticket)
+            or performer_ticket != (performer is not None)
+            or (performer is not None and not isinstance(performer, ParticipantSlot))
         ):
             return False
         teacher = normalize_teacher_name(teacher_name)
@@ -286,6 +297,7 @@ class DynamoDbStudentGachaRepository:
             at,
             performer_ticket=performer_ticket,
             performer=performer,
+            revenge=revenge,
         )
 
     async def claim_next(self, *, claim_owner: str, at: datetime) -> GachaJob | None:
@@ -310,6 +322,9 @@ class DynamoDbStudentGachaRepository:
     async def reschedule(self, expected: GachaJob, *, at: datetime) -> None:
         await self._run(self._reschedule, expected, at)
 
+    async def advance_revenge(self, expected: GachaJob, *, at: datetime) -> None:
+        await self._run(self._advance_revenge, expected, at)
+
     async def finish(
         self,
         expected: GachaJob,
@@ -318,27 +333,32 @@ class DynamoDbStudentGachaRepository:
         result_message_id: str | None = None,
         reopen: bool = False,
         park: bool = False,
+        revenge_failed: bool = False,
     ) -> None:
-        await self._run(self._finish, expected, at, result_message_id, reopen, park)
+        await self._run(self._finish, expected, at, result_message_id, reopen, park, revenge_failed)
 
     def _recovery_state(self, offer_id: str) -> str:
         item = self._get(_offer_key(offer_id))
         if item is None:
             return "missing"
         state = _text(item, "state")
-        if state not in {"open", "claimed", "redeemed", "delivery_unconfirmed"}:
+        if state not in {"open", "claimed", "redeemed", "revenge_failed", *_PARKED_STATES}:
             raise RepositoryConflict("gacha offer state is invalid")
         return state
 
     def _resume_parked(self, offer_id: str, at: datetime) -> bool:
         offer = self._get(_offer_key(offer_id))
-        if offer is None or offer.get("state") != "delivery_unconfirmed":
+        if offer is None or _text(offer, "state") not in _PARKED_STATES:
             return False
+        revenge_attempt = _revenge_attempt(offer)
+        if (offer.get("state") == "revenge_delivery_unconfirmed") != (revenge_attempt is not None):
+            raise RepositoryConflict("gacha parked revenge attempt is invalid")
         owner = self._normal_offer_owner(offer, offer_id)
         stored = _stored(offer)
         paid_started = _bool(offer, "parked_paid_started")
         failure_code = _optional_text(offer, "failure_code")
-        if failure_code is None and stored is None and not paid_started:
+        teacher_name = _optional_text(offer, "parked_teacher_name")
+        if failure_code is None and stored is None and not paid_started and teacher_name is None:
             failure_code = "gacha_recovery_without_name"
         job = GachaJob(
             job_id=_text(offer, "parked_job_id"),
@@ -349,11 +369,7 @@ class DynamoDbStudentGachaRepository:
             created_at=_datetime(offer, "parked_job_created_at"),
             next_available_at=at,
             offer_id=offer_id,
-            teacher_name=(
-                _optional_text(offer, "parked_teacher_name")
-                if failure_code == GACHA_SEXUAL_MODERATION_BLOCKED
-                else None
-            ),
+            teacher_name=teacher_name,
             student=_student(offer),
             performer=_performer(offer),
             expression=_expression(offer),
@@ -368,6 +384,9 @@ class DynamoDbStudentGachaRepository:
             version=_number(offer, "parked_job_version") + 1,
             performer_ticket=_is_performer_ticket(offer),
             promoted=_is_promoted(offer),
+            revenge_attempt=revenge_attempt,
+            revenge_save_sha256=_optional_text(offer, "revenge_save_sha256"),
+            revenge_failure_message_id=_optional_text(offer, "revenge_failure_message_id"),
         )
         updated: DynamoItem = {**offer, "state": "claimed", "draw_job_id": job.job_id}
         for key in (
@@ -382,6 +401,9 @@ class DynamoDbStudentGachaRepository:
             "loading_publication_id",
             "result_message_id",
             "failure_code",
+            "revenge_attempt",
+            "revenge_save_sha256",
+            "revenge_failure_message_id",
         ):
             updated.pop(key, None)
         try:
@@ -391,7 +413,7 @@ class DynamoDbStudentGachaRepository:
                 *self._enqueue_actions(job),
             )
         except RepositoryConflict:
-            if self._recovery_state(offer_id) != "delivery_unconfirmed":
+            if self._recovery_state(offer_id) not in _PARKED_STATES:
                 return False
             raise
         return True
@@ -409,6 +431,7 @@ class DynamoDbStudentGachaRepository:
             live=_text(item, "state") == "open",
             performer_ticket=_is_performer_ticket(item),
             performer=_performer(item),
+            locked_revenge=_locked_revenge(item),
         )
 
     def _offer_requester(self, offer: DynamoItem) -> str:
@@ -451,6 +474,7 @@ class DynamoDbStudentGachaRepository:
         *,
         performer_ticket: bool,
         performer: ParticipantSlot | None,
+        revenge: bool,
     ) -> bool:
         offer = self._get(_offer_key(offer_id))
         if (
@@ -474,15 +498,22 @@ class DynamoDbStudentGachaRepository:
         }
         if performer is not None:
             receipt["performer"] = performer.value
+        if revenge:
+            receipt["revenge"] = True
         receipt_key = {"PK": receipt["PK"], "SK": "SUBMIT"}
         if self._get(receipt_key) == receipt:
             return True
+        locked_revenge = _locked_revenge(offer)
         if (
             offer.get("channel_id") != channel_id
             or offer.get("message_id") != message_id
             or offer.get("state") != "open"
+            or (locked_revenge is not None and locked_revenge != revenge)
         ):
             return False
+        result_after_message_id = interaction_id if revenge else message_id
+        if not revenge and channel_id == offer.get("result_channel_id"):
+            result_after_message_id = _optional_text(offer, "result_after_message_id")
         job = GachaJob(
             job_id=job_id,
             kind=GachaJobKind.DRAW,
@@ -497,19 +528,17 @@ class DynamoDbStudentGachaRepository:
             presentation=_presentation(offer),
             paid_started="stored" in offer,
             stored=_stored(offer),
-            result_after_message_id=(
-                _optional_text(offer, "result_after_message_id")
-                if channel_id == offer.get("result_channel_id")
-                else message_id
-            ),
+            result_after_message_id=result_after_message_id,
             created_at=at,
             next_available_at=at,
             performer_ticket=performer_ticket,
             promoted=_is_promoted(offer),
+            revenge_attempt=1 if revenge else None,
         )
         updated: DynamoItem = {**offer, "state": "claimed", "draw_job_id": job_id}
         if performer is not None:
             updated["performer"] = performer.value
+            updated["revenge"] = revenge
         try:
             self._transact(
                 self._replace(offer, updated),
@@ -591,6 +620,8 @@ class DynamoDbStudentGachaRepository:
                 result_message_id=expected.result_message_id,
                 offer_message_id=expected.offer_message_id,
                 failure_code=expected.failure_code,
+                revenge_save_sha256=expected.revenge_save_sha256,
+                revenge_failure_message_id=expected.revenge_failure_message_id,
             )
             != expected
         ):
@@ -615,20 +646,38 @@ class DynamoDbStudentGachaRepository:
                 expected.offer_message_id is not None
                 and updated.offer_message_id != expected.offer_message_id
             )
+            or (
+                expected.revenge_save_sha256 is not None
+                and updated.revenge_save_sha256 != expected.revenge_save_sha256
+            )
+            or (
+                expected.revenge_failure_message_id is not None
+                and updated.revenge_failure_message_id != expected.revenge_failure_message_id
+            )
         ):
             raise ValueError("gacha checkpoint cannot replace a saved selection or receipt")
+        if updated.revenge_save_sha256 is not None and (
+            updated.revenge_attempt is None
+            or not updated.paid_started
+            or _SHA256.fullmatch(updated.revenge_save_sha256) is None
+            or (updated.stored is not None and updated.stored.sha256 != updated.revenge_save_sha256)
+        ):
+            raise ValueError("gacha revenge save checkpoint is invalid")
+        if updated.revenge_failure_message_id is not None and (
+            updated.revenge_attempt is None
+            or updated.failure_code is None
+            or updated.stored is not None
+            or updated.result_message_id is not None
+        ):
+            raise ValueError("gacha revenge failure receipt requires a failed attempt")
         actions: list[TransactWriteItemTypeDef] = []
         if not expected.paid_started and updated.paid_started:
             if expected.kind is not GachaJobKind.DRAW or updated.student is None:
                 raise ValueError("gacha image call requires a selected costume")
             actions.append(
-                {
-                    "ConditionCheck": {
-                        "TableName": self._table_name,
-                        "Key": marshal_item(_costume_exclusion_key(updated.student.name)),
-                        "ConditionExpression": "attribute_not_exists(PK)",
-                    }
-                }
+                self._check_costume_exclusion(
+                    updated.student.name, excluded=updated.revenge_attempt is not None
+                )
             )
         if (
             updated.failure_code == GACHA_SEXUAL_MODERATION_BLOCKED
@@ -642,19 +691,20 @@ class DynamoDbStudentGachaRepository:
                 or updated.result_message_id is not None
             ):
                 raise ValueError("gacha moderation failure requires a rejected draw")
-            actions.append(
-                {
-                    "Update": {
-                        "TableName": self._table_name,
-                        "Key": marshal_item(_costume_exclusion_key(expected.student.name)),
-                        "ConditionExpression": "attribute_not_exists(PK) OR record_type=:type",
-                        "UpdateExpression": "SET record_type=:type",
-                        "ExpressionAttributeValues": marshal_item(
-                            {":type": _COSTUME_EXCLUSION_TYPE}
-                        ),
+            if expected.revenge_attempt is None:
+                actions.append(
+                    {
+                        "Update": {
+                            "TableName": self._table_name,
+                            "Key": marshal_item(_costume_exclusion_key(expected.student.name)),
+                            "ConditionExpression": "attribute_not_exists(PK) OR record_type=:type",
+                            "UpdateExpression": "SET record_type=:type",
+                            "ExpressionAttributeValues": marshal_item(
+                                {":type": _COSTUME_EXCLUSION_TYPE}
+                            ),
+                        }
                     }
-                }
-            )
+                )
         if (
             expected.kind is GachaJobKind.OFFER
             and expected.offer_message_id is None
@@ -681,6 +731,19 @@ class DynamoDbStudentGachaRepository:
         self._transact(*actions)
         return updated
 
+    def _check_costume_exclusion(self, name: str, *, excluded: bool) -> TransactWriteItemTypeDef:
+        condition: ConditionCheckTypeDef = {
+            "TableName": self._table_name,
+            "Key": marshal_item(_costume_exclusion_key(name)),
+            "ConditionExpression": "attribute_not_exists(PK)",
+        }
+        if excluded:
+            condition["ConditionExpression"] = "record_type=:type"
+            condition["ExpressionAttributeValues"] = marshal_item(
+                {":type": _COSTUME_EXCLUSION_TYPE}
+            )
+        return {"ConditionCheck": condition}
+
     def _excluded_costumes(self) -> frozenset[str]:
         pages = self._client.get_paginator("query").paginate(
             TableName=self._table_name,
@@ -704,6 +767,7 @@ class DynamoDbStudentGachaRepository:
         moderated = expected.failure_code == GACHA_SEXUAL_MODERATION_BLOCKED
         if (
             expected.kind is not GachaJobKind.DRAW
+            or expected.revenge_attempt is not None
             or expected.student is None
             or expected.stored is not None
             or expected.result_message_id is not None
@@ -743,16 +807,11 @@ class DynamoDbStudentGachaRepository:
         updated = {**offer}
         for key in ("student", "presentation", "stored"):
             updated.pop(key, None)
-        exclusion: TransactWriteItemTypeDef = {
-            "ConditionCheck": {
-                "TableName": self._table_name,
-                "Key": marshal_item(_costume_exclusion_key(expected.student.name)),
-                "ConditionExpression": "record_type=:type",
-                "ExpressionAttributeValues": marshal_item({":type": _COSTUME_EXCLUSION_TYPE}),
-            }
-        }
+        exclusion = self._check_costume_exclusion(expected.student.name, excluded=True)
         award = (
-            self._moderation_award_actions(expected, offer, award_id, image, at)
+            self._secondary_result_actions(
+                replace(expected, stored=image), offer, award_id, GachaImageFormat.PNG, at
+            )
             if award_id is not None and image is not None
             else ()
         )
@@ -764,36 +823,40 @@ class DynamoDbStudentGachaRepository:
             *award,
         )
 
-    def _moderation_award_actions(
+    def _secondary_result_actions(
         self,
-        expected: GachaJob,
+        job: GachaJob,
         offer: DynamoItem,
-        award_id: str,
-        image: StoredGachaImage,
+        result_id: str,
+        image_format: GachaImageFormat,
         at: datetime,
     ) -> tuple[TransactWriteItemTypeDef, ...]:
-        _validate_offer_id(award_id)
-        if award_id == expected.offer_id or image.key != student_gacha_image_key(award_id):
-            raise ValueError("gacha moderation award image does not match its offer")
-        award = replace(expected, stored=image, presentation=None, expression=None)
+        _validate_offer_id(result_id)
+        if (
+            result_id == job.offer_id
+            or job.stored is None
+            or job.stored.key != student_gacha_image_key(result_id, image_format)
+        ):
+            raise ValueError("gacha secondary result image does not match its identity")
+        result = replace(job, presentation=None, expression=None)
         # Records resolves the collector from the redeemed record at the card's result ID.
         identity: DynamoItem = {
-            **_offer_key(award_id),
-            "guild_id": expected.guild_id,
+            **_offer_key(result_id),
+            "guild_id": job.guild_id,
             "owner_key": _text(offer, "owner_key"),
             "state": "redeemed",
-            **_serialize_selection(award),
+            **_serialize_selection(result),
         }
         return (
             self._put_new(
                 {
                     **identity,
-                    "channel_id": expected.channel_id,
+                    "channel_id": job.channel_id,
                     "debate_id": _text(offer, "debate_id"),
                     "version": 0,
                 }
             ),
-            self._gallery_result(award, offer_id=award_id, at=at),
+            self._gallery_result(result, offer_id=result_id, at=at),
         )
 
     def _reschedule(self, expected: GachaJob, at: datetime) -> None:
@@ -807,6 +870,47 @@ class DynamoDbStudentGachaRepository:
         )
         self._transact(*self._move_job(expected, pending))
 
+    def _advance_revenge(self, expected: GachaJob, at: datetime) -> None:
+        _require_lease(expected, at)
+        attempt = expected.revenge_attempt
+        if (
+            attempt is None
+            or not 1 <= attempt < GACHA_REVENGE_MAX_ATTEMPTS
+            or not _has_revenge_failure_receipt(expected)
+            or expected.teacher_name is None
+        ):
+            raise ValueError("gacha revenge advance requires a posted failure and another attempt")
+        offer = self._require_offer(_require_id(expected.offer_id))
+        if (
+            offer.get("state") != "claimed"
+            or offer.get("draw_job_id") != expected.job_id
+            or _locked_revenge(offer) is not True
+        ):
+            raise RepositoryConflict("gacha revenge draw job changed")
+
+        pending = replace(
+            expected,
+            revenge_attempt=attempt + 1,
+            revenge_save_sha256=None,
+            revenge_failure_message_id=None,
+            student=None,
+            presentation=None,
+            paid_started=False,
+            failure_code=None,
+            loading_message_id=None,
+            loading_publication_id=None,
+            result_after_message_id=expected.revenge_failure_message_id,
+            claim_owner=None,
+            claim_expires_at=None,
+            attempts=0,
+            next_available_at=at,
+            version=expected.version + 1,
+        )
+        updated = {**offer}
+        for key in ("student", "presentation", "stored"):
+            updated.pop(key, None)
+        self._transact(self._replace(offer, updated), *self._move_job(expected, pending))
+
     def _finish(
         self,
         expected: GachaJob,
@@ -814,10 +918,31 @@ class DynamoDbStudentGachaRepository:
         result_message_id: str | None,
         reopen: bool,
         park: bool,
+        revenge_failed: bool,
     ) -> None:
         _require_lease(expected, at)
-        if (reopen or park) and (expected.kind is not GachaJobKind.DRAW or (reopen and park)):
-            raise ValueError("only draws may be reopened or parked")
+        special = sum((reopen, park, revenge_failed))
+        if special and (expected.kind is not GachaJobKind.DRAW or special > 1):
+            raise ValueError("gacha draw settlement is invalid")
+        if revenge_failed and (
+            expected.revenge_attempt != GACHA_REVENGE_MAX_ATTEMPTS
+            or not _has_revenge_failure_receipt(expected)
+            or result_message_id is not None
+        ):
+            raise ValueError("gacha revenge finish requires the posted final failure")
+        if (
+            reopen
+            and expected.revenge_attempt is not None
+            and (
+                expected.revenge_attempt != 1
+                or expected.failure_code != GACHA_REVENGE_NO_CANDIDATES
+                or expected.paid_started
+                or expected.student is not None
+                or expected.stored is not None
+                or expected.result_message_id is not None
+            )
+        ):
+            raise ValueError("only a gacha revenge with no initial candidates may reopen")
         actions: list[TransactWriteItemTypeDef] = [
             self._delete(_job_key(expected.job_id), version=expected.version),
             self._delete(_job_pointer_key(expected)),
@@ -850,27 +975,38 @@ class DynamoDbStudentGachaRepository:
             offer = self._require_offer(offer_id)
             if offer.get("state") != "claimed" or offer.get("draw_job_id") != expected.job_id:
                 raise RepositoryConflict("gacha draw job changed")
+            if (_locked_revenge(offer) is True) != (expected.revenge_attempt is not None):
+                raise RepositoryConflict("gacha draw mode changed")
             updated = {**offer}
             del updated["draw_job_id"]
             updated.update(_serialize_selection(expected))
             if reopen or park:
-                updated["state"] = "delivery_unconfirmed" if park else "open"
+                updated["state"] = "open"
                 updated["result_channel_id"] = expected.channel_id
                 updated["result_after_message_id"] = (
                     expected.result_after_message_id or expected.after_message_id
                 )
                 if park:
+                    updated["state"] = "delivery_unconfirmed"
+                    if expected.revenge_attempt is not None:
+                        updated["state"] = "revenge_delivery_unconfirmed"
+                        updated["revenge_attempt"] = expected.revenge_attempt
+                        if expected.revenge_save_sha256 is not None:
+                            updated["revenge_save_sha256"] = expected.revenge_save_sha256
+                        if expected.revenge_failure_message_id is not None:
+                            updated["revenge_failure_message_id"] = (
+                                expected.revenge_failure_message_id
+                            )
                     updated["parked_job_id"] = expected.job_id
                     updated["parked_at"] = _timestamp(at)
                     updated["parked_job_version"] = expected.version
                     updated["parked_job_created_at"] = _timestamp(expected.created_at)
                     updated["parked_after_message_id"] = expected.after_message_id
                     updated["parked_paid_started"] = expected.paid_started
-                    if (
+                    if expected.teacher_name is not None and (
                         expected.failure_code == GACHA_SEXUAL_MODERATION_BLOCKED
-                        and expected.teacher_name is not None
+                        or expected.revenge_attempt is not None
                     ):
-                        # This rejected call can still lead to a new draw after recovery.
                         updated["parked_teacher_name"] = expected.teacher_name
                     if expected.loading_message_id is not None:
                         updated["loading_message_id"] = expected.loading_message_id
@@ -880,6 +1016,16 @@ class DynamoDbStudentGachaRepository:
                         updated["result_message_id"] = expected.result_message_id
                     if expected.failure_code is not None:
                         updated["failure_code"] = expected.failure_code
+                elif expected.revenge_attempt is not None:
+                    updated.pop("revenge", None)
+                    updated.pop("expression", None)
+            elif revenge_failed:
+                updated["state"] = "revenge_failed"
+                updated["revenge_failure_message_id"] = _require_id(
+                    expected.revenge_failure_message_id
+                )
+                for key in ("student", "presentation", "stored", "expression"):
+                    updated.pop(key, None)
             else:
                 message_id = expected.result_message_id
                 if message_id is None or (
@@ -890,7 +1036,18 @@ class DynamoDbStudentGachaRepository:
                 updated.pop("expression", None)
                 updated["result_message_id"] = message_id
                 updated["result_channel_id"] = expected.channel_id
-                actions.append(self._gallery_result(expected, offer_id=offer_id, at=at))
+                if expected.revenge_attempt is None:
+                    actions.append(self._gallery_result(expected, offer_id=offer_id, at=at))
+                else:
+                    actions.extend(
+                        self._secondary_result_actions(
+                            expected,
+                            offer,
+                            revenge_result_id(offer_id, expected.revenge_attempt),
+                            GachaImageFormat.APNG,
+                            at,
+                        )
+                    )
                 owner = self._normal_offer_owner(offer, offer_id)
                 if owner is not None:
                     owner_updated = {**owner}
@@ -1103,6 +1260,37 @@ def _is_performer_ticket(item: DynamoItem) -> bool:
     return "performer_ticket" in item and _bool(item, "performer_ticket")
 
 
+def _locked_revenge(item: DynamoItem) -> bool | None:
+    if not _is_performer_ticket(item):
+        return None
+    if "revenge" in item:
+        return _bool(item, "revenge")
+    # Previously reopened tickets can already have an ordinary selection or result.
+    if "student" in item or "stored" in item:
+        return False
+    return None
+
+
+def _revenge_attempt(item: DynamoItem) -> int | None:
+    if "revenge_attempt" not in item:
+        return None
+    attempt = _number(item, "revenge_attempt")
+    if not 1 <= attempt <= GACHA_REVENGE_MAX_ATTEMPTS or not _is_performer_ticket(item):
+        raise RepositoryConflict("gacha revenge attempt is invalid")
+    return attempt
+
+
+def _has_revenge_failure_receipt(job: GachaJob) -> bool:
+    return (
+        job.performer_ticket
+        and job.failure_code not in {None, GACHA_REVENGE_NO_CANDIDATES}
+        and bool(job.revenge_failure_message_id)
+        and (job.revenge_save_sha256 is None or job.failure_code == GACHA_REVENGE_RESULT_MISSING)
+        and job.stored is None
+        and job.result_message_id is None
+    )
+
+
 def _is_promoted(item: DynamoItem) -> bool:
     return "promoted" in item and _bool(item, "promoted")
 
@@ -1210,6 +1398,9 @@ def _serialize_job(job: GachaJob) -> DynamoItem:
         "previous_offer_message_id": job.previous_offer_message_id,
         "failure_code": job.failure_code,
         "claim_owner": job.claim_owner,
+        "revenge_attempt": job.revenge_attempt,
+        "revenge_save_sha256": job.revenge_save_sha256,
+        "revenge_failure_message_id": job.revenge_failure_message_id,
         "claim_expires_at": (
             None if job.claim_expires_at is None else _timestamp(job.claim_expires_at)
         ),
@@ -1255,6 +1446,9 @@ def _deserialize_job(job_id: str, item: DynamoItem) -> GachaJob:
         claim_expires_at=_optional_datetime(item, "claim_expires_at"),
         performer_ticket=_is_performer_ticket(item),
         promoted=_is_promoted(item),
+        revenge_attempt=_revenge_attempt(item),
+        revenge_save_sha256=_optional_text(item, "revenge_save_sha256"),
+        revenge_failure_message_id=_optional_text(item, "revenge_failure_message_id"),
     )
 
 
