@@ -2077,12 +2077,15 @@ def test_release_attestation_summary_rejects_maskable_owner_url(directory: Path)
 
 
 def test_repeated_action_version_requires_one_commit_pin(directory: Path) -> None:
-    _replace(
-        directory / RELEASE_WORKFLOW,
-        "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
-        "actions/setup-node@0000000000000000000000000000000000000000 # v7.1.0",
-        1,
+    path = directory / RELEASE_WORKFLOW
+    text, replacements = re.subn(
+        r"(actions/setup-node@)[0-9a-f]{40}(?= # v)",
+        lambda match: match[1] + "0" * 40,
+        path.read_text(encoding="utf-8"),
+        count=1,
     )
+    assert replacements == 1
+    path.write_text(text, encoding="utf-8")
 
     with pytest.raises(WorkflowPolicyError, match="inconsistent action pin"):
         validate_notification_workflows(directory)

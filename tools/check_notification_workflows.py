@@ -211,7 +211,7 @@ def _validate_deploy_guard(directory: Path) -> None:
         "EXPECTED_REF: refs/heads/main",
         '--actor "${GITHUB_TRIGGERING_ACTOR}"',
         "persist-credentials: false",
-        "aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5",
+        "aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e",
         "vars.AWS_DEPLOY_GUARD_ROLE_ARN",
         "vars.DYNAMODB_TABLE_NAME",
         "BREAK_GLASS_REASON: ${{ inputs.break_glass_reason }}",
