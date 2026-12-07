@@ -100,7 +100,7 @@ jobs:
             --event workflow_dispatch --status success --json headSha,conclusion \
             | jq --exit-status --arg sha "${GITHUB_SHA}" 'any(.[]; .headSha == $sha and .conclusion == "success")'
       - name: Install pinned Python and uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
           download-from-astral-mirror: false
@@ -236,7 +236,7 @@ jobs:
           test "${PUBLIC_HOSTNAME}" = "shittim.pitekusu.dev"
           [[ "${HOSTED_ZONE_ID}" =~ ^Z[A-Z0-9]+$ ]]
       - name: Acquire Records plan credentials
-        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_RECORDS_PLAN_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -681,7 +681,7 @@ jobs:
           name: ${{ needs.plan.outputs.artifact_name }}
           path: ${{ runner.temp }}/records-evidence
       - name: Install pinned Python and uv for evidence validation
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
           download-from-astral-mirror: false
@@ -717,7 +717,7 @@ jobs:
             "${RUNNER_TEMP}/records-evidence/records-web-sbom.cdx.json" | cut -d' ' -f1)
           test "${actual_web_sbom_hash}" = "${expected_web_sbom_hash}"
       - name: Acquire Records deploy credentials
-        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_RECORDS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
