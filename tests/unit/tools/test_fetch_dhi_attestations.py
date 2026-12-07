@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from tools import fetch_dhi_attestations as fetch
 from tools.check_tool_versions import load_tool_pins
+from tools.derive_dhi_vex import DerivationError, verified_vendor_vex_paths
 
 
 def encoded(value: object) -> bytes:
@@ -113,7 +114,22 @@ class Registry:
         self.reference = "dhi.io/python:3.15.2-debian13@" + self.index_digest
         self.commands: list[list[str]] = []
         self.bad_signature = False
+        self.bad_signature_for: str | None = None
         self.bad_scout = False
+
+    def add_vex(self) -> str:
+        descriptor = self.descriptors[-1]
+        artifact = json.loads(self.data[descriptor["digest"]])
+        statement = json.loads(self.statements["vex"])
+        statement["predicate"]["statements"][0]["status"] = "affected"
+        blob = encoded(statement)
+        artifact["layers"][0].update(digest=digest(blob), size=len(blob))
+        manifest = encoded(artifact)
+        target = digest(manifest)
+        self.data[target] = manifest
+        self.blobs[target] = blob
+        self.descriptors.append(dict(descriptor, digest=target, size=len(manifest)))
+        return target
 
     def command(self, args: list[str]) -> bytes:
         self.commands.append(args)
@@ -125,7 +141,7 @@ class Registry:
                         "critical": {
                             "image": {
                                 "docker-manifest-digest": "sha256:" + "f" * 64
-                                if self.bad_signature
+                                if self.bad_signature or target == self.bad_signature_for
                                 else target,
                             }
                         }
@@ -175,6 +191,79 @@ def test_retains_originals_and_binds_every_signature(tmp_path: Path, key: bytes)
     assert receipt["transparency_log_checked"] is False
     for name, expected in receipt["files"].items():
         assert digest((path / name).read_bytes()) == expected
+
+
+def test_verifies_all_vex_referrers_in_manifest_digest_order(tmp_path: Path, key: bytes) -> None:
+    registry = Registry()
+    first = registry.descriptors[-1]["digest"]
+    second = registry.add_vex()
+    registry.descriptors.reverse()
+
+    receipt = execute(registry, tmp_path / "output")
+    path = tmp_path / "output"
+    expected = sorted([first, second])
+    assert receipt["schema_version"] == 2
+    assert [entry["manifest_digest"] for entry in receipt["artifacts"]["vex"]] == expected
+    names = ["vendor-vex.intoto.json", "vendor-vex-001.intoto.json"]
+    for name, target in zip(names, expected, strict=True):
+        assert (path / name).read_bytes() == registry.blobs[target]
+        assert receipt["files"][name] == digest(registry.blobs[target])
+    signatures = [cmd[-1].split("@", 1)[1] for cmd in registry.commands if cmd[0] == "cosign"]
+    assert set(signatures) == {registry.index_digest, registry.descriptors[-1]["digest"], *expected}
+    assert verified_vendor_vex_paths(path, registry.base_digest) == tuple(path / n for n in names)
+
+
+@pytest.mark.parametrize("damage", ["missing", "extra", "changed"])
+def test_receipt_requires_exact_vex_set_and_bytes(tmp_path: Path, key: bytes, damage: str) -> None:
+    registry = Registry()
+    registry.add_vex()
+    path = tmp_path / "output"
+    execute(registry, path)
+    shard = path / "vendor-vex-001.intoto.json"
+    if damage == "missing":
+        shard.unlink()
+    elif damage == "extra":
+        (path / "vendor-vex-002.intoto.json").write_bytes(shard.read_bytes())
+    else:
+        shard.write_bytes(shard.read_bytes() + b" ")
+    with pytest.raises(DerivationError, match="verification receipt"):
+        verified_vendor_vex_paths(path, registry.base_digest)
+
+
+@pytest.mark.parametrize("damage", ["omitted", "reordered"])
+def test_receipt_preserves_authoritative_referrer_list(
+    tmp_path: Path, key: bytes, damage: str
+) -> None:
+    registry = Registry()
+    registry.add_vex()
+    path = tmp_path / "output"
+    receipt = execute(registry, path)
+    if damage == "omitted":
+        receipt["artifacts"]["vex"].pop()
+        name = "vendor-vex-001.intoto.json"
+        receipt["files"].pop(name)
+        (path / name).unlink()
+    else:
+        receipt["artifacts"]["vex"].reverse()
+    (path / "verification-receipt.json").write_bytes(encoded(receipt))
+    with pytest.raises(DerivationError, match="verification receipt"):
+        verified_vendor_vex_paths(path, registry.base_digest)
+
+
+def test_bad_openvex_shard_signature_blocks_receipt(tmp_path: Path, key: bytes) -> None:
+    registry = Registry()
+    registry.bad_signature_for = registry.add_vex()
+    path = tmp_path / "output"
+    with pytest.raises(fetch.EvidenceError, match="dhi_signature_claim_mismatch"):
+        execute(registry, path)
+    assert not (path / "verification-receipt.json").exists()
+
+
+def test_duplicate_openvex_referrer_blocks_fetch(tmp_path: Path, key: bytes) -> None:
+    registry = Registry()
+    registry.descriptors.append(registry.descriptors[-1])
+    with pytest.raises(fetch.EvidenceError, match="dhi_vex_digest_duplicate"):
+        execute(registry, tmp_path / "output")
 
 
 @pytest.mark.parametrize(

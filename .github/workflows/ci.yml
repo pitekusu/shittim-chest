@@ -1055,7 +1055,7 @@ jobs:
             "${RUNNER_TEMP}/image-sbom-arm64.spdx.json"
           uv run --frozen python -m tools.derive_dhi_vex \
             --vendor-sbom "${RUNNER_TEMP}/dhi-evidence/vendor-spdx.intoto.json" \
-            --vendor-vex "${RUNNER_TEMP}/dhi-evidence/vendor-vex.intoto.json" \
+            --vendor-vex-evidence "${RUNNER_TEMP}/dhi-evidence" \
             --base-package-inventory "${RUNNER_TEMP}/dhi-evidence/base.syft.json" \
             --package-inventory "${RUNNER_TEMP}/image-sbom-arm64.syft.json" \
             --image-sbom "${RUNNER_TEMP}/image-sbom-arm64.spdx.json" \

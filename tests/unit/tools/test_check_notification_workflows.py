@@ -114,6 +114,7 @@ def test_roster_release_rejects_widened_workflow_permissions_or_missing_gate(
         "SYFT_FILE_METADATA_SELECTION: all",
         '--base-package-inventory "${RUNNER_TEMP}/dhi-evidence/base.syft.json"',
         '--vendor-sbom "${RUNNER_TEMP}/dhi-evidence/vendor-spdx.intoto.json"',
+        '--vendor-vex-evidence "${RUNNER_TEMP}/dhi-evidence"',
         "${{ runner.temp }}/dhi-evidence/",
     ),
 )
@@ -129,6 +130,7 @@ def test_dhi_vex_requires_signed_originals_and_actual_inventory(
     "marker",
     (
         '--base-package-inventory "${RUNNER_TEMP}/release/dhi-evidence/base.syft.json"',
+        '--vendor-vex-evidence "${RUNNER_TEMP}/release/dhi-evidence"',
         'cmp "${RUNNER_TEMP}/replayed.openvex.json" "${RUNNER_TEMP}/release/normal.openvex.json"',
         (
             'cmp "${RUNNER_TEMP}/replayed.vex-mapping.json" '

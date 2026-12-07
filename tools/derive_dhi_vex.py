@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Derive exact binary VEX only from verified DHI attestations and unchanged files.
 
-The caller must authenticate both original in-toto statements before invoking
+The caller must authenticate every original in-toto statement before invoking
 this tool. This does not verify signatures or make a new vulnerability judgment.
 It translates a vendor source-package judgment only when signed inventory,
 actual dpkg source identity, full binary PURL, and owned file SHA-256 sets agree.
@@ -19,12 +19,23 @@ import json
 import re
 import sys
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import cast
 from urllib.parse import urlsplit
 
 from packageurl import PackageURL
+
+# Also support direct script execution.
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.fetch_dhi_attestations import (
+    EvidenceError,
+    select_vex_attestations,
+    vex_attestation_kind,
+)
 
 MAX_JSON_BYTES = 64 * 1024 * 1024
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
@@ -511,10 +522,60 @@ def _bind_spdx_image(document: dict[str, object], manifest_digest: str, config_d
         raise DerivationError("completed SPDX image hash differs from Syft inventory")
 
 
+def verified_vendor_vex_paths(directory: Path, base_digest: str) -> tuple[Path, ...]:
+    """Read exactly the verified OpenVEX originals named by the fetch receipt."""
+    receipt, _ = _read(directory / "verification-receipt.json")
+    if (
+        receipt.get("base_digest") != base_digest
+        or receipt.get("platform") != "linux/arm64"
+        or receipt.get("index_signature_verified") is not True
+    ):
+        raise DerivationError("VEX receipt does not identify the verified ARM64 image")
+    vex = _object(receipt.get("artifacts"), "receipt artifacts").get("vex")
+    schema = receipt.get("schema_version")
+    if schema == 1:
+        records = [vex]
+    elif schema == 2:
+        records = _array(vex, "VEX receipt originals")
+    else:
+        raise DerivationError("unsupported VEX receipt schema")
+    if not records:
+        raise DerivationError("VEX receipt must bind at least one original")
+    files = _object(receipt.get("files"), "receipt files")
+    referrers, referrers_hash = _read(directory / "referrers.json")
+    try:
+        descriptors = select_vex_attestations(referrers)
+    except EvidenceError as error:
+        raise DerivationError("invalid OpenVEX referrers in verification evidence") from error
+    if files.get("referrers.json") != "sha256:" + referrers_hash or len(records) != len(
+        descriptors
+    ):
+        raise DerivationError("VEX verification receipt differs from the retained referrers")
+    paths = tuple(
+        directory / f"vendor-{vex_attestation_kind(index)}.intoto.json"
+        for index in range(len(records))
+    )
+    if set(directory.glob("vendor-vex*.intoto.json")) != set(paths):
+        raise DerivationError("VEX original files differ from the verification receipt")
+    for path, value, descriptor in zip(paths, records, descriptors, strict=True):
+        record = _object(value, "VEX receipt original")
+        _, blob_hash = _read(path)
+        if (
+            record.get("manifest_digest") != descriptor["digest"]
+            or record.get("subject_digest") != base_digest
+            or record.get("predicate_type") != CONTEXT
+            or record.get("signature_verified") is not True
+            or files.get(path.name) != "sha256:" + blob_hash
+            or record.get("blob_digest") != "sha256:" + blob_hash
+        ):
+            raise DerivationError("VEX original does not match its verification receipt")
+    return paths
+
+
 def derive_vex(
     *,
     vendor_sbom: Path,
-    vendor_vex: Path,
+    vendor_vex: Path | Sequence[Path],
     package_inventory: Path,
     base_package_inventory: Path,
     image_sbom: Path,
@@ -525,9 +586,19 @@ def derive_vex(
 
     _digest(base_digest)
     _digest(image_config_digest)
+    vex_paths = (vendor_vex,) if isinstance(vendor_vex, Path) else vendor_vex
+    if not vex_paths:
+        raise DerivationError("at least one original VEX attestation is required")
+    originals = sorted((_read(path) for path in vex_paths), key=lambda item: item[1])
+    if len({digest for _, digest in originals}) != len(originals):
+        raise DerivationError("duplicate original VEX attestation")
+    vex_inputs = {
+        f"vendor_vex_{index:03d}" if index else "vendor_vex": item
+        for index, item in enumerate(originals)
+    }
     inputs = {
         "vendor_sbom": _read(vendor_sbom),
-        "vendor_vex": _read(vendor_vex),
+        **vex_inputs,
         "package_inventory": _read(package_inventory),
         "base_package_inventory": _read(base_package_inventory),
         "image_sbom": _read(image_sbom),
@@ -537,10 +608,11 @@ def derive_vex(
         predicate_type="https://spdx.dev/Document",
         base_digest=base_digest,
     )
-    signed_vex = _attestation(
-        inputs["vendor_vex"][0], predicate_type=CONTEXT, base_digest=base_digest
-    )
-    if signed_vex.get("@context") != CONTEXT:
+    signed_vex = [
+        _attestation(document, predicate_type=CONTEXT, base_digest=base_digest)
+        for document, _ in originals
+    ]
+    if any(document.get("@context") != CONTEXT for document in signed_vex):
         raise DerivationError("unsupported vendor VEX context")
     signed_packages, signed_owned = _spdx(signed_sbom)
     image_packages, image_owned = _spdx(inputs["image_sbom"][0])
@@ -554,7 +626,12 @@ def derive_vex(
     )
     _bind_spdx_image(inputs["image_sbom"][0], manifest_digest, image_config_digest)
     statements_by_source: dict[tuple[str, str, str], list[dict[str, object]]] = defaultdict(list)
-    for raw in _array(signed_vex.get("statements"), "vendor VEX statements"):
+    statements = (
+        statement
+        for document in signed_vex
+        for statement in _array(document.get("statements"), "vendor VEX statements")
+    )
+    for raw in statements:
         statement = _object(raw, "vendor VEX statement")
         vulnerability = _object(statement.get("vulnerability"), "vulnerability")
         cve = _text(vulnerability.get("name"), "vulnerability name")
@@ -680,10 +757,16 @@ def derive_vex(
                         ).hexdigest(),
                     }
                 )
-    timestamp = _text(signed_vex.get("last_updated", signed_vex.get("timestamp")), "VEX timestamp")
+    timestamps = [
+        _text(document.get("last_updated", document.get("timestamp")), "VEX timestamp")
+        for document in signed_vex
+    ]
     try:
-        dt.datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
-    except ValueError as error:
+        timestamp = max(
+            timestamps,
+            key=lambda value: dt.datetime.fromisoformat(value.replace("Z", "+00:00")),
+        )
+    except (TypeError, ValueError) as error:
         raise DerivationError("vendor VEX timestamp is invalid") from error
     hashes = {name: digest for name, (_, digest) in inputs.items()}
     identity_hash = hashlib.sha256(
@@ -726,23 +809,35 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in (
         "vendor-sbom",
-        "vendor-vex",
         "package-inventory",
         "base-package-inventory",
         "image-sbom",
     ):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    vex = parser.add_mutually_exclusive_group(required=True)
+    vex.add_argument("--vendor-vex", type=Path)
+    vex.add_argument("--vendor-vex-evidence", type=Path)
     parser.add_argument("--base-digest", required=True)
     parser.add_argument("--image-config-digest-file", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--report", type=Path, required=True)
     args = parser.parse_args()
     try:
+        if args.vendor_vex_evidence is None:
+            vendor_vex = (args.vendor_vex,)
+            receipt = ()
+        else:
+            vendor_vex = verified_vendor_vex_paths(args.vendor_vex_evidence, args.base_digest)
+            receipt = (
+                args.vendor_vex_evidence / "verification-receipt.json",
+                args.vendor_vex_evidence / "referrers.json",
+            )
         inputs = {
             path.resolve()
             for path in (
                 args.vendor_sbom,
-                args.vendor_vex,
+                *vendor_vex,
+                *receipt,
                 args.package_inventory,
                 args.base_package_inventory,
                 args.image_sbom,
@@ -759,7 +854,7 @@ def main() -> int:
             raise DerivationError("outputs must be separate from each other and original evidence")
         document, report = derive_vex(
             vendor_sbom=args.vendor_sbom,
-            vendor_vex=args.vendor_vex,
+            vendor_vex=vendor_vex,
             package_inventory=args.package_inventory,
             base_package_inventory=args.base_package_inventory,
             image_sbom=args.image_sbom,

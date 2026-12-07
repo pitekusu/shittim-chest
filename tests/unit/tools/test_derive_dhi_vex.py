@@ -176,6 +176,8 @@ def run(
     values: tuple[
         dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any], str, dict[str, Any]
     ],
+    *,
+    vex_originals: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     paths = []
     for index, document in enumerate(values[:4]):
@@ -184,9 +186,17 @@ def run(
         paths.append(path)
     base_path = tmp_path / "base-inventory.json"
     base_path.write_text(json.dumps(values[5]))
+    if vex_originals is None:
+        vex_paths = [paths[1]]
+    else:
+        vex_paths = []
+        for index, document in enumerate(vex_originals):
+            path = tmp_path / f"vex-{index}.json"
+            path.write_text(json.dumps(document))
+            vex_paths.append(path)
     return derive_vex(
         vendor_sbom=paths[0],
-        vendor_vex=paths[1],
+        vendor_vex=vex_paths,
         package_inventory=paths[2],
         base_package_inventory=base_path,
         image_sbom=paths[3],
@@ -217,6 +227,41 @@ def test_exact_full_binary_purl_preserves_vendor_judgment_and_originals(tmp_path
         "image_sbom",
     }
     assert report["mappings"][0]["source_version"] == VERSION
+
+
+def test_vex_split_keeps_all_binary_judgments_and_is_order_independent(tmp_path: Path) -> None:
+    values = evidence()
+    first = values[1]
+    second = copy.deepcopy(first)
+    second["predicate"]["statements"][0]["vulnerability"]["name"] = "CVE-2025-69721"
+    combined = copy.deepcopy(first)
+    combined["predicate"]["statements"].extend(second["predicate"]["statements"])
+
+    reference, reference_report = run(tmp_path, values, vex_originals=[combined])
+    result, report = run(tmp_path, values, vex_originals=[first, second])
+    assert result["statements"] == reference["statements"]
+    assert report["mappings"] == reference_report["mappings"]
+    assert report["derived_statement_count"] == 2
+    assert report["input_sha256"]["vendor_vex_001"] != report["input_sha256"]["vendor_vex"]
+    assert result["@id"] != reference["@id"]
+    assert (result, report) == run(tmp_path, values, vex_originals=[second, first])
+
+
+def test_vex_conflicting_states_in_separate_originals_cannot_suppress(tmp_path: Path) -> None:
+    values = evidence()
+    other = copy.deepcopy(values[1])
+    other["predicate"]["statements"][0]["status"] = "affected"
+    result, report = run(tmp_path, values, vex_originals=[values[1], other])
+    assert result["statements"] == []
+    assert report["skipped"][0]["reason"] == "conflicting_vendor_status"
+
+
+def test_rejects_empty_and_duplicate_vex_inputs(tmp_path: Path) -> None:
+    values = evidence()
+    with pytest.raises(DerivationError, match="at least one"):
+        run(tmp_path, values, vex_originals=[])
+    with pytest.raises(DerivationError, match="duplicate original"):
+        run(tmp_path, values, vex_originals=[values[1], values[1]])
 
 
 def test_https_image_identifier_does_not_change_source_package_mapping(tmp_path: Path) -> None:
