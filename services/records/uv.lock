@@ -1512,7 +1512,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 android-release = [
-    { name = "cryptography", specifier = ">=50.0.2,<51" },
+    { name = "cryptography", specifier = ">=50.0.2,<52" },
     { name = "google-api-python-client", specifier = ">=2.201.0,<3" },
     { name = "google-auth", extras = ["requests"], specifier = ">=2.59.1,<3" },
 ]
