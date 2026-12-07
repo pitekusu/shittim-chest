@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "id": "GHSA-3924-r96c-gp9w",
+    "package": "minimatch",
+    "severity": "low",
+    "reason": "aws-cdk-lib 2.278.0の公式npm配布物に同梱されたminimatch 11.0.9のCVE-2026-141514を期限付きで受容する。対象は信頼済みリポジトリのソースで行うCDK合成と検証に限り、本番のPythonランタイムには含まれない。修正版のminimatch 11.0.10以降を同梱したCDKの公式配布物を確認し、更新した時点でこの受容を削除する。",
+    "expires": "2026-12-15"
+  }
+]
