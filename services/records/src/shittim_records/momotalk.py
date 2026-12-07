@@ -23,11 +23,9 @@ MAX_CHARACTERS = 100
 MAX_ATTEMPTS = 3
 MAX_CHAIN_STEPS = 8
 QUESTION_CHUNK_BYTES = 24_000
-ANIMATION_FIRST_WEEK = date(2026, 11, 22)
-ANIMATION_SIZE = (480, 720)
-ANIMATION_FRAME_COUNT = 12
-ANIMATION_FRAME_MS = 150
-ANIMATION_MAX_BYTES = 10 * 1024 * 1024
+ALL_PARTICIPANTS_SELFIE_FIRST_WEEK = date(2026, 11, 22)
+SELFIE_SIZE = (1024, 1536)
+SELFIE_MAX_BYTES = 20 * 1024 * 1024
 OpaqueId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{43}$")]
 Score = Annotated[int, Field(strict=True, ge=0, le=1000)]
 ImageMood = Literal["happy", "neutral", "unhappy"]
@@ -182,18 +180,24 @@ class SavedImage(ImageSubject):
                 self.subjects[0].mood,
             ):
                 raise ValueError("image lead does not match its subjects")
-        if self.animated:
+        if self.animated or any(
+            subject.affection_score is not None for subject in self.image_subjects
+        ):
             if self.subjects is None or len(self.subjects) != len(PARTICIPANTS):
-                raise ValueError("an animated selfie requires all participants")
+                raise ValueError("a selfie with frozen affection requires all participants")
             if any(
                 subject.affection_score is None
                 or subject.mood != image_mood(subject.affection_score)
                 for subject in self.subjects
             ):
-                raise ValueError("invalid frozen affection for animated selfie")
+                raise ValueError("invalid frozen affection for selfie")
         elif any(subject.mood == "neutral" for subject in self.image_subjects):
-            raise ValueError("unknown mood for still selfie")
+            raise ValueError("unknown mood for legacy selfie")
         return self
+
+    @property
+    def has_frozen_affection(self) -> bool:
+        return self.subjects is not None and self.subjects[0].affection_score is not None
 
     @property
     def image_subjects(self) -> list[ImageSubject]:
@@ -273,7 +277,7 @@ def validate_week_id(value: str) -> date:
 
 
 def image_targets(requester: RequesterInput, week_id: date) -> list[SavedImage]:
-    if not requester.questions or week_id < ANIMATION_FIRST_WEEK:
+    if not requester.questions or week_id < ALL_PARTICIPANTS_SELFIE_FIRST_WEEK:
         return []
     rotation = (week_id - date(2026, 1, 4)).days // 7 % 3
     order = (*PARTICIPANTS[rotation:], *PARTICIPANTS[:rotation])
@@ -284,9 +288,7 @@ def image_targets(requester: RequesterInput, week_id: date) -> list[SavedImage]:
             ImageSubject(participant=slot, mood=image_mood(score), affection_score=score)
         )
     lead = subjects[0]
-    return [
-        SavedImage(participant=lead.participant, mood=lead.mood, subjects=subjects, animated=True)
-    ]
+    return [SavedImage(participant=lead.participant, mood=lead.mood, subjects=subjects)]
 
 
 def question_chunks(questions: list[Question]) -> list[list[Question]]:

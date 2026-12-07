@@ -93,7 +93,7 @@ class MomotalkReadService:
         room_id: str,
         now: datetime,
         include_image_subjects: bool = False,
-        include_animation: bool = False,
+        use_v3: bool = False,
     ) -> MomotalkRoomResponse | MomotalkRoomV3Response:
         # Gate before reading private state or signing a single media URL.
         week = self._week(week_id, now)
@@ -120,14 +120,14 @@ class MomotalkReadService:
                     image,
                     expired=now >= week.publish_at + timedelta(days=1),
                     include_subjects=include_image_subjects,
-                    include_animation=include_animation,
+                    use_v3=use_v3,
                 )
                 for image in room.images
             ]
             if summary.state == "ready"
             else []
         )
-        response = MomotalkRoomV3Response if include_animation else MomotalkRoomResponse
+        response = MomotalkRoomV3Response if use_v3 else MomotalkRoomResponse
         return response.model_validate(
             {
                 "week": week,
@@ -152,20 +152,20 @@ class MomotalkReadService:
         *,
         expired: bool,
         include_subjects: bool,
-        include_animation: bool,
+        use_v3: bool,
     ) -> MomotalkImage | MomotalkImageV3:
         state = "failed" if image.state == "pending" and expired else image.state
         url = thumbnail_url = download_url = None
         if state == "ready":
             thumbnail_url = self.assets.image_url(room, image, thumbnail=True)
-            if image.animated and not include_animation:
+            if image.animated:
                 url = thumbnail_url
                 download_url = self.assets.image_url(room, image, thumbnail=True, download=True)
             else:
                 url = self.assets.image_url(room, image)
                 download_url = self.assets.image_url(room, image, download=True)
 
-        if include_animation:
+        if use_v3:
             return MomotalkImageV3(
                 participant=image.participant,
                 mood=image.mood,
@@ -173,7 +173,7 @@ class MomotalkReadService:
                     MomotalkImageV3Subject(participant=subject.participant, mood=subject.mood)
                     for subject in image.image_subjects
                 ],
-                animated=image.animated,
+                animated=False,
                 state=state,
                 url=url,
                 thumbnail_url=thumbnail_url,

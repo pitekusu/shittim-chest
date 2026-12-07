@@ -319,9 +319,11 @@ def test_existing_checkpoint_keeps_its_original_image_roster_and_reuses_saved_im
     assert [image.state for image in state.room.images] == ["ready", "failed"]
 
 
-def test_saved_image_is_reused_after_its_checkpoint_save_fails(monkeypatch):
+@pytest.mark.parametrize("legacy_gif", [False, True])
+def test_saved_image_is_reused_after_its_checkpoint_save_fails(monkeypatch, legacy_gif):
     state = cast(Any, State(snapshot(scores=(800, 800, 800))))
     collect_week(WEEK, state, state, state, state)
+    state.room.images[0].animated = legacy_gif
     service = MomotalkGenerationService(state, state, state, state)
     for _ in range(10):
         service.run(WEEK.week_id, ROOM_ID, now=START)
@@ -342,9 +344,12 @@ def test_saved_image_is_reused_after_its_checkpoint_save_fails(monkeypatch):
         service.run(WEEK.week_id, ROOM_ID, now=START)
     assert state.room.complete and all(image.state == "ready" for image in state.room.images)
     assert state.image_participant_calls == ["participant-a"]
+    assert not state.room.images[0].animated
+    assert all(key.endswith("/selfie.webp") for key in state.stored_images)
 
 
-def test_repair_by_any_group_subject_preserves_the_frozen_roster_and_expressions():
+@pytest.mark.parametrize("legacy_gif", [False, True])
+def test_repair_by_any_group_subject_preserves_the_frozen_roster_and_expressions(legacy_gif):
     state = cast(Any, State(snapshot(scores=(800, 100, 900))))
     state.image_failures.add("happy")
     collect_week(WEEK, state, state, state, state)
@@ -353,6 +358,7 @@ def test_repair_by_any_group_subject_preserves_the_frozen_roster_and_expressions
         service.run(WEEK.week_id, ROOM_ID, now=START)
         if state.room.complete:
             break
+    state.room.images[0].animated = legacy_gif
     before = state.room.model_copy(deep=True)
     state.image_participant_calls.clear()
     state.image_failures.clear()
@@ -373,6 +379,7 @@ def test_repair_by_any_group_subject_preserves_the_frozen_roster_and_expressions
     ]
     assert state.room.messages == before.messages and state.room.plan == before.plan
     assert all(image.state == "ready" for image in state.room.images)
+    assert not state.room.images[0].animated
 
 
 def test_graphemes_balancing_and_week_boundaries():

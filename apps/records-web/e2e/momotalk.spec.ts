@@ -198,6 +198,7 @@ test("keeps all qualifying people and their expressions in one selfie", async ({
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "モモトークの画像" });
   await expect(dialog.getByRole("img")).toHaveAttribute("src", image.url!);
+  await expect(dialog.getByRole("button", { name: /アニメーションを(再生|停止)/ })).toHaveCount(0);
   await expect(dialog.getByRole("link", { name: "画像を保存" })).toHaveAttribute(
     "href",
     image.downloadUrl!,

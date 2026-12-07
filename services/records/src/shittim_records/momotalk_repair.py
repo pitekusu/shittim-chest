@@ -50,7 +50,7 @@ def main() -> int:
                     {
                         "state": "dry_run",
                         "candidate_count": 1,
-                        "max_paid_attempts": 2 if image.animated else 0,
+                        "max_paid_attempts": 2 if image.has_frozen_affection else 0,
                     }
                 )
             )

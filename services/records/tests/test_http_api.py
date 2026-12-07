@@ -379,7 +379,7 @@ def test_momotalk_selfie_contract_adds_subjects_without_changing_legacy_images(
 
 @pytest.mark.parametrize("contract", ["momotalk-selfie-v2", "momotalk-selfie-v3"])
 @pytest.mark.parametrize("animated", [False, True])
-def test_momotalk_animated_contract_projects_neutral_and_legacy_poster(
+def test_momotalk_contract_projects_still_images_and_v3_neutral_mood(
     contract: str, animated: bool
 ) -> None:
     controller, signed = _momotalk_image_controller(True, animated=animated)
@@ -399,10 +399,10 @@ def test_momotalk_animated_contract_projects_neutral_and_legacy_poster(
     assert image["subjects"][0]["mood"] == image["mood"]
     assert all("affectionScore" not in subject for subject in image["subjects"])
     if v3:
-        assert image["animated"] == animated
+        assert image["animated"] is False
     else:
         assert "animated" not in image
-    if animated and not v3:
+    if animated:
         assert image["url"] == image["thumbnailUrl"]
         assert "thumbnail" in image["downloadUrl"]
         assert len(signed) == 2

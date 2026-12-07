@@ -245,8 +245,8 @@ class MomotalkGenerationService:
             return True
         if room.images[index].state != "failed":
             raise MomotalkFailure("MOMOTALK_REPAIR_INVALID")
-        if not room.images[index].animated:
-            # Archived stills can recover a saved original and rebuild its thumbnail.
+        if not room.images[index].has_frozen_affection:
+            # Archived selfies without frozen scores can recover a saved original.
             # This needs neither the historical questions nor a generation request.
             claimed = self.store.claim(room, now)
             if claimed is None:
@@ -352,11 +352,17 @@ class MomotalkGenerationService:
             raise MomotalkFailure("MOMOTALK_OUTPUT_INVALID")
         image = room.images[index]
         choice = room.plan.images[index]
-        if self.assets.image_exists(room, image):
+        exists = self.assets.image_exists(room, image)
+        if not exists and image.animated:
+            # A missing GIF is regenerated as a still. Check for a still that was
+            # written before an earlier attempt could save the new checkpoint.
+            image.animated = False
+            exists = self.assets.image_exists(room, image)
+        if exists:
             image.state = "ready"
             image.moderation_blocked = False
             return True
-        if not image.animated:
+        if not image.has_frozen_affection:
             image.state = "failed"
             return True
         if image.moderation_blocked:
