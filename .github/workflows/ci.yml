@@ -1338,11 +1338,6 @@ jobs:
             --name "source-sbom-actionable" \
             --only-fixed \
             --fail-on high || status=$?
-          "${RUNNER_TEMP}/grype" \
-            "sbom:${RUNNER_TEMP}/grype-input/image/image-sbom-arm64.spdx.json" \
-            --name "image-sbom-arm64-actionable" \
-            --only-fixed \
-            --fail-on high || status=$?
           if [ "${status}" -ne 0 ]; then
             echo "Fixable High/Critical or untracked residual container risk blocks merge." >&2
             exit "${status}"

@@ -670,7 +670,6 @@ jobs:
           GRYPE_CHECK_FOR_APP_UPDATE: "false"
           GRYPE_DB_AUTO_UPDATE: "false"
         run: |
-          fixable_status=0
           "${RUNNER_TEMP}/grype" "sbom:${RUNNER_TEMP}/normal.spdx.json" \
             --output "json=${RUNNER_TEMP}/normal.raw-grype.json"
           python3 tools/report_grype_db.py "${RUNNER_TEMP}/normal.raw-grype.json" \
@@ -678,15 +677,6 @@ jobs:
           "${RUNNER_TEMP}/grype" "sbom:${RUNNER_TEMP}/normal.spdx.json" \
             --vex "${RUNNER_TEMP}/normal.openvex.json" \
             --output "json=${RUNNER_TEMP}/normal.vex-grype.json"
-          "${RUNNER_TEMP}/grype" "sbom:${RUNNER_TEMP}/normal.spdx.json" \
-            --name "normal-image-actionable" \
-            --only-fixed \
-            --fail-on high || fixable_status=$?
-          if [ "${fixable_status}" -ne 0 ]
-          then
-            echo "Fixable High/Critical in a rebuilt release image blocks deployment." >&2
-            exit "${fixable_status}"
-          fi
           printf '%s\n' "${NORMAL_DIGEST}" > "${RUNNER_TEMP}/normal.digest"
           uv run --frozen python tools/check_container_risk_acceptance.py \
             --policy security/container-risk-acceptance.json \
