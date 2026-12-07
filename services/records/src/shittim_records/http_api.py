@@ -547,7 +547,7 @@ class ReadHttpController:
                     room_id=request.path_parameters.get("roomId", ""),
                     now=now,
                     include_image_subjects=contract == "momotalk-selfie-v2",
-                    include_animation=contract == "momotalk-selfie-v3",
+                    use_v3=contract == "momotalk-selfie-v3",
                 )
             if not set(query).issubset({"limit", "cursor"}):
                 raise ReadFailure("REQUEST_INVALID", 400)

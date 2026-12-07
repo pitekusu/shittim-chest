@@ -257,7 +257,8 @@ def _momotalk_paths(error_responses: dict[str, Any]) -> dict[str, Any]:
                     "CookieとAuthorizationの混在を拒否。private, no-store。"
                     + (
                         "contract=momotalk-selfie-v2で各画像のsubjectsに登場人格と個別の表情を返す。"
-                        "contract=momotalk-selfie-v3では中立の表情とアニメーションの有無も返す。"
+                        "contract=momotalk-selfie-v3では中立の表情も返し、animatedはfalse。"
+                        "過去のGIFは先頭フレームの静止画を閲覧・保存できる。"
                         "週内の完了済み依頼がある新しい部屋は全人格を1枚に含める。"
                         "既存の最大2画像も保持する。"
                         "未指定時はsubjectsを省略し、従来の応答fieldを維持する。"
