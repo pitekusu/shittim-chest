@@ -290,6 +290,8 @@ Dependabotだけでは揃わないVite+のエイリアスとoverrideは専用の
 | CDKの補助Lambda | AWS管理ランタイムの配布状況を別途確認し、アプリのbundleの結果を流用しない |
 | Android | アプリのOkHttp／CoilがHTTP送信前に対象の公開鍵を拒否する。SDK独自通信、ブラウザー、OS側失効の到達状況は個別に扱う |
 
+DHIのランタイムには公式の修正済みCAを採用する。CApathのハッシュリンクが揃わないDHIイメージ向けに、固定した公式ビルダーでDebian標準の`update-ca-certificates --fresh`を使ってリンクを生成し、CAfile・アンカーと合わせて完成イメージに配置する。CApathを使うクライアントとの互換性を保つため、この処理を維持する。採用候補の公式ARM64ベースに有効なハッシュリンクが揃い、配置処理を外した完成イメージで上表の検証に通った時点で、処理の撤去を判断する。
+
 TLSの接続障害、期限切れ、ホスト名不一致を対象証明書の拒否と取り違えない。
 VPCのdefault security groupを制限するCDK補助関数はmanaged `nodejs26.x` を使う。署名付きアセット証跡はschema v3で補助関数のランタイムを検証し、旧schema v1（TLS Layer付き）とv2（Node.js 24）も照合できる。
 
