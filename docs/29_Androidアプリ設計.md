@@ -488,9 +488,12 @@ Version Catalogで固定する。serialization compiler pluginは同CatalogのKo
 共通の`CompromisedCaKeys` network interceptorを設定する。標準のTLS／hostname検証後、HTTP送信前に
 OkHttpのcleaned chainの対象8公開鍵を拒否する。cached intermediateやcross-signも同じ鍵として扱う。
 既存CA集合への追加、信頼先のpinning、独自TrustManager、TLS検証の無効化は行わない。
-Firebase Android SDKの独自HTTPS、Google Play Services、Custom Tabs／ブラウザはこの設定の対象外で、
-Play Services／OEM／Conscrypt／ブラウザ側の修正到達を別途確認する。FCM auto-init無効を維持しても、
-通知を有効にした後のSDK通信まで保護済みとは扱わない。詳細と検証条件は15章の同侵害対応節を参照する。
+Android API 26以降のサポート範囲では、端末ごとの失効配信状況に依存せず、アプリの通信でこの拒否処理を維持する。
+Firebase Android SDKの独自HTTPS、Google Play開発者サービス、Custom Tabs／ブラウザーの保護は、各提供元の更新に依存する。
+FCMのauto-initは無効のままとし、ユーザーが通知を有効にした後の通信にはFirebase SDKが使う信頼設定が適用される。
+撤去を検討するときは、サポート範囲を代表する実機で、アプリの拒否処理を外した状態の標準TLSが正常な接続を受理し、
+対象12チェーンを証明書エラーで拒否することを確認する。SDKやブラウザーの通信は実際に使用する経路ごとに確認する。
+検証方法は[Android README](https://github.com/pitekusu/shittim-chest/blob/main/apps/records-android/README.md#emudhra中間ca侵害に対する通信の保護)を参照する。
 
 | 項目 | C14の扱い |
 |---|---|
