@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
@@ -2335,11 +2335,48 @@ test("anonymous login does not request authenticated route assets", async ({ pag
   expect(matchingChunkAssets(requestedAssets, "AdminPanelState")).toEqual([]);
 });
 
+async function expectSystemInfoToFit(dialog: Locator) {
+  await expect(dialog.locator("[data-ending-style]")).toHaveCount(0);
+  const overflow = await dialog.evaluate((element) => {
+    const panel = element.querySelector<HTMLElement>(
+      '[role="tabpanel"]:not([hidden]):not([inert])',
+    )!;
+    const bounds = element.getBoundingClientRect();
+    const clippedValues = [...panel.querySelectorAll("dl > div")].flatMap((row) => {
+      const card = row.getBoundingClientRect();
+      return [...row.querySelectorAll("strong")]
+        .filter((value) => {
+          const range = document.createRange();
+          range.selectNodeContents(value);
+          return [...range.getClientRects()].some(
+            (line) => line.left < card.left || line.right > card.right,
+          );
+        })
+        .map((value) => value.textContent);
+    });
+    return {
+      clippedValues,
+      outsideViewport:
+        bounds.top < 0 ||
+        bounds.left < 0 ||
+        bounds.right > innerWidth ||
+        bounds.bottom > innerHeight,
+      scrolls: [element, panel]
+        .filter(
+          (area) =>
+            area.scrollHeight > area.clientHeight + 1 || area.scrollWidth > area.clientWidth + 1,
+        )
+        .map((area) => area.getAttribute("role") ?? area.tagName),
+    };
+  });
+  expect(overflow).toEqual({ clippedValues: [], outsideViewport: false, scrolls: [] });
+}
+
 test("system configuration opens from navigation and browses dated version history", async ({
   page,
   isMobile,
 }) => {
-  await page.setViewportSize(isMobile ? { width: 393, height: 852 } : { width: 1366, height: 920 });
+  await page.setViewportSize(isMobile ? { width: 393, height: 852 } : { width: 1280, height: 720 });
   await page.emulateMedia({ colorScheme: isMobile ? "light" : "dark", reducedMotion: "reduce" });
   await mockAuthenticatedApi(page);
   await page.goto("/");
@@ -2351,15 +2388,24 @@ test("system configuration opens from navigation and browses dated version histo
   const dialog = page.getByRole("dialog", { name: "シッテムの箱について" });
   await expect(dialog).toBeVisible();
   expect(await dialog.evaluate((element) => element.matches(":modal"))).toBe(true);
-  const overview = dialog.getByRole("tab", { name: "概要" });
+  const overview = dialog.getByRole("tab", { name: isMobile ? "モデル" : "概要", exact: true });
   await expect(overview).toHaveAttribute("aria-selected", "true");
-  const cells = dialog.locator("dl > div");
-  await expect(cells).toHaveCount(10);
-  const lists = dialog.locator("dl");
-  await expect(lists).toHaveCount(2);
-  const models = lists.first();
+  await expect(dialog.getByRole("heading", { name: "最新の更新" })).toBeVisible();
+  await expectSystemInfoToFit(dialog);
+  const { components } = readSystemInfo();
+  const models = dialog.locator('dl[aria-label="AIモデル"]');
   await expect(models.getByRole("term")).toHaveText(["討論モデル", "画像生成モデル"]);
-  const logos = lists.last().locator("img");
+  await expect(models.locator("strong")).toHaveText(
+    components.filter((component) => component.modelKind).map((component) => component.version),
+  );
+  if (isMobile) await dialog.getByRole("tab", { name: "実行環境" }).click();
+  const environment = dialog.locator('dl[aria-label="開発・実行環境"]');
+  const cells = environment.locator(":scope > div");
+  const technologies = components.filter((component) => !component.modelKind);
+  await expect(cells).toHaveCount(8);
+  await expect(cells.locator("dt")).toHaveText(technologies.map((entry) => entry.name));
+  await expectSystemInfoToFit(dialog);
+  const logos = environment.locator("img");
   await expect(logos).toHaveCount(8);
   await expect
     .poll(() =>
@@ -2376,8 +2422,7 @@ test("system configuration opens from navigation and browses dated version histo
       ),
     )
     .toEqual([]);
-  const { components } = readSystemInfo();
-  for (const info of components) {
+  for (const info of technologies) {
     const cell = cells.filter({ has: page.getByText(info.name, { exact: true }) });
     const versions = info.supplement ? [info.version, info.supplement.version] : [info.version];
     await expect(cell.locator("strong")).toHaveText(versions);
@@ -2386,7 +2431,7 @@ test("system configuration opens from navigation and browses dated version histo
   const uses = python.getByRole("definition");
   await expect(uses).toHaveCount(2);
   await expect(uses.locator("small")).toHaveText(["討論用", "ビルド用"]);
-  if (isMobile) await page.setViewportSize({ width: 320, height: 780 });
+  if (isMobile) await page.setViewportSize({ width: 320, height: 568 });
   const [debate, build] = await uses.locator("strong").evaluateAll((values) =>
     values.map((value) => {
       const { fontSize, fontWeight, color } = getComputedStyle(value);
@@ -2397,42 +2442,20 @@ test("system configuration opens from navigation and browses dated version histo
   expect(debate.presentation).toEqual(build.presentation);
   expect(debate.right).toBeLessThan(build.left);
   if (isMobile) {
-    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
-      true,
+    await expect(cells.locator("dt")).toHaveText(
+      technologies.slice(0, 4).map((entry) => entry.name),
     );
-    const overflowing = await cells.evaluateAll((elements) =>
-      elements
-        .filter((cell) => {
-          const range = document.createRange();
-          range.selectNodeContents(cell.querySelector("strong")!);
-          const bounds = cell.getBoundingClientRect();
-          return (
-            Array.from(cell.querySelectorAll("dd")).some(
-              (entry) => entry.scrollWidth > entry.clientWidth,
-            ) ||
-            Array.from(range.getClientRects()).some(
-              (line) => line.left < bounds.left || line.right > bounds.right,
-            )
-          );
-        })
-        .map((cell) => cell.querySelector("dt")?.textContent),
-    );
-    expect(overflowing).toEqual([]);
-    await page.setViewportSize({ width: 601, height: 920 });
-    expect(
-      await python.evaluate((cell) => {
-        const label = document.createRange();
-        label.selectNodeContents(cell.querySelector("dt")!);
-        return (
-          label.getBoundingClientRect().right <=
-          cell.querySelector("dd")!.getBoundingClientRect().left
-        );
-      }),
-    ).toBe(true);
-    await page.setViewportSize({ width: 393, height: 852 });
+    await expectSystemInfoToFit(dialog);
+    await dialog.getByRole("button", { name: "次へ" }).click();
+    await expect(cells.locator("dt")).toHaveText(technologies.slice(4).map((entry) => entry.name));
+    await expectSystemInfoToFit(dialog);
+    await dialog.getByRole("button", { name: "前へ" }).click();
+    await expect(python).toBeVisible();
+    await dialog.getByRole("tab", { name: "GitHub" }).click();
   }
-  const overviewBounds = await dialog.boundingBox();
-  expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  const header = dialog.getByRole("heading", { name: "シッテムの箱について" });
+  const headerBounds = await header.boundingBox();
+  await expectSystemInfoToFit(dialog);
   const source = dialog.getByRole("region", { name: "ソースとビルド" });
   const repo = source.getByRole("link", { name: /^GitHub リポジトリ/u });
   await expect(repo).toHaveAttribute("href", "https://github.com/pitekusu/shittim-chest");
@@ -2449,17 +2472,40 @@ test("system configuration opens from navigation and browses dated version histo
     "href",
     /^https:\/\/github\.com\/pitekusu\/shittim-chest\/actions\//u,
   );
+  const context = page.context();
+  await context.route("https://github.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<title>GitHub</title>" }),
+  );
+  const sourceLinks = source.getByRole("link");
+  await expect(sourceLinks).toHaveCount(3);
+  const originalUrl = page.url();
+  for (const link of await sourceLinks.all()) {
+    const destination = await link.getAttribute("href");
+    const opened = context.waitForEvent("page");
+    await link.click();
+    const externalPage = await opened;
+    await expect(externalPage).toHaveURL(destination!);
+    expect(await externalPage.evaluate(() => window.opener === null)).toBe(true);
+    await externalPage.close();
+    await expect(page).toHaveURL(originalUrl);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("tab", { selected: true })).toHaveText(
+      isMobile ? "GitHub" : "概要",
+    );
+  }
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   const history = dialog.getByRole("tab", { name: "更新履歴" });
   await history.click();
   await expect(history).toHaveAttribute("aria-selected", "true");
   await expect(dialog.getByRole("heading", { name: "バージョン履歴" })).toBeVisible();
-  expect(await dialog.boundingBox()).toEqual(overviewBounds);
+  expect(await header.boundingBox()).toEqual(headerBounds);
+  await expectSystemInfoToFit(dialog);
   const dates = dialog.getByRole("tabpanel", { name: "更新履歴" }).locator("time[datetime]");
   const firstDate = await dates.first().getAttribute("datetime");
   expect(firstDate).toBeTruthy();
   await dialog.getByRole("button", { name: "次へ" }).click();
   await expect(dates.first()).not.toHaveAttribute("datetime", firstDate!);
+  await expectSystemInfoToFit(dialog);
   await dialog.getByRole("button", { name: "前へ" }).click();
   await expect(dates.first()).toHaveAttribute("datetime", firstDate!);
   const filter = dialog.getByRole("combobox", { name: "表示月" });

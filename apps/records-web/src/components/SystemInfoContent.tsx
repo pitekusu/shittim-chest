@@ -1,5 +1,5 @@
 import { Tabs } from "@base-ui/react/tabs";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import githubMark from "../assets/technology/github-icon.svg?no-inline";
 import { systemHistory, type SystemHistoryEntry } from "../data/systemHistory";
@@ -19,7 +19,27 @@ const TIME = new Intl.DateTimeFormat("ja-JP", {
   hourCycle: "h23",
   timeZone: "Asia/Tokyo",
 });
-const PAGE_SIZE = 5;
+// Keep these media queries in sync with the dialog's compact CSS.
+const layoutQueries = [
+  ["smallLandscape", "(max-height: 22em) and (max-width: 38em)"],
+  ["landscape", "(max-height: 29em)"],
+  ["short", "(max-height: 39em)"],
+  ["compact", "(max-width: 47em), (max-height: 44.5em)"],
+  ["desktop", "(max-height: 49em)"],
+] as const;
+type Layout = (typeof layoutQueries)[number][0] | "roomy";
+
+function getLayout(): Layout {
+  return layoutQueries.find(([, query]) => window.matchMedia(query).matches)?.[0] ?? "roomy";
+}
+
+function subscribeLayout(onChange: () => void) {
+  const queries = layoutQueries.map(([, query]) => window.matchMedia(query));
+  for (const query of queries) query.addEventListener("change", onChange);
+  return () => {
+    for (const query of queries) query.removeEventListener("change", onChange);
+  };
+}
 
 // History timestamps are stored with the Japan time offset.
 const months = [...new Set(systemHistory.map(({ updatedAt }) => updatedAt.slice(0, 7)))];
@@ -152,53 +172,73 @@ function ModelEmblem({ image }: { readonly image: boolean }) {
   );
 }
 
-function Versions() {
-  const { components } = systemInfo;
+function SectionTitle({ title }: { readonly title: string }) {
   return (
-    <section>
-      <div className={styles.sectionTitle}>
-        <h3>主要バージョン</h3>
-        <span>採用日（日本時間）</span>
-      </div>
-      <dl className={styles.models} aria-label="AIモデル">
-        {components
-          .filter((component) => component.modelKind)
-          .map(({ name, version, updatedAt, modelKind }) => (
-            <div key={name} className={styles.modelCard} data-model={modelKind}>
-              <dt>
-                {name}
-                <ModelEmblem image={modelKind === "image"} />
-              </dt>
-              <dd>
-                <strong>{version}</strong>
-                <AdoptionDate value={updatedAt} />
-              </dd>
-            </div>
-          ))}
-      </dl>
+    <div className={styles.sectionTitle}>
+      <h3>{title}</h3>
+      <span>採用日（日本時間）</span>
+    </div>
+  );
+}
+
+function Models() {
+  return (
+    <dl className={styles.models} aria-label="AIモデル">
+      {systemInfo.components
+        .filter((component) => component.modelKind)
+        .map(({ name, version, updatedAt, modelKind }) => (
+          <div key={name} className={styles.modelCard} data-model={modelKind}>
+            <dt>
+              {name}
+              <ModelEmblem image={modelKind === "image"} />
+            </dt>
+            <dd>
+              <strong>{version}</strong>
+              <AdoptionDate value={updatedAt} />
+            </dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+
+const environment = systemInfo.components.filter((component) => !component.modelKind);
+
+function Environment({ pageSize = environment.length }: { readonly pageSize?: number }) {
+  const [first, setFirst] = useState(0);
+  const offset = Math.floor(first / pageSize) * pageSize;
+  const items = environment.slice(offset, offset + pageSize);
+  return (
+    <>
       <dl className={styles.versions} aria-label="開発・実行環境">
-        {components
-          .filter((component) => !component.modelKind)
-          .map(({ name, version, updatedAt, primaryLabel, supplement }) => (
-            <div key={name} className={styles.techRow}>
-              <dt>
-                <span className={styles.logoTile}>
-                  <TechnologyLogo name={name} />
-                </span>
-                {name}
-              </dt>
-              <VersionDetail label={primaryLabel} version={version} updatedAt={updatedAt} />
-              {supplement && (
-                <VersionDetail
-                  label={supplement.name}
-                  version={supplement.version}
-                  updatedAt={supplement.updatedAt}
-                />
-              )}
-            </div>
-          ))}
+        {items.map(({ name, version, updatedAt, primaryLabel, supplement }) => (
+          <div key={name} className={styles.techRow}>
+            <dt>
+              <span className={styles.logoTile}>
+                <TechnologyLogo name={name} />
+              </span>
+              {name}
+            </dt>
+            <VersionDetail label={primaryLabel} version={version} updatedAt={updatedAt} />
+            {supplement && (
+              <VersionDetail
+                label={supplement.name}
+                version={supplement.version}
+                updatedAt={supplement.updatedAt}
+              />
+            )}
+          </div>
+        ))}
       </dl>
-    </section>
+      {environment.length > pageSize && (
+        <Pagination
+          offset={offset}
+          size={pageSize}
+          total={environment.length}
+          setFirst={setFirst}
+        />
+      )}
+    </>
   );
 }
 
@@ -225,9 +265,16 @@ function SourceAndBuild() {
     <section aria-labelledby="source-build-title">
       <div className={styles.sectionTitle}>
         <h3 id="source-build-title">ソースとビルド</h3>
+        <span id="source-build-link-hint">新しいタブで開く</span>
       </div>
       <div className={styles.repositoryPanel}>
-        <a className={styles.repositoryLink} href={repositoryUrl}>
+        <a
+          className={styles.repositoryLink}
+          href={repositoryUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-describedby="source-build-link-hint"
+        >
           <img className={styles.githubMark} src={githubMark} alt="" width={36} height={36} />
           <span className={styles.repositoryText}>
             <span className={styles.repositoryCaption}>GitHub リポジトリ</span>
@@ -241,7 +288,13 @@ function SourceAndBuild() {
         </a>
         <div className={styles.repositoryRefs}>
           {references.map(({ kind, title, value, href }) => (
-            <a href={href} key={kind}>
+            <a
+              key={kind}
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-describedby="source-build-link-hint"
+            >
               <Icon kind={kind} />
               <span>{title}</span>
               <code>{value}</code>
@@ -254,30 +307,57 @@ function SourceAndBuild() {
   );
 }
 
-function Overview() {
+function LatestUpdates({ count }: { readonly count: number }) {
   return (
-    <>
-      <Versions />
-      <SourceAndBuild />
-      <section>
-        <div className={styles.sectionTitle}>
-          <h3>最新の更新</h3>
-          <span>更新日時（日本時間）</span>
-        </div>
-        <HistoryList entries={systemHistory.slice(0, 2)} />
-      </section>
-    </>
+    <section>
+      <div className={styles.sectionTitle}>
+        <h3>最新の更新</h3>
+        <span>更新日時（日本時間）</span>
+      </div>
+      <HistoryList entries={systemHistory.slice(0, count)} />
+    </section>
   );
 }
 
-function History() {
+function Pagination({
+  offset,
+  size,
+  total,
+  setFirst,
+}: {
+  readonly offset: number;
+  readonly size: number;
+  readonly total: number;
+  readonly setFirst: (first: number) => void;
+}) {
+  return (
+    <div className={styles.pagination}>
+      <output>
+        {offset + 1}–{Math.min(offset + size, total)} / {total} 件
+      </output>
+      <button type="button" disabled={offset === 0} onClick={() => setFirst(offset - size)}>
+        <Icon kind="previous" />
+        前へ
+      </button>
+      <button
+        type="button"
+        disabled={offset + size >= total}
+        onClick={() => setFirst(offset + size)}
+      >
+        次へ
+        <Icon kind="next" />
+      </button>
+    </div>
+  );
+}
+
+function History({ pageSize }: { readonly pageSize: number }) {
   const [month, setMonth] = useState("");
-  const [page, setPage] = useState(0);
+  const [first, setFirst] = useState(0);
   const entries = month
     ? systemHistory.filter(({ updatedAt }) => updatedAt.startsWith(month))
     : systemHistory;
-  const pages = Math.ceil(entries.length / PAGE_SIZE);
-  const offset = page * PAGE_SIZE;
+  const offset = Math.floor(first / pageSize) * pageSize;
   return (
     <section className={styles.historyPage}>
       <div className={styles.historyHeader}>
@@ -291,7 +371,7 @@ function History() {
             value={month}
             onChange={(event) => {
               setMonth(event.target.value);
-              setPage(0);
+              setFirst(0);
             }}
           >
             <option value="">すべての月</option>
@@ -303,42 +383,70 @@ function History() {
           </select>
         </label>
       </div>
-      <HistoryList key={`${month}-${page}`} entries={entries.slice(offset, offset + PAGE_SIZE)} />
-      <div className={styles.pagination}>
-        <output>
-          {offset + 1}–{Math.min(offset + PAGE_SIZE, entries.length)} / {entries.length} 件
-        </output>
-        <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>
-          <Icon kind="previous" />
-          前へ
-        </button>
-        <button type="button" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>
-          次へ
-          <Icon kind="next" />
-        </button>
-      </div>
+      <HistoryList entries={entries.slice(offset, offset + pageSize)} />
+      <Pagination offset={offset} size={pageSize} total={entries.length} setFirst={setFirst} />
     </section>
   );
 }
 
+const historyPageSize: Record<Layout, number> = {
+  smallLandscape: 1,
+  landscape: 1,
+  short: 2,
+  compact: 3,
+  desktop: 5,
+  roomy: 5,
+};
+
+const environmentPageSize: Partial<Record<Layout, number>> = {
+  smallLandscape: 2,
+  landscape: 4,
+  short: 4,
+};
+
 export default function SystemInfoContent() {
+  const layout = useSyncExternalStore(subscribeLayout, getLayout);
+  const compact = layout !== "desktop" && layout !== "roomy";
+  const [selected, setSelected] = useState("overview");
+  const tab = compact || selected === "history" ? selected : "overview";
   return (
-    <Tabs.Root className={styles.tabs} defaultValue="overview">
+    <Tabs.Root className={styles.tabs} value={tab} onValueChange={setSelected}>
       <Tabs.List className={styles.tabList} aria-label="システム構成" activateOnFocus>
         <Tabs.Tab value="overview">
-          <Icon kind="overview" />
-          概要
+          {!compact && <Icon kind="overview" />}
+          {compact ? "モデル" : "概要"}
         </Tabs.Tab>
+        {compact && <Tabs.Tab value="environment">実行環境</Tabs.Tab>}
+        {compact && <Tabs.Tab value="source">GitHub</Tabs.Tab>}
         <Tabs.Tab value="history">
-          <Icon kind="history" />
+          {!compact && <Icon kind="history" />}
           更新履歴
         </Tabs.Tab>
       </Tabs.List>
       <Tabs.Panel value="overview" className={styles.panel}>
-        <Overview />
+        <section>
+          <SectionTitle title={compact ? "AIモデル" : "主要バージョン"} />
+          <Models />
+          {!compact && <Environment />}
+        </section>
+        {!compact && <SourceAndBuild />}
+        {layout !== "smallLandscape" && <LatestUpdates count={layout === "roomy" ? 2 : 1} />}
       </Tabs.Panel>
+      {compact && (
+        <Tabs.Panel value="environment" className={styles.panel}>
+          <section>
+            <SectionTitle title="主要バージョン" />
+            <Environment pageSize={environmentPageSize[layout]} />
+          </section>
+        </Tabs.Panel>
+      )}
+      {compact && (
+        <Tabs.Panel value="source" className={styles.panel}>
+          <SourceAndBuild />
+        </Tabs.Panel>
+      )}
       <Tabs.Panel value="history" className={styles.panel}>
-        <History />
+        <History pageSize={historyPageSize[layout]} />
       </Tabs.Panel>
     </Tabs.Root>
   );
