@@ -63,11 +63,16 @@ Core配信を行う場合は、変更内容にかかわらず同じSHAのRecords
 | Coreの試験のみ | Core試験。コンテナ検証ツールはコンテナにも伝播 |
 | Android | Android |
 | docs・AGENTSのみ | 個別の重い検証は対象外。共通品質・公開情報・セキュリティ・CodeQLは継続 |
-| 未知・空差分・分類基盤・手動全検証 | 全対象 |
+| ホストのNode.js・Python固定値と配布一覧・変更パス分類の実装／試験 | 共通品質とセキュリティ、Core試験・package、CDK、Records、Android |
+| 未知・空差分・スコープ強制処理・手動全検証 | 全対象 |
 
 既存の`core`・`records`・`runtime_container`・`android`出力名は維持し、
 `core_tests`・`core_package`・`infra`とRecordsの4領域を個別出力する。
 分類失敗や出力欠落は対象外にせず不合格とする。改名は旧名と新名の両方、削除は削除前のパスを分類する。
+複数の役割を持つワークフローの差分は、マージベースと試験対象から既知のホスト固定値だけを正規化して比較する。
+`ci.yml`の共有環境、`security`のソースSBOM、`container-arm64`、`grype`、およびCore Releaseのコンテナ処理に差分がある場合は、コンテナ検証を実行する。
+ツール台帳では監視用Pythonの参照先だけを同様に比較し、スキャナーの配布物やSHA-256の変更はコンテナ検証を実行する。
+コンテナ対象外の差分でも、共通の依存監査、CodeQLと必須ステータス判定を実行する。
 
 ## 2. 継続的インテグレーション
 
@@ -301,8 +306,9 @@ VPCのdefault security groupを制限するCDK補助関数はmanaged `nodejs26.x
 
 Core／Recordsと配布・検証ツールはPython 3.15系を使う。パッチ版は `.python-version` と各ワークフロー、CoreのDHIはDockerfileの固定digestを参照する。対象のLambda Event FunctionsはCDKの `Runtime.PYTHON_3_15` を使い、実配信の適用はLambdaのランタイム情報で確認する。[AWSの正式対応](https://aws.amazon.com/about-aws/whats-new/2026/11/aws-lambda-python-315/)
 
-固定uvの内蔵一覧が3.15.3に未対応の間は、CI・配信・CodeQLで `.github/python-downloads.json` を指定する。uvはLinuxのx86-64／ARM64配布物を取得し、[Astral公式配布](https://github.com/astral-sh/python-build-standalone/releases/tag/20261208)の `SHA256SUMS` と照合した固定値で検証する。固定uvの更新で両アーキテクチャを取得できることを確認したら、追加の一覧と参照を削除する。
+固定uvの内蔵一覧が3.15.3に未対応の間は、通常のCI・RecordsとAndroidの配信・CodeQLで `.github/python-downloads.json` を指定する。uvはLinuxのx86-64／ARM64配布物を取得し、[Astral公式配布](https://github.com/astral-sh/python-build-standalone/releases/tag/20261208)の `SHA256SUMS` と照合した固定値で検証する。固定uvの更新で両アーキテクチャを取得できることを確認したら、追加の一覧と参照を削除する。
 同じLinux環境でローカルのuvが取得できない場合は、リポジトリのルートで `uv python install --python-downloads-json-url .github/python-downloads.json 3.15.3` を先に実行する。
+ソースSBOMの生成、完成ARM64イメージの証跡検証、Core ReleaseとProduction Deploy Guardは独立したPython 3.15.2の固定値を使う。これらの実行環境はコンテナと証跡の検証対象とし、通常の固定ツール監視はホスト用Pythonの参照先を照合する。
 
 Python minorの更新では、両lock・ネイティブ依存・Lambda runtime・DHI・コンテナポリシーを揃える。両lockで `jiter` を含むARM64向けビルド済みwheelを解決し、完成イメージ、CDK、同一SHAのCIを検証する。
 当時の配布・互換性調査は[整理前の記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-315への移行評価2026年10月14日)を参照する。

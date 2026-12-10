@@ -39,7 +39,6 @@ RUNTIME_VALIDATION_FILES = frozenset(
         ".github/workflows/ci.yml",
         "security/container-risk-acceptance.json",
         "security/container-risk-acceptance.schema.json",
-        "tools/classify_ci_paths.py",
         "tools/derive_dhi_vex.py",
         "tools/fetch_dhi_attestations.py",
         "tools/install_dhi_verification_tools.sh",
@@ -49,7 +48,6 @@ RUNTIME_VALIDATION_FILES = frozenset(
     }
 )
 RUNTIME_VALIDATION_PREFIXES = (
-    "tests/unit/tools/test_classify_ci_paths.py",
     "tests/unit/tools/test_check_container",
     "tests/unit/tools/test_check_image_sbom.py",
     "tools/check_container",
@@ -71,8 +69,6 @@ ANDROID_SHARED_FILES = frozenset(
         "tools/check_ci_scope.py",
         "tests/unit/tools/test_check_ci_scope.py",
         ".github/workflows/ci.yml",
-        "tools/classify_ci_paths.py",
-        "tests/unit/tools/test_classify_ci_paths.py",
     }
 )
 ANDROID_BUILD_TOOL_FILES = frozenset(
@@ -96,6 +92,41 @@ SCOPES = (
 PIPELINE_FILES = ANDROID_SHARED_FILES | {
     ".github/workflows/records-ci.yml",
     ".github/tool-versions.json",
+    "tools/check_notification_workflows.py",
+    "tests/unit/tools/test_check_notification_workflows.py",
+}
+HOST_TOOL_FILES = frozenset(
+    {
+        ".node-version",
+        ".python-version",
+        ".github/python-downloads.json",
+        "tools/classify_ci_paths.py",
+        "tests/unit/tools/test_classify_ci_paths.py",
+    }
+)
+CI_WORKFLOW = ".github/workflows/ci.yml"
+TOOL_VERSIONS = ".github/tool-versions.json"
+HOST_PYTHON_WORKFLOWS = frozenset(
+    {
+        ".github/workflows/android-release.yml",
+        ".github/workflows/codeql.yml",
+        ".github/workflows/dependency-graph.yml",
+    }
+)
+HOST_PYTHON_JOBS = frozenset({"quality", "tests", "package", "docs-public-safety"})
+PYTHON_DOWNLOADS_SETTING = (
+    "UV_PYTHON_DOWNLOADS_JSON_URL: ${{ github.workspace }}/.github/python-downloads.json"
+)
+JOB_HEADER = re.compile(r"(?m)(?=^  [\w-]+:\n)")
+NODE_SETUP_PIN = re.compile(
+    r"(?m)(^      - name: (?:Install Node\.js|Set up Node\.js)\n"
+    r"(?:        if: [^\n]+\n)?        uses: actions/setup-node@[0-9a-f]{40}(?: #[^\n]*)?\n"
+    r'        with:\n          node-version: ")26\.[0-9]+\.[0-9]+(?="\n)'
+)
+EXACT_PIN_FILES = HOST_PYTHON_WORKFLOWS | {
+    CI_WORKFLOW,
+    TOOL_VERSIONS,
+    ".github/workflows/release.yml",
     "tools/check_notification_workflows.py",
     "tests/unit/tools/test_check_notification_workflows.py",
 }
@@ -186,10 +217,22 @@ def _path_scopes(path: str) -> set[str]:
     return set(SCOPES)
 
 
-def classify_paths(paths: Iterable[str]) -> dict[str, bool]:
+def classify_paths(
+    paths: Iterable[str], *, host_pin_changes: frozenset[str] = frozenset()
+) -> dict[str, bool]:
     normalized = tuple(_normalized(path) for path in paths if path.strip())
+    host_scopes = set(SCOPES) - {"runtime_container"}
     scopes = (
-        set().union(*(_path_scopes(path) for path in normalized)) if normalized else set(SCOPES)
+        set().union(
+            *(
+                host_scopes
+                if path in HOST_TOOL_FILES or path in host_pin_changes
+                else _path_scopes(path)
+                for path in normalized
+            )
+        )
+        if normalized
+        else set(SCOPES)
     )
     values = {scope: scope in scopes for scope in SCOPES}
     # Preserve the aggregate output names used by release routing and existing callers.
@@ -211,7 +254,6 @@ def changed_paths(base: str, head: str) -> tuple[str, ...]:
             "--name-only",
             "-z",
             "--no-renames",
-            "--diff-filter=ACMRD",
             f"{base}...{head}",
         ],
         check=True,
@@ -219,6 +261,80 @@ def changed_paths(base: str, head: str) -> tuple[str, ...]:
         text=True,
     )
     return tuple(path for path in result.stdout.split("\0") if path)
+
+
+def _without_host_pins(path: str, text: str) -> object:
+    """Compare workflow text with only exact host tool settings normalized."""
+    if path == CI_WORKFLOW:
+        header, separator, jobs = text.partition("\njobs:\n")
+        if not separator:
+            return text
+        blocks = JOB_HEADER.split(jobs)
+        for index, block in enumerate(blocks):
+            job = block.partition(":\n")[0].strip()
+            if job in HOST_PYTHON_JOBS:
+                block = re.sub(
+                    rf'(?m)^      PYTHON_VERSION: "3\.15\.[0-9]+"\n'
+                    rf"      {re.escape(PYTHON_DOWNLOADS_SETTING)}\n",
+                    "",
+                    block,
+                )
+                blocks[index] = re.sub(r"(?m)^    env:\n(?=    steps:\n)", "", block)
+            elif job == "cdk":
+                blocks[index] = NODE_SETUP_PIN.sub(r"\g<1><node-version>", block)
+        return header + separator + "".join(blocks)
+    if path == ".github/workflows/release.yml":
+        return NODE_SETUP_PIN.sub(r"\g<1><node-version>", text)
+    if path in HOST_PYTHON_WORKFLOWS:
+        text = re.sub(rf"(?m)^  {re.escape(PYTHON_DOWNLOADS_SETTING)}\n", "", text)
+        return re.sub(
+            r'(?m)^(  PYTHON_VERSION: "?|          python-version: ")3\.15\.[0-9]+',
+            r"\g<1><python-version>",
+            text,
+        )
+    if path == TOOL_VERSIONS:
+        try:
+            settings = json.loads(text)
+            files = settings["sources"]["python"]["files"]
+        except (KeyError, TypeError, ValueError) as _error:
+            return text
+        if isinstance(files, dict):
+            settings["sources"]["python"]["files"] = {}
+            return settings
+        return text
+    return re.sub(r"""(' *node-version: ")26\.[0-9]+\.[0-9]+(?="')""", r"\g<1><node-version>", text)
+
+
+def _git_read(git: str, *args: str) -> str | None:
+    result = subprocess.run(  # noqa: S603 - callers use validated SHAs and fixed paths
+        [git, *args], capture_output=True, text=True, check=False
+    )
+    return result.stdout if result.returncode == 0 else None
+
+
+def classify_changes(base: str, head: str) -> dict[str, bool]:
+    paths = changed_paths(base, head)
+    possible_pin_changes = EXACT_PIN_FILES.intersection(paths)
+    if not possible_pin_changes:
+        return classify_paths(paths)
+    git = shutil.which("git")
+    if git is None:
+        raise RuntimeError("git executable is unavailable")
+    baseline = _git_read(git, "merge-base", base, head)
+    if baseline is None or COMMIT_SHA.fullmatch(baseline.strip()) is None:
+        return classify_paths(paths)
+    host_pin_changes: set[str] = set()
+    for path in possible_pin_changes:
+        previous = _git_read(git, "show", f"{baseline.strip()}:{path}")
+        current = _git_read(git, "show", f"{head}:{path}")
+        if (
+            previous is not None
+            and current is not None
+            and previous != current
+            and _without_host_pins(path, previous) == _without_host_pins(path, current)
+        ):
+            host_pin_changes.add(path)
+    return classify_paths(paths, host_pin_changes=frozenset(host_pin_changes))
 
 
 def _write_github_output(path: Path, values: dict[str, bool]) -> None:
@@ -235,9 +351,7 @@ def main() -> None:
     parser.add_argument("--all", action="store_true", dest="full", help="verify every scope")
     args = parser.parse_args()
 
-    values = (
-        classify_paths(()) if args.full else classify_paths(changed_paths(args.base, args.head))
-    )
+    values = classify_paths(()) if args.full else classify_changes(args.base, args.head)
     if args.github_output is not None:
         _write_github_output(args.github_output, values)
     print(json.dumps(values, sort_keys=True))

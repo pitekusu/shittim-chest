@@ -94,7 +94,14 @@
     },
     "python": {
       "repository": "python/cpython", "tag_prefix": "v", "release_prefix": "v3.15.",
-      "files": {".github/workflows/*.yml": "(?:PYTHON_VERSION|python-version): \"?([0-9.]+)", ".python-version": "^([0-9.]+)"}
+      "files": {
+        ".github/workflows/ci.yml": "(?m)^ {6}PYTHON_VERSION: \"([0-9.]+)\"$",
+        ".github/workflows/records-ci.yml": "PYTHON_VERSION: \"([0-9.]+)\"",
+        ".github/workflows/records-release.yml": "PYTHON_VERSION: \"([0-9.]+)\"",
+        ".github/workflows/dependency-graph.yml": "PYTHON_VERSION: \"([0-9.]+)\"",
+        ".github/workflows/android-release.yml": "python-version: \"([0-9.]+)\"",
+        ".python-version": "^([0-9.]+)"
+      }
     },
     "node": {
       "repository": "nodejs/node", "tag_prefix": "v", "release_prefix": "v26.",

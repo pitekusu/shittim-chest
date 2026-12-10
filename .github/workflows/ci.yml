@@ -24,9 +24,8 @@ env:
   SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
   SSL_CERT_DIR: /etc/ssl/certs
   DOCKER_BUILD_RECORD_RETENTION_DAYS: "30"
-  PYTHON_VERSION: "3.15.3"
+  PYTHON_VERSION: "3.15.2"
   UV_VERSION: "0.13.13"
-  UV_PYTHON_DOWNLOADS_JSON_URL: ${{ github.workspace }}/.github/python-downloads.json
   UV_LINUX_X64_SHA256: f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9
   UV_LINUX_ARM64_SHA256: 0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e
 
@@ -106,6 +105,9 @@ jobs:
     permissions:
       contents: read
       security-events: write
+    env:
+      PYTHON_VERSION: "3.15.3"
+      UV_PYTHON_DOWNLOADS_JSON_URL: ${{ github.workspace }}/.github/python-downloads.json
     steps:
       - name: Verify hosted runner trust before checkout
         working-directory: ${{ runner.temp }}
@@ -185,6 +187,8 @@ jobs:
     env:
       CI_CHANGES_RESULT: ${{ needs.changes.result }}
       CI_REQUIRED: ${{ needs.changes.outputs.core_tests }}
+      PYTHON_VERSION: "3.15.3"
+      UV_PYTHON_DOWNLOADS_JSON_URL: ${{ github.workspace }}/.github/python-downloads.json
     steps:
       - name: Verify hosted runner trust before checkout
         working-directory: ${{ runner.temp }}
@@ -407,6 +411,8 @@ jobs:
     env:
       CI_CHANGES_RESULT: ${{ needs.changes.result }}
       CI_REQUIRED: ${{ needs.changes.outputs.core_package }}
+      PYTHON_VERSION: "3.15.3"
+      UV_PYTHON_DOWNLOADS_JSON_URL: ${{ github.workspace }}/.github/python-downloads.json
     steps:
       - name: Verify hosted runner trust before checkout
         working-directory: ${{ runner.temp }}
@@ -1359,6 +1365,9 @@ jobs:
     name: docs-public-safety
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    env:
+      PYTHON_VERSION: "3.15.3"
+      UV_PYTHON_DOWNLOADS_JSON_URL: ${{ github.workspace }}/.github/python-downloads.json
     steps:
       - name: Verify hosted runner trust before checkout
         working-directory: ${{ runner.temp }}
