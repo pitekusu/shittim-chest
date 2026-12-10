@@ -78,6 +78,7 @@ def test_records_changes_require_records_ci(path: str) -> None:
             {"records_python", "records_contract", "records_web"},
         ),
         (("infra/lib/records-application-stack.ts",), {"infra", "records_infra"}),
+        (("package.json",), {"infra", "records_infra", "records_web"}),
         (("package-lock.json",), {"infra", "records_infra"}),
         (
             ("infra/check-audit.mjs",),
@@ -125,6 +126,8 @@ def test_scopes_follow_changed_inputs(paths: tuple[str, ...], expected: set[str]
         "pyproject.toml",
         "uv.lock",
         "PACKAGE_DESCRIPTION.md",
+        "src/shittim_chest/application/generation_policy.py",
+        "src/shittim_chest/adapters/openai/student_gacha.py",
     ),
 )
 def test_core_package_inputs_also_verify_the_records_consumer(path: str) -> None:
@@ -137,7 +140,13 @@ def test_core_package_inputs_also_verify_the_records_consumer(path: str) -> None
         "records_contract",
     ):
         assert result[scope] is True
-    assert result["records_web"] is False
+    assert result["records_web"] is (
+        path in {
+            "uv.lock",
+            "src/shittim_chest/application/generation_policy.py",
+            "src/shittim_chest/adapters/openai/student_gacha.py",
+        }
+    )
 
 
 @pytest.mark.parametrize(

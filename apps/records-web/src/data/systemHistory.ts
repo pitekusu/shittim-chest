@@ -1,0 +1,71 @@
+export interface SystemHistoryEntry {
+  readonly updatedAt: string;
+  readonly summary: string;
+  readonly sourceUrl?: string;
+}
+
+// 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
+export const systemHistory: readonly SystemHistoryEntry[] = [
+  {
+    updatedAt: "2026-12-10T23:30:55+09:00",
+    summary:
+      "「システム構成」で、採用中のモデルや主要バージョン、ソース、ビルド、更新履歴を確認できるようにしました。",
+  },
+  {
+    updatedAt: "2026-12-10T22:24:50+09:00",
+    summary: "ビルドに使う Node.js を 26.15.0、Python を 3.15.3 に更新しました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/48553656746",
+  },
+  {
+    updatedAt: "2026-12-08T00:03:47+09:00",
+    summary: "モモトークで新しく撮る集合写真を静止画にしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/47847306146",
+  },
+  {
+    updatedAt: "2026-12-03T23:37:40+09:00",
+    summary: "討論結果の挿絵は、背景が画面の端まで描かれた画像を掲載するようにしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/47126654857",
+  },
+  {
+    updatedAt: "2026-12-01T22:58:06+09:00",
+    summary: "生徒図鑑を着用者や依頼者で絞ると、条件に合うカードがすべて並ぶようにしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/46660280949",
+  },
+  {
+    updatedAt: "2026-12-01T21:43:58+09:00",
+    summary: "生徒図鑑で、アイコンから着用者を選んでカードを絞り込めるようにしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/46647495663",
+  },
+  {
+    updatedAt: "2026-11-30T22:12:53+09:00",
+    summary:
+      "議論の記録に「元の議論へ」「更問を見る」を追加し、議論のつながりをたどりやすくしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/46424366674",
+  },
+  {
+    updatedAt: "2026-11-30T21:26:24+09:00",
+    summary:
+      "議事録のコードブロックで空白と改行を保ち、長いアスキーアートを横にスクロールできるようにしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/46417136153",
+  },
+  {
+    updatedAt: "2026-11-30T01:31:21+09:00",
+    summary: "討論の結果ページに、勝者が採用案を実行する場面の挿絵を追加しました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/46283155726",
+  },
+  {
+    updatedAt: "2026-11-30T00:06:06+09:00",
+    summary: "生徒図鑑に、依頼者や複数枚集まった衣装で絞り込む機能を追加しました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/46275570338",
+  },
+  {
+    updatedAt: "2026-11-29T23:36:49+09:00",
+    summary: "メモリアルロビーで親愛度のリセットが完了すると、ダイアログで知らせるようにしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/46272910865",
+  },
+  {
+    updatedAt: "2026-11-16T23:11:52+09:00",
+    summary: "サーバーで集めたカードを衣装ごとに閲覧できる生徒図鑑を追加しました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/43881770399",
+  },
+];

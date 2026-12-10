@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { staticClosure, type GuardChunk } from "../scripts/code-splitting-guard";
+import { readSystemInfo } from "../scripts/system-info";
 
 const RECORD_ID = "r".repeat(43);
 const DARK_THEME_SNAPSHOT_MAX_DIFF_RATIO = 0.0001;
@@ -2332,6 +2333,166 @@ test("anonymous login does not request authenticated route assets", async ({ pag
     expect(matchingChunkAssets(requestedAssets, chunkName), chunkName).toEqual([]);
   }
   expect(matchingChunkAssets(requestedAssets, "AdminPanelState")).toEqual([]);
+});
+
+test("system configuration opens from navigation and browses dated version history", async ({
+  page,
+  isMobile,
+}) => {
+  await page.setViewportSize(isMobile ? { width: 393, height: 852 } : { width: 1366, height: 920 });
+  await page.emulateMedia({ colorScheme: isMobile ? "light" : "dark", reducedMotion: "reduce" });
+  await mockAuthenticatedApi(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "議論の記録", exact: true })).toBeVisible();
+  const accountMenu = page.getByLabel("アカウントメニュー", { exact: true });
+  if (isMobile) await accountMenu.click();
+  const trigger = page.getByRole("button", { name: "システム構成", exact: true });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "シッテムの箱について" });
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate((element) => element.matches(":modal"))).toBe(true);
+  const overview = dialog.getByRole("tab", { name: "概要" });
+  await expect(overview).toHaveAttribute("aria-selected", "true");
+  const cells = dialog.locator("dl > div");
+  await expect(cells).toHaveCount(10);
+  const lists = dialog.locator("dl");
+  await expect(lists).toHaveCount(2);
+  const models = lists.first();
+  await expect(models.getByRole("term")).toHaveText(["討論モデル", "画像生成モデル"]);
+  const logos = lists.last().locator("img");
+  await expect(logos).toHaveCount(8);
+  await expect
+    .poll(() =>
+      logos.evaluateAll((images: HTMLImageElement[]) =>
+        images
+          .filter(
+            (image) =>
+              !image.complete ||
+              image.naturalWidth === 0 ||
+              image.getAttribute("alt") !== "" ||
+              new URL(image.currentSrc).origin !== location.origin,
+          )
+          .map((image) => image.src),
+      ),
+    )
+    .toEqual([]);
+  const { components } = readSystemInfo();
+  for (const info of components) {
+    const cell = cells.filter({ has: page.getByText(info.name, { exact: true }) });
+    const versions = info.supplement ? [info.version, info.supplement.version] : [info.version];
+    await expect(cell.locator("strong")).toHaveText(versions);
+  }
+  const python = cells.filter({ has: page.getByText("Python", { exact: true }) });
+  const uses = python.getByRole("definition");
+  await expect(uses).toHaveCount(2);
+  await expect(uses.locator("small")).toHaveText(["討論用", "ビルド用"]);
+  if (isMobile) await page.setViewportSize({ width: 320, height: 780 });
+  const [debate, build] = await uses.locator("strong").evaluateAll((values) =>
+    values.map((value) => {
+      const { fontSize, fontWeight, color } = getComputedStyle(value);
+      const { left, right, top } = value.getBoundingClientRect();
+      return { left, right, presentation: { fontSize, fontWeight, color, top } };
+    }),
+  );
+  expect(debate.presentation).toEqual(build.presentation);
+  expect(debate.right).toBeLessThan(build.left);
+  if (isMobile) {
+    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    );
+    const overflowing = await cells.evaluateAll((elements) =>
+      elements
+        .filter((cell) => {
+          const range = document.createRange();
+          range.selectNodeContents(cell.querySelector("strong")!);
+          const bounds = cell.getBoundingClientRect();
+          return (
+            Array.from(cell.querySelectorAll("dd")).some(
+              (entry) => entry.scrollWidth > entry.clientWidth,
+            ) ||
+            Array.from(range.getClientRects()).some(
+              (line) => line.left < bounds.left || line.right > bounds.right,
+            )
+          );
+        })
+        .map((cell) => cell.querySelector("dt")?.textContent),
+    );
+    expect(overflowing).toEqual([]);
+    await page.setViewportSize({ width: 601, height: 920 });
+    expect(
+      await python.evaluate((cell) => {
+        const label = document.createRange();
+        label.selectNodeContents(cell.querySelector("dt")!);
+        return (
+          label.getBoundingClientRect().right <=
+          cell.querySelector("dd")!.getBoundingClientRect().left
+        );
+      }),
+    ).toBe(true);
+    await page.setViewportSize({ width: 393, height: 852 });
+  }
+  const overviewBounds = await dialog.boundingBox();
+  expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  const source = dialog.getByRole("region", { name: "ソースとビルド" });
+  const repo = source.getByRole("link", { name: /^GitHub リポジトリ/u });
+  await expect(repo).toHaveAttribute("href", "https://github.com/pitekusu/shittim-chest");
+  const logoOrigin = await repo.locator("img").evaluate(async (image: HTMLImageElement) => {
+    await image.decode();
+    return new URL(image.currentSrc).origin;
+  });
+  expect(logoOrigin).toBe(new URL(page.url()).origin);
+  await expect(source.getByRole("link", { name: /^ソース/u })).toHaveAttribute(
+    "href",
+    /^https:\/\/github\.com\/pitekusu\/shittim-chest\/(?:commit|tree)\//u,
+  );
+  await expect(source.getByRole("link", { name: /^ビルド\s/u })).toHaveAttribute(
+    "href",
+    /^https:\/\/github\.com\/pitekusu\/shittim-chest\/actions\//u,
+  );
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  const history = dialog.getByRole("tab", { name: "更新履歴" });
+  await history.click();
+  await expect(history).toHaveAttribute("aria-selected", "true");
+  await expect(dialog.getByRole("heading", { name: "バージョン履歴" })).toBeVisible();
+  expect(await dialog.boundingBox()).toEqual(overviewBounds);
+  const dates = dialog.getByRole("tabpanel", { name: "更新履歴" }).locator("time[datetime]");
+  const firstDate = await dates.first().getAttribute("datetime");
+  expect(firstDate).toBeTruthy();
+  await dialog.getByRole("button", { name: "次へ" }).click();
+  await expect(dates.first()).not.toHaveAttribute("datetime", firstDate!);
+  await dialog.getByRole("button", { name: "前へ" }).click();
+  await expect(dates.first()).toHaveAttribute("datetime", firstDate!);
+  const filter = dialog.getByRole("combobox", { name: "表示月" });
+  const month = await filter.locator("option").last().getAttribute("value");
+  expect(month).toMatch(/^\d{4}-\d{2}$/u);
+  await filter.selectOption(month!);
+  const monthOfDate = (date: string) =>
+    new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Tokyo",
+      year: "numeric",
+      month: "2-digit",
+    }).format(new Date(date));
+  for (const date of await dates.evaluateAll((items) =>
+    items.map((item) => item.getAttribute("datetime")!),
+  )) {
+    expect(monthOfDate(date)).toBe(month);
+  }
+  await expect(dates.first()).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(isMobile ? accountMenu : trigger).toBeFocused();
+  if (isMobile) await accountMenu.click();
+  await trigger.click();
+  await dialog.getByRole("button", { name: "閉じる", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  if (!isMobile) {
+    await trigger.click();
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(4, 4);
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+  }
 });
 
 test("Gallery, Memorial and SYSTEM ACCESS keep usable targets in the narrow mobile navigation", async ({

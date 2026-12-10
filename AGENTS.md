@@ -99,6 +99,8 @@ API認証と署名は別に検証する。JSONは存在・権限・形式だけ�
 - 仕様・動作・運用を変えたらGit管理の正本`docs/`を更新する。Vaultとの同期や非公開資料の取り込みは不要。
   文書変更時は`uv run --frozen python -m tools.check_docs`と`uv run --frozen python tools/check_public_surface.py`を実行する。
   公開文書にはsecret、private ID、障害相関ID、local絶対pathを含めない。
+- 利用者に伝える機能・動作・主要構成を更新したら、同じ変更で「システム構成」のバージョン履歴に日本語で日時と変更内容を追記する。
+  新規分は実際の記入日時（日本時間）を使う。前回までの未確定分は対応する配信成功を照合し、完了日時と実行URLを反映する。記載先と形式は[議事録設計](docs/24_シッテムの箱%20議事録設計.md)を参照する。
 - GitHub write前に`gh auth status`と`gh api user --jq '.login'`を確認する。
   作業ブランチでcommitし、日本語のtitle・本文で通常PRを作る。必須CI・CodeQL成功後にsquash mergeする。
 - 配信対象は差分、`tools/classify_ci_paths.py`、`docs/15_*`、workflowで決める。

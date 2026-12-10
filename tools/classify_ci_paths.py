@@ -139,6 +139,16 @@ EXACT_PIN_FILES = HOST_PYTHON_WORKFLOWS | {
     "tests/unit/tools/test_check_notification_workflows.py",
 }
 INFRA_FILES = frozenset({"package.json", "package-lock.json", "tsconfig.json", "cdk.json"})
+# Outside the Web project, these version pins and model settings feed the system dialog.
+WEB_SYSTEM_INFO_FILES = frozenset(
+    {
+        "uv.lock",
+        "package.json",
+        "container-policy.json",
+        "src/shittim_chest/application/generation_policy.py",
+        "src/shittim_chest/adapters/openai/student_gacha.py",
+    }
+)
 SHARED_CONTAINER_FILES = frozenset(
     {
         "tools/containers/Dockerfile",
@@ -242,6 +252,8 @@ def classify_paths(
         if normalized
         else set(SCOPES)
     )
+    if WEB_SYSTEM_INFO_FILES.intersection(normalized):
+        scopes.add("records_web")
     values = {scope: scope in scopes for scope in SCOPES}
     # Preserve the aggregate output names used by release routing and existing callers.
     values["core"] = any(values[name] for name in ("core_tests", "core_package", "infra"))

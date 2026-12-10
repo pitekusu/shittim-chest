@@ -1,5 +1,16 @@
 # Third-party notices
 
+## System information logos
+
+The Node.js, Python, React, TypeScript, Vite+, OpenAI, Discord and GitHub marks in
+`src/assets/technology/` come from the [SVG Logos collection](https://github.com/gilbarbara/logos/tree/875d71c5a8e4aa90a33f8b3ea15b8945de9cc183/logos).
+The collection is distributed under [CC0 1.0](https://github.com/gilbarbara/logos/blob/875d71c5a8e4aa90a33f8b3ea15b8945de9cc183/LICENSE.txt).
+Each logo remains the property of its respective owner.
+
+The AWS CDK icon is the project's [32px Squid icon](https://github.com/aws/aws-cdk/blob/731161a0eba4e7d87c297af3accaf8fa7a250edc/logo/svg/AWS-Cloud-Development-Kit_Icon_32_Squid.svg).
+Its [copyright notice and Apache License 2.0](public/assets/licenses/aws-cdk-apache-2.0.txt)
+are included with the Web assets.
+
 ## LINE Seed JP
 
 - Source: `line/seed` release `v20251119`
