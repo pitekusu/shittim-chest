@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -148,6 +149,7 @@ def test_core_package_inputs_also_verify_the_records_consumer(path: str) -> None
         ("tools/android_release.py",),
         (".github/workflows/ci.yml",),
         ("tools/check_ci_scope.py",),
+        ("tools/classify_ci_paths.py",),
     ),
 )
 def test_empty_unknown_and_pipeline_changes_require_all_scopes(paths: tuple[str, ...]) -> None:
@@ -262,6 +264,40 @@ def test_container_tools_are_preserved_when_comparing_host_pin_sources() -> None
     assert classifier._without_host_pins(path, json.dumps(config)) == expected
     config["tools"]["grype"]["archive_sha256"] = "b" * 64
     assert classifier._without_host_pins(path, json.dumps(config)) != expected
+
+
+def test_records_ci_pin_comparison_preserves_shared_tls_environment() -> None:
+    path = ".github/workflows/records-ci.yml"
+    original = """\
+env:
+  NODE_VERSION: "26.14.0"
+  PYTHON_VERSION: "3.15.2"
+  SSL_CERT_DIR: /etc/ssl/certs
+"""
+    updated = (
+        original.replace("26.14.0", "26.15.0").replace("3.15.2", "3.15.3")
+        + f"  {classifier.PYTHON_DOWNLOADS_SETTING}\n"
+    )
+    expected = classifier._without_host_pins(path, original)
+    assert classifier._without_host_pins(path, updated) == expected
+    assert classifier._without_host_pins(path, updated.replace("/etc/ssl/certs", "")) != expected
+
+
+def test_classifier_transition_matches_only_the_reviewed_sources(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    before = "original routing rules\n"
+    after = 'same runtime routing rules\nSPLIT_SCOPE_SHA256 = ""\n'
+    digest = hashlib.sha256(after.encode()).hexdigest()
+    after = after.replace('""', f'"{digest}"')
+    monkeypatch.setattr(
+        classifier, "LEGACY_SCOPE_SHA256", hashlib.sha256(before.encode()).hexdigest()
+    )
+    monkeypatch.setattr(classifier, "SPLIT_SCOPE_SHA256", digest)
+    path = classifier.SCOPE_CLASSIFIER
+    assert classifier._only_host_pin_changes(path, before, after)
+    assert not classifier._only_host_pin_changes(path, before, after + "extra condition\n")
+    assert not classifier._only_host_pin_changes(path, before + "extra condition\n", after)
 
 
 def test_mixed_change_uses_the_union_without_losing_shared_dependencies() -> None:

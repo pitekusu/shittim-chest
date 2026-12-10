@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import shutil
@@ -68,6 +69,7 @@ ANDROID_SHARED_FILES = frozenset(
     {
         "tools/check_ci_scope.py",
         "tests/unit/tools/test_check_ci_scope.py",
+        "tools/classify_ci_paths.py",
         ".github/workflows/ci.yml",
     }
 )
@@ -100,17 +102,22 @@ HOST_TOOL_FILES = frozenset(
         ".node-version",
         ".python-version",
         ".github/python-downloads.json",
-        "tools/classify_ci_paths.py",
         "tests/unit/tools/test_classify_ci_paths.py",
     }
 )
 CI_WORKFLOW = ".github/workflows/ci.yml"
 TOOL_VERSIONS = ".github/tool-versions.json"
+SCOPE_CLASSIFIER = "tools/classify_ci_paths.py"
+# The initial split changes routing without changing the runtime inputs. Every later
+# classifier edit requires the container check. Hash the initial source without this value.
+LEGACY_SCOPE_SHA256 = "c2eade2cdd27bfb10da8b363f79bdc81eec069a34141380a2117fbd308f5e975"
+SPLIT_SCOPE_SHA256 = "a4324a94d687d4f1939f46f426aff4ced891a82b70048e53dc610fba47797f4e"
 HOST_PYTHON_WORKFLOWS = frozenset(
     {
         ".github/workflows/android-release.yml",
         ".github/workflows/codeql.yml",
         ".github/workflows/dependency-graph.yml",
+        ".github/workflows/records-ci.yml",
     }
 )
 HOST_PYTHON_JOBS = frozenset({"quality", "tests", "package", "docs-public-safety"})
@@ -126,6 +133,7 @@ NODE_SETUP_PIN = re.compile(
 EXACT_PIN_FILES = HOST_PYTHON_WORKFLOWS | {
     CI_WORKFLOW,
     TOOL_VERSIONS,
+    SCOPE_CLASSIFIER,
     ".github/workflows/release.yml",
     "tools/check_notification_workflows.py",
     "tests/unit/tools/test_check_notification_workflows.py",
@@ -287,6 +295,10 @@ def _without_host_pins(path: str, text: str) -> object:
         return NODE_SETUP_PIN.sub(r"\g<1><node-version>", text)
     if path in HOST_PYTHON_WORKFLOWS:
         text = re.sub(rf"(?m)^  {re.escape(PYTHON_DOWNLOADS_SETTING)}\n", "", text)
+        if path == ".github/workflows/records-ci.yml":
+            text = re.sub(
+                r'(?m)^(  NODE_VERSION: ")26\.[0-9]+\.[0-9]+(?="\n)', r"\g<1><node-version>", text
+            )
         return re.sub(
             r'(?m)^(  PYTHON_VERSION: "?|          python-version: ")3\.15\.[0-9]+',
             r"\g<1><python-version>",
@@ -312,6 +324,20 @@ def _git_read(git: str, *args: str) -> str | None:
     return result.stdout if result.returncode == 0 else None
 
 
+def _only_host_pin_changes(path: str, previous: str, current: str) -> bool:
+    if previous == current:
+        return False
+    if path == SCOPE_CLASSIFIER:
+        initial_source = current.replace(
+            f'SPLIT_SCOPE_SHA256 = "{SPLIT_SCOPE_SHA256}"', 'SPLIT_SCOPE_SHA256 = ""', 1
+        )
+        return (
+            hashlib.sha256(previous.encode()).hexdigest() == LEGACY_SCOPE_SHA256
+            and hashlib.sha256(initial_source.encode()).hexdigest() == SPLIT_SCOPE_SHA256
+        )
+    return _without_host_pins(path, previous) == _without_host_pins(path, current)
+
+
 def classify_changes(base: str, head: str) -> dict[str, bool]:
     paths = changed_paths(base, head)
     possible_pin_changes = EXACT_PIN_FILES.intersection(paths)
@@ -330,8 +356,7 @@ def classify_changes(base: str, head: str) -> dict[str, bool]:
         if (
             previous is not None
             and current is not None
-            and previous != current
-            and _without_host_pins(path, previous) == _without_host_pins(path, current)
+            and _only_host_pin_changes(path, previous, current)
         ):
             host_pin_changes.add(path)
     return classify_paths(paths, host_pin_changes=frozenset(host_pin_changes))

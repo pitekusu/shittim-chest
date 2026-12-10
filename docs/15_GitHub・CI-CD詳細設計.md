@@ -63,8 +63,8 @@ Core配信を行う場合は、変更内容にかかわらず同じSHAのRecords
 | Coreの試験のみ | Core試験。コンテナ検証ツールはコンテナにも伝播 |
 | Android | Android |
 | docs・AGENTSのみ | 個別の重い検証は対象外。共通品質・公開情報・セキュリティ・CodeQLは継続 |
-| ホストのNode.js・Python固定値と配布一覧・変更パス分類の実装／試験 | 共通品質とセキュリティ、Core試験・package、CDK、Records、Android |
-| 未知・空差分・スコープ強制処理・手動全検証 | 全対象 |
+| ホストのNode.js・Python固定値と配布一覧・変更パス分類の試験 | 共通品質とセキュリティ、Core試験・package、CDK、Records、Android |
+| 未知・空差分・分類基盤・手動全検証 | 全対象 |
 
 既存の`core`・`records`・`runtime_container`・`android`出力名は維持し、
 `core_tests`・`core_package`・`infra`とRecordsの4領域を個別出力する。
@@ -72,6 +72,7 @@ Core配信を行う場合は、変更内容にかかわらず同じSHAのRecords
 複数の役割を持つワークフローの差分は、マージベースと試験対象から既知のホスト固定値だけを正規化して比較する。
 `ci.yml`の共有環境、`security`のソースSBOM、`container-arm64`、`grype`、およびCore Releaseのコンテナ処理に差分がある場合は、コンテナ検証を実行する。
 ツール台帳では監視用Pythonの参照先だけを同様に比較し、スキャナーの配布物やSHA-256の変更はコンテナ検証を実行する。
+初回の分類移行は旧・新の実装をハッシュで特定する。以降の分類実装の変更はコンテナ検証も実行する。
 コンテナ対象外の差分でも、共通の依存監査、CodeQLと必須ステータス判定を実行する。
 
 ## 2. 継続的インテグレーション
