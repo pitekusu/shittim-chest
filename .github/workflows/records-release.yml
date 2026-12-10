@@ -25,9 +25,10 @@ env:
   SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
   SSL_CERT_DIR: /etc/ssl/certs
   AWS_REGION: ap-northeast-1
-  NODE_VERSION: "26.14.0"
-  PYTHON_VERSION: "3.15.2"
+  NODE_VERSION: "26.15.0"
+  PYTHON_VERSION: "3.15.3"
   UV_VERSION: "0.13.13"
+  UV_PYTHON_DOWNLOADS_JSON_URL: ${{ github.workspace }}/.github/python-downloads.json
   UV_LINUX_X64_SHA256: f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9
   UV_LINUX_ARM64_SHA256: 0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e
 
