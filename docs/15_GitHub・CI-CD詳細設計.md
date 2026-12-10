@@ -301,6 +301,9 @@ VPCのdefault security groupを制限するCDK補助関数はmanaged `nodejs26.x
 
 Core／Recordsと配布・検証ツールはPython 3.15系を使う。パッチ版は `.python-version` と各ワークフロー、CoreのDHIはDockerfileの固定digestを参照する。対象のLambda Event FunctionsはCDKの `Runtime.PYTHON_3_15` を使い、実配信の適用はLambdaのランタイム情報で確認する。[AWSの正式対応](https://aws.amazon.com/about-aws/whats-new/2026/11/aws-lambda-python-315/)
 
+固定uvの内蔵一覧が3.15.3に未対応の間は、CI・配信・CodeQLで `.github/python-downloads.json` を指定する。uvはLinuxのx86-64／ARM64配布物を取得し、[Astral公式配布](https://github.com/astral-sh/python-build-standalone/releases/tag/20261208)の `SHA256SUMS` と照合した固定値で検証する。固定uvの更新で両アーキテクチャを取得できることを確認したら、追加の一覧と参照を削除する。
+同じLinux環境でローカルのuvが取得できない場合は、リポジトリのルートで `uv python install --python-downloads-json-url .github/python-downloads.json 3.15.3` を先に実行する。
+
 Python minorの更新では、両lock・ネイティブ依存・Lambda runtime・DHI・コンテナポリシーを揃える。両lockで `jiter` を含むARM64向けビルド済みwheelを解決し、完成イメージ、CDK、同一SHAのCIを検証する。
 当時の配布・互換性調査は[整理前の記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-315への移行評価2026年10月14日)を参照する。
 
