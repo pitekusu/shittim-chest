@@ -141,7 +141,8 @@ def test_core_package_inputs_also_verify_the_records_consumer(path: str) -> None
     ):
         assert result[scope] is True
     assert result["records_web"] is (
-        path in {
+        path
+        in {
             "uv.lock",
             "src/shittim_chest/application/generation_policy.py",
             "src/shittim_chest/adapters/openai/student_gacha.py",
