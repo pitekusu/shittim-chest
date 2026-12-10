@@ -1,4 +1,4 @@
-import { useEffect, useRef, type PropsWithChildren } from "react";
+import { useEffect, useRef, useState, type PropsWithChildren } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 
 import type { AvatarRef } from "../api/types";
@@ -7,6 +7,7 @@ import styles from "../styles/layout.module.css";
 import type { Theme } from "../theme";
 import { Avatar } from "./Avatar";
 import { BrandMark, ProductName } from "./Brand";
+import { SystemInfoDialog } from "./SystemInfoDialog";
 
 function SunIcon() {
   return (
@@ -97,6 +98,18 @@ export function Layout({
 }>) {
   const location = useLocation();
   const accountMenu = useRef<HTMLDetailsElement>(null);
+  const systemDialog = useRef<HTMLDialogElement>(null);
+  const [systemInfoOpen, setSystemInfoOpen] = useState(false);
+  const openSystemInfo = (trigger: HTMLButtonElement) => {
+    if (accountMenu.current?.open) {
+      accountMenu.current.open = false;
+      accountMenu.current.querySelector("summary")?.focus();
+    } else {
+      trigger.focus();
+    }
+    systemDialog.current?.showModal();
+    setSystemInfoOpen(true);
+  };
   useEffect(() => {
     const menu = accountMenu.current;
     if (menu) menu.open = false;
@@ -145,6 +158,13 @@ export function Layout({
             <nav aria-label="アカウント操作">
               <Link to="/admin">サービス状態確認</Link>
               <Link to="/admin/prompts">プロンプト管理</Link>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={(event) => openSystemInfo(event.currentTarget)}
+              >
+                システム構成
+              </button>
               <Link to="/privacy-policy">プライバシーポリシー</Link>
               <Link to="/data-deletion">データ削除の申請</Link>
             </nav>
@@ -228,6 +248,14 @@ export function Layout({
             >
               プロンプト管理
             </NavLink>
+            <button
+              className={styles.navLink}
+              type="button"
+              aria-haspopup="dialog"
+              onClick={(event) => openSystemInfo(event.currentTarget)}
+            >
+              システム構成
+            </button>
           </section>
         </nav>
         <div className={styles.sidebarFooter}>
@@ -306,6 +334,11 @@ export function Layout({
           <span>生徒図鑑</span>
         </NavLink>
       </nav>
+      <SystemInfoDialog
+        dialogRef={systemDialog}
+        open={systemInfoOpen}
+        onClose={() => setSystemInfoOpen(false)}
+      />
     </div>
   );
 }

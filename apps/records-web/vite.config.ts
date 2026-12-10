@@ -5,10 +5,12 @@ import { configDefaults } from "vitest/config";
 
 import { assertGeneratedValidatorCurrent } from "./scripts/generate-contract-validator.mjs";
 import { codeSplittingModuleOwnershipGuard } from "./scripts/code-splitting-guard";
+import { readSystemInfo } from "./scripts/system-info";
 
 assertGeneratedValidatorCurrent();
 
 export default defineConfig({
+  define: { __SYSTEM_INFO__: JSON.stringify(readSystemInfo()) },
   plugins: [react(), codeSplittingModuleOwnershipGuard()],
   build: {
     // The gallery uses native Map upsert methods.

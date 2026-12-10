@@ -1,0 +1,638 @@
+.dialog {
+  --pad: clamp(18px, 3.6vw, 34px);
+  width: min(850px, calc(100% - 32px));
+  height: 864px;
+  max-width: none;
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--records-line-strong);
+  border-radius: 22px;
+  background: var(--records-reading-surface);
+  color: var(--records-ink-900);
+  box-shadow: 0 25px 85px rgb(0 12 24 / 40%);
+}
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.dialog::backdrop {
+  background: rgb(6 17 27 / 58%);
+  backdrop-filter: blur(3px);
+}
+:global(html):has(.dialog[open]) {
+  overflow: hidden;
+}
+.header {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 18px;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 24px var(--pad) 22px;
+  background: var(--records-panel-background);
+}
+.header::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 36%;
+  background:
+    repeating-radial-gradient(
+      circle at 85% 110%,
+      transparent 0 29px,
+      var(--records-line) 29px 30px,
+      transparent 30px 53px
+    ),
+    repeating-linear-gradient(135deg, transparent 0 29px, var(--records-line) 29px 30px);
+  mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 62%));
+}
+.heading {
+  min-width: 0;
+}
+.heading > span {
+  color: var(--records-cyan-ink);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.17em;
+}
+.heading h2 {
+  margin: 3px 0 0;
+  font-size: clamp(1.25rem, 3.3vw, 1.72rem);
+  letter-spacing: 0.015em;
+  line-height: 1.4;
+}
+.close {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid var(--records-line);
+  border-radius: 50%;
+  background: var(--records-control-background-soft);
+  color: var(--records-ink-600);
+  cursor: pointer;
+}
+.close:hover,
+.close:focus-visible {
+  color: var(--records-ink-900);
+  background: var(--records-control-background);
+}
+.icon,
+.close svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.close svg {
+  width: 20px;
+  height: 20px;
+}
+.tabs {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+.tabList {
+  display: flex;
+  flex: none;
+  gap: 16px;
+  padding: 0 var(--pad);
+  border-block: 1px solid var(--records-line);
+}
+.tabList button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 6px;
+  min-height: 46px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--records-ink-600);
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tabList button[data-active] {
+  color: var(--records-cyan-ink);
+  border-bottom-color: currentColor;
+}
+.tabList button:focus-visible {
+  outline-offset: -3px;
+}
+.panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 21px var(--pad) 23px;
+}
+.panel:focus-visible {
+  outline-offset: -4px;
+}
+.panel section + section {
+  margin-top: 20px;
+}
+.sectionTitle,
+.historyHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.dialog h3 {
+  margin: 0;
+  font-weight: 800;
+  font-size: 1rem;
+  letter-spacing: 0.035em;
+}
+.sectionTitle > span,
+.historyHeader p {
+  color: var(--records-ink-600);
+  font-size: 0.74rem;
+}
+.models,
+.versions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0;
+  margin: 0;
+}
+.models {
+  gap: 12px;
+}
+.modelCard {
+  --model-ink: #80dfec;
+  --model-art-fill: #184854;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 14px 18px;
+  border: 1px solid rgb(123 208 220 / 35%);
+  border-radius: 13px;
+  background:
+    radial-gradient(ellipse at 100% 16%, #26626d, transparent 62%),
+    linear-gradient(112deg, #102d3b, #154454);
+  color: #f2fcff;
+}
+.modelCard[data-model="image"] {
+  --model-ink: #e2baf3;
+  --model-art-fill: #544066;
+  border-color: rgb(210 172 229 / 35%);
+  background:
+    radial-gradient(ellipse at 100% 16%, #624b76, transparent 62%),
+    linear-gradient(112deg, #312d45, #463850);
+}
+.modelCard::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 52%;
+  z-index: -1;
+  background-image: radial-gradient(currentColor 0.65px, transparent 0.9px);
+  background-size: 7px 7px;
+  opacity: 0.16;
+  mask-image: linear-gradient(90deg, transparent, #000);
+}
+.modelArt {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  right: 0;
+  width: 122px;
+  height: 96px;
+  transform: translateY(-50%);
+  color: var(--model-ink);
+  pointer-events: none;
+}
+.modelCard dt {
+  color: var(--model-ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.modelCard dd {
+  display: grid;
+  gap: 5px;
+  margin: 4px 62px 0 0;
+}
+.modelCard strong {
+  font-size: clamp(0.93rem, 1.6vw, 1.13rem);
+  overflow-wrap: anywhere;
+}
+.modelCard dd :is(time, span) {
+  color: #dae6ed;
+  font-size: 0.72rem;
+}
+.versions {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  column-gap: 32px;
+  margin-top: 8px;
+}
+.techRow {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  padding: 10px 1px;
+  border-bottom: 1px solid color-mix(in srgb, var(--records-ink-600) 22%, transparent);
+}
+.techRow dt {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  color: var(--records-ink-900);
+  font-size: 0.97rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.logoTile {
+  display: grid;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  padding: 6px;
+  place-items: center;
+  border-radius: 10px;
+  background: #f5f8fa;
+  box-shadow: inset 0 0 0 1px rgb(18 44 64 / 9%);
+}
+.logoTile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+}
+.techRow dd {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  gap: 3px;
+  margin: 0;
+  line-height: 1.15;
+}
+.techRow strong {
+  color: var(--records-ink-900);
+  font-size: 1rem;
+}
+.techRow dd + dd {
+  padding-left: 12px;
+  border-left: 1px solid var(--records-line);
+}
+.techRow dd small,
+.techRow dd :is(time, span) {
+  color: var(--records-ink-600);
+  font-size: 0.7rem;
+}
+.versions strong,
+.modelCard strong,
+.repositoryRefs code,
+.historyList time,
+.models time,
+.versions time,
+.pagination > output {
+  font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+.repositoryPanel {
+  --repository-line: color-mix(in srgb, var(--records-ink-600) 26%, transparent);
+  border: 1px solid var(--repository-line);
+  border-radius: 13px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--records-reading-surface) 93%, var(--records-ink-600));
+}
+.repositoryPanel a {
+  color: var(--records-ink-900);
+  text-decoration: none;
+}
+.repositoryPanel a:focus-visible {
+  outline-offset: -3px;
+}
+.repositoryLink {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 10px 16px;
+  background: linear-gradient(
+    115deg,
+    transparent,
+    color-mix(in srgb, var(--records-ink-600) 7%, transparent)
+  );
+}
+.githubMark {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  object-fit: contain;
+}
+:global([data-theme="dark"]) .githubMark {
+  filter: brightness(0) invert(1);
+}
+.repositoryText {
+  min-width: 0;
+}
+.repositoryCaption {
+  display: block;
+  color: var(--records-ink-600);
+  font-size: 0.72rem;
+}
+.repositoryName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.32em;
+  font-size: 1.08rem;
+  line-height: 1.4;
+}
+.repositoryName > span {
+  color: var(--records-ink-600);
+}
+.repositoryName strong {
+  overflow-wrap: anywhere;
+}
+.repositoryLink > .icon {
+  margin-left: auto;
+  color: var(--records-ink-600);
+}
+.repositoryRefs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--repository-line);
+  background: var(--records-reading-surface);
+}
+.repositoryRefs a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 16px;
+  font-size: 0.8rem;
+}
+.repositoryRefs a + a {
+  border-left: 1px solid var(--repository-line);
+}
+.repositoryRefs a > span {
+  white-space: nowrap;
+}
+.repositoryRefs .icon {
+  color: var(--records-ink-600);
+}
+.repositoryRefs .icon:last-child {
+  width: 12px;
+  height: 12px;
+}
+.repositoryRefs code {
+  min-width: 0;
+  margin-left: auto;
+  font-size: 0.83rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+.repositoryPanel a:focus-visible,
+.repositoryPanel a:hover {
+  background: var(--records-cyan-100);
+  color: var(--records-link);
+}
+.historyList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--records-line);
+}
+.historyList li {
+  display: grid;
+  grid-template-columns: 145px 1fr;
+  align-items: baseline;
+  gap: 16px;
+  border-bottom: 1px solid var(--records-line);
+}
+.historyDate {
+  display: grid;
+  color: var(--records-ink-600);
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+.historyList time span {
+  margin-left: 2px;
+}
+.historySummary {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 13px 0;
+  color: var(--records-ink-900);
+  font-size: 0.85rem;
+  line-height: 1.6;
+  text-decoration: none;
+}
+.historyList a:hover,
+.historyList a:focus-visible {
+  color: var(--records-link);
+  text-decoration: underline;
+}
+.historyList .icon {
+  width: 13px;
+  height: 13px;
+  align-self: center;
+  color: var(--records-cyan-ink);
+}
+.historyHeader {
+  align-items: center;
+  margin-bottom: 15px;
+}
+.historyPage {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+}
+.historyPage .historyList {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.historyHeader p {
+  margin: 5px 0 0;
+}
+.filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--records-ink-600);
+}
+.filter select,
+.pagination button {
+  padding: 0 12px;
+  border: 1px solid var(--records-line-strong);
+  border-radius: 9px;
+  background: var(--records-control-background);
+  color: var(--records-ink-900);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.pagination {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 14px;
+}
+.pagination > output {
+  margin-right: auto;
+  font-size: 0.78rem;
+  color: var(--records-ink-600);
+}
+.pagination button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.pagination button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+@media (max-width: 600px) {
+  .dialog {
+    width: calc(100% - 20px);
+    height: 860px;
+    max-height: calc(100dvh - 24px);
+    border-radius: 17px;
+  }
+  .header {
+    gap: 12px;
+    padding-block: 16px;
+  }
+  .header > :first-child {
+    width: 34px;
+    height: 34px;
+    flex-basis: 34px;
+  }
+  .heading h2 {
+    font-size: clamp(1rem, 4.8vw, 1.25rem);
+  }
+  .heading > span {
+    font-size: 0.6rem;
+  }
+  .models,
+  .versions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .models {
+    gap: 8px;
+  }
+  .modelCard {
+    padding: 10px 14px;
+  }
+  .modelCard dd {
+    margin-right: 55px;
+    gap: 3px;
+  }
+  .modelArt {
+    width: 98px;
+    height: 80px;
+  }
+  .techRow {
+    padding-block: 8px;
+  }
+  .logoTile {
+    width: 33px;
+    height: 33px;
+    flex-basis: 33px;
+    border-radius: 9px;
+    padding: 5px;
+  }
+  .repositoryLink {
+    padding: 12px;
+    gap: 10px;
+  }
+  .repositoryName {
+    font-size: 0.98rem;
+  }
+  .repositoryRefs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .repositoryRefs a {
+    padding-inline: 12px;
+  }
+  .repositoryRefs a + a {
+    border-left: 0;
+    border-top: 1px solid var(--repository-line);
+  }
+  .historyList li {
+    display: block;
+    padding-top: 10px;
+  }
+  .historySummary {
+    padding: 3px 0 10px;
+  }
+  .historyHeader {
+    align-items: start;
+  }
+  .filter {
+    flex-direction: column;
+    align-items: start;
+    gap: 3px;
+  }
+  .panel {
+    padding-block: 17px;
+  }
+}
+@media (min-width: 601px) and (max-width: 730px) {
+  .techRow {
+    gap: 7px;
+  }
+  .versions {
+    column-gap: 18px;
+  }
+  .modelArt {
+    width: 92px;
+  }
+  .modelCard dd {
+    margin-right: 42px;
+  }
+}
+@media (max-width: 370px) {
+  .techRow {
+    gap: 6px;
+  }
+  .techRow dt {
+    gap: 6px;
+    font-size: 0.87rem;
+  }
+  .techRow dd + dd {
+    padding-left: 6px;
+  }
+  .modelCard dd {
+    margin-right: 34px;
+  }
+  .modelArt {
+    right: -10px;
+    width: 74px;
+  }
+}
+@media (max-height: 440px) {
+  .historyPage {
+    display: block;
+    height: auto;
+  }
+  .historyPage .historyList {
+    overflow: visible;
+  }
+}
