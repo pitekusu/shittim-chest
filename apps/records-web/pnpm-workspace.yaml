@@ -24,7 +24,7 @@ minimumReleaseAgeExclude:
 
 overrides:
   fast-uri: "4.2.4"
-  vite: "npm:@voidzero-dev/vite-plus-core@8.4.0"
+  vite: "npm:@voidzero-dev/vite-plus-core@8.4.2000"
   vitest: "5.1.2"
   # Keep Vite+, its Vitest dependencies, and the direct Vitest version aligned.
   "@vitest/browser": "5.1.2"
