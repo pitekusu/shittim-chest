@@ -391,6 +391,8 @@ SPDXはScoutでも独立に検証する。検証ツールと配布物のチェ�
 OpenVEXが複数の原本に分かれる場合は、すべての署名と同じARM64イメージへの結合を検証する。
 CI・配信計画・配信前の再計算は検証記録に揃った全原本のハッシュを照合し、判定が矛盾する検出を抑制しない。
 GrypeはDebian 13の検出と既存のリスク判定を適用する。
+完成イメージがネイティブDHIの場合は、SyftのOS識別子 `dhi`、バージョン `13`、Debian系統をベースと完成イメージの双方で確認する。
+GrypeはネイティブDHIのDebian 13向け公式フィードを使用する。署名付き原本は検証して保存し、従来のDebian向け派生VEXをネイティブDHIの検出に適用しない。
 
 提供元の `not_affected` を派生VEXに使う場合は、署名した原本から完全なバイナリPURL・版・実ファイルSHA-256による対応を確認する。
 dpkgのSource名と版がともに省略される場合は、Debian Policyに従ってPURLと整合するバイナリのPackageとVersionを使う。この場合も、署名付きSPDXの同名・同版ノードからpackage verification codeと所有ファイル全体のSHA-256が一致する唯一のノードを選ぶ。[DebianのSource規則](https://www.debian.org/doc/debian-policy/ch-controlfields.html#source)
