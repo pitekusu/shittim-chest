@@ -21,10 +21,10 @@ import type {
   CostsResponse,
   ParticipantAffectionRanking,
   ParticipantSlot,
-  RankingEntry,
   RequesterAffectionRanking,
 } from "../api/types";
 import { Avatar } from "../components/Avatar";
+import { EditorialRankings } from "../components/EditorialRankings";
 import { useAuthenticationRecovery } from "../hooks/useAuthenticationRecovery";
 import { formatCompletedDateTime } from "../lib/dateTime";
 import { personaAvatars } from "../lib/personaAvatars";
@@ -51,166 +51,6 @@ const COST_CATEGORIES: readonly {
   { key: "openai", label: "OpenAI", className: rankingStyles.costOpenai },
   { key: "otherAws", label: "その他AWS", className: rankingStyles.costOtherAws },
 ];
-
-interface RankingPanelProps {
-  readonly variant: "wins" | "requests";
-  readonly title: string;
-  readonly description: string;
-  readonly entries: readonly RankingEntry[] | undefined;
-  readonly pending: boolean;
-  readonly error: unknown;
-  readonly onRetry: () => void;
-  readonly motionDelay: number;
-}
-
-function RankingPanel({
-  variant,
-  title,
-  description,
-  entries,
-  pending,
-  error,
-  onRetry,
-  motionDelay,
-}: RankingPanelProps) {
-  const apiError = error instanceof RecordsApiError ? error : undefined;
-  const preparing = apiError?.status === 503 && apiError.code === "INSIGHTS_UNAVAILABLE";
-  const total = entries?.reduce((sum, entry) => sum + entry.count, 0) ?? 0;
-  const ready = !pending && !error;
-  const leaders = entries?.filter((entry) => entry.rank <= 3) ?? [];
-  const lowerRanks = entries?.filter((entry) => entry.rank > 3) ?? [];
-
-  return (
-    <>
-      <section
-        className={`${rankingStyles.rankingPanel} ${routeStyles.routeMotionItem}`}
-        data-ranking={variant}
-        style={routeMotionDelay(motionDelay)}
-        aria-labelledby={`${variant}-ranking-title`}
-        aria-busy={pending}
-      >
-        <header className={rankingStyles.rankingHeader}>
-          <div className={rankingStyles.rankingHeaderLayout}>
-            <RankingEmblem variant={variant} />
-            <h2 id={`${variant}-ranking-title`} className={JAPANESE_HEADING_CLASS}>
-              {title}
-            </h2>
-            {ready && entries && entries.length > 0 && (
-              <output
-                aria-label={`${title}の${variant === "wins" ? "合計" : "上位合計"}`}
-                className={rankingStyles.rankingTotal}
-              >
-                <span>{variant === "wins" ? "合計" : "上位合計"}</span>
-                <strong>{total}</strong>回
-              </output>
-            )}
-          </div>
-          <p className={`${JAPANESE_PROSE_CLASS} ${rankingStyles.rankingDescription}`}>
-            {description}
-          </p>
-        </header>
-        {pending && (
-          <p className={rankingStyles.rankingStatus} aria-live="polite">
-            集計結果を読み込んでいます。
-          </p>
-        )}
-        {preparing && (
-          <output className={rankingStyles.rankingStatus}>
-            <strong>集計を準備しています</strong>
-            <span>最初の集計が終わるまで、しばらくお待ちください。</span>
-          </output>
-        )}
-        {error !== null && error !== undefined && !preparing && (
-          <div className={rankingStyles.rankingStatus} role="alert">
-            <strong>ランキングを読み込めませんでした</strong>
-            <span>{apiError?.message ?? "通信状態を確認してください。"}</span>
-            <button className={commonStyles.secondaryButton} type="button" onClick={onRetry}>
-              もう一度試す
-            </button>
-          </div>
-        )}
-        {ready && entries?.length === 0 && (
-          <div className={rankingStyles.rankingStatus}>
-            <strong>まだ集計対象がありません</strong>
-            <span>完了した議論が記録されると、ここに表示されます。</span>
-          </div>
-        )}
-        {ready && leaders.length > 0 && (
-          <RankingList entries={leaders} total={total} label={`${title}の3位以内`} />
-        )}
-      </section>
-      {ready && lowerRanks.length > 0 && (
-        <section
-          className={`${rankingStyles.lowerRankingPanel} ${routeStyles.routeMotionItem}`}
-          data-ranking={variant}
-          style={routeMotionDelay(motionDelay)}
-          aria-labelledby={`${variant}-lower-ranking-title`}
-        >
-          <h2 id={`${variant}-lower-ranking-title`} className={JAPANESE_HEADING_CLASS}>
-            {title}（4位以下）
-          </h2>
-          <RankingList entries={lowerRanks} total={total} label={`${title}の4位以下`} />
-        </section>
-      )}
-    </>
-  );
-}
-
-function RankingEmblem({ variant }: { readonly variant: "wins" | "requests" }) {
-  return (
-    <span className={rankingStyles.rankingEmblem} aria-hidden="true">
-      {variant === "wins" ? (
-        <svg viewBox="0 0 48 48">
-          <path d="M9 17l9 8 6-13 6 13 9-8-4 19H13L9 17Z" />
-          <path d="M14 40h20" />
-        </svg>
-      ) : (
-        <svg viewBox="0 0 48 48">
-          <circle cx="24" cy="20" r="10" />
-          <circle cx="24" cy="20" r="4" />
-          <path d="m17 29-3 12 10-5 10 5-3-12" />
-        </svg>
-      )}
-    </span>
-  );
-}
-
-function RankingList({
-  entries,
-  total,
-  label,
-}: {
-  readonly entries: readonly RankingEntry[];
-  readonly total: number;
-  readonly label: string;
-}) {
-  return (
-    <ol className={rankingStyles.rankingList} aria-label={label}>
-      {entries.map((entry, index) => (
-        <li key={`${entry.rank}-${entry.displayName}-${index}`} value={entry.rank}>
-          <span className={rankingStyles.rankingPosition}>{entry.rank}位</span>
-          <span className={rankingStyles.rankingAvatar} aria-hidden="true">
-            <Avatar avatar={entry.avatar} />
-          </span>
-          <strong className={rankingStyles.rankingName}>{entry.displayName}</strong>
-          <span className={rankingStyles.rankingCount}>
-            <strong>{entry.count}</strong>回
-          </span>
-          <meter
-            aria-hidden="true"
-            className={rankingStyles.rankingBar}
-            min={0}
-            max={Math.max(total, 1)}
-            value={entry.count}
-          />
-          <span className={rankingStyles.rankingShare}>
-            {total > 0 ? Math.round((entry.count / total) * 100) : 0}%
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 const AFFECTION_VARIANTS: Readonly<Record<ParticipantSlot, string>> = {
   "participant-a": "",
@@ -885,47 +725,8 @@ export default function RankingsPage() {
 
   return (
     <>
-      <header
-        className={`${commonStyles.pageHeader} ${routeStyles.routeMotionItem}`}
-        data-route-motion-ready={rankings.isPending ? undefined : ""}
-        style={routeMotionDelay(0)}
-      >
-        <p className={commonStyles.eyebrow} lang="en">
-          RECORDS INSIGHTS
-        </p>
-        <h1 className={JAPANESE_HEADING_CLASS} tabIndex={-1}>
-          いろいろな記録
-        </h1>
-        {rankings.data && (
-          <p className={commonStyles.insightsGeneratedAt}>
-            最終集計:{" "}
-            <time dateTime={rankings.data.generatedAt}>
-              {formatCompletedDateTime(rankings.data.generatedAt)}
-            </time>
-          </p>
-        )}
-      </header>
+      <EditorialRankings query={rankings} />
       <div className={rankingStyles.rankingsGrid}>
-        <RankingPanel
-          variant="wins"
-          title="勝利回数ランキング"
-          description="3人が勝者に選ばれた回数と、全勝利に占める割合です。"
-          entries={rankings.data?.wins}
-          pending={rankings.isPending}
-          error={rankings.error}
-          onRetry={() => void rankings.refetch()}
-          motionDelay={60}
-        />
-        <RankingPanel
-          variant="requests"
-          title="依頼回数ランキング"
-          description="上位10人までの依頼回数と、その合計に占める割合です。"
-          entries={rankings.data?.requests}
-          pending={rankings.isPending}
-          error={rankings.error}
-          onRetry={() => void rankings.refetch()}
-          motionDelay={100}
-        />
         <AffectionRankings query={affectionRankings} />
         <CostDashboard costs={costs} period={period} onPeriodChange={setPeriod} />
       </div>

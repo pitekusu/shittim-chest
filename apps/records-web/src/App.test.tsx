@@ -177,10 +177,10 @@ describe("App shell", () => {
     await waitFor(() => expect(insightsScene).toHaveAttribute("data-route-motion", "active"));
     expect(insightsScene?.parentElement).toHaveAttribute("data-route-kind", "insights");
     await waitFor(() => expect(insightsHeading).toHaveFocus());
-    expect(screen.getByRole("region", { name: "勝利回数ランキング" })).toHaveStyle(
+    expect(screen.getByRole("region", { name: "勝利回数" })).toHaveStyle(
       "--route-motion-delay: 60ms",
     );
-    expect(screen.getByRole("region", { name: "依頼回数ランキング" })).toHaveStyle(
+    expect(screen.getByRole("region", { name: "依頼回数" })).toHaveStyle(
       "--route-motion-delay: 100ms",
     );
 

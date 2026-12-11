@@ -7,9 +7,9 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-12T02:56:31+09:00",
+    updatedAt: "2026-12-12T04:28:44+09:00",
     summary:
-      "勝利・依頼回数ランキングの上位を同じ形式で並べ、4位以下の依頼者をその下の一覧にまとめました。",
+      "「いろいろな記録」をスポーツ紙風に刷新しました。勝利回数の首位と次点の差、依頼者ごとの回数と割合がひと目で分かります。",
   },
   {
     updatedAt: "2026-12-12T02:29:46+09:00",
