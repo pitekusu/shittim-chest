@@ -12,6 +12,11 @@ export const systemHistory: readonly SystemHistoryEntry[] = [
       "「いろいろな記録」をスポーツ紙風に刷新しました。勝利回数の首位と次点の差、依頼者ごとの回数と割合がひと目で分かります。",
   },
   {
+    updatedAt: "2026-12-12T02:56:31+09:00",
+    summary:
+      "勝利・依頼回数ランキングの上位を同じ形式で並べ、4位以下の依頼者をその下の一覧にまとめました。",
+  },
+  {
     updatedAt: "2026-12-12T02:29:46+09:00",
     summary:
       "コンテナのビルド時に依存パッケージを Socket Firewall Free で検査し、uv の取得元を Docker Hardened Images に揃えました。",
