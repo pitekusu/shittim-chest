@@ -1,11 +1,12 @@
 .rankingsGrid {
+  container: rankings / inline-size;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
   gap: 24px;
 }
 
 .rankingPanel,
+.lowerRankingPanel,
 .affectionPanel,
 .costPanel {
   --ranking-panel-light: var(--records-cyan-500);
@@ -24,8 +25,28 @@
   box-shadow: var(--records-panel-shadow);
 }
 
-.rankingPanel:has(.rankingEmblemRequests) {
+.rankingPanel {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+
+.rankingPanel,
+.lowerRankingPanel {
+  --ranking-accent: var(--records-cyan-ink);
+  --ranking-soft: var(--records-cyan-100);
+}
+
+.rankingPanel[data-ranking="requests"],
+.lowerRankingPanel[data-ranking="requests"] {
   --ranking-panel-light: #f0a4c7;
+  --ranking-accent: var(--records-pink-ink);
+  --ranking-soft: var(--records-pink-100);
+}
+
+.lowerRankingPanel {
+  grid-column: 1 / -1;
 }
 
 .affectionPanel {
@@ -54,22 +75,24 @@
 
 .rankingHeaderLayout {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px 12px;
 }
 
-.rankingHeaderCopy {
-  min-width: 0;
-}
-
 .rankingPanel h2,
+.lowerRankingPanel h2,
 .affectionHeader h2,
 .costHeader h2 {
   margin: 5px 0 0;
   font-size: 1.15rem;
   line-height: 1.5;
   letter-spacing: -0.025em;
+}
+
+.rankingPanel h2,
+.lowerRankingPanel h2 {
+  margin: 0;
 }
 
 .rankingDescription {
@@ -85,8 +108,8 @@
   height: 36px;
   place-items: center;
   border-radius: 10px;
-  background: var(--records-cyan-100);
-  color: var(--records-cyan-ink);
+  background: var(--ranking-soft);
+  color: var(--ranking-accent);
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--ranking-panel-light) 28%, transparent),
     0 0 0 5px color-mix(in srgb, var(--ranking-panel-light) 8%, transparent);
@@ -102,24 +125,27 @@
   stroke-width: 2.5;
 }
 
-.rankingEmblemRequests {
-  background: var(--records-pink-100);
-  color: var(--records-pink-ink);
-}
-
 .rankingTotal {
-  display: inline-flex;
-  grid-column: 2;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: end;
   align-items: baseline;
-  gap: 4px;
+  gap: 2px 3px;
   color: var(--records-ink-600);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: right;
+}
+
+.rankingTotal span {
+  grid-column: 1 / -1;
 }
 
 .rankingTotal strong {
   color: var(--records-ink-900);
-  font-size: 1.15rem;
+  font-size: clamp(1.5rem, 2.8vw, 2.25rem);
+  letter-spacing: -0.04em;
 }
 
 .rankingStatus,
@@ -144,234 +170,98 @@
   color: var(--records-ink-900);
 }
 
-.podium {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: start;
-  gap: 10px;
-  margin: 0;
-  padding: 24px 0 16px;
-  list-style: none;
-}
-
-.podiumEntry {
-  display: grid;
-  min-width: 0;
-  justify-items: center;
-  align-content: start;
-  gap: 8px;
-  padding-top: 16px;
-  color: var(--records-ink-900);
-  text-align: center;
-}
-
-.podium[data-podium-layout="ranked"] .podiumRank1 {
-  grid-column: 2;
-  grid-row: 1;
-  padding-top: 0;
-}
-
-.podium[data-podium-layout="ranked"] .podiumRank2 {
-  grid-column: 1;
-  grid-row: 1;
-  padding-top: 24px;
-}
-
-.podium[data-podium-layout="ranked"] .podiumRank3 {
-  grid-column: 3;
-  grid-row: 1;
-  padding-top: 40px;
-}
-
-.podiumRank1 {
-  --podium-color: #e8b84f;
-  --podium-soft: rgb(232 184 79 / 12%);
-}
-
-.podiumRank2 {
-  --podium-color: #70b8d4;
-  --podium-soft: rgb(112 184 212 / 12%);
-}
-
-.podiumRank3 {
-  --podium-color: #9c87dd;
-  --podium-soft: rgb(156 135 221 / 12%);
-}
-
-.podiumBadge {
-  display: grid;
-  min-width: 36px;
-  min-height: 26px;
-  place-items: center;
-  padding: 3px 8px;
-  border-radius: 8px 8px 12px 12px;
-  background: var(--podium-color);
-  color: #102a43;
-  font-size: 0.75rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.podiumAvatarRing {
-  display: grid;
-  width: 72px;
-  height: 72px;
-  place-items: center;
-  padding: 5px;
-  border: 2px solid var(--podium-color);
-  border-radius: 50%;
-  background: var(--records-surface-strong);
-  box-shadow:
-    0 0 0 5px var(--podium-soft),
-    0 8px 22px color-mix(in srgb, var(--podium-color) 12%, transparent);
-}
-
-.podium[data-podium-layout="ranked"] .podiumRank1 .podiumAvatarRing {
-  width: 84px;
-  height: 84px;
-}
-
-.podiumAvatarRing > :first-child {
-  width: 100%;
-  height: 100%;
-}
-
-.podiumName {
-  min-width: 0;
-  max-width: 100%;
-  min-height: 3em;
-  padding-top: 4px;
-  overflow-wrap: anywhere;
-  font-size: 0.85rem;
-  line-height: 1.5;
-  text-wrap: balance;
-}
-
-.podiumScore {
-  color: var(--records-ink-600);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.podiumScore strong {
-  margin-right: 3px;
-  color: var(--records-ink-900);
-  font-size: 1.45rem;
-}
-
-.podiumShare {
-  color: var(--records-ink-600);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.podiumBase {
-  width: min(100%, 104px);
-  height: 12px;
-  border-bottom: 2px solid var(--podium-color);
-  border-radius: 50%;
-  background: var(--podium-soft);
-}
-
 .rankingList {
   display: grid;
-  gap: 4px;
-  margin: 16px 0 0;
+  grid-auto-rows: 1fr;
+  margin: 0;
   padding: 0;
   list-style: none;
-  background: var(--records-reading-surface);
-  border-radius: 12px;
 }
 
 .rankingList li {
-  --ranking-bar-start: #55b8ce;
-  --ranking-bar-end: #2498b5;
   display: grid;
   min-width: 0;
-  grid-template-columns: 28px 40px minmax(0, 1fr) auto;
-  grid-template-rows: auto 4px;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-content: center;
   align-items: center;
-  gap: 6px 10px;
-  padding: 12px 0;
+  gap: 3px 12px;
+  padding-block: 14px;
   border-bottom: 1px solid var(--records-line);
 }
 
-.rankingList li:last-child {
+.rankingPanel .rankingList li:last-child {
   border-bottom: 0;
 }
 
+.rankingPosition,
+.rankingAvatar {
+  grid-row: span 2;
+}
+
 .rankingPosition {
-  color: var(--records-ink-600);
-  font-size: 0.86rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
-.rankingShareVisual,
-.rankingShareRing {
-  position: relative;
   display: grid;
-  width: 40px;
-  height: 40px;
+  min-width: 2.25rem;
+  min-height: 1.75rem;
   place-items: center;
-}
-
-.rankingShareRing {
-  padding: 3px;
-  border-radius: 50%;
-}
-
-.rankingShareRing > :first-child {
-  width: 100%;
-  height: 100%;
-  border: 2px solid var(--records-surface-strong);
-}
-
-.rankingShareLabel {
-  position: absolute;
-  right: -5px;
-  bottom: -4px;
-  padding: 2px 4px;
-  border: 1px solid var(--records-line);
-  border-radius: 5px;
-  background: var(--records-surface-strong);
+  border-radius: 7px;
   color: var(--records-ink-600);
-  font-size: 0.58rem;
+  font-size: 0.8rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  line-height: 1;
+}
+
+.rankingList li[value="1"] .rankingPosition {
+  background: #f2ce77;
+  color: #513600;
+}
+
+.rankingList li[value="2"] .rankingPosition {
+  background: #aad9eb;
+  color: #204653;
+}
+
+.rankingList li[value="3"] .rankingPosition {
+  background: #cec1f0;
+  color: #42365e;
+}
+
+.rankingAvatar > :first-child {
+  width: 44px;
+  height: 44px;
 }
 
 .rankingName {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-size: 0.9rem;
-  font-weight: 700;
+  color: var(--records-ink-900);
+  font-size: 0.95rem;
+  line-height: 1.45;
 }
 
-.rankingCount {
+.rankingCount,
+.rankingShare {
   color: var(--records-ink-600);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: end;
+  line-height: 1.2;
   white-space: nowrap;
 }
 
+.rankingCount {
+  min-width: 3.75rem;
+}
+
 .rankingCount strong {
-  display: inline-block;
-  min-width: 3ch;
-  margin-right: 4px;
+  margin-inline-end: 3px;
   color: var(--records-ink-900);
-  font-size: 1.15rem;
+  font-size: 1.4rem;
+  letter-spacing: -0.035em;
 }
 
 .rankingBar {
-  display: block;
   width: 100%;
-  height: 4px;
-  grid-column: 3 / -1;
+  height: 5px;
   appearance: none;
   border: 0;
   border-radius: 999px;
@@ -385,10 +275,34 @@
   box-shadow: none;
 }
 
-.rankingBar::-webkit-meter-optimum-value,
+.rankingBar::-webkit-meter-optimum-value {
+  border-radius: inherit;
+  background: var(--ranking-accent);
+}
+
 .rankingBar::-moz-meter-bar {
   border-radius: inherit;
-  background: var(--ranking-bar-end);
+  background: var(--ranking-accent);
+}
+
+.lowerRankingPanel .rankingList {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 32px;
+  margin-top: 14px;
+}
+
+.lowerRankingPanel li {
+  border-bottom: 0;
+  border-top: 1px solid var(--records-line);
+}
+
+.lowerRankingPanel .rankingAvatar > :first-child {
+  width: 36px;
+  height: 36px;
+}
+
+.lowerRankingPanel .rankingCount strong {
+  font-size: 1.1rem;
 }
 
 .affectionPanel,
@@ -838,6 +752,27 @@
   }
 }
 
+@container rankings (max-width: 45rem) {
+  .rankingPanel {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    grid-template-rows: auto auto;
+  }
+
+  .lowerRankingPanel .rankingList {
+    grid-template-columns: 1fr;
+  }
+
+  .rankingList li {
+    column-gap: 8px;
+  }
+
+  .rankingAvatar > :first-child {
+    width: 36px;
+    height: 36px;
+  }
+}
+
 @media (max-width: 767px) {
   .rankingsGrid {
     grid-template-columns: 1fr;
@@ -845,43 +780,10 @@
   }
 
   .rankingPanel,
+  .lowerRankingPanel,
   .affectionPanel,
   .costPanel {
     padding: 20px 16px;
-  }
-
-  .podium {
-    gap: 6px;
-  }
-
-  .podiumAvatarRing {
-    width: 58px;
-    height: 58px;
-    padding: 4px;
-  }
-
-  .podium[data-podium-layout="ranked"] .podiumRank1 .podiumAvatarRing {
-    width: 68px;
-    height: 68px;
-  }
-
-  .podiumName {
-    font-size: 0.75rem;
-  }
-
-  .rankingList li {
-    grid-template-columns: 24px 36px minmax(0, 1fr) auto;
-    gap: 6px 8px;
-  }
-
-  .rankingName {
-    font-size: 0.85rem;
-  }
-
-  .rankingShareVisual,
-  .rankingShareRing {
-    width: 36px;
-    height: 36px;
   }
 
   .affectionHeader,
@@ -918,6 +820,7 @@
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .rankingPanel,
+  .lowerRankingPanel,
   .affectionPanel,
   .costPanel {
     background: var(--records-panel-background);
@@ -927,8 +830,7 @@
     background: var(--records-reading-surface);
   }
 
-  .rankingEmblem,
-  .podiumAvatarRing {
+  .rankingEmblem {
     box-shadow: none;
   }
 }

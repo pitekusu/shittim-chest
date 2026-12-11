@@ -61,7 +61,6 @@ interface RankingPanelProps {
   readonly error: unknown;
   readonly onRetry: () => void;
   readonly motionDelay: number;
-  readonly motionTerminal?: boolean;
 }
 
 function RankingPanel({
@@ -73,119 +72,93 @@ function RankingPanel({
   error,
   onRetry,
   motionDelay,
-  motionTerminal = false,
 }: RankingPanelProps) {
   const apiError = error instanceof RecordsApiError ? error : undefined;
   const preparing = apiError?.status === 503 && apiError.code === "INSIGHTS_UNAVAILABLE";
-  const scaleMaximum = Math.max(1, ...(entries?.map((entry) => entry.count) ?? []));
   const total = entries?.reduce((sum, entry) => sum + entry.count, 0) ?? 0;
+  const ready = !pending && !error;
+  const leaders = entries?.filter((entry) => entry.rank <= 3) ?? [];
+  const lowerRanks = entries?.filter((entry) => entry.rank > 3) ?? [];
 
   return (
-    <section
-      className={`${rankingStyles.rankingPanel} ${routeStyles.routeMotionItem}`}
-      data-route-motion-terminal={motionTerminal ? "" : undefined}
-      style={routeMotionDelay(motionDelay)}
-      aria-labelledby={`${title}-title`}
-      aria-busy={pending}
-    >
-      <header className={rankingStyles.rankingHeader}>
-        <div className={rankingStyles.rankingHeaderLayout}>
-          <RankingEmblem variant={variant} />
-          <div className={rankingStyles.rankingHeaderCopy}>
-            <p className={commonStyles.eyebrow} lang="en">
-              {variant === "wins" ? "VICTORIES" : "REQUESTS"}
-            </p>
-            <h2 id={`${title}-title`} className={JAPANESE_HEADING_CLASS}>
+    <>
+      <section
+        className={`${rankingStyles.rankingPanel} ${routeStyles.routeMotionItem}`}
+        data-ranking={variant}
+        style={routeMotionDelay(motionDelay)}
+        aria-labelledby={`${variant}-ranking-title`}
+        aria-busy={pending}
+      >
+        <header className={rankingStyles.rankingHeader}>
+          <div className={rankingStyles.rankingHeaderLayout}>
+            <RankingEmblem variant={variant} />
+            <h2 id={`${variant}-ranking-title`} className={JAPANESE_HEADING_CLASS}>
               {title}
             </h2>
+            {ready && entries && entries.length > 0 && (
+              <output
+                aria-label={`${title}の${variant === "wins" ? "合計" : "上位合計"}`}
+                className={rankingStyles.rankingTotal}
+              >
+                <span>{variant === "wins" ? "合計" : "上位合計"}</span>
+                <strong>{total}</strong>回
+              </output>
+            )}
           </div>
-          {!pending && !error && entries && entries.length > 0 && (
-            <output
-              aria-label={`${title}の${variant === "wins" ? "合計" : "上位合計"}`}
-              className={rankingStyles.rankingTotal}
-            >
-              <span>{variant === "wins" ? "合計" : "上位合計"}</span>
-              <strong>{total}</strong>回
-            </output>
-          )}
-        </div>
-        <p className={`${JAPANESE_PROSE_CLASS} ${rankingStyles.rankingDescription}`}>
-          {description}
-        </p>
-      </header>
-      {pending && (
-        <p className={rankingStyles.rankingStatus} aria-live="polite">
-          集計結果を読み込んでいます。
-        </p>
+          <p className={`${JAPANESE_PROSE_CLASS} ${rankingStyles.rankingDescription}`}>
+            {description}
+          </p>
+        </header>
+        {pending && (
+          <p className={rankingStyles.rankingStatus} aria-live="polite">
+            集計結果を読み込んでいます。
+          </p>
+        )}
+        {preparing && (
+          <output className={rankingStyles.rankingStatus}>
+            <strong>集計を準備しています</strong>
+            <span>最初の集計が終わるまで、しばらくお待ちください。</span>
+          </output>
+        )}
+        {error !== null && error !== undefined && !preparing && (
+          <div className={rankingStyles.rankingStatus} role="alert">
+            <strong>ランキングを読み込めませんでした</strong>
+            <span>{apiError?.message ?? "通信状態を確認してください。"}</span>
+            <button className={commonStyles.secondaryButton} type="button" onClick={onRetry}>
+              もう一度試す
+            </button>
+          </div>
+        )}
+        {ready && entries?.length === 0 && (
+          <div className={rankingStyles.rankingStatus}>
+            <strong>まだ集計対象がありません</strong>
+            <span>完了した議論が記録されると、ここに表示されます。</span>
+          </div>
+        )}
+        {ready && leaders.length > 0 && (
+          <RankingList entries={leaders} total={total} label={`${title}の3位以内`} />
+        )}
+      </section>
+      {ready && lowerRanks.length > 0 && (
+        <section
+          className={`${rankingStyles.lowerRankingPanel} ${routeStyles.routeMotionItem}`}
+          data-ranking={variant}
+          style={routeMotionDelay(motionDelay)}
+          aria-labelledby={`${variant}-lower-ranking-title`}
+        >
+          <h2 id={`${variant}-lower-ranking-title`} className={JAPANESE_HEADING_CLASS}>
+            {title}（4位以下）
+          </h2>
+          <RankingList entries={lowerRanks} total={total} label={`${title}の4位以下`} />
+        </section>
       )}
-      {preparing && (
-        <output className={rankingStyles.rankingStatus}>
-          <strong>集計を準備しています</strong>
-          <span>最初の集計が終わるまで、しばらくお待ちください。</span>
-        </output>
-      )}
-      {error !== null && error !== undefined && !preparing && (
-        <div className={rankingStyles.rankingStatus} role="alert">
-          <strong>ランキングを読み込めませんでした</strong>
-          <span>{apiError?.message ?? "通信状態を確認してください。"}</span>
-          <button className={commonStyles.secondaryButton} type="button" onClick={onRetry}>
-            もう一度試す
-          </button>
-        </div>
-      )}
-      {!pending && !error && entries?.length === 0 && (
-        <div className={rankingStyles.rankingStatus}>
-          <strong>まだ集計対象がありません</strong>
-          <span>完了した議論が記録されると、ここに表示されます。</span>
-        </div>
-      )}
-      {!pending && !error && entries && entries.length > 0 && (
-        <>
-          <RankingPodium entries={entries} total={total} title={title} />
-          {entries.some((entry) => entry.rank > 3) && (
-            <ol className={rankingStyles.rankingList} aria-label={`${title}の4位以下`}>
-              {entries
-                .filter((entry) => entry.rank > 3)
-                .map((entry, index) => {
-                  const share = total > 0 ? Math.round((entry.count / total) * 100) : 0;
-                  return (
-                    <li key={`${entry.rank}-${entry.displayName}-${index}`} value={entry.rank}>
-                      <span className={rankingStyles.rankingPosition}>
-                        <span aria-hidden="true">{entry.rank}</span>
-                        <span className={commonStyles.visuallyHidden}>{entry.rank}位</span>
-                      </span>
-                      <RankingShareAvatar entry={entry} total={total} />
-                      <span className={rankingStyles.rankingName}>{entry.displayName}</span>
-                      <span className={rankingStyles.rankingCount}>
-                        <strong>{entry.count}</strong>回
-                        <span className={commonStyles.visuallyHidden}>（上位合計の{share}%）</span>
-                      </span>
-                      <meter
-                        aria-hidden="true"
-                        className={rankingStyles.rankingBar}
-                        max={scaleMaximum}
-                        min={0}
-                        value={entry.count}
-                      />
-                    </li>
-                  );
-                })}
-            </ol>
-          )}
-        </>
-      )}
-    </section>
+    </>
   );
 }
 
 function RankingEmblem({ variant }: { readonly variant: "wins" | "requests" }) {
   return (
-    <span
-      className={`${rankingStyles.rankingEmblem} ${
-        variant === "requests" ? rankingStyles.rankingEmblemRequests : ""
-      }`}
-      aria-hidden="true"
-    >
+    <span className={rankingStyles.rankingEmblem} aria-hidden="true">
       {variant === "wins" ? (
         <svg viewBox="0 0 48 48">
           <path d="M9 17l9 8 6-13 6 13 9-8-4 19H13L9 17Z" />
@@ -202,79 +175,40 @@ function RankingEmblem({ variant }: { readonly variant: "wins" | "requests" }) {
   );
 }
 
-function RankingPodium({
+function RankingList({
   entries,
   total,
-  title,
+  label,
 }: {
   readonly entries: readonly RankingEntry[];
   readonly total: number;
-  readonly title: string;
+  readonly label: string;
 }) {
-  const podiumEntries = entries.filter((entry) => entry.rank <= 3);
-  const distinctRanks =
-    new Set(podiumEntries.map((entry) => entry.rank)).size === podiumEntries.length;
-  if (podiumEntries.length === 0) return null;
-
   return (
-    <ol
-      className={rankingStyles.podium}
-      data-podium-layout={distinctRanks ? "ranked" : "shared"}
-      aria-label={`${title}の表彰台`}
-      style={
-        distinctRanks
-          ? undefined
-          : {
-              gridTemplateColumns: `repeat(${Math.min(3, podiumEntries.length)}, minmax(0, 1fr))`,
-            }
-      }
-    >
-      {podiumEntries.map((entry, index) => {
-        const share = total > 0 ? Math.round((entry.count / total) * 100) : 0;
-        return (
-          <li
-            key={`${entry.rank}-${entry.displayName}-${index}`}
-            value={entry.rank}
-            data-podium-rank={entry.rank}
-            className={`${rankingStyles.podiumEntry} ${rankingStyles[`podiumRank${entry.rank}`]}`}
-          >
-            <span className={rankingStyles.podiumBadge}>{entry.rank}位</span>
-            <span className={rankingStyles.podiumAvatarRing} aria-hidden="true">
-              <Avatar avatar={entry.avatar} />
-            </span>
-            <strong className={rankingStyles.podiumName}>{entry.displayName}</strong>
-            <span className={rankingStyles.podiumScore}>
-              <strong>{entry.count}</strong>回
-            </span>
-            <span className={rankingStyles.podiumShare}>{share}%</span>
-            <span className={rankingStyles.podiumBase} aria-hidden="true" />
-          </li>
-        );
-      })}
+    <ol className={rankingStyles.rankingList} aria-label={label}>
+      {entries.map((entry, index) => (
+        <li key={`${entry.rank}-${entry.displayName}-${index}`} value={entry.rank}>
+          <span className={rankingStyles.rankingPosition}>{entry.rank}位</span>
+          <span className={rankingStyles.rankingAvatar} aria-hidden="true">
+            <Avatar avatar={entry.avatar} />
+          </span>
+          <strong className={rankingStyles.rankingName}>{entry.displayName}</strong>
+          <span className={rankingStyles.rankingCount}>
+            <strong>{entry.count}</strong>回
+          </span>
+          <meter
+            aria-hidden="true"
+            className={rankingStyles.rankingBar}
+            min={0}
+            max={Math.max(total, 1)}
+            value={entry.count}
+          />
+          <span className={rankingStyles.rankingShare}>
+            {total > 0 ? Math.round((entry.count / total) * 100) : 0}%
+          </span>
+        </li>
+      ))}
     </ol>
-  );
-}
-
-function RankingShareAvatar({
-  entry,
-  total,
-}: {
-  readonly entry: RankingEntry;
-  readonly total: number;
-}) {
-  const share = total > 0 ? Math.round((entry.count / total) * 100) : 0;
-  return (
-    <span className={rankingStyles.rankingShareVisual} aria-hidden="true">
-      <span
-        className={rankingStyles.rankingShareRing}
-        style={{
-          background: `conic-gradient(var(--ranking-bar-end) ${share * 3.6}deg, var(--records-meter-track) 0deg)`,
-        }}
-      >
-        <Avatar avatar={entry.avatar} />
-      </span>
-      <span className={rankingStyles.rankingShareLabel}>{share}%</span>
-    </span>
   );
 }
 
@@ -985,7 +919,7 @@ export default function RankingsPage() {
         <RankingPanel
           variant="requests"
           title="依頼回数ランキング"
-          description="依頼回数の上位10人です。割合は表示中の合計に対する値です。"
+          description="上位10人までの依頼回数と、その合計に占める割合です。"
           entries={rankings.data?.requests}
           pending={rankings.isPending}
           error={rankings.error}
