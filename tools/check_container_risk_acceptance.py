@@ -24,7 +24,12 @@ GRYPE_SEVERITIES: Final = TRACKED_SEVERITIES | {"Unknown", "Negligible", "Low", 
 UNFIXED_STATES: Final = frozenset({"", "unknown", "not-fixed", "wont-fix"})
 GRYPE_FIX_STATES: Final = UNFIXED_STATES | {"fixed"}
 TEMPORARY_OPENSSL_EXCEPTION: Final = "temporary_openssl_exception"
-OPENSSL_NAMESPACE: Final = "debian:distro:debian:13"
+TEMPORARY_LIBC6_EXCEPTION: Final = "temporary_libc6_exception"
+DEBIAN_13_NAMESPACE: Final = "debian:distro:debian:13"
+LIBC6_INSTALLED_VERSION: Final = "2.41-12+deb13u5+dhi0"
+LIBC6_FIXED_VERSION: Final = "2.41-12+deb13u6"
+LIBC6_CVES: Final = frozenset({"CVE-2026-136270", "CVE-2026-84243"})
+LIBC6_PACKAGES: Final = frozenset({"libc6"})
 OPENSSL_INSTALLED_VERSION: Final = "3.5.9-1~deb13u1+dhi2"
 OPENSSL_FIXED_VERSION: Final = "3.5.10-1~deb13u1"
 OPENSSL_PACKAGES: Final = frozenset({"libssl3t64", "openssl", "openssl-provider-legacy"})
@@ -41,7 +46,7 @@ OPENSSL_CVES: Final = frozenset(
         "CVE-2026-95692",
     }
 )
-OPENSSL_EXCEPTION_FIELDS: Final = frozenset(
+TEMPORARY_EXCEPTION_FIELDS: Final = frozenset(
     {
         "image_config_digest",
         "approved_on",
@@ -54,7 +59,7 @@ OPENSSL_EXCEPTION_FIELDS: Final = frozenset(
         "findings",
     }
 )
-OPENSSL_MAX_INCLUSIVE_DAYS: Final = 7
+TEMPORARY_MAX_INCLUSIVE_DAYS: Final = 7
 VENDOR_VEX_STATUS: Final = "not_affected"
 REQUIRED_ACCEPTANCE_FIELDS: Final = frozenset(
     {
@@ -219,12 +224,19 @@ def _validate_image_scope(image_kind: str, image_config_digest: str) -> None:
         raise ValueError("image config digest must be sha256:<64 lowercase hex>")
 
 
-def _load_policy(policy_path: Path) -> tuple[list[object], dict[str, object] | None]:
+def _load_scoped_policy(
+    policy_path: Path,
+    *,
+    image_config_digest: str,
+    image_manifest_digest: str | None,
+    require_manifest: bool,
+    today: dt.date,
+) -> tuple[list[object], frozenset[FindingKey], frozenset[FindingKey]]:
     root = _object(_read_json(policy_path, "risk acceptance policy"), "risk policy")
     if (
         not REQUIRED_POLICY_FIELDS
         <= root.keys()
-        <= REQUIRED_POLICY_FIELDS | {TEMPORARY_OPENSSL_EXCEPTION}
+        <= REQUIRED_POLICY_FIELDS | {TEMPORARY_OPENSSL_EXCEPTION, TEMPORARY_LIBC6_EXCEPTION}
     ):
         raise ValueError("risk acceptance policy has unexpected root fields")
     if root["schema_version"] != 6 or root["maximum_validity_days"] != 90:
@@ -232,21 +244,30 @@ def _load_policy(policy_path: Path) -> tuple[list[object], dict[str, object] | N
     raw_acceptances = root["acceptances"]
     if not isinstance(raw_acceptances, list):
         raise ValueError("acceptances must be an array")
-    exception = (
-        _object(root[TEMPORARY_OPENSSL_EXCEPTION], TEMPORARY_OPENSSL_EXCEPTION)
-        if TEMPORARY_OPENSSL_EXCEPTION in root
-        else None
-    )
-    return cast(list[object], raw_acceptances), exception
+    openssl_scope: frozenset[FindingKey] = frozenset()
+    if TEMPORARY_OPENSSL_EXCEPTION in root:
+        openssl_scope = _temporary_openssl_scope(
+            _object(root[TEMPORARY_OPENSSL_EXCEPTION], TEMPORARY_OPENSSL_EXCEPTION),
+            image_config_digest=image_config_digest,
+            today=today,
+        )
+    libc6_scope: frozenset[FindingKey] = frozenset()
+    if TEMPORARY_LIBC6_EXCEPTION in root:
+        libc6_scope = _temporary_libc6_scope(
+            _object(root[TEMPORARY_LIBC6_EXCEPTION], TEMPORARY_LIBC6_EXCEPTION),
+            image_config_digest=image_config_digest,
+            image_manifest_digest=image_manifest_digest,
+            require_manifest=require_manifest,
+            today=today,
+        )
+    return cast(list[object], raw_acceptances), openssl_scope, libc6_scope
 
 
 def _temporary_openssl_scope(
-    declared: dict[str, object] | None, *, image_config_digest: str, today: dt.date
+    declared: dict[str, object], *, image_config_digest: str, today: dt.date
 ) -> frozenset[FindingKey]:
-    if declared is None:
-        return frozenset()
     label = TEMPORARY_OPENSSL_EXCEPTION
-    if declared.keys() != OPENSSL_EXCEPTION_FIELDS:
+    if declared.keys() != TEMPORARY_EXCEPTION_FIELDS:
         raise ValueError(f"{label} fields are invalid")
     if declared["image_config_digest"] != image_config_digest:
         raise ValueError(f"{label} config digest does not match the tested image")
@@ -255,6 +276,47 @@ def _temporary_openssl_scope(
         or declared["fixed_version"] != OPENSSL_FIXED_VERSION
     ):
         raise ValueError(f"{label} package versions are outside the approved scope")
+    _validate_temporary_approval(declared, label, today)
+    return _temporary_finding_keys(
+        declared, label=label, name="OpenSSL", cves=OPENSSL_CVES, packages=OPENSSL_PACKAGES
+    )
+
+
+def _temporary_libc6_scope(
+    declared: dict[str, object],
+    *,
+    image_config_digest: str,
+    image_manifest_digest: str | None,
+    require_manifest: bool,
+    today: dt.date,
+) -> frozenset[FindingKey]:
+    label = TEMPORARY_LIBC6_EXCEPTION
+    if declared.keys() != TEMPORARY_EXCEPTION_FIELDS | {"image_manifest_digest"}:
+        raise ValueError(f"{label} fields are invalid")
+    if declared["image_config_digest"] != image_config_digest:
+        raise ValueError(f"{label} config digest does not match the tested image")
+    manifest_digest = _string(declared, "image_manifest_digest", label)
+    if DIGEST_PATTERN.fullmatch(manifest_digest) is None:
+        raise ValueError(f"{label} manifest digest must be sha256:<64 lowercase hex>")
+    if require_manifest and image_manifest_digest is None:
+        raise ValueError(f"{label} requires the tested image manifest digest")
+    if image_manifest_digest is not None and image_manifest_digest != manifest_digest:
+        raise ValueError(f"{label} manifest digest does not match the tested image")
+    if (
+        declared["installed_version"] != LIBC6_INSTALLED_VERSION
+        or declared["fixed_version"] != LIBC6_FIXED_VERSION
+    ):
+        raise ValueError(f"{label} package versions are outside the approved scope")
+    _validate_temporary_approval(declared, label, today)
+    approved = _temporary_finding_keys(
+        declared, label=label, name="libc6", cves=LIBC6_CVES, packages=LIBC6_PACKAGES
+    )
+    if {key.vulnerability_id for key in approved} != LIBC6_CVES:
+        raise ValueError(f"{label} must include both approved libc6 findings")
+    return approved
+
+
+def _validate_temporary_approval(declared: dict[str, object], label: str, today: dt.date) -> None:
     for field in ("approval", "evidence"):
         if len(_string(declared, field, label).strip()) < 10:
             raise ValueError(f"{label}.{field} requires concrete evidence")
@@ -266,8 +328,18 @@ def _temporary_openssl_scope(
         raise ValueError(f"{label} approval date is in the future")
     if expires < today:
         raise ValueError(f"{label} is expired")
-    if not 0 <= (expires - approved).days < OPENSSL_MAX_INCLUSIVE_DAYS:
+    if not 0 <= (expires - approved).days < TEMPORARY_MAX_INCLUSIVE_DAYS:
         raise ValueError(f"{label} must expire within 7 inclusive UTC days of approval")
+
+
+def _temporary_finding_keys(
+    declared: dict[str, object],
+    *,
+    label: str,
+    name: str,
+    cves: frozenset[str],
+    packages: frozenset[str],
+) -> frozenset[FindingKey]:
     entries = declared["findings"]
     if not isinstance(entries, list) or not entries:
         raise ValueError(f"{label}.findings must be a non-empty array")
@@ -279,11 +351,11 @@ def _temporary_openssl_scope(
             raise ValueError(f"{entry_label} fields are invalid")
         cve = _string(entry, "vulnerability_id", entry_label)
         package = _string(entry, "package", entry_label)
-        if cve not in OPENSSL_CVES or package not in OPENSSL_PACKAGES:
-            raise ValueError(f"{entry_label} is outside the approved OpenSSL scope")
+        if cve not in cves or package not in packages:
+            raise ValueError(f"{entry_label} is outside the approved {name} scope")
         key = FindingKey(cve, package)
         if key in approved_findings:
-            raise ValueError(f"{entry_label} is a duplicate OpenSSL finding")
+            raise ValueError(f"{entry_label} is a duplicate {name} finding")
         approved_findings.add(key)
     return frozenset(approved_findings)
 
@@ -375,10 +447,15 @@ def _format_finding_keys(findings: set[FindingKey]) -> str:
 
 
 def _validate_fixable_findings(
-    findings: tuple[Finding, ...], temporary_scope: frozenset[FindingKey]
+    findings: tuple[Finding, ...],
+    openssl_scope: frozenset[FindingKey],
+    libc6_scope: frozenset[FindingKey],
 ) -> int:
     """Apply the image's fixable severity gate to raw matches before any VEX."""
 
+    versions = {
+        key: (OPENSSL_INSTALLED_VERSION, (OPENSSL_FIXED_VERSION,)) for key in openssl_scope
+    } | {key: (LIBC6_INSTALLED_VERSION, (LIBC6_FIXED_VERSION,)) for key in libc6_scope}
     matched: set[FindingKey] = set()
     blocked: set[FindingKey] = set()
     for finding in findings:
@@ -388,12 +465,10 @@ def _validate_fixable_findings(
         if finding.severity not in TRACKED_SEVERITIES or finding.fix_state != "fixed":
             continue
         if (
-            finding.key in temporary_scope
-            and finding.severity == "High"
+            finding.severity == "High"
             and finding.package_type == "deb"
-            and finding.namespace == OPENSSL_NAMESPACE
-            and finding.installed_version == OPENSSL_INSTALLED_VERSION
-            and finding.fixed_versions == (OPENSSL_FIXED_VERSION,)
+            and finding.namespace == DEBIAN_13_NAMESPACE
+            and (finding.installed_version, finding.fixed_versions) == versions.get(finding.key)
         ):
             matched.add(finding.key)
         else:
@@ -402,23 +477,33 @@ def _validate_fixable_findings(
         raise ValueError(
             f"unapproved fixable High/Critical findings: {_format_finding_keys(blocked)}"
         )
-    if stale := temporary_scope - matched:
-        raise ValueError(
-            f"temporary OpenSSL findings are stale: {_format_finding_keys(set(stale))}"
-        )
+    for name, scope in (("OpenSSL", openssl_scope), ("libc6", libc6_scope)):
+        if stale := scope - matched:
+            raise ValueError(
+                f"temporary {name} findings are stale: {_format_finding_keys(set(stale))}"
+            )
     return len(matched)
 
 
 def validate_config_digest_bindings(
-    policy_path: Path, *, image_kind: str, image_config_digest: str, today: dt.date
+    policy_path: Path,
+    *,
+    image_kind: str,
+    image_config_digest: str,
+    today: dt.date,
+    image_manifest_digest: str | None = None,
 ) -> int:
-    """Fail before push on stale acceptance metadata or a changed scoped image."""
+    """Check expiry and known digests before the registry manifest is available."""
 
     _validate_image_scope(image_kind, image_config_digest)
-    raw_acceptances, temporary_openssl = _load_policy(policy_path)
-    temporary_scope = _temporary_openssl_scope(
-        temporary_openssl, image_config_digest=image_config_digest, today=today
+    raw_acceptances, openssl_scope, libc6_scope = _load_scoped_policy(
+        policy_path,
+        image_config_digest=image_config_digest,
+        image_manifest_digest=image_manifest_digest,
+        require_manifest=False,
+        today=today,
     )
+    temporary_scope = openssl_scope | libc6_scope
     bound = len(temporary_scope)
     seen = {(image_kind, key) for key in temporary_scope}
     for index, value in enumerate(raw_acceptances):
@@ -442,15 +527,19 @@ def validate_acceptances(
     image_kind: str,
     image_config_digest: str,
     today: dt.date,
+    image_manifest_digest: str | None = None,
 ) -> tuple[int, int, int]:
     """Validate raw fixable findings, then the VEX and unfixable risk records."""
 
     _validate_image_scope(image_kind, image_config_digest)
-    raw_acceptances, temporary_openssl = _load_policy(policy_path)
-    temporary_scope = _temporary_openssl_scope(
-        temporary_openssl, image_config_digest=image_config_digest, today=today
+    raw_acceptances, openssl_scope, libc6_scope = _load_scoped_policy(
+        policy_path,
+        image_config_digest=image_config_digest,
+        image_manifest_digest=image_manifest_digest,
+        require_manifest=True,
+        today=today,
     )
-    temporary_count = _validate_fixable_findings(findings, temporary_scope)
+    temporary_count = _validate_fixable_findings(findings, openssl_scope, libc6_scope)
 
     tracked = {
         finding.key
@@ -458,7 +547,7 @@ def validate_acceptances(
         if finding.severity in TRACKED_SEVERITIES and finding.fix_state in UNFIXED_STATES
     }
     active: set[FindingKey] = set()
-    seen = {(image_kind, key) for key in temporary_scope}
+    seen = {(image_kind, key) for key in openssl_scope | libc6_scope}
     for index, value in enumerate(raw_acceptances):
         label = f"acceptances[{index}]"
         key, config_digests = _validated_acceptance(value, label, today)
@@ -491,6 +580,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--vex-report", type=Path)
     parser.add_argument("--image-kind", choices=tuple(sorted(IMAGE_KINDS)), required=True)
     parser.add_argument("--image-config-digest-file", type=Path, required=True)
+    parser.add_argument("--image-manifest-digest-file", type=Path)
     parser.add_argument("--config-digest-only", action="store_true")
     parser.add_argument(
         "--today", type=dt.date.fromisoformat, default=dt.datetime.now(dt.UTC).date()
@@ -502,11 +592,17 @@ def main() -> int:
     args = _parser().parse_args()
     try:
         image_config_digest = args.image_config_digest_file.read_text(encoding="ascii").strip()
+        image_manifest_digest = (
+            args.image_manifest_digest_file.read_text(encoding="ascii").strip()
+            if args.image_manifest_digest_file is not None
+            else None
+        )
         if args.config_digest_only:
             bound_count = validate_config_digest_bindings(
                 args.policy,
                 image_kind=args.image_kind,
                 image_config_digest=image_config_digest,
+                image_manifest_digest=image_manifest_digest,
                 today=args.today,
             )
             print(f"container config digest preflight passed: time_limited_bindings={bound_count}")
@@ -519,6 +615,7 @@ def main() -> int:
             vendor_suppressions=load_vendor_vex_suppressions(args.vex_report),
             image_kind=args.image_kind,
             image_config_digest=image_config_digest,
+            image_manifest_digest=image_manifest_digest,
             today=args.today,
         )
     except (OSError, UnicodeError, ValueError) as error:
@@ -527,7 +624,7 @@ def main() -> int:
     print(
         "container risk acceptance check passed: "
         f"vendor_vex={vendor_count}, time_limited_acceptances={accepted_count}, "
-        f"temporary_openssl={temporary_count}"
+        f"temporary_fixable={temporary_count}"
     )
     return 0
 

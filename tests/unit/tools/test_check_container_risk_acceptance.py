@@ -33,6 +33,19 @@ OPENSSL_FINDING = Finding(
     installed_version="3.5.9-1~deb13u1+dhi2",
     fixed_versions=("3.5.10-1~deb13u1",),
 )
+LIBC6_APPROVED = dt.date(2026, 12, 12)
+LIBC6_FINDINGS = tuple(
+    Finding(
+        FindingKey(cve, "libc6"),
+        "High",
+        "fixed",
+        package_type="deb",
+        namespace="debian:distro:debian:13",
+        installed_version="2.41-12+deb13u5+dhi0",
+        fixed_versions=("2.41-12+deb13u6",),
+    )
+    for cve in ("CVE-2026-136270", "CVE-2026-84243")
+)
 
 
 def _write_policy(
@@ -591,4 +604,163 @@ def test_openssl_preflight_enforces_the_approval_boundary(
     with pytest.raises(ValueError, match=message):
         validate_config_digest_bindings(
             policy, image_kind="production", image_config_digest=digest, today=today
+        )
+
+
+def _temporary_libc6(**overrides: object) -> dict[str, object]:
+    exception: dict[str, object] = {
+        "image_config_digest": DIGEST,
+        "image_manifest_digest": SECOND_DIGEST,
+        "approved_on": "2026-12-12",
+        "expires_on": "2026-12-18",
+        "owner": "security-owner",
+        "approval": "The owner approved exactly these findings for the production image.",
+        "evidence": "The signed image manifest and measured raw ARM64 Grype report were verified.",
+        "installed_version": "2.41-12+deb13u5+dhi0",
+        "fixed_version": "2.41-12+deb13u6",
+        "findings": [
+            {"vulnerability_id": finding.key.vulnerability_id, "package": finding.key.package}
+            for finding in LIBC6_FINDINGS
+        ],
+    }
+    return {"temporary_libc6_exception": {**exception, **overrides}}
+
+
+def test_libc6_exception_can_coexist_with_exact_openssl_and_residual_findings(
+    tmp_path: Path,
+) -> None:
+    policy = _write_policy(
+        tmp_path / "policy.json",
+        [_acceptance(approved_on="2026-12-07", expires_on="2026-12-31")],
+        extra_root=_temporary_openssl() | _temporary_libc6(),
+    )
+
+    assert validate_acceptances(
+        policy,
+        findings=(*LIBC6_FINDINGS, OPENSSL_FINDING, FINDING),
+        vendor_suppressions=frozenset(),
+        image_kind="production",
+        image_config_digest=DIGEST,
+        image_manifest_digest=SECOND_DIGEST,
+        today=LIBC6_APPROVED,
+    ) == (0, 1, 3)
+
+
+def test_libc6_preflight_binds_config_before_registry_manifest_is_available(tmp_path: Path) -> None:
+    policy = _write_policy(tmp_path / "policy.json", [], extra_root=_temporary_libc6())
+
+    assert (
+        validate_config_digest_bindings(
+            policy, image_kind="production", image_config_digest=DIGEST, today=LIBC6_APPROVED
+        )
+        == 2
+    )
+    with pytest.raises(ValueError, match="manifest digest does not match"):
+        validate_config_digest_bindings(
+            policy,
+            image_kind="production",
+            image_config_digest=DIGEST,
+            image_manifest_digest=OTHER_DIGEST,
+            today=LIBC6_APPROVED,
+        )
+
+
+@pytest.mark.parametrize(
+    ("config", "manifest", "message"),
+    [
+        (OTHER_DIGEST, SECOND_DIGEST, "config digest does not match"),
+        (DIGEST, OTHER_DIGEST, "manifest digest does not match"),
+        (DIGEST, None, "requires the tested image manifest digest"),
+    ],
+)
+def test_libc6_gate_requires_both_exact_digests(
+    tmp_path: Path, config: str, manifest: str | None, message: str
+) -> None:
+    policy = _write_policy(tmp_path / "policy.json", [], extra_root=_temporary_libc6())
+
+    with pytest.raises(ValueError, match=message):
+        validate_acceptances(
+            policy,
+            findings=LIBC6_FINDINGS,
+            vendor_suppressions=frozenset(),
+            image_kind="production",
+            image_config_digest=config,
+            image_manifest_digest=manifest,
+            today=LIBC6_APPROVED,
+        )
+
+
+@pytest.mark.parametrize(
+    "unapproved",
+    [
+        replace(LIBC6_FINDINGS[0], severity="Critical"),
+        replace(LIBC6_FINDINGS[0], namespace="dhi:distro:dhi:13"),
+        replace(LIBC6_FINDINGS[0], package_type="python"),
+        replace(LIBC6_FINDINGS[0], installed_version="2.41-12+deb13u6"),
+        replace(LIBC6_FINDINGS[0], fixed_versions=("2.41-12+deb13u6+dhi0",)),
+        replace(LIBC6_FINDINGS[0], fixed_versions=()),
+        replace(LIBC6_FINDINGS[0], key=FindingKey("CVE-2026-136271", "libc6")),
+        replace(LIBC6_FINDINGS[0], key=FindingKey("CVE-2026-136270", "libc6-dev")),
+    ],
+)
+def test_libc6_exception_rejects_other_raw_matches_even_with_vex(
+    tmp_path: Path, unapproved: Finding
+) -> None:
+    policy = _write_policy(tmp_path / "policy.json", [], extra_root=_temporary_libc6())
+
+    with pytest.raises(ValueError, match="unapproved fixable High/Critical"):
+        validate_acceptances(
+            policy,
+            findings=(*LIBC6_FINDINGS, unapproved),
+            vendor_suppressions=frozenset({unapproved.key}),
+            image_kind="production",
+            image_config_digest=DIGEST,
+            image_manifest_digest=SECOND_DIGEST,
+            today=LIBC6_APPROVED,
+        )
+
+
+def test_libc6_exception_requires_both_current_raw_matches(tmp_path: Path) -> None:
+    policy = _write_policy(tmp_path / "policy.json", [], extra_root=_temporary_libc6())
+
+    with pytest.raises(
+        ValueError, match="temporary libc6 findings are stale: CVE-2026-84243/libc6"
+    ):
+        validate_acceptances(
+            policy,
+            findings=(LIBC6_FINDINGS[0],),
+            vendor_suppressions=frozenset(),
+            image_kind="production",
+            image_config_digest=DIGEST,
+            image_manifest_digest=SECOND_DIGEST,
+            today=LIBC6_APPROVED,
+        )
+
+
+@pytest.mark.parametrize(
+    ("overrides", "today", "message"),
+    [
+        ({}, dt.date(2026, 12, 19), "expired"),
+        ({"expires_on": "2026-12-19"}, LIBC6_APPROVED, "within 7 inclusive UTC days"),
+        ({"image_manifest_digest": "sha256:short"}, LIBC6_APPROVED, "manifest digest must be"),
+        (
+            {"findings": [{"vulnerability_id": "CVE-2026-136270", "package": "libc6"}]},
+            LIBC6_APPROVED,
+            "must include both approved libc6 findings",
+        ),
+        (
+            {"findings": [{"vulnerability_id": "CVE-2026-136270", "package": "libc6"}] * 2},
+            LIBC6_APPROVED,
+            "duplicate libc6 finding",
+        ),
+    ],
+)
+def test_libc6_preflight_checks_exception_metadata(
+    tmp_path: Path, overrides: dict[str, object], today: dt.date, message: str
+) -> None:
+    policy = _write_policy(tmp_path / "policy.json", [], extra_root=_temporary_libc6(**overrides))
+
+    with pytest.raises(ValueError, match=message):
+        validate_config_digest_bindings(
+            policy, image_kind="production", image_config_digest=DIGEST, today=today
         )

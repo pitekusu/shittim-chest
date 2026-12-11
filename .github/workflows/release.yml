@@ -683,6 +683,7 @@ jobs:
             --raw-report "${RUNNER_TEMP}/normal.raw-grype.json" \
             --vex-report "${RUNNER_TEMP}/normal.vex-grype.json" \
             --image-kind production \
+            --image-manifest-digest-file "${RUNNER_TEMP}/normal.digest" \
             --image-config-digest-file "${RUNNER_TEMP}/normal.config-digest"
       - name: Wait for managed signing and enhanced ECR scans
         env:
@@ -1229,11 +1230,14 @@ jobs:
             --report "${RUNNER_TEMP}/replayed.vex-mapping.json"
           cmp "${RUNNER_TEMP}/replayed.openvex.json" "${RUNNER_TEMP}/release/normal.openvex.json"
           cmp "${RUNNER_TEMP}/replayed.vex-mapping.json" "${RUNNER_TEMP}/release/normal.vex-mapping.json"
+          test "$(cat "${RUNNER_TEMP}/release/normal.digest")" = \
+            "$(jq --raw-output '.images.normal.digest' "${manifest}")"
           uv run --frozen python tools/check_container_risk_acceptance.py \
             --policy security/container-risk-acceptance.json \
             --raw-report "${RUNNER_TEMP}/release/normal.raw-grype.json" \
             --vex-report "${RUNNER_TEMP}/release/normal.vex-grype.json" \
             --image-kind production \
+            --image-manifest-digest-file "${RUNNER_TEMP}/release/normal.digest" \
             --image-config-digest-file "${RUNNER_TEMP}/release/normal.config-digest"
           test "$(cat "${RUNNER_TEMP}/release/normal.config-digest")" = \
             "$(jq --raw-output '.images.normal.config_digest' "${manifest}")"

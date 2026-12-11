@@ -1339,6 +1339,7 @@ jobs:
             --raw-report "${RUNNER_TEMP}/grype-image-arm64.full.json" \
             --vex-report "${RUNNER_TEMP}/grype-image-arm64.vex.json" \
             --image-kind production \
+            --image-manifest-digest-file "${RUNNER_TEMP}/grype-input/image/image-manifest-digest.txt" \
             --image-config-digest-file \
               "${RUNNER_TEMP}/grype-input/image/production-image-config-digest.txt" || status=$?
           "${RUNNER_TEMP}/grype" \

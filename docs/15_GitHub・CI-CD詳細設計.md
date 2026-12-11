@@ -435,6 +435,12 @@ CIとCore Releaseは、原本および署名付きDHI VEXの適用後に、CVE�
 承認の有効期間は承認日を含むUTCで最大7日とし、別の修正可能なHighとCriticalは不合格とする。
 今回の27組の有効期限は2026年12月14日09:00（日本時間）。修正版を含むDHIベースの提供、対象の検出内容の変化、期限到達で再評価し、対象の解消後は例外を削除する。
 
+PR #889の完成ARM64イメージは、本番とmanifest digest・config digestが一致した。
+CIとCore Releaseは、両digestが一致する場合に限り、Debian 13の `libc6 2.41-12+deb13u5+dhi0` の修正可能なHigh 2件（`CVE-2026-136270`、`CVE-2026-84243`）を受容する。
+修正版は `2.41-12+deb13u6`。Core Releaseはpush前にconfig digestと期限を確認し、push後のECR実測値と配信直前の署名済みmanifestで両digestを照合する。
+同じ本番イメージに残る修正版なしの2件（`CVE-2026-146837`、`CVE-2026-146838`）は通常の未修正リスクとして記録する。
+いずれも2026年12月14日09:00（日本時間）に失効する。修正版を含む公式DHIベースの提供時に再検査する。
+
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。
 

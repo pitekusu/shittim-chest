@@ -110,6 +110,48 @@
           }
         }
       }
+    },
+    "temporary_libc6_exception": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "image_config_digest",
+        "image_manifest_digest",
+        "approved_on",
+        "expires_on",
+        "owner",
+        "approval",
+        "evidence",
+        "installed_version",
+        "fixed_version",
+        "findings"
+      ],
+      "properties": {
+        "image_config_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "image_manifest_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "approved_on": { "type": "string", "format": "date" },
+        "expires_on": { "type": "string", "format": "date" },
+        "owner": { "type": "string", "minLength": 1 },
+        "approval": { "type": "string", "minLength": 10 },
+        "evidence": { "type": "string", "minLength": 10 },
+        "installed_version": { "const": "2.41-12+deb13u5+dhi0" },
+        "fixed_version": { "const": "2.41-12+deb13u6" },
+        "findings": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["vulnerability_id", "package"],
+            "properties": {
+              "vulnerability_id": { "enum": ["CVE-2026-136270", "CVE-2026-84243"] },
+              "package": { "const": "libc6" }
+            }
+          }
+        }
+      }
     }
   }
 }

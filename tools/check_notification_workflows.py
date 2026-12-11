@@ -875,6 +875,7 @@ def _validate_release(directory: Path) -> None:
             f'--raw-report "{evidence}/normal.raw-grype.json" \\',
             f'--vex-report "{evidence}/normal.vex-grype.json" \\',
             "--image-kind production \\",
+            f'--image-manifest-digest-file "{evidence}/normal.digest" \\',
             f'--image-config-digest-file "{evidence}/normal.config-digest"',
         )
         gate_lines = {line.strip() for line in block.splitlines()}
@@ -1507,6 +1508,7 @@ def _validate_ci_container_risk(directory: Path) -> None:
         '--raw-report "${RUNNER_TEMP}/grype-image-arm64.full.json"',
         '--vex-report "${RUNNER_TEMP}/grype-image-arm64.vex.json"',
         "--image-kind production",
+        '--image-manifest-digest-file "${RUNNER_TEMP}/grype-input/image/image-manifest-digest.txt"',
         "--image-config-digest-file",
         '"${RUNNER_TEMP}/grype-input/image/production-image-config-digest.txt" || status=$?',
     )
