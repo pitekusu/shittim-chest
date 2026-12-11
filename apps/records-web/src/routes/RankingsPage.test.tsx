@@ -27,6 +27,19 @@ function insightResponse(path: string) {
   return path.includes("/costs?") ? costsResponse() : rankingsResponse();
 }
 
+function renderRankings(result: ReturnType<typeof rankingsResponse>) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      return Promise.resolve(
+        response(path === "/api/v1/insights/rankings" ? result : insightResponse(path)),
+      );
+    }),
+  );
+  return renderRoute(<RankingsPage />, { initialEntry: "/insights", path: "/insights" });
+}
+
 describe("RankingsPage", () => {
   it("renders rankings and the exact four-part JPY cost dashboard", async () => {
     vi.stubGlobal(
@@ -40,30 +53,25 @@ describe("RankingsPage", () => {
     renderRoute(<RankingsPage />, { initialEntry: "/insights", path: "/insights" });
 
     expect(await screen.findByRole("heading", { name: "いろいろな記録" })).toBeVisible();
-    const wins = screen.getByRole("region", { name: "勝利回数ランキング" });
-    const requestsPanel = screen.getByRole("region", { name: "依頼回数ランキング" });
-    expect(await within(wins).findAllByRole("listitem")).toHaveLength(3);
-    expect(within(wins).getByText("安倍晋三AI")).toBeVisible();
+    const wins = screen.getByRole("region", { name: "勝利回数" });
+    const requestsPanel = screen.getByRole("region", { name: "依頼回数" });
+    expect(await within(wins).findByRole("heading", { name: "アロナ" })).toBeVisible();
+    expect(within(wins).getByText("2位のプラナに2勝差")).toBeVisible();
+    expect(within(wins).getByText("全勝利の37%")).toBeVisible();
     expect(
       within(wins).getByRole("status", { name: "勝利回数ランキングの合計" }),
-    ).toHaveTextContent("合計54回");
+    ).toHaveTextContent("全54勝");
     expect(
       within(requestsPanel).getByRole("status", { name: "依頼回数ランキングの上位合計" }),
     ).toHaveTextContent("上位合計32回");
-    const winLeaders = within(wins).getByRole("list", { name: "勝利回数ランキングの3位以内" });
-    const requestLeaders = within(requestsPanel).getByRole("list", {
-      name: "依頼回数ランキングの3位以内",
-    });
-    expect(within(winLeaders).getByText("20")).toBeVisible();
-    expect(within(winLeaders).getByText("18")).toBeVisible();
-    expect(within(requestLeaders).getAllByText("1位")).toHaveLength(2);
-    expect(within(requestLeaders).getByText("3位")).toBeVisible();
-    expect(within(requestLeaders).getAllByText("38%")).toHaveLength(2);
-    expect(within(wins).getAllByText("アロナ")).toHaveLength(1);
-    expect(screen.getByText("2026年8月22日 09:00")).toHaveAttribute(
-      "datetime",
-      "2026-08-22T00:00:00Z",
-    );
+    const runnersUp = within(wins).getByRole("table", { name: "勝利回数ランキング" });
+    expect(within(runnersUp).getByRole("row", { name: /2位.*プラナ.*18.*33%/ })).toBeVisible();
+    expect(within(runnersUp).getByRole("row", { name: /3位.*安倍晋三AI.*16.*30%/ })).toBeVisible();
+    const requests = within(requestsPanel).getByRole("table", { name: "依頼回数ランキング" });
+    expect(within(requests).getAllByRole("row", { name: /1位.*12.*38%/ })).toHaveLength(2);
+    expect(within(requests).getByRole("row", { name: /3位.*先生.*8.*25%/ })).toBeVisible();
+    const time = screen.getByText(/2026[.年]0?8[.月]22.*09:00/);
+    expect(time).toHaveAttribute("datetime", "2026-08-22T00:00:00Z");
     const costs = await screen.findByRole("region", { name: "概算費用" });
     expect(within(costs).getByText("¥124")).toBeVisible();
     expect(within(costs).getByText("¥1")).toBeVisible();
@@ -103,90 +111,76 @@ describe("RankingsPage", () => {
     ).toHaveLength(3);
   });
 
-  it("includes every tied leader and uses the full request total in both sections", async () => {
+  it("keeps equal winners together without declaring a sole leader or a lead", async () => {
     const result = rankingsResponse();
-    result.requests = [
-      { ...result.requests[0]!, rank: 1, count: 20 },
-      { ...result.requests[1]!, rank: 2, count: 15 },
-      { ...result.requests[2]!, rank: 3, count: 10 },
-      { ...result.requests[2]!, rank: 3, count: 10, displayName: "同率3位の質問者" },
-      { ...result.requests[2]!, rank: 5, count: 5, displayName: "5位の質問者" },
-    ];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: RequestInfo | URL) => {
-        const path = requestPath(input);
-        return Promise.resolve(
-          response(path === "/api/v1/insights/rankings" ? result : insightResponse(path)),
-        );
-      }),
-    );
-
-    renderRoute(<RankingsPage />, { initialEntry: "/insights", path: "/insights" });
-    const requests = await screen.findByRole("region", { name: "依頼回数ランキング" });
-    const leaders = await within(requests).findByRole("list", {
-      name: "依頼回数ランキングの3位以内",
-    });
-    expect(
-      within(leaders)
-        .getAllByRole("listitem")
-        .map((item) => item.getAttribute("value")),
-    ).toEqual(["1", "2", "3", "3"]);
-    expect(within(leaders).getAllByText("17%")).toHaveLength(2);
-    const continuation = screen.getByRole("region", { name: "依頼回数ランキング（4位以下）" });
-    const lowerRanks = within(continuation).getByRole("list", {
-      name: "依頼回数ランキングの4位以下",
-    });
-    expect(within(lowerRanks).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(lowerRanks).getByRole("listitem")).toHaveAttribute("value", "5");
-    expect(within(lowerRanks).getByText("5位の質問者")).toBeVisible();
-    expect(within(lowerRanks).getByText("8%")).toBeVisible();
-    expect(within(requests).getAllByText("パワー系ウナギ")).toHaveLength(1);
+    result.wins[1] = { ...result.wins[1]!, rank: 1, count: 20 };
+    renderRankings(result);
+    const wins = await screen.findByRole("region", { name: "勝利回数" });
+    expect(await within(wins).findByText("同率1位")).toBeVisible();
+    const rows = within(wins).getByRole("table", { name: "勝利回数ランキング" });
+    expect(within(rows).getByRole("row", { name: /1位.*アロナ.*20\s*勝/ })).toBeVisible();
+    expect(within(rows).getByRole("row", { name: /1位.*プラナ.*20\s*勝/ })).toBeVisible();
+    expect(within(rows).getByRole("row", { name: /3位.*安倍晋三AI/ })).toBeVisible();
+    expect(within(wins).queryByText(/勝差/)).not.toBeInTheDocument();
   });
 
-  it.each([1, 2])("shows all %i available entries in rank order", async (count) => {
+  it("keeps every zero-count participant visible without announcing a winner", async () => {
     const result = rankingsResponse();
-    result.wins = result.wins.slice(0, count);
-    result.requests = result.requests.slice(0, count);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: RequestInfo | URL) => {
-        const path = requestPath(input);
-        return Promise.resolve(
-          response(path === "/api/v1/insights/rankings" ? result : insightResponse(path)),
-        );
-      }),
-    );
+    result.wins = result.wins.map((entry) => ({ ...entry, count: 0, rank: 1 }));
+    renderRankings(result);
+    const wins = await screen.findByRole("region", { name: "勝利回数" });
+    const table = await within(wins).findByRole("table", { name: "勝利回数ランキング" });
+    expect(within(table).getAllByRole("row", { name: /0\s*勝.*0%/ })).toHaveLength(3);
+    expect(within(wins).queryByText("同率1位")).not.toBeInTheDocument();
+    expect(within(wins).queryByText(/勝差/)).not.toBeInTheDocument();
+  });
 
-    renderRoute(<RankingsPage />, { initialEntry: "/insights", path: "/insights" });
-    const requests = await screen.findByRole("region", { name: "依頼回数ランキング" });
-    const leaders = await within(requests).findByRole("list", {
-      name: "依頼回数ランキングの3位以内",
-    });
-    expect(within(leaders).getAllByRole("listitem")).toHaveLength(count);
-    expect(
-      within(leaders)
-        .getAllByRole("listitem")
-        .map((item) => item.getAttribute("value")),
-    ).toEqual(Array(count).fill("1"));
+  it("reports the lead once when two runners-up have the same count", async () => {
+    const result = rankingsResponse();
+    result.wins[2] = { ...result.wins[2]!, rank: 2, count: 18 };
+    renderRankings(result);
+    const wins = await screen.findByRole("region", { name: "勝利回数" });
+    expect(await within(wins).findByText("2位と2勝差")).toBeVisible();
+    expect(within(wins).getAllByRole("row", { name: /2位.*18\s*勝/ })).toHaveLength(2);
+  });
+
+  it("shows rounded shares for small counts, and distinguishes them from zero", async () => {
+    const result = rankingsResponse();
+    result.requests = [
+      { ...result.requests[0]!, rank: 1, count: 387 },
+      { ...result.requests[1]!, rank: 2, count: 3 },
+      { ...result.requests[2]!, rank: 3, count: 1 },
+      { ...result.requests[2]!, rank: 4, count: 0, displayName: "未集計の先生" },
+    ];
+    renderRankings(result);
+    const table = await screen.findByRole("table", { name: "依頼回数ランキング" });
+    expect(within(table).getByRole("row", { name: /2位.*吹雪型JC.*3.*1%$/ })).toBeVisible();
+    expect(within(table).getByRole("row", { name: /3位.*先生.*1.*1%未満/ })).toBeVisible();
+    expect(within(table).getByRole("row", { name: /4位.*未集計の先生.*0.*0%/ })).toBeVisible();
+  });
+
+  it("shows only the sole participant when there is no runner-up", async () => {
+    const result = rankingsResponse();
+    result.wins = result.wins.slice(0, 1);
+    result.requests = result.requests.slice(0, 1);
+    renderRankings(result);
+    const wins = await screen.findByRole("region", { name: "勝利回数" });
+    expect(await within(wins).findByRole("heading", { name: "アロナ" })).toBeVisible();
+    expect(within(wins).getByText("全勝利の100%")).toBeVisible();
+    expect(within(wins).queryByRole("table")).not.toBeInTheDocument();
+    expect(within(wins).queryByText(/勝差/)).not.toBeInTheDocument();
+    const requests = screen.getByRole("table", { name: "依頼回数ランキング" });
+    expect(within(requests).getAllByRole("row")).toHaveLength(2);
+    expect(within(requests).getByRole("row", { name: /1位.*12.*100%/ })).toBeVisible();
   });
 
   it("shows an empty ranking without inventing places", async () => {
-    const result = { ...rankingsResponse(), wins: [], requests: [] };
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: RequestInfo | URL) => {
-        const path = requestPath(input);
-        return Promise.resolve(
-          response(path === "/api/v1/insights/rankings" ? result : insightResponse(path)),
-        );
-      }),
-    );
-
-    renderRoute(<RankingsPage />, { initialEntry: "/insights", path: "/insights" });
-    const requests = await screen.findByRole("region", { name: "依頼回数ランキング" });
-    expect(await within(requests).findByText("まだ集計対象がありません")).toBeVisible();
-    expect(within(requests).queryByRole("list")).not.toBeInTheDocument();
+    renderRankings({ ...rankingsResponse(), wins: [], requests: [] });
+    for (const name of ["勝利回数", "依頼回数"]) {
+      const panel = await screen.findByRole("region", { name });
+      expect(await within(panel).findByText("まだ集計対象がありません")).toBeVisible();
+      expect(within(panel).queryByRole("table")).not.toBeInTheDocument();
+    }
   });
 
   it("shows affection through third rank including ties and stops paging past the visible ranks", async () => {
@@ -458,7 +452,7 @@ describe("RankingsPage", () => {
 
     renderRoute(<RankingsPage />, { initialEntry: "/insights", path: "/insights" });
 
-    expect(await screen.findByText("勝利回数ランキング")).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "勝利回数" })).toBeVisible();
     const costs = screen.getByRole("region", { name: "概算費用" });
     expect(await within(costs).findByText("費用を取得できません")).toBeVisible();
     expect(within(costs).getByText("有効な日次換算値がまだありません。")).toBeVisible();
@@ -516,7 +510,7 @@ describe("RankingsPage", () => {
     renderRoute(<RankingsPage />, { initialEntry: "/insights", path: "/insights" });
 
     expect(await screen.findByText("親愛度ランキングを読み込めませんでした")).toBeVisible();
-    expect(screen.getByRole("region", { name: "勝利回数ランキング" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "勝利回数" })).toBeVisible();
     expect(screen.getByRole("region", { name: "概算費用" })).toBeVisible();
   });
 });

@@ -177,11 +177,16 @@ const detailWithAffection = {
 
 const rankings = {
   schemaVersion: 1,
-  wins: [
-    { rank: 1, displayName: "アロナ", avatar: participants[0]!.avatar, count: 20 },
-    { rank: 2, displayName: "プラナ", avatar: participants[1]!.avatar, count: 18 },
-    { rank: 3, displayName: "安倍晋三AI", avatar: participants[2]!.avatar, count: 16 },
-  ],
+  wins: participants.map(({ slot, displayName, avatar }, index) => ({
+    rank: index + 1,
+    displayName,
+    avatar: {
+      ...avatar,
+      kind: "image",
+      url: `https://assets.example/prefix/participants/${slot}/avatar.webp?example=1`,
+    },
+    count: [20, 18, 16][index],
+  })),
   requests: [
     {
       rank: 1,
@@ -1469,45 +1474,54 @@ test("authenticated member can review responsive rankings", async ({ page }, tes
 
   const insightsHeading = page.getByRole("heading", { name: "いろいろな記録" });
   await expect(insightsHeading).toBeVisible();
-  const wins = page.getByRole("region", { name: "勝利回数ランキング" });
-  const requests = page.getByRole("region", { name: "依頼回数ランキング", exact: true });
-  const lowerRequests = page.getByRole("region", { name: "依頼回数ランキング（4位以下）" });
-  const winRows = wins
-    .getByRole("list", { name: "勝利回数ランキングの3位以内" })
-    .getByRole("listitem");
-  const requestRows = requests
-    .getByRole("list", { name: "依頼回数ランキングの3位以内" })
-    .getByRole("listitem");
-  await expect(winRows).toHaveCount(3);
-  await expect(requestRows).toHaveCount(3);
-  await expect(lowerRequests.getByRole("listitem")).toHaveCount(4);
-  await expect(requestRows.nth(0)).toContainText("1位");
-  await expect(requestRows.nth(1)).toContainText("1位");
-  await expect(requestRows.nth(2)).toContainText("3位");
+  const wins = page.getByRole("region", { name: "勝利回数", exact: true });
+  const requests = page.getByRole("region", { name: "依頼回数", exact: true });
+  const winTable = wins.getByRole("table", { name: "勝利回数ランキング" });
+  const requestTable = requests.getByRole("table", { name: "依頼回数ランキング" });
+  await expect(wins.getByRole("heading", { name: "アロナ" })).toBeVisible();
+  await expect(wins.getByText("2位のプラナに2勝差")).toBeVisible();
+  await expect(requestTable.getByRole("columnheader")).toHaveText([
+    "順位",
+    "依頼者",
+    "回数",
+    "割合",
+  ]);
+  await expect(requestTable.getByRole("row")).toHaveCount(8);
+  await expect(requestTable.getByRole("row", { name: /1位.*12/ })).toHaveCount(2);
+  const portrait = winTable.getByRole("row", { name: /3位.*安倍晋三AI/ }).locator("img");
+  const hasCutout = await portrait.evaluate(async (image: HTMLImageElement) => {
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const pixels = canvas.getContext("2d")!;
+    pixels.drawImage(image, 0, 0);
+    return (
+      pixels.getImageData(0, 0, 1, 1).data[3] === 0 &&
+      pixels.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1)
+        .data[3]! > 0
+    );
+  });
+  expect(hasCutout).toBe(true);
   await page.evaluate(() => document.fonts.ready);
-  const [winBox, requestBox, lowerBox] = await Promise.all(
-    [wins, requests, lowerRequests].map((section) => section.boundingBox()),
-  );
+  for (const [section, table] of [
+    [wins, winTable],
+    [requests, requestTable],
+  ] as const) {
+    const [header, rows] = await Promise.all([
+      section.locator("header").boundingBox(),
+      table.boundingBox(),
+    ]);
+    expect(Math.abs(header!.x - rows!.x)).toBeLessThan(1);
+    expect(Math.abs(header!.x + header!.width - rows!.x - rows!.width)).toBeLessThan(1);
+  }
+  const [winBox, requestBox] = await Promise.all([wins.boundingBox(), requests.boundingBox()]);
   if (testInfo.project.name === "desktop-chromium") {
-    expect(winBox!.x + winBox!.width).toBeLessThanOrEqual(requestBox!.x);
+    expect(winBox!.x + winBox!.width).toBeLessThan(requestBox!.x);
     expect(Math.abs(winBox!.y - requestBox!.y)).toBeLessThan(1);
-    expect(Math.abs(winBox!.height - requestBox!.height)).toBeLessThan(1);
-    expect(Math.abs(winBox!.x - lowerBox!.x)).toBeLessThan(1);
-    expect(
-      Math.abs(requestBox!.x + requestBox!.width - lowerBox!.x - lowerBox!.width),
-    ).toBeLessThan(1);
-    for (let index = 0; index < 3; index++) {
-      const [win, request] = await Promise.all([
-        winRows.nth(index).boundingBox(),
-        requestRows.nth(index).boundingBox(),
-      ]);
-      expect(Math.abs(win!.y - request!.y)).toBeLessThan(1);
-      expect(Math.abs(win!.height - request!.height)).toBeLessThan(1);
-    }
   } else {
     expect(winBox!.y + winBox!.height).toBeLessThanOrEqual(requestBox!.y);
   }
-  expect(requestBox!.y + requestBox!.height).toBeLessThanOrEqual(lowerBox!.y);
   const affection = page.getByRole("region", { name: "親愛度ランキング" });
   await expect(affection.getByRole("heading", { name: "アロナ" })).toBeVisible();
   await expect(affection.getByRole("heading", { name: "プラナ" })).toBeVisible();
@@ -1544,7 +1558,7 @@ test("authenticated member can review responsive rankings", async ({ page }, tes
   const costDashboard = page.getByRole("region", { name: "概算費用" });
   await expect(costDashboard).toContainText("¥124");
   await expect(costDashboard).toContainText("一部集計中");
-  await expect(wins.getByRole("list")).toBeVisible();
+  await expect(winTable).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     await page.evaluate(() => document.documentElement.clientWidth),
   );
@@ -1668,14 +1682,10 @@ test("expands all affection ranks together, keeps cached pages and leaves lower 
   });
 
   await page.goto("/insights");
-  const requests = page.getByRole("region", { name: "依頼回数ランキング", exact: true });
-  const lowerRequests = page.getByRole("list", { name: "依頼回数ランキングの4位以下" });
-  await expect(lowerRequests.getByRole("listitem")).toHaveCount(4);
-  await expect(lowerRequests).toContainText("霧島先生");
-  await expect(lowerRequests).toContainText("6");
-  await expect(
-    requests.getByRole("list", { name: "依頼回数ランキングの3位以内" }).getByText("霧島先生"),
-  ).toHaveCount(0);
+  const lowerRequest = page
+    .getByRole("table", { name: "依頼回数ランキング" })
+    .getByRole("row", { name: /4位.*霧島先生.*6/ });
+  await expect(lowerRequest).toBeVisible();
   const affection = page.getByRole("region", { name: "親愛度ランキング" });
   const loadMore = affection.getByRole("button", {
     name: "親愛度ランキングの続きを読み込む",
@@ -1724,7 +1734,7 @@ test("expands all affection ranks together, keeps cached pages and leaves lower 
   );
   await expect(affection.getByRole("listitem")).toHaveCount(6);
   await page.setViewportSize({ width: 320, height: 900 });
-  await expect(lowerRequests).toBeVisible();
+  await expect(lowerRequest).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
@@ -2206,7 +2216,7 @@ test("reduced motion skips the long login and logoff transitions", async ({ page
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior)).toBe(
     "auto",
   );
-  await expect(page.getByRole("region", { name: "勝利回数ランキング" })).toHaveCSS(
+  await expect(page.getByRole("region", { name: "勝利回数", exact: true })).toHaveCSS(
     "animation-name",
     "none",
   );
