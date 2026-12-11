@@ -186,6 +186,8 @@ async def verify():
     assert pathlib.Path(sys.executable).is_relative_to(pathlib.Path("/app/.venv"))
     assert os.access(sys.executable, os.R_OK | os.X_OK)
     assert shutil.which("uv") is None
+    assert shutil.which("sfw") is None
+    assert not pathlib.Path("/opt/socket").exists()
     assert shutil.which("sh") is None
     assert shutil.which("bash") is None
     assert shutil.which("apt") is None

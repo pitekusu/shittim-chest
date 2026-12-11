@@ -894,6 +894,7 @@ jobs:
             ')
             test "$(printf '%s' "${actual}" | grep -E '^sha256:[0-9a-f]{64}$')" = "${actual}"
           }
+          verify_manifest uv
           verify_manifest builder
           verify_manifest runtime
       - name: Prove Docker ignores generated source bytecode
@@ -1338,6 +1339,7 @@ jobs:
             --raw-report "${RUNNER_TEMP}/grype-image-arm64.full.json" \
             --vex-report "${RUNNER_TEMP}/grype-image-arm64.vex.json" \
             --image-kind production \
+            --image-manifest-digest-file "${RUNNER_TEMP}/grype-input/image/image-manifest-digest.txt" \
             --image-config-digest-file \
               "${RUNNER_TEMP}/grype-input/image/production-image-config-digest.txt" || status=$?
           "${RUNNER_TEMP}/grype" \

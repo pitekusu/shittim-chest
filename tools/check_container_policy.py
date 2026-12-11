@@ -25,13 +25,13 @@ FROM_PATTERN: Final = re.compile(
 # Dockerfile is the sole pin for exact image digests. Dependabot updates those
 # lines alone; policy only constrains registry, tag family, and digest form.
 UV_REFERENCE_PATTERN: Final = re.compile(
-    r"^ghcr\.io/astral-sh/uv:(?P<version>\d+\.\d+\.\d+)@"
+    r"^dhi\.io/uv:(?P<version>\d+\.\d+\.\d+)-debian13@"
     r"(?P<digest>sha256:[0-9a-f]{64})$"
 )
 UV_MIN_VERSION: Final = (0, 13, 4)
 UV_MAX_VERSION_EXCLUSIVE: Final = (0, 14, 0)
 DHI_REFERENCE_PATTERN: Final = re.compile(
-    r"^dhi\.io/python:(?P<tag>3\.15\.2-debian13(?P<dev>-dev)?)"
+    r"^dhi\.io/python:(?P<tag>3\.15\.2-debian13(?P<dev>-sfw-dev)?)"
     r"@(?P<digest>sha256:[0-9a-f]{64})$"
 )
 STAGE_ALIASES: Final = {
@@ -131,7 +131,7 @@ def load_container_policy(path: Path = DEFAULT_POLICY_PATH) -> ContainerPolicy:
         raise ValueError("dhi requires builder_tag and runtime_tag")
     builder_tag = _string(dhi, "builder_tag", "dhi")
     runtime_tag = _string(dhi, "runtime_tag", "dhi")
-    if builder_tag != "3.15.2-debian13-dev":
+    if builder_tag != "3.15.2-debian13-sfw-dev":
         raise ValueError("dhi.builder_tag must be the approved DHI builder tag")
     if runtime_tag != "3.15.2-debian13":
         raise ValueError("dhi.runtime_tag must be the approved DHI runtime tag")
@@ -214,7 +214,7 @@ def validate_uv_reference(reference: str) -> None:
 
     match = UV_REFERENCE_PATTERN.fullmatch(reference)
     if match is None:
-        raise ValueError("Dockerfile uv stage must use a digest-pinned ghcr.io/astral-sh/uv image")
+        raise ValueError("Dockerfile uv stage must use a digest-pinned dhi.io/uv Debian 13 image")
     version = _parse_semver_triplet(match.group("version"))
     if not UV_MIN_VERSION <= version < UV_MAX_VERSION_EXCLUSIVE:
         raise ValueError(
@@ -277,6 +277,16 @@ def validate_dockerfile(policy: ContainerPolicy, dockerfile: Path) -> None:
     builder_start = text.index(f"FROM {builder_reference} AS builder")
     runtime_start = text.index(f"FROM {runtime_reference} AS runtime-base")
     builder_text = text[builder_start:runtime_start]
+    builder_instructions = "\n".join(
+        line for line in builder_text.splitlines() if not line.lstrip().startswith("#")
+    )
+    if "COPY --from=uv /usr/bin/uv /usr/local/bin/uv" not in builder_instructions:
+        raise ValueError("Dockerfile builder must copy uv from the pinned DHI uv stage")
+    if (
+        len(re.findall(r"\buv[ \t]+sync\b", builder_instructions)) != 2
+        or len(re.findall(r"(?m)^ +sfw uv sync --frozen\b", builder_instructions)) != 2
+    ):
+        raise ValueError("Dockerfile builder must use Socket Firewall for both frozen uv syncs")
     if 'ENV SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH}"' not in builder_text:
         raise ValueError("Dockerfile builder must expose SOURCE_DATE_EPOCH to bytecode compilation")
     if (
@@ -321,8 +331,10 @@ def validate_dockerfile(policy: ContainerPolicy, dockerfile: Path) -> None:
         )
     ):
         raise ValueError("production stage must replace the runtime CA trees from patched upstream")
-    if "COPY --from=builder" in runtime_text:
-        raise ValueError("production stage must not COPY the venv directly from builder")
+    fault_test_start = text.index("FROM production AS fault-test")
+    runtime_stages = text[runtime_start:fault_test_start].replace("\\\n", "")
+    if re.search(r"(?mi)^[ \t]*COPY\b[^\n]*[ \t]--from=", runtime_stages):
+        raise ValueError("runtime stages must not COPY directly from a build stage")
     if f"USER {policy.identity.user_spec}" not in text:
         raise ValueError("Dockerfile USER does not match the DHI runtime identity")
     if "10001" in text:

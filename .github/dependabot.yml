@@ -133,11 +133,11 @@ updates:
       - "dhi"
     cooldown:
       default-days: 3
-      # Dependabot cannot obtain registry publication dates from DHI or GHCR.
+      # Dependabot cannot obtain registry publication dates from DHI.
       # Exclude only these images from cooldown to avoid date-unavailable warnings.
       exclude:
         - "python"
-        - "astral-sh/uv"
+        - "uv"
     assignees:
       - "pitekusu"
     commit-message:
@@ -146,7 +146,7 @@ updates:
     # uv minor releases can contain breaking changes. Keep the Docker stage
     # aligned with [tool.uv].required-version on the validated 0.13 line.
     ignore:
-      - dependency-name: "astral-sh/uv"
+      - dependency-name: "uv"
         versions:
           - ">=0.14"
     open-pull-requests-limit: 5
