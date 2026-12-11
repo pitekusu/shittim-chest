@@ -284,6 +284,10 @@ AGPなどの間接依存へ修正版の制約を設ける場合は実際の依�
 Dependabotだけでは揃わないVite+のエイリアスとoverrideは専用の整合性検査で確認する。
 別経路の更新後に同じDependabot PRが後続ダイジェストを吸収した場合は、必要に応じて既存PRを再評価または再作成し、更新後の差分を確認する。
 
+Coreコンテナ用のuvはDebian 13の`dhi.io/uv`をダイジェスト固定し、DependabotのDHIレジストリ監視で追跡する。
+ホストのuvは`setup-uv`によるチェックサム固定と`Release Tool Versions`によるAstral公式リリース監視を使う。
+DHIカタログで対応する対象版が公開された時点で、ARM64マニフェストと実行結果を確認してコンテナ側を更新する。
+
 ### eMudhra／emSign中間CA侵害への対応（2026年10月21日）
 
 証明書とホスト名の検証を維持し、各経路が実際に使う信頼集合を確認する。
@@ -384,6 +388,10 @@ flowchart TD
 ```
 
 本番イメージは固定SHAから共通のARM64パス・Docker出力形式で作る。
+ビルドはDebian 13のPython `sfw-dev`で行い、同じディストリビューションのDHIからuv本体を取得する。
+Pythonイメージが自動で包むのはpipのため、両方の凍結インストールで`sfw uv sync`を明示する。Firewall導入前のuvキャッシュとは別のIDを使う。
+公開依存の取得にはSocket Firewall Freeを使い、APIキーを必要としない。完成ARM64の稼働検査では`sfw`とSocketのディレクトリが存在しないことを確認する。
+[DockerのSocket Firewall対応](https://docs.docker.com/dhi/how-to/use/#use-socket-firewall-variants-to-monitor-package-installations)・[DHI uvのマルチステージ利用](https://hub.docker.com/hardened-images/catalog/dhi/uv/guides#use-in-a-multi-stage-dockerfile)
 設定ダイジェスト（config digest）、SBOM、VEX、Grype、リスク結果を同一SHA・実行の成果物として照合する。
 マニフェストダイジェスト（manifest digest）と設定ダイジェストは別物であり、一方から他方を推測しない。
 

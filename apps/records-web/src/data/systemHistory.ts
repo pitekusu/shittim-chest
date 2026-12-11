@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-11T00:21:15+09:00",
+    updatedAt: "2026-12-12T01:37:38+09:00",
+    summary:
+      "コンテナのビルド時に依存パッケージを Socket Firewall Free で検査し、uv の取得元を Docker Hardened Images に揃えました。",
+  },
+  {
+    updatedAt: "2026-12-11T00:54:50+09:00",
     summary:
       "システム構成を画面の大きさに合わせて表示し、リポジトリ・ソース・ビルドは新しいタブで開くようにしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/48584146222",
   },
   {
     updatedAt: "2026-12-11T00:20:06+09:00",

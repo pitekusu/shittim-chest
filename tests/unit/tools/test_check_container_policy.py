@@ -20,7 +20,7 @@ from tools.check_container_policy import (
 )
 
 _UV_FROM = re.compile(
-    r"^FROM ghcr\.io/astral-sh/uv:(?P<version>\d+\.\d+\.\d+)@"
+    r"^FROM dhi\.io/uv:(?P<version>\d+\.\d+\.\d+)-debian13@"
     r"(?P<digest>sha256:[0-9a-f]{64}) AS uv$",
     re.MULTILINE,
 )
@@ -36,7 +36,7 @@ def test_repository_container_policy_matches_dockerfile() -> None:
 
     assert policy.identity.user_spec == "65532:65532"
     assert policy.heartbeat_tmpfs.path == "/tmp/shittim-chest"  # noqa: S108
-    assert policy.builder_tag == "3.15.2-debian13-dev"
+    assert policy.builder_tag == "3.15.2-debian13-sfw-dev"
     assert policy.runtime_tag == "3.15.2-debian13"
     validate_dockerfile(policy, DEFAULT_DOCKERFILE_PATH)
     validate_dockerignore(DEFAULT_DOCKERIGNORE_PATH)
@@ -100,6 +100,42 @@ def test_dockerfile_rejects_wrong_stage_graph(tmp_path: Path) -> None:
     )
 
     with pytest.raises(ValueError, match="approved order"):
+        validate_dockerfile(policy, dockerfile)
+
+
+@pytest.mark.parametrize(
+    "sync_command",
+    [
+        "sfw uv sync --frozen --no-dev --no-install-project --no-editable",
+        "sfw uv sync --frozen --no-dev --no-editable",
+    ],
+)
+def test_dockerfile_rejects_direct_uv_fetch(tmp_path: Path, sync_command: str) -> None:
+    policy = load_container_policy(DEFAULT_POLICY_PATH)
+    source = DEFAULT_DOCKERFILE_PATH.read_text(encoding="utf-8")
+    bypass = source.replace(sync_command, sync_command.removeprefix("sfw "), 1)
+    assert bypass != source
+    dockerfile = tmp_path / "Dockerfile"
+    dockerfile.write_text(bypass, encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Socket Firewall"):
+        validate_dockerfile(policy, dockerfile)
+
+
+def test_dockerfile_rejects_copying_firewall_to_production(tmp_path: Path) -> None:
+    policy = load_container_policy(DEFAULT_POLICY_PATH)
+    dockerfile = tmp_path / "Dockerfile"
+    dockerfile.write_text(
+        DEFAULT_DOCKERFILE_PATH.read_text(encoding="utf-8").replace(
+            "FROM runtime-base AS production\n",
+            "FROM runtime-base AS production\n"
+            "COPY --from=builder /usr/local/bin/sfw /usr/local/bin/sfw\n",
+            1,
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="must not COPY"):
         validate_dockerfile(policy, dockerfile)
 
 
@@ -254,7 +290,7 @@ def test_dependabot_uv_digest_bump_does_not_require_python_constant(tmp_path: Pa
     assert match is not None
     bumped = source.replace(
         match.group(0),
-        "FROM ghcr.io/astral-sh/uv:0.13.99@"
+        "FROM dhi.io/uv:0.13.99-debian13@"
         "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa AS uv",
         1,
     )
@@ -290,11 +326,12 @@ def test_dependabot_dhi_digest_bump_does_not_require_policy_digest(tmp_path: Pat
 @pytest.mark.parametrize(
     "reference",
     [
-        "ghcr.io/astral-sh/uv:0.12.7",
-        "ghcr.io/astral-sh/uv:latest@sha256:" + ("a" * 64),
-        "docker.io/astral-sh/uv:0.13.4@sha256:" + ("a" * 64),
-        "ghcr.io/astral-sh/uv:0.14.0@sha256:" + ("a" * 64),
-        "ghcr.io/astral-sh/uv:0.13.3@sha256:" + ("a" * 64),
+        "dhi.io/uv:0.13.4-debian13",
+        "dhi.io/uv:latest@sha256:" + ("a" * 64),
+        "ghcr.io/astral-sh/uv:0.13.4@sha256:" + ("a" * 64),
+        "dhi.io/uv:0.13.4-debian12@sha256:" + ("a" * 64),
+        "dhi.io/uv:0.14.0-debian13@sha256:" + ("a" * 64),
+        "dhi.io/uv:0.13.3-debian13@sha256:" + ("a" * 64),
     ],
 )
 def test_uv_reference_rejects_unpinned_or_out_of_range_images(reference: str) -> None:
@@ -304,7 +341,7 @@ def test_uv_reference_rejects_unpinned_or_out_of_range_images(reference: str) ->
 
 def test_uv_reference_accepts_allowed_digest_pin() -> None:
     validate_uv_reference(
-        "ghcr.io/astral-sh/uv:0.13.4@sha256:"
+        "dhi.io/uv:0.13.4-debian13@sha256:"
         "df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c"
     )
 
@@ -315,9 +352,14 @@ def test_uv_reference_accepts_allowed_digest_pin() -> None:
         ("dhi.io/python:3.15.2-debian13", "3.15.2-debian13", False),
         ("dhi.io/python:latest@sha256:" + ("a" * 64), "3.15.2-debian13", False),
         (
-            "dhi.io/python:3.15.2-debian13-dev@sha256:" + ("a" * 64),
+            "dhi.io/python:3.15.2-debian13-sfw-dev@sha256:" + ("a" * 64),
             "3.15.2-debian13",
             False,
+        ),
+        (
+            "dhi.io/python:3.15.2-debian13-dev@sha256:" + ("a" * 64),
+            "3.15.2-debian13-sfw-dev",
+            True,
         ),
     ],
 )

@@ -2,15 +2,16 @@
 
 ARG SOURCE_DATE_EPOCH=0
 
-FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
+FROM dhi.io/uv:0.13.13-debian13@sha256:d10cba44964e3c9961dc5aa52b10db91d88028366c3a54d960cf7cc27c27b86d AS uv
 
-FROM dhi.io/python:3.15.2-debian13-dev@sha256:f1e7def2527bba3205749c11b13b401c5ec2e0bd3ef91f71be380c0e64a95ae0 AS builder
+FROM dhi.io/python:3.15.2-debian13-sfw-dev@sha256:74d92d16118f134ec21f29e0ab4d7eb18a06f83d504d4a2b7047dfb0178caebf AS builder
 
 ARG SOURCE_DATE_EPOCH
 
-COPY --from=uv /uv /uvx /usr/local/bin/
+COPY --from=uv /usr/bin/uv /usr/local/bin/uv
 
 ENV SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH}" \
+    SFW_VERBOSE=true \
     UV_COMPILE_BYTECODE=0 \
     UV_LINK_MODE=copy \
     UV_NO_DEV=1 \
@@ -24,8 +25,10 @@ RUN update-ca-certificates --fresh
 
 COPY pyproject.toml uv.lock ./
 
-RUN --mount=type=cache,target=/root/.cache/uv,sharing=locked \
-    uv sync --frozen --no-dev --no-install-project --no-editable
+# The DHI Python variant wraps pip, so invoke the firewall explicitly for uv.
+# Keep packages fetched before the firewall switch out of this cache.
+RUN --mount=type=cache,id=shittim-uv-sfw,target=/root/.cache/uv,sharing=locked \
+    sfw uv sync --frozen --no-dev --no-install-project --no-editable
 
 COPY PACKAGE_DESCRIPTION.md LICENSE ./
 COPY src ./src
@@ -36,8 +39,8 @@ COPY tools/install_runtime_ca.py /tmp/install_runtime_ca.py
 
 # CPython's bytecode serialization can vary with uv's parallel interpreter state.
 # Compile once in a fixed order before normalizing the runtime tree.
-RUN --mount=type=cache,target=/root/.cache/uv,sharing=locked \
-    uv sync --frozen --no-dev --no-editable \
+RUN --mount=type=cache,id=shittim-uv-sfw,target=/root/.cache/uv,sharing=locked \
+    sfw uv sync --frozen --no-dev --no-editable \
     && PYTHONHASHSEED=0 /app/.venv/bin/python -m compileall -q -f -j 1 \
         --invalidation-mode=checked-hash /app/.venv/lib \
     && python /tmp/canonicalize_wheel_records.py \

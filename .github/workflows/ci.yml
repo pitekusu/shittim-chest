@@ -894,6 +894,7 @@ jobs:
             ')
             test "$(printf '%s' "${actual}" | grep -E '^sha256:[0-9a-f]{64}$')" = "${actual}"
           }
+          verify_manifest uv
           verify_manifest builder
           verify_manifest runtime
       - name: Prove Docker ignores generated source bytecode
