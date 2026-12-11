@@ -50,17 +50,15 @@ describe("RankingsPage", () => {
     expect(
       within(requestsPanel).getByRole("status", { name: "依頼回数ランキングの上位合計" }),
     ).toHaveTextContent("上位合計32回");
-    const winPodium = within(wins).getByRole("list", { name: "勝利回数ランキングの表彰台" });
-    const requestPodium = within(requestsPanel).getByRole("list", {
-      name: "依頼回数ランキングの表彰台",
+    const winLeaders = within(wins).getByRole("list", { name: "勝利回数ランキングの3位以内" });
+    const requestLeaders = within(requestsPanel).getByRole("list", {
+      name: "依頼回数ランキングの3位以内",
     });
-    expect(winPodium).toHaveAttribute("data-podium-layout", "ranked");
-    expect(requestPodium).toHaveAttribute("data-podium-layout", "shared");
-    expect(within(winPodium).getByText("20")).toBeVisible();
-    expect(within(winPodium).getByText("18")).toBeVisible();
-    expect(within(requestPodium).getAllByText("1位")).toHaveLength(2);
-    expect(within(requestPodium).getByText("3位")).toBeVisible();
-    expect(within(requestPodium).getAllByText("38%")).toHaveLength(2);
+    expect(within(winLeaders).getByText("20")).toBeVisible();
+    expect(within(winLeaders).getByText("18")).toBeVisible();
+    expect(within(requestLeaders).getAllByText("1位")).toHaveLength(2);
+    expect(within(requestLeaders).getByText("3位")).toBeVisible();
+    expect(within(requestLeaders).getAllByText("38%")).toHaveLength(2);
     expect(within(wins).getAllByText("アロナ")).toHaveLength(1);
     expect(screen.getByText("2026年8月22日 09:00")).toHaveAttribute(
       "datetime",
@@ -105,13 +103,14 @@ describe("RankingsPage", () => {
     ).toHaveLength(3);
   });
 
-  it("keeps podium entries in rank order and retains only lower request ranks in the list", async () => {
+  it("includes every tied leader and uses the full request total in both sections", async () => {
     const result = rankingsResponse();
     result.requests = [
       { ...result.requests[0]!, rank: 1, count: 20 },
       { ...result.requests[1]!, rank: 2, count: 15 },
       { ...result.requests[2]!, rank: 3, count: 10 },
-      { ...result.requests[2]!, rank: 4, count: 5, displayName: "4位の質問者" },
+      { ...result.requests[2]!, rank: 3, count: 10, displayName: "同率3位の質問者" },
+      { ...result.requests[2]!, rank: 5, count: 5, displayName: "5位の質問者" },
     ];
     vi.stubGlobal(
       "fetch",
@@ -125,52 +124,54 @@ describe("RankingsPage", () => {
 
     renderRoute(<RankingsPage />, { initialEntry: "/insights", path: "/insights" });
     const requests = await screen.findByRole("region", { name: "依頼回数ランキング" });
-    const podium = await within(requests).findByRole("list", {
-      name: "依頼回数ランキングの表彰台",
+    const leaders = await within(requests).findByRole("list", {
+      name: "依頼回数ランキングの3位以内",
     });
     expect(
-      within(podium)
+      within(leaders)
         .getAllByRole("listitem")
         .map((item) => item.getAttribute("value")),
-    ).toEqual(["1", "2", "3"]);
-    const lowerRanks = within(requests).getByRole("list", { name: "依頼回数ランキングの4位以下" });
+    ).toEqual(["1", "2", "3", "3"]);
+    expect(within(leaders).getAllByText("17%")).toHaveLength(2);
+    const continuation = screen.getByRole("region", { name: "依頼回数ランキング（4位以下）" });
+    const lowerRanks = within(continuation).getByRole("list", {
+      name: "依頼回数ランキングの4位以下",
+    });
     expect(within(lowerRanks).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(lowerRanks).getByRole("listitem")).toHaveAttribute("value", "4");
-    expect(within(lowerRanks).getByText("4位の質問者")).toBeVisible();
+    expect(within(lowerRanks).getByRole("listitem")).toHaveAttribute("value", "5");
+    expect(within(lowerRanks).getByText("5位の質問者")).toBeVisible();
+    expect(within(lowerRanks).getByText("8%")).toBeVisible();
     expect(within(requests).getAllByText("パワー系ウナギ")).toHaveLength(1);
   });
 
-  it.each([1, 2])(
-    "handles a ranking with %i entries without inventing podium places",
-    async (count) => {
-      const result = rankingsResponse();
-      result.wins = result.wins.slice(0, count);
-      result.requests = result.requests.slice(0, count);
-      vi.stubGlobal(
-        "fetch",
-        vi.fn((input: RequestInfo | URL) => {
-          const path = requestPath(input);
-          return Promise.resolve(
-            response(path === "/api/v1/insights/rankings" ? result : insightResponse(path)),
-          );
-        }),
-      );
+  it.each([1, 2])("shows all %i available entries in rank order", async (count) => {
+    const result = rankingsResponse();
+    result.wins = result.wins.slice(0, count);
+    result.requests = result.requests.slice(0, count);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const path = requestPath(input);
+        return Promise.resolve(
+          response(path === "/api/v1/insights/rankings" ? result : insightResponse(path)),
+        );
+      }),
+    );
 
-      renderRoute(<RankingsPage />, { initialEntry: "/insights", path: "/insights" });
-      const requests = await screen.findByRole("region", { name: "依頼回数ランキング" });
-      const podium = await within(requests).findByRole("list", {
-        name: "依頼回数ランキングの表彰台",
-      });
-      expect(within(podium).getAllByRole("listitem")).toHaveLength(count);
-      expect(
-        within(podium)
-          .getAllByRole("listitem")
-          .map((item) => item.getAttribute("value")),
-      ).toEqual(Array(count).fill("1"));
-    },
-  );
+    renderRoute(<RankingsPage />, { initialEntry: "/insights", path: "/insights" });
+    const requests = await screen.findByRole("region", { name: "依頼回数ランキング" });
+    const leaders = await within(requests).findByRole("list", {
+      name: "依頼回数ランキングの3位以内",
+    });
+    expect(within(leaders).getAllByRole("listitem")).toHaveLength(count);
+    expect(
+      within(leaders)
+        .getAllByRole("listitem")
+        .map((item) => item.getAttribute("value")),
+    ).toEqual(Array(count).fill("1"));
+  });
 
-  it("shows an empty ranking without inventing podium places", async () => {
+  it("shows an empty ranking without inventing places", async () => {
     const result = { ...rankingsResponse(), wins: [], requests: [] };
     vi.stubGlobal(
       "fetch",
