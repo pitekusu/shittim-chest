@@ -277,8 +277,58 @@ describe("AdminPage", () => {
       "/admin#admin-service-dynamodb",
     );
     expect(screen.getByText("状態を取得できません。")).toBeVisible();
-    expect(screen.getByText(/一部の情報を確認できませんでした/)).toBeVisible();
+    expect(screen.getByText(/Inspectorの情報を確認できませんでした/)).toBeVisible();
     expect(screen.getByText(/有効期限を過ぎています/)).toBeVisible();
+  });
+
+  it("preserves Inspector translation metrics when DynamoDB collection fails", async () => {
+    const partial: AdminStatusResponse = {
+      ...statusResponse,
+      sections: [
+        { service: "dynamodb", state: "unknown", summary: "状態を取得できません。", metrics: [] },
+        {
+          service: "inspector",
+          state: "healthy",
+          summary: "確認しました。",
+          metrics: [{ name: "translation_cache_count", value: 42 }],
+        },
+      ],
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(partial)));
+    renderAdmin();
+    const dynamo = await screen.findByRole("button", { name: /^DynamoDB/ });
+    expect(dynamo).toHaveTextContent("未確認");
+    fireEvent.click(dynamo);
+    expect(screen.getByRole("region", { name: "脆弱性概要翻訳キャッシュ" })).toHaveTextContent(
+      "翻訳キャッシュ件数42",
+    );
+  });
+
+  it("shows an explicit empty result and allows a manual refresh", async () => {
+    const empty = {
+      ...statusResponse,
+      overall: { state: "unknown", criticalAlarms: 0, warningAlarms: 0, partial: true },
+      sections: [],
+    };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(response(empty))
+      .mockResolvedValueOnce(response(statusResponse));
+    vi.stubGlobal("fetch", fetchMock);
+    renderAdmin();
+    expect(await screen.findByText(/表示できるサービス情報がありません/)).toBeVisible();
+    expect(screen.queryByRole("region", { name: /^正常なサービス/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "状態を更新" }));
+    const dynamo = await screen.findByRole("button", { name: /^DynamoDB/ });
+    expect(dynamo).toHaveTextContent("正常");
+    expect(dynamo).toHaveTextContent("関連アラームあり");
+    fireEvent.click(dynamo);
+    expect(screen.getByRole("article", { name: "DynamoDBの詳細" })).toHaveTextContent(
+      "DynamoDBのスロットリング",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Inspector/ }));
+    expect(screen.getByText(/詳細データを取得できませんでした/)).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("retains open details and previously collected data on a failed refresh", async () => {

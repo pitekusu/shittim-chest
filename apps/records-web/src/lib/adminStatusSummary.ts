@@ -1,6 +1,7 @@
 import type { AdminStatusResponse } from "../api/types";
 
 type StatusSection = AdminStatusResponse["sections"][number];
+type MetricValues = ReadonlyMap<string, StatusSection["metrics"][number]["value"]>;
 
 export const SQS_QUEUES = [
   {
@@ -62,7 +63,6 @@ const CHECKS: Partial<Record<StatusSection["service"], string>> = {
   eventbridge: "定期実行の設定と配信状況を確認してください。",
   sns: "運用通知の購読と配信状況を確認してください。",
   cloudfront: "Web配信の状態と証明書の有効期限を確認してください。",
-  cost_governance: "予算の使用率と費用異常の通知設定を確認してください。",
   signer: "署名プロファイルの状態と署名方式を確認してください。",
 };
 
@@ -79,6 +79,81 @@ function counts(section: StatusSection, labels: Record<string, string>): string 
   return parts.join("、");
 }
 
+function storageWarning(values: MetricValues, summary: string): string {
+  for (const [key, label] of Object.entries({
+    web: "Webサイト",
+    media: "画像",
+    release: "リリース成果物",
+    memorial_upload: "メモリアル原本",
+  })) {
+    if (values.get(`${key}_public_access_blocked`) === false) {
+      return `${label}の公開ブロック設定を確認してください。`;
+    }
+    if (values.get(`${key}_encrypted`) === false) return `${label}の暗号化設定を確認してください。`;
+    const versioning = values.get(`${key}_versioning`);
+    if (
+      key === "memorial_upload"
+        ? versioning === "Enabled"
+        : versioning === "Disabled" || versioning === "Suspended"
+    ) {
+      return `${label}のバージョン管理設定を確認してください。`;
+    }
+  }
+  for (const key of ["memorial_upload_expiration_days", "memorial_upload_abort_days"]) {
+    const days = values.get(key);
+    if (typeof days === "number" && days !== 1) {
+      return "メモリアル原本の自動削除設定を確認してください。";
+    }
+  }
+  return summary;
+}
+
+function budgetWarning(values: MetricValues, critical: boolean): string {
+  const budgets = { project: "シッテムの箱", account: "AWSアカウント" };
+  // The collector returns exact decimal strings. Compare whole percentages without rounding up.
+  function atLeast(period: "forecast" | "actual", threshold: number): string {
+    return Object.entries(budgets)
+      .filter(([key]) => {
+        const percent = String(values.get(`${key}_${period}_percent`));
+        return /^\d+(?:\.\d+)?$/u.test(percent) && Number(percent.split(".")[0]) >= threshold;
+      })
+      .map(([, label]) => label)
+      .join("・");
+  }
+  const spent = atLeast("actual", critical ? 100 : 80);
+  if (critical) {
+    return spent
+      ? `${spent}の予算使用率が100%に達しました。`
+      : "予算の実績使用率を確認してください。";
+  }
+  const forecast = atLeast("forecast", 100);
+  if (forecast) return `${forecast}の予算使用率が100%に達する見込みです。`;
+  if (spent) return `${spent}の予算使用率が80%に達しました。`;
+  for (const [key, label] of Object.entries(budgets)) {
+    if (values.get(`${key}_health`) === "UNHEALTHY") return `${label}の予算に問題があります。`;
+  }
+  const total = values.get("anomaly_subscribers");
+  const confirmed = values.get("anomaly_confirmed_subscribers");
+  if (total === 0) return "費用異常の通知先が未登録です。";
+  if (typeof total === "number" && typeof confirmed === "number" && confirmed < total) {
+    return `費用異常の通知先が${total - confirmed}件未確認です。`;
+  }
+  return "予算の使用率と費用異常の通知設定を確認してください。";
+}
+
+export function dailyFailures(section: StatusSection): string {
+  if (section.state !== "warning" && section.state !== "critical") return "";
+  if (
+    section.service === "apigateway" &&
+    section.metrics.some(
+      ({ name, value }) => name === "student_gacha_route_registered" && value === false,
+    )
+  )
+    return "";
+  const labels = DAY_FAILURES[section.service];
+  return labels ? counts(section, labels) : "";
+}
+
 export function serviceSummary(section: StatusSection): string {
   const { service, summary, state } = section;
   if (service === "ecs" && summary === "IDLE") return "Scale-to-Zeroで待機しています。";
@@ -86,12 +161,28 @@ export function serviceSummary(section: StatusSection): string {
   if (service === "dynamodb") {
     return summary.replace("DynamoDB throttle", "DynamoDBのスロットリング");
   }
+  const values = new Map(section.metrics.map(({ name, value }) => [name, value]));
+  if (service === "s3") return storageWarning(values, summary);
+  if (service === "cost_governance") return budgetWarning(values, state === "critical");
   if (service === "sqs") {
-    const values = new Map(section.metrics.map(({ name, value }) => [name, value]));
     const backlogs = SQS_QUEUES.filter(
       (queue) => queue.dlq && queueCountKeys(queue).some((key) => Number(values.get(key)) > 0),
-    ).map((queue) => queue.label);
-    if (backlogs.length > 0) return `${backlogs.join("、")}の失敗キューに残件があります。`;
+    );
+    if (backlogs.length === 1) {
+      const [queue] = backlogs;
+      const waiting = values.get(queue.waiting);
+      if (typeof waiting === "number" && waiting > 0) {
+        const age = values.get(`${queue.prefix}oldest_message_age_seconds`);
+        const seconds = typeof age === "string" && /^\d+(?:\.\d+)?$/u.test(age) ? Number(age) : age;
+        const oldest =
+          typeof seconds === "number" && Number.isFinite(seconds)
+            ? `（最古${seconds.toLocaleString("ja-JP")}秒）`
+            : "";
+        return `${queue.label}の失敗キューに待機${waiting.toLocaleString("ja-JP")}件${oldest}`;
+      }
+    }
+    if (backlogs.length > 0)
+      return `${backlogs.map((queue) => queue.label).join("、")}の失敗キューに残件があります。`;
   }
   if (service === "inspector") {
     const findings = counts(section, {
@@ -101,20 +192,24 @@ export function serviceSummary(section: StatusSection): string {
       active_low: "低",
       active_untriaged: "未分類",
     });
-    return findings
-      ? `脆弱性の検出（${findings}）`
-      : "検査対象のイメージと検査状態を確認してください。";
+    const images = section.details?.kind === "inspector" ? section.details.images.length : 0;
+    const detected = !findings
+      ? ""
+      : images > 1
+        ? `脆弱性（全${images}イメージ）　${findings}`
+        : `脆弱性の検出（${findings}）`;
+    const total = values.get("coverage_count");
+    const active = values.get("coverage_active");
+    if (!detected && total === 0) return "検査対象のイメージがありません。";
+    if (typeof total === "number" && typeof active === "number" && active < total) {
+      return [detected, `${total}件中${active}件で検査が有効です。`].filter(Boolean).join("。");
+    }
+    return detected || "検査対象のイメージと検査状態を確認してください。";
   }
-  if (
-    service === "apigateway" &&
-    section.metrics.some(
-      ({ name, value }) => name === "student_gacha_route_registered" && value === false,
-    )
-  ) {
+  if (service === "apigateway" && values.get("student_gacha_route_registered") === false) {
     return summary;
   }
-  const labels = DAY_FAILURES[service];
-  const events = labels ? counts(section, labels) : "";
+  const events = dailyFailures(section);
   if (events) return `直近24時間に${events}が発生しました。`;
   return CHECKS[service] ?? summary;
 }

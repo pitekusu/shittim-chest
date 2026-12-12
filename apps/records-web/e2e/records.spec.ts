@@ -305,6 +305,7 @@ const adminFunctionKeys = [
   "records_mobile_push_worker",
   "records_admin_config",
   "records_mobile_debate_api",
+  "records_illustration_worker",
 ] as const;
 
 const nextTaskReleaseTag = "release-b7c975496109a6cf1b343fa1481a8577e999ec41-33177843936-1";
@@ -3315,6 +3316,12 @@ test("service status page presents localized visual status", async ({ page }, te
   await expect(page.locator("#admin-service-dynamodb")).toHaveAttribute("aria-expanded", "true");
   const dynamodbCard = page.locator("#admin-detail-dynamodb");
   await expect(dynamodbCard).toBeVisible();
+  await expect(dynamodbCard).toBeFocused();
+  await expect(dynamodbCard).toContainText("DynamoDBのスロットリング");
+  await dynamodbCard.getByRole("button", { name: "閉じる（DynamoDBの詳細）" }).click();
+  await expect(dynamodbCard).toBeHidden();
+  await alarm.click();
+  await expect(dynamodbCard).toBeFocused();
   await page.locator("#admin-service-ecs").click();
   await expect(page.getByText("desired_count", { exact: true })).toHaveCount(0);
   await expect(page.getByText("タスク稼働", { exact: true })).toBeVisible();
@@ -3390,6 +3397,7 @@ test("service status page presents localized visual status", async ({ page }, te
   await expect(page.getByRole("rowheader", { name: /^ランキング・親愛度集計/ })).toHaveCount(2);
   await expect(page.getByText("非同期処理・失敗イベント", { exact: true })).toBeVisible();
   const queues = page.getByRole("region", { name: "SQSキュー一覧" });
+  await expect(queues.getByRole("rowheader").first()).toContainText("モモトーク");
   await expect(
     queues.getByRole("rowheader", { name: "勝者イラスト 生成キュー", exact: true }),
   ).toBeVisible();
@@ -3496,6 +3504,10 @@ test("service status deep links and selected periods survive regrouping on refre
   const apiDetail = page.locator("#admin-detail-apigateway");
   await apiDetail.getByRole("button", { name: "直近24時間" }).click();
   await expandServiceDetails(page, ["lambda"]);
+  const dailyLambda = page.getByRole("table", { name: "直近24時間のLambda指標" });
+  await expect(dailyLambda).toBeVisible();
+  await expect(dailyLambda.getByRole("rowheader").first()).toContainText("管理状態API");
+  await page.locator("#admin-detail-lambda").getByRole("button", { name: "直近1時間" }).click();
   const lambdaTable = page.getByRole("table", { name: "直近1時間のLambda指標" });
   const apiTable = page.getByRole("table", { name: "直近24時間のAPI指標" });
   await expect(lambdaTable).toBeVisible();
@@ -3509,6 +3521,9 @@ test("service status deep links and selected periods survive regrouping on refre
   await api.press("Space");
   await expect(apiDetail).toBeHidden();
   await expect(lambdaTable).toBeVisible();
+  await page.getByRole("button", { name: "閉じる（Lambdaの詳細）", exact: true }).press("Enter");
+  await expect(page.locator("#admin-service-lambda")).toBeFocused();
+  await expect(lambdaTable).toBeHidden();
   expect(requests).toEqual(["GET /api/v1/admin/status", "POST /api/v1/admin/status/refresh"]);
 });
 
@@ -3582,6 +3597,14 @@ test("service status page contains wide status tables on mobile", async ({ page 
     adminStatus.sections.length,
   );
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const navigation = page.getByRole("navigation", { name: "モバイルナビゲーション" });
+  const lastWarning = page.locator("#admin-service-sqs");
+  await expect(lastWarning).toContainText("待機2件");
+  await expect(lastWarning).toContainText("最古900秒");
+  await page.evaluate(() => document.fonts.ready);
+  expect(await lastWarning.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
+    await navigation.evaluate((el) => el.getBoundingClientRect().top),
+  );
   await page.screenshot({
     path: testInfo.outputPath("admin-mobile-dark.png"),
     fullPage: true,
@@ -3601,6 +3624,8 @@ test("service status page contains wide status tables on mobile", async ({ page 
     const periodButton = page
       .locator(`#admin-detail-${service}`)
       .getByRole("button", { name: "直近24時間", exact: true });
+    const table = page.locator(`#admin-detail-${service}`).getByRole("table").first();
+    expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await periodButton.focus();
     await page.keyboard.press("Enter");
     await expect(periodButton).toHaveAttribute("aria-pressed", "true");
