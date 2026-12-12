@@ -1,51 +1,51 @@
 .rankingsGrid {
   display: grid;
-  margin-top: 24px;
-  gap: 24px;
+  margin-top: clamp(36px, 5cqi, 68px);
+  gap: clamp(38px, 4cqi, 60px);
 }
 
 .affectionPanel,
 .costPanel {
-  --ranking-panel-light: var(--records-cyan-500);
-  position: relative;
   min-width: 0;
-  padding: 24px;
-  border: 1px solid var(--records-line);
-  border-radius: var(--records-radius-card);
-  background:
-    radial-gradient(
-      ellipse at 100% 0,
-      color-mix(in srgb, var(--ranking-panel-light) 14%, transparent),
-      transparent 52%
-    ),
-    var(--records-panel-background);
-  box-shadow: var(--records-panel-shadow);
 }
 
-.affectionPanel {
-  --ranking-panel-light: #aaa5e7;
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 4px 20px;
+  border-bottom: 1px solid var(--sheet-heading-rule);
 }
 
-.affectionPanel::before,
-.costPanel::before {
-  position: absolute;
-  top: 0;
-  right: 24px;
-  left: 24px;
-  height: 2px;
-  border-radius: 999px;
-  background: var(--records-panel-accent-line);
-  content: "";
-  opacity: 0.65;
-  pointer-events: none;
+.sectionHead > div:first-child {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 18px;
+  padding-block-end: 13px;
 }
 
-.affectionHeader h2,
-.costHeader h2 {
-  margin: 5px 0 0;
-  font-size: 1.15rem;
-  line-height: 1.5;
-  letter-spacing: -0.025em;
+.sectionHead h2 {
+  margin: 0;
+  color: var(--sheet-ink);
+  font-size: clamp(1.5rem, 2.5cqi, 1.875rem);
+  line-height: 1.3;
+  letter-spacing: -0.045em;
+  font-weight: 800;
+}
+
+.updatedAt,
+.requesterAffectionDescription {
+  margin: 0;
+  color: var(--sheet-muted);
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
+.updatedAt time {
+  margin-inline-start: 0.35em;
+  font-variant-numeric: tabular-nums;
 }
 
 .affectionStatus,
@@ -57,7 +57,7 @@
   place-content: center;
   place-items: center;
   gap: 12px;
-  color: var(--records-ink-600);
+  color: var(--sheet-muted);
   font-size: 0.9rem;
   line-height: 1.7;
   text-align: center;
@@ -65,102 +65,135 @@
 
 .affectionStatus strong,
 .costStatus strong {
-  color: var(--records-ink-900);
+  color: var(--sheet-ink);
 }
 
-.affectionHeader,
-.costHeader {
+.costPeriod {
   display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 20px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--records-line);
+  min-inline-size: 0;
+  margin: 0 0 -1px;
+  padding: 0;
+  gap: clamp(16px, 2.4cqi, 32px);
+  border: 0;
 }
 
-.affectionGeneratedAt {
-  margin: 0;
-  color: var(--records-ink-600);
-  font-size: 0.75rem;
+.costPeriod label {
+  min-width: 0;
+  touch-action: manipulation;
+}
+
+.costPeriod input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.costPeriod span {
+  display: grid;
+  min-height: 46px;
+  place-items: center;
+  padding: 0 3px 10px;
+  border-bottom: 3px solid transparent;
+  color: var(--sheet-muted);
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 700;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.costPeriod label:hover span {
+  color: var(--sheet-ink);
+}
+
+.costPeriod input:checked + span {
+  border-bottom-color: var(--sheet-gold);
+  color: var(--sheet-ink);
+}
+
+.costPeriod input:focus-visible + span {
+  outline: 2px solid var(--sheet-ink);
+  outline-offset: 2px;
 }
 
 .affectionRankingsGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  padding-top: 20px;
-}
-
-.affectionLoadMore {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  padding-top: 20px;
-  color: var(--records-ink-600);
-  font-size: 0.8rem;
-  text-align: center;
+  column-gap: clamp(22px, 3.6cqi, 54px);
+  margin-top: clamp(20px, 2.75cqi, 38px);
 }
 
 .affectionRankingCard {
-  --affection-start: #58d9e8;
-  --affection-end: #2498b5;
   min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--records-line);
-  border-radius: 12px;
-  background: var(--records-reading-surface);
-  box-shadow: inset 0 1px var(--records-line-strong);
-}
-
-.affectionPink {
-  --affection-start: #f0a4c7;
-  --affection-end: #d96d9e;
-}
-
-.affectionLavender {
-  --affection-start: #aaa5e7;
-  --affection-end: #7771bf;
-}
-
-.affectionRankingCard > header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--records-line);
-  background: radial-gradient(
-    ellipse at 0 0,
-    color-mix(in srgb, var(--affection-start) 10%, transparent),
-    transparent 76%
-  );
-}
-
-.affectionRankingCard > header > :first-child {
-  width: 36px;
-  height: 36px;
 }
 
 .affectionRankingCard h3 {
+  min-width: 0;
   margin: 0;
-  font-size: 0.95rem;
+  color: var(--sheet-ink);
+  overflow-wrap: anywhere;
+  font-size: clamp(1.375rem, 2.35cqi, 1.875rem);
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.045em;
+}
+
+.personaHeader {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 6px;
+  border-bottom: 2px solid var(--persona-accent);
+}
+
+.personaHeader h3 {
+  padding-bottom: 14px;
+}
+
+.personaHeader > :last-child {
+  align-self: end;
+  width: min(40%, clamp(92px, 10cqi, 130px));
+  height: auto;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  object-fit: contain;
 }
 
 .affectionRankingList {
-  display: grid;
-  gap: 8px;
-  margin: 14px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* The three columns share row tracks so a wrapped name moves all dividers together. */
+@container editorial (width > 50rem) {
+  .affectionRankingsGrid:not(.requesterAffectionGrid) .affectionRankingCard,
+  .affectionRankingsGrid:not(.requesterAffectionGrid) .affectionRankingList {
+    display: grid;
+    grid-template-rows: subgrid;
+  }
+
+  .affectionRankingsGrid:not(.requesterAffectionGrid) .affectionRankingList {
+    grid-row: 2 / -1;
+  }
 }
 
 .affectionRankingList li {
   display: grid;
   min-width: 0;
-  grid-template-columns: 22px 28px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(1.5rem, max-content) 28px minmax(0, 1fr) max-content;
+  grid-template-areas:
+    "rank avatar name score"
+    "rank avatar detail score";
   align-items: center;
-  gap: 6px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--records-line);
+  align-content: center;
+  gap: 4px 9px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--sheet-row-rule);
 }
 
 .affectionRankingList li:last-child {
@@ -168,55 +201,93 @@
 }
 
 .affectionRank {
-  color: var(--records-ink-600);
+  grid-area: rank;
+  color: var(--sheet-muted);
   font-size: 0.75rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  text-align: center;
+  white-space: nowrap;
 }
 
 .affectionRankingList li > :nth-child(2) {
   width: 28px;
   height: 28px;
+  grid-area: avatar;
+  border: 0;
+  box-shadow: none;
+}
+
+.requesterAvatar {
+  display: block;
+  flex: none;
 }
 
 .affectionName {
-  min-width: 0;
+  grid-area: name;
   overflow-wrap: anywhere;
-  font-size: 0.78rem;
+  text-wrap: pretty;
+  font-size: 0.9125rem;
   font-weight: 700;
+  line-height: 1.45;
 }
 
 .affectionMeta {
+  grid-area: detail;
   display: flex;
+  min-width: 0;
   align-items: center;
-  justify-content: end;
-  gap: 6px;
+  gap: 8px;
 }
 
 .affectionScore {
-  min-width: 4ch;
-  color: var(--records-ink-900);
-  font-size: 1rem;
+  grid-area: score;
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.affectionScore strong {
+  font-size: 1.25rem;
+  letter-spacing: -0.035em;
+}
+
+.affectionScore small {
+  color: var(--sheet-muted);
+  font-size: 0.6875rem;
+}
+
+.affectionRankingList li[value="1"] {
+  padding-block: 18px;
+}
+
+.affectionRankingList li[value="1"] .affectionName {
+  font-size: 1.0625rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.affectionRankingList li[value="1"] .affectionRank,
+.affectionRankingList li[value="1"] .affectionScore {
+  color: var(--sheet-gold);
+}
+
+.affectionRankingList li[value="1"] strong {
+  font:
+    italic bold clamp(1.875rem, 3cqi, 2.5rem) / 1 Georgia,
+    serif;
+  letter-spacing: -0.045em;
 }
 
 .memorialCrown {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 3px 4px;
-  border-radius: 5px;
-  background: color-mix(in srgb, #e8b84f 13%, var(--records-surface-strong));
-  color: #86600d;
-  font-size: 0.65rem;
+  color: var(--sheet-gold);
+  font-size: 0.6875rem;
   font-weight: 700;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
-}
-
-:global(:root[data-theme="dark"]) .memorialCrown {
-  color: #f4cb74;
+  white-space: nowrap;
 }
 
 .memorialCrown svg {
@@ -231,12 +302,11 @@
 
 .affectionHearts {
   display: grid;
-  width: min(100%, 150px);
+  width: min(100%, 128px);
   min-width: 0;
   margin: 0;
-  grid-column: 3 / -1;
   grid-template-columns: repeat(10, minmax(0, 1fr));
-  gap: 3px;
+  gap: 2px;
 }
 
 .affectionHeart {
@@ -244,178 +314,215 @@
   width: 100%;
   min-width: 0;
   fill: transparent;
-  stroke: color-mix(in srgb, var(--affection-end) 50%, var(--records-ink-600));
+  stroke: var(--sheet-muted);
   stroke-linejoin: round;
   stroke-width: 1.5;
 }
 
 .affectionHeartFilled {
-  fill: var(--affection-end);
-  stroke: var(--affection-end);
+  fill: var(--persona-accent);
+  stroke: var(--persona-accent);
+}
+
+.affectionLoadMore,
+.affectionDisclosure,
+.affectionRefreshError {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.affectionDisclosure::before,
+.affectionDisclosure::after {
+  flex: 1;
+  height: 1px;
+  background: var(--sheet-row-rule);
+  content: "";
+}
+
+.affectionPanel button,
+.costPanel button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--sheet-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.affectionPanel button:hover:enabled,
+.costPanel button:hover:enabled {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.affectionPanel button:disabled {
+  color: var(--sheet-muted);
+  opacity: 0.6;
+  cursor: default;
+}
+
+.affectionDisclosure button::after {
+  width: 7px;
+  height: 7px;
+  margin: -3px 0 0 12px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(45deg);
+  content: "";
+}
+
+.affectionDisclosure button[aria-expanded="true"]::after {
+  margin-top: 3px;
+  transform: rotate(225deg);
+}
+
+.affectionLoadMore,
+.affectionRefreshError,
+.affectionEmpty {
+  color: var(--sheet-muted);
+  font-size: 0.875rem;
 }
 
 .affectionEmpty {
   margin: 0;
-  padding-block: 24px;
-  color: var(--records-ink-600);
-  font-size: 0.85rem;
-  line-height: 1.7;
-  text-align: center;
-}
-
-.costPeriod {
-  display: grid;
-  width: min(100%, 340px);
-  margin: 0;
-  padding: 3px;
-  border: 1px solid var(--records-line);
-  border-radius: 10px;
-  background: var(--records-control-background-soft);
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.costPeriod label {
-  min-width: 0;
-}
-
-.costPeriod input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
-.costPeriod span {
-  display: grid;
-  min-height: 44px;
-  place-items: center;
-  padding-inline: 8px;
-  border-radius: 7px;
-  color: var(--records-ink-600);
-  cursor: pointer;
-  font-size: 0.8rem;
-  font-weight: 700;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.costPeriod input:checked + span {
-  background: var(--records-surface-strong);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
-  color: var(--records-ink-900);
-}
-
-.costPeriod input:focus-visible + span {
-  outline: 3px solid var(--records-focus, var(--records-cyan-ink));
-  outline-offset: 2px;
-}
-
-.costPeriod label:active span {
-  transform: scale(0.98);
-}
-
-.affectionView {
-  width: min(100%, 240px);
-  margin-top: 20px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.affectionView label {
-  touch-action: manipulation;
+  padding-block: 20px;
 }
 
 .requesterAffectionDescription {
-  color: var(--records-ink-600);
-  font-size: 0.85rem;
-  line-height: 1.8;
+  margin-block-start: 18px;
+  font-size: 0.875rem;
+}
+
+.requesterRefresh,
+.requesterAffectionPagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
+.requesterRefresh button {
+  color: var(--sheet-ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .requesterAffectionGrid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  row-gap: 32px;
+  margin-top: 18px;
+}
+
+.requesterAffectionGrid header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--sheet-heading-rule);
 }
 
 .requesterAffectionGrid h3 {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  font-size: 1.25rem;
 }
 
-.requesterAffectionGrid .affectionRankingList li {
-  grid-template-columns: 22px 28px minmax(0, 1fr);
+.requesterAffectionGrid .requesterAvatar {
+  width: 36px;
+  height: 36px;
 }
 
-.requesterAffectionGrid .affectionMeta,
-.requesterAffectionGrid .affectionHearts {
-  grid-column: 3;
-}
-
-.requesterAffectionGrid .affectionHearts {
-  justify-self: end;
+.requesterAffectionGrid .affectionRankingList li > :nth-child(2) {
+  object-fit: contain;
+  border-radius: 0;
 }
 
 .requesterAffectionPagination {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   justify-content: center;
-  gap: 12px;
-  padding-top: 20px;
-  font-size: 0.85rem;
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--sheet-row-rule);
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
 
 .costContent {
   display: grid;
-  grid-template-columns: minmax(200px, 0.65fr) minmax(0, 1fr);
-  gap: 18px 40px;
+  grid-template-columns: minmax(0, 0.72fr) minmax(0, 1fr);
+  gap: 28px clamp(40px, 8cqi, 108px);
   padding-top: 24px;
 }
 
 .costSummary {
-  display: grid;
-  grid-row: 1 / 3;
-  align-content: center;
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
+  align-self: center;
+  gap: 10px;
+  min-width: 0;
 }
 
-.costSummary > span {
-  color: var(--records-ink-600);
-  font-size: 0.8rem;
+.totalLabel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--sheet-ink);
+  font-size: 0.9375rem;
   font-weight: 700;
 }
 
-.costSummary > strong {
-  color: var(--records-ink-900);
-  font-size: clamp(2rem, 3.5vw, 3rem);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.045em;
-  line-height: 1.15;
-}
-
-.costSummary small {
-  color: var(--records-ink-600);
+.totalLabel em {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sheet-gold);
   font-size: 0.75rem;
-  line-height: 1.7;
-}
-
-.costSummary em {
-  width: fit-content;
-  padding: 4px 8px;
-  border-radius: 5px;
-  background: var(--records-pink-100);
-  color: var(--records-pink-ink);
-  font-size: 0.72rem;
   font-style: normal;
   font-weight: 700;
 }
 
+.totalLabel em::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.costSummary > strong {
+  color: var(--sheet-ink);
+  overflow-wrap: anywhere;
+  font:
+    italic bold clamp(3.875rem, 7.4cqi, 6.25rem) / 1 Georgia,
+    serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.055em;
+}
+
+.costSummary > strong::first-letter {
+  font-size: 0.65em;
+  letter-spacing: 0;
+  margin-inline-end: 0.12em;
+}
+
+.costSummary small,
+.costNotes,
+.costList small {
+  color: var(--sheet-muted);
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+
 .costStack {
   display: flex;
-  min-width: 0;
-  height: 10px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--records-meter-track);
+  height: 9px;
+  gap: 3px;
+  margin-top: 10px;
 }
 
 .costStackPart {
@@ -424,19 +531,19 @@
 }
 
 .costFargate {
-  --cost-color: #42c7da;
+  --cost-color: #60c7ce;
 }
 
 .costLambda {
-  --cost-color: #76aee0;
+  --cost-color: #80a9e0;
 }
 
 .costOpenai {
-  --cost-color: #ec8fba;
+  --cost-color: #e589a9;
 }
 
 .costOtherAws {
-  --cost-color: #9d91e2;
+  --cost-color: #a797db;
 }
 
 .costList {
@@ -444,122 +551,134 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  grid-column: 2;
-  gap: 4px;
 }
 
 .costList li {
   display: grid;
-  min-width: 0;
-  grid-template-columns: 10px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--records-line);
-  color: var(--records-ink-600);
-  font-size: 0.85rem;
+  grid-template-columns: 10px minmax(0, 1fr) minmax(4rem, auto) minmax(5rem, 0.5fr);
+  align-items: baseline;
+  gap: 3px 12px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--sheet-row-rule);
+  color: var(--sheet-ink);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .costList li:last-child {
   border-bottom: 0;
 }
 
-.costList strong {
+.costList strong,
+.costShare {
   overflow-wrap: anywhere;
-  color: var(--records-ink-900);
-  font-size: 0.9rem;
-  font-variant-numeric: tabular-nums;
   text-align: end;
 }
 
+.costList strong {
+  font-size: 1.25rem;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+}
+
+.costShare {
+  color: var(--sheet-muted);
+  font-size: 0.875rem;
+}
+
 .costSwatch {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
+  width: 10px;
+  height: 10px;
   background: var(--cost-color);
 }
 
+.costList small {
+  grid-column: 2 / -1;
+  margin-inline-start: -0.5em;
+}
+
 .costNotes {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--records-line);
-  color: var(--records-ink-600);
-  font-size: 0.75rem;
-  line-height: 1.8;
+  display: grid;
   grid-column: 1 / -1;
+  gap: 4px;
+  padding-top: 18px;
+  border-top: 1px solid var(--sheet-row-rule);
 }
 
 .costNotes p {
   margin: 0;
+  text-wrap: balance;
 }
 
-.costNotes p:first-child {
-  max-width: 68ic;
-}
-
-.costNotes p:last-child {
-  flex-shrink: 0;
-}
-
-@media (max-width: 1023px) {
-  .affectionRankingsGrid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 767px) {
-  .rankingsGrid {
-    margin-top: 16px;
-    gap: 16px;
-  }
-
-  .affectionPanel,
-  .costPanel {
-    padding: 20px 16px;
-  }
-
-  .affectionHeader,
-  .costHeader,
-  .costNotes {
-    align-items: start;
+@container editorial (max-width: 50rem) {
+  .affectionRankingsGrid:not(.requesterAffectionGrid) {
+    display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 28px;
   }
 
-  .costPeriod {
-    width: 100%;
+  .affectionPanel .personaHeader > :last-child {
+    width: min(35%, 94px);
   }
+}
 
-  .costPeriod span {
-    padding-inline: 3px;
-    font-size: 0.75rem;
-  }
-
+@container editorial (max-width: 42rem) {
   .costContent {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 18px;
   }
 
-  .costSummary {
-    grid-row: auto;
+  .sectionHead > div:first-child {
+    width: 100%;
+    padding-bottom: 0;
   }
 
-  .costStack,
-  .costList {
-    grid-column: 1;
+  .sectionHead h2 {
+    font-size: 1.4375rem;
+  }
+
+  .costPeriod {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+  }
+
+  .affectionView {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .costPeriod span {
+    padding: 4px 0;
+  }
+
+  .costList li {
+    gap: 2px 8px;
   }
 }
 
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .affectionPanel,
-  .costPanel {
-    background: var(--records-panel-background);
+@container editorial (max-width: 16rem) {
+  .affectionRankingList li {
+    grid-template-columns: minmax(1.5rem, max-content) 28px minmax(0, 1fr);
+    grid-template-areas: "rank avatar name" "rank score score" "rank detail detail";
+    row-gap: 6px;
   }
 
-  .affectionRankingCard > header {
-    background: var(--records-reading-surface);
+  .affectionScore {
+    justify-self: end;
+  }
+
+  .costList li {
+    grid-template-columns: 8px minmax(0, 1fr) auto;
+  }
+
+  .costShare {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: start;
+  }
+
+  .costList small {
+    grid-row: 3;
   }
 }

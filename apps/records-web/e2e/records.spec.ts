@@ -1519,6 +1519,12 @@ test("authenticated member can review responsive rankings", async ({ page }, tes
   if (testInfo.project.name === "desktop-chromium") {
     expect(winBox!.x + winBox!.width).toBeLessThan(requestBox!.x);
     expect(Math.abs(winBox!.y - requestBox!.y)).toBeLessThan(1);
+    const [winBottom, requestBottom] = await Promise.all(
+      [winTable, requestTable].map((table) =>
+        table.evaluate((element) => element.getBoundingClientRect().bottom),
+      ),
+    );
+    expect(Math.abs(winBottom - requestBottom)).toBeLessThan(1);
   } else {
     expect(winBox!.y + winBox!.height).toBeLessThanOrEqual(requestBox!.y);
   }
@@ -1601,9 +1607,12 @@ test("ranking tables fit without internal scrolling under the production CSP", a
     route.fulfill({
       json: {
         ...rankings,
-        requests: rankings.requests.map((entry, index) =>
-          index === 0 ? { ...entry, displayName: longName } : entry,
-        ),
+        wins: rankings.wins.map((entry) => ({ ...entry, count: entry.count * 10 })),
+        requests: rankings.requests.map((entry, index) => ({
+          ...entry,
+          displayName: index === 0 ? longName : entry.displayName,
+          count: entry.rank === 1 ? 209 : entry.count,
+        })),
       },
     }),
   );
@@ -1614,8 +1623,16 @@ test("ranking tables fit without internal scrolling under the production CSP", a
   await expect(requests.getByRole("rowheader", { name: longName })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 
-  for (const width of [1440, 320]) {
+  for (const [width, size] of [
+    [1440, "100%"],
+    [320, "100%"],
+    [320, "200%"],
+  ] as const) {
     await page.setViewportSize({ width, height: 900 });
+    await page.evaluate((value) => (document.documentElement.style.fontSize = value), size);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
     for (const table of [wins, requests]) {
       const layout = await table.evaluate((element) => {
         const section = element.closest("section")!;

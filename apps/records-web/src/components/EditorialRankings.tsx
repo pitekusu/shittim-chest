@@ -1,7 +1,7 @@
 import "@radix-ui/themes/tokens/base.css";
 import "@radix-ui/themes/tokens/colors/slate.css";
 import "@radix-ui/themes/components.css";
-import { Avatar as RadixAvatar, Theme } from "@radix-ui/themes";
+import { Avatar as RadixAvatar } from "@radix-ui/themes";
 import type { UseQueryResult } from "@tanstack/react-query";
 
 import { RecordsApiError } from "../api/http";
@@ -20,7 +20,7 @@ function shareLabel(count: number, total: number): string {
   return count > 0 && rounded === 0 ? "1%未満" : `${rounded}%`;
 }
 
-function Portrait({
+export function RankingPortrait({
   avatar,
   name,
   className,
@@ -56,7 +56,7 @@ function RankingTable({
 }) {
   const wins = variant === "wins";
   return (
-    <table className={styles.table}>
+    <table className={`${styles.table} ${wins ? styles.wins : styles.requests}`}>
       <caption className={commonStyles.visuallyHidden}>
         {wins ? "勝利回数ランキング" : "依頼回数ランキング"}
       </caption>
@@ -71,11 +71,15 @@ function RankingTable({
       </thead>
       <tbody>
         {entries.map((entry, index) => (
-          <tr key={`${entry.rank}-${entry.displayName}-${index}`}>
+          <tr
+            key={`${entry.rank}-${entry.displayName}-${index}`}
+            className={entry.rank === 1 && total > 0 ? styles.first : undefined}
+            data-persona={wins ? entry.avatar.fallbackVariant : undefined}
+          >
             <td>{entry.rank}位</td>
             <th scope="row">
               <span className={styles.name}>
-                <Portrait
+                <RankingPortrait
                   avatar={wins ? victoryPortrait(entry.avatar) : entry.avatar}
                   name={entry.displayName}
                   className={wins ? styles.runnerPortrait : styles.requesterAvatar}
@@ -85,9 +89,20 @@ function RankingTable({
             </th>
             <td>
               <strong>{entry.count}</strong>
-              {wins && <small> 勝</small>}
+              <small>{wins ? " 勝" : " 回"}</small>
             </td>
-            <td>{shareLabel(entry.count, total)}</td>
+            <td>
+              <span className={styles.portion}>
+                {!wins && total > 0 && (
+                  <span className={styles.track} aria-hidden="true">
+                    {entry.count > 0 && (
+                      <span style={{ width: `${(entry.count / total) * 100}%` }} />
+                    )}
+                  </span>
+                )}
+                {shareLabel(entry.count, total)}
+              </span>
+            </td>
           </tr>
         ))}
       </tbody>
@@ -117,20 +132,37 @@ function VictoryStandings({
   const [second] = seconds;
   return (
     <>
-      <div className={styles.spotlight}>
+      <div
+        className={`${styles.spotlight} ${styles.halftone}`}
+        data-persona={leader.avatar.fallbackVariant}
+      >
         <div className={styles.leaderCopy}>
-          <span>1位</span>
-          <h3>{leader.displayName}</h3>
+          <div className={styles.winner}>
+            <span>1位</span>
+            <h3>{leader.displayName}</h3>
+          </div>
           <p className={styles.score}>
-            <strong>{leader.count}</strong> 勝
+            <strong>{leader.count}</strong>勝
           </p>
           <p className={styles.share}>全勝利の{shareLabel(leader.count, total)}</p>
         </div>
-        <Portrait
+        <RankingPortrait
           avatar={victoryPortrait(leader.avatar)}
           name={leader.displayName}
           className={styles.leaderPortrait}
         />
+      </div>
+      <div className={styles.winShares} aria-hidden="true">
+        {entries.map(
+          (entry, index) =>
+            entry.count > 0 && (
+              <span
+                key={`${entry.rank}-${index}`}
+                data-persona={entry.avatar.fallbackVariant}
+                style={{ flexGrow: entry.count }}
+              />
+            ),
+        )}
       </div>
       {second && second.count < leader.count && (
         <p className={styles.lead}>
@@ -215,7 +247,7 @@ function RankingColumn({
 
 export function EditorialRankings({ query }: { readonly query: UseQueryResult<RankingsResponse> }) {
   return (
-    <Theme className={styles.editorial} hasBackground={false} grayColor="slate" accentColor="gray">
+    <>
       <header
         className={`${styles.masthead} ${routeStyles.routeMotionItem}`}
         data-route-motion-ready={query.isPending ? undefined : ""}
@@ -238,6 +270,6 @@ export function EditorialRankings({ query }: { readonly query: UseQueryResult<Ra
         <RankingColumn variant="wins" query={query} />
         <RankingColumn variant="requests" query={query} />
       </div>
-    </Theme>
+    </>
   );
 }
