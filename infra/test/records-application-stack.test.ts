@@ -1175,7 +1175,7 @@ describe("RecordsApplicationStack", () => {
     ].filter((policy) => JSON.stringify(policy.Properties.Roles)?.includes("AdminStatusFunctionRole"));
 
     expect(configPolicy).toBeDefined();
-    expect(statusPolicies).toHaveLength(6);
+    expect(statusPolicies).toHaveLength(7);
     const configText = JSON.stringify(configPolicy);
     const statusText = JSON.stringify(statusPolicies);
     expect(configText).toContain("/records/admin/discord-user-id");
@@ -1280,7 +1280,7 @@ describe("RecordsApplicationStack", () => {
       template.findResources("AWS::IAM::ManagedPolicy"),
     ).filter(([, policy]) => JSON.stringify(policy.Properties.Roles)?.includes("AdminStatusFunctionRole"));
 
-    expect(statusPolicies).toHaveLength(4);
+    expect(statusPolicies).toHaveLength(5);
     expect(statusManagedPolicies).toHaveLength(2);
     template.hasResource("AWS::Lambda::Function", {
       Properties: { FunctionName: "shittim-chest-production-records-admin-status" },
@@ -1362,9 +1362,9 @@ describe("RecordsApplicationStack", () => {
     expect(statusTaskDefinitionRead?.Condition).toEqual({
       StringEquals: { "aws:RequestedRegion": "ap-northeast-1" },
     });
-    const statusEventBridgeRead = statusStatements.find((statement) =>
-      actionsOf(statement).includes("events:DescribeRule"),
-    );
+    const statusEventBridgeArns = statusStatements
+      .filter((statement) => actionsOf(statement).includes("events:DescribeRule"))
+      .flatMap((statement) => statement.Resource);
     const eventRules = template.findResources("AWS::Events::Rule");
     // The collector enumerates every Records rule before validating its description.
     expect(Object.values(eventRules).map((rule) => rule.Properties.Description).sort()).toEqual([
@@ -1385,8 +1385,8 @@ describe("RecordsApplicationStack", () => {
         ":events:ap-northeast-1:000000000000:rule/shittim-chest-production-abnormal-task-stopped",
       ]] },
     ];
-    expect(statusEventBridgeRead?.Resource).toHaveLength(expectedRuleArns.length);
-    expect(statusEventBridgeRead?.Resource).toEqual(expect.arrayContaining(expectedRuleArns));
+    expect(statusEventBridgeArns).toHaveLength(expectedRuleArns.length);
+    expect(statusEventBridgeArns).toEqual(expect.arrayContaining(expectedRuleArns));
     const statusLambdaReads = statusStatements.filter((statement) =>
       actionsOf(statement).includes("lambda:GetFunctionConfiguration"),
     );

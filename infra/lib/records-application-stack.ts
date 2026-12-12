@@ -2102,6 +2102,23 @@ export class RecordsApplicationStack extends Stack {
       }),
     );
     this.adminStatusFunction.role!.attachInlinePolicy(
+      new iam.Policy(this, "AdminStatusEventBridgeReadPolicy", {
+        statements: [
+          new iam.PolicyStatement({
+            actions: ["events:DescribeRule"],
+            resources: [
+              this.formatArn({
+                service: "events",
+                resource: "rule",
+                resourceName: "shittim-chest-production-abnormal-task-stopped",
+                arnFormat: ArnFormat.SLASH_RESOURCE_NAME,
+              }),
+            ],
+          }),
+        ],
+      }),
+    );
+    this.adminStatusFunction.role!.attachInlinePolicy(
       new iam.Policy(this, "AdminStatusMemorialReadPolicy", {
         statements: [
           new iam.PolicyStatement({
@@ -2360,8 +2377,8 @@ export class RecordsApplicationStack extends Stack {
       schedule: events.Schedule.cron({ minute: "47", hour: "3" }),
       targets: [new eventTargets.LambdaFunction(attachmentCleanup)],
     });
-    // Keep exact rule ARNs without exceeding the role's aggregate inline policy limit.
-    const eventBridgeStatusPolicy = new iam.ManagedPolicy(this, "AdminStatusEventBridgeManagedPolicy", {
+    // Keep Operations in the existing policy. Records rule ARNs exceed the remaining inline budget.
+    const eventBridgeStatusPolicy = new iam.ManagedPolicy(this, "AdminStatusRecordsRulesReadPolicy", {
       roles: [this.adminStatusFunction.role!],
       statements: [
         new iam.PolicyStatement({
@@ -2376,12 +2393,6 @@ export class RecordsApplicationStack extends Stack {
             momotalkAnnouncementRule.ruleArn,
             mobilePushSweepRule.ruleArn,
             attachmentCleanupSchedule.ruleArn,
-            this.formatArn({
-              service: "events",
-              resource: "rule",
-              resourceName: "shittim-chest-production-abnormal-task-stopped",
-              arnFormat: ArnFormat.SLASH_RESOURCE_NAME,
-            }),
           ],
         }),
       ],
