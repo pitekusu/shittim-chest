@@ -13,6 +13,9 @@ internal data object RecordsList : NavKey
 internal data object Insights : NavKey
 
 @Serializable
+internal data object RecordsAbout : NavKey
+
+@Serializable
 internal data object StudentGalleryRoute : NavKey
 
 @Serializable
@@ -46,7 +49,7 @@ internal data class RecordDetail(val recordId: String) : NavKey {
 // Preserve the existing list + one detail behavior, including links received in two-pane mode.
 internal fun NavBackStack<NavKey>.openRecord(recordId: String) {
   val detail = RecordDetail(recordId)
-  while (lastOrNull() == Insights || lastOrNull() == StudentGalleryRoute ||
+  while (lastOrNull() == Insights || lastOrNull() == RecordsAbout || lastOrNull() == StudentGalleryRoute ||
     lastOrNull() == Momotalk || lastOrNull() is MomotalkRoom) removeLastOrNull()
   if (lastOrNull() == detail) return
   while (lastOrNull() is RecordDetail && getOrNull(lastIndex - 1) is RecordDetail) removeLastOrNull()

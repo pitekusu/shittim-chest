@@ -34,6 +34,7 @@ class RecordRoutesTest {
     restoration.emulateSavedInstanceStateRestore()
     compose.runOnIdle {
       assertEquals(listOf(RecordsList, RecordDetail(first)), stack.toList())
+      stack.add(RecordsAbout)
       stack.openRecord(second) // An incoming link replaces the current detail.
       assertEquals(listOf(RecordsList, RecordDetail(second)), stack.toList())
       stack.closeRecord()

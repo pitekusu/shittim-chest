@@ -21,7 +21,7 @@ internal fun launchRecordsPublicPage(context: Context, page: RecordsPublicPage):
 internal fun launchRecordsWebPage(context: Context, page: RecordsWebPage): Boolean =
   launchRecordsBrowserPage(context, page.url)
 
-private fun launchRecordsBrowserPage(context: Context, url: String): Boolean = try {
+internal fun launchRecordsBrowserPage(context: Context, url: String): Boolean = try {
   CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(url))
   true
 } catch (_: ActivityNotFoundException) {

@@ -132,6 +132,7 @@ internal data object BootstrapScreen : Screen {
     data object NewDebateDraft : Event
     data object ShowInsights : Event
     data class InsightsAction(val action: InsightsEvent) : Event
+    data object ShowRecordsAbout : Event
     data object ShowStudentCollection : Event
     data object ShowMomotalk : Event
     data class MomotalkAction(val action: MomotalkEvent) : Event
@@ -189,6 +190,7 @@ internal class BootstrapPresenter private constructor(
           session?.discardDestination()
         }
       }
+      if (demo != null) backStack.remove(RecordsAbout)
       stackOwner = cacheAccountId
     }
     LaunchedEffect(demoDestination, cacheAccountId) {
@@ -996,6 +998,14 @@ internal class BootstrapPresenter private constructor(
             backStack.closeRecord()
             backStack.add(DebateCompose)
           }
+        }
+        BootstrapScreen.Event.ShowRecordsAbout -> if (demo == null &&
+          cacheAccountId != null && runtime.isActive(cacheAccountId) && stackOwner == cacheAccountId &&
+          session?.pendingDestination?.value == null && backStack.lastOrNull() != RecordsAbout) {
+          if (backStack.lastOrNull() == DebateCompose) debateModel?.flush {
+            if (backStack.lastOrNull() == DebateCompose && runtime.isActive(cacheAccountId) &&
+              session?.pendingDestination?.value == null) backStack.add(RecordsAbout)
+          } else backStack.add(RecordsAbout)
         }
         BootstrapScreen.Event.ShowStudentCollection -> if (demo == null &&
           cacheAccountId != null && runtime.isActive(cacheAccountId) && stackOwner == cacheAccountId &&

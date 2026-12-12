@@ -119,11 +119,13 @@ internal fun BootstrapUi(state: BootstrapScreen.State, modifier: Modifier = Modi
       // Opaque record IDs only; animation state survives rotation without retaining record text.
       var playedSections by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
       LaunchedEffect(state.canReadRecords) { if (!state.canReadRecords) menuOpen = false }
-      val page = if (state.canReadRecords && state.backStack.lastOrNull() == Insights)
+      val route = state.backStack.lastOrNull()
+      val page = if (state.canReadRecords && (route == Insights || route == RecordsAbout))
         Modifier.background(insightsColors().background) else Modifier
       Column(page.fillMaxSize().safeDrawingPadding().imePadding()) {
         if (state.canReadRecords) {
-          when (state.backStack.lastOrNull()) {
+          when (route) {
+            RecordsAbout -> Unit // The About masthead owns its Back button.
             Insights -> InsightsAppBar(state.insights) {
               state.eventSink(BootstrapScreen.Event.InsightsAction(it))
             }
