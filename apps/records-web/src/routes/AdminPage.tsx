@@ -12,6 +12,7 @@ import type {
 } from "../api/types";
 import { useAuthenticationRecovery } from "../hooks/useAuthenticationRecovery";
 import { AdminPanelState as PanelState } from "../components/AdminPanelState";
+import { AdminServiceIcon } from "../components/AdminServiceIcon";
 import { formatCompletedDateTime } from "../lib/dateTime";
 import {
   dailyFailures,
@@ -375,7 +376,7 @@ function StatusLoadingState() {
 
 const STATES = ["critical", "warning", "unknown", "healthy"] as const;
 
-function StateIcon({ state }: { readonly state: AdminHealthState }) {
+function StateIcon({ state }: { readonly state: Exclude<AdminHealthState, "healthy"> }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -386,7 +387,6 @@ function StateIcon({ state }: { readonly state: AdminHealthState }) {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      {state === "healthy" && <path d="m4 12 5 5 11-11" />}
       {state === "unknown" && (
         <>
           <circle cx="12" cy="12" r="9.5" />
@@ -1969,13 +1969,18 @@ function ServiceList({ data }: { readonly data: AdminStatusResponse }) {
             aria-controls={`admin-detail-${service}`}
             onClick={() => toggleService(service)}
           >
-            <strong>{name}</strong>
-            <span className={dashboard.badge}>
-              <StateIcon state={state} />
-              <span className={healthy ? commonStyles.visuallyHidden : undefined}>
+            <strong>
+              <AdminServiceIcon service={service} />
+              {name}
+            </strong>
+            {healthy ? (
+              <span className={commonStyles.visuallyHidden}>{HEALTH_LABELS[state]}</span>
+            ) : (
+              <span className={dashboard.badge}>
+                <StateIcon state={state} />
                 {HEALTH_LABELS[state]}
               </span>
-            </span>
+            )}
             {healthy ? (
               relatedAlarms?.length ? (
                 <span
