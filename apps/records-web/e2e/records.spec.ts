@@ -1587,6 +1587,59 @@ test("authenticated member can review responsive rankings", async ({ page }, tes
   }
 });
 
+test("ranking tables fit without internal scrolling under the production CSP", async ({ page }) => {
+  await mockAuthenticatedApi(page);
+  await page.route("**/insights", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), "content-security-policy": PRODUCTION_CSP },
+    });
+  });
+  const longName = "🐉".repeat(12) + "VeryLongRequesterName".repeat(4);
+  await page.route("**/api/v1/insights/rankings", (route) =>
+    route.fulfill({
+      json: {
+        ...rankings,
+        requests: rankings.requests.map((entry, index) =>
+          index === 0 ? { ...entry, displayName: longName } : entry,
+        ),
+      },
+    }),
+  );
+  await page.goto("/insights");
+  const wins = page.getByRole("table", { name: "勝利回数ランキング" });
+  const requests = page.getByRole("table", { name: "依頼回数ランキング" });
+  await expect(wins).toBeVisible();
+  await expect(requests.getByRole("rowheader", { name: longName })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const table of [wins, requests]) {
+      const layout = await table.evaluate((element) => {
+        const section = element.closest("section")!;
+        const scrollable = [];
+        for (let ancestor = element; ancestor !== section; ancestor = ancestor.parentElement!) {
+          const { overflowX, overflowY } = getComputedStyle(ancestor);
+          if (
+            ["auto", "scroll", "hidden"].includes(overflowX) ||
+            ["auto", "scroll", "hidden"].includes(overflowY)
+          ) {
+            scrollable.push([overflowX, overflowY]);
+          }
+        }
+        return {
+          scrollable,
+          overflow: element.getBoundingClientRect().right - section.getBoundingClientRect().right,
+        };
+      });
+      expect(layout.scrollable).toEqual([]);
+      expect(layout.overflow).toBeLessThan(1);
+    }
+  }
+});
+
 test("shows applied and upcoming ChatGPT credits in the selected period's costs", async ({
   page,
 }) => {

@@ -1,7 +1,7 @@
 import "@radix-ui/themes/tokens/base.css";
 import "@radix-ui/themes/tokens/colors/slate.css";
 import "@radix-ui/themes/components.css";
-import { Avatar as RadixAvatar, Table, Theme } from "@radix-ui/themes";
+import { Avatar as RadixAvatar, Theme } from "@radix-ui/themes";
 import type { UseQueryResult } from "@tanstack/react-query";
 
 import { RecordsApiError } from "../api/http";
@@ -56,24 +56,24 @@ function RankingTable({
 }) {
   const wins = variant === "wins";
   return (
-    <Table.Root size="2" variant="ghost" className={styles.table}>
+    <table className={styles.table}>
       <caption className={commonStyles.visuallyHidden}>
         {wins ? "勝利回数ランキング" : "依頼回数ランキング"}
       </caption>
-      <Table.Header className={wins ? styles.hiddenHeader : undefined}>
-        <Table.Row>
+      <thead className={wins ? styles.hiddenHeader : undefined}>
+        <tr>
           {["順位", wins ? "参加者" : "依頼者", wins ? "勝利回数" : "回数", "割合"].map((label) => (
-            <Table.ColumnHeaderCell scope="col" key={label}>
+            <th scope="col" key={label}>
               <span className={wins ? commonStyles.visuallyHidden : undefined}>{label}</span>
-            </Table.ColumnHeaderCell>
+            </th>
           ))}
-        </Table.Row>
-      </Table.Header>
-      <Table.Body>
+        </tr>
+      </thead>
+      <tbody>
         {entries.map((entry, index) => (
-          <Table.Row key={`${entry.rank}-${entry.displayName}-${index}`}>
-            <Table.Cell>{entry.rank}位</Table.Cell>
-            <Table.RowHeaderCell scope="row">
+          <tr key={`${entry.rank}-${entry.displayName}-${index}`}>
+            <td>{entry.rank}位</td>
+            <th scope="row">
               <span className={styles.name}>
                 <Portrait
                   avatar={wins ? victoryPortrait(entry.avatar) : entry.avatar}
@@ -82,16 +82,16 @@ function RankingTable({
                 />
                 <span>{entry.displayName}</span>
               </span>
-            </Table.RowHeaderCell>
-            <Table.Cell>
+            </th>
+            <td>
               <strong>{entry.count}</strong>
               {wins && <small> 勝</small>}
-            </Table.Cell>
-            <Table.Cell>{shareLabel(entry.count, total)}</Table.Cell>
-          </Table.Row>
+            </td>
+            <td>{shareLabel(entry.count, total)}</td>
+          </tr>
         ))}
-      </Table.Body>
-    </Table.Root>
+      </tbody>
+    </table>
   );
 }
 
