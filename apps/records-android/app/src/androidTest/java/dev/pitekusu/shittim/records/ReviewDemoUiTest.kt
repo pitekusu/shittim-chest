@@ -133,8 +133,8 @@ class ReviewDemoUiTest {
     compose.onNodeWithTag("insights-open").performScrollTo().performClick()
     compose.waitUntil(10_000) { compose.onAllNodesWithTag("insights-screen").fetchSemanticsNodes().isNotEmpty() }
     compose.onNodeWithTag("insights-tab-Affection").assertIsSelected()
-    compose.onNodeWithTag("insights-content").performScrollToNode(hasText("1000 / 1000"))
-    compose.onNodeWithText("1000 / 1000").assertIsDisplayed()
+    compose.onNodeWithTag("insights-content").performScrollToNode(hasText("1000点"))
+    compose.onNodeWithText("1000点").assertIsDisplayed()
     compose.onNodeWithTag("insights-tab-Costs").performClick()
     compose.onNodeWithTag("insights-tab-Costs").assertIsSelected()
     compose.activityRule.scenario.recreate()

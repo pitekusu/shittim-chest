@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -118,7 +119,9 @@ internal fun BootstrapUi(state: BootstrapScreen.State, modifier: Modifier = Modi
       // Opaque record IDs only; animation state survives rotation without retaining record text.
       var playedSections by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
       LaunchedEffect(state.canReadRecords) { if (!state.canReadRecords) menuOpen = false }
-      Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+      val page = if (state.canReadRecords && state.backStack.lastOrNull() == Insights)
+        Modifier.background(insightsColors().background) else Modifier
+      Column(page.fillMaxSize().safeDrawingPadding().imePadding()) {
         if (state.canReadRecords) {
           when (state.backStack.lastOrNull()) {
             Insights -> InsightsAppBar(state.insights) {

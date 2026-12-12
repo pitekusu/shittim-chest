@@ -4,40 +4,40 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,28 +49,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.pitekusu.shittim.records.ui.ShittimParticipantAvatar
+import androidx.compose.ui.unit.sp
 import dev.pitekusu.shittim.records.ui.ShittimProgress
-import dev.pitekusu.shittim.records.ui.ShittimSectionHeading
 import dev.pitekusu.shittim.records.ui.ShittimTheme
-import dev.pitekusu.shittim.records.ui.shittimParticipantColor
 import java.math.BigDecimal
-import java.math.MathContext
 import java.math.RoundingMode
 import java.text.NumberFormat
 import java.time.Instant
@@ -90,6 +93,15 @@ private fun InsightsUiState.page() = InsightsPage(tab,
 @Composable
 internal fun InsightsScreen(state: InsightsUiState, onEvent: (InsightsEvent) -> Unit,
   modifier: Modifier = Modifier, showAppBar: Boolean = true) {
+  MaterialTheme(colorScheme = insightsColors()) {
+    InsightsPages(state, onEvent, modifier, showAppBar)
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InsightsPages(state: InsightsUiState, onEvent: (InsightsEvent) -> Unit,
+  modifier: Modifier, showAppBar: Boolean) {
   val largeText = LocalDensity.current.fontScale >= 1.5f
   val scrollStates = rememberSaveableStateHolder()
   // A single finite pager lets the final persona lead naturally into the next tab.
@@ -146,15 +158,22 @@ internal fun InsightsScreen(state: InsightsUiState, onEvent: (InsightsEvent) -> 
     contentColor = MaterialTheme.colorScheme.onBackground) {
     Column(Modifier.fillMaxSize()) {
       if (showAppBar) InsightsAppBar(state, onEvent)
-      val tabs: @Composable () -> Unit = {
-        InsightsTab.entries.forEach { tab ->
-          Tab(selected = state.tab == tab, onClick = { select(InsightsEvent.Tab(tab)) },
-            modifier = Modifier.heightIn(min = 56.dp).testTag("insights-tab-${tab.name}"),
-            text = { Text(stringResource(tab.title()), maxLines = 1, softWrap = false) })
+      val tabs = InsightsTab.entries
+      if (largeText) {
+        PrimaryScrollableTabRow(selectedTabIndex = state.tab.ordinal, edgePadding = 0.dp) {
+          tabs.forEach { tab ->
+            Tab(selected = state.tab == tab, onClick = { select(InsightsEvent.Tab(tab)) },
+              modifier = Modifier.heightIn(min = 56.dp).testTag("insights-tab-${tab.name}"),
+              selectedContentColor = MaterialTheme.colorScheme.onSurface,
+              unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+              text = { Text(stringResource(tab.title()), maxLines = 1, softWrap = false, fontWeight = FontWeight.Bold) })
+          }
         }
+      } else {
+        InsightsTabs(tabs.map { stringResource(it.title()) }, state.tab.ordinal,
+          tag = { "insights-tab-${tabs[it].name}" }, choose = { select(InsightsEvent.Tab(tabs[it])) },
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp), primary = true)
       }
-      if (largeText) PrimaryScrollableTabRow(selectedTabIndex = state.tab.ordinal, edgePadding = 0.dp, tabs = tabs)
-      else PrimaryTabRow(selectedTabIndex = state.tab.ordinal, tabs = tabs)
       BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         val wide = maxWidth >= 840.dp && !largeText
         HorizontalPager(pager, Modifier.fillMaxSize().testTag("insights-pager"),
@@ -186,7 +205,7 @@ internal fun InsightsScreen(state: InsightsUiState, onEvent: (InsightsEvent) -> 
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()
               .testTag(if (selectedPage) "insights-content" else "insights-inactive-$page")
               .then(if (selectedPage) Modifier else Modifier.clearAndSetSemantics {}),
-              contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+              contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 32.dp)) {
               when (pageState.tab) {
                 InsightsTab.Affection -> affectionContent(pageState, wide, ::select)
                 InsightsTab.Rankings -> rankingsContent(pageState, wide, ::select)
@@ -205,9 +224,17 @@ internal fun InsightsScreen(state: InsightsUiState, onEvent: (InsightsEvent) -> 
 internal fun InsightsAppBar(state: InsightsUiState, onEvent: (InsightsEvent) -> Unit) {
   val largeText = LocalDensity.current.fontScale >= 1.5f
   val active = state.activeResource()
-  TopAppBar(title = { Text(stringResource(R.string.insights_title),
-    style = MaterialTheme.typography.titleMediumEmphasized) },
-    expandedHeight = if (largeText) 112.dp else 64.dp,
+  val colors = insightsColors()
+  TopAppBar(title = {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      Text(stringResource(R.string.insights_title), fontSize = if (largeText) 17.sp else 22.sp,
+        fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
+      if (!largeText) InsightsMark()
+    }
+  }, colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background,
+    titleContentColor = colors.onSurface, navigationIconContentColor = colors.onSurface,
+    actionIconContentColor = colors.onSurface),
+    expandedHeight = if (largeText) 84.dp else 64.dp,
     navigationIcon = {
       IconButton(onClick = { onEvent(InsightsEvent.Back) }, Modifier.testTag("insights-back")) {
         Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.insights_back))
@@ -224,13 +251,6 @@ private fun InsightsTab.title(): Int = when (this) {
   InsightsTab.Affection -> R.string.insights_affection
   InsightsTab.Rankings -> R.string.insights_rankings
   InsightsTab.Costs -> R.string.insights_costs
-}
-
-private fun InsightsPeriod.title(): Int = when (this) {
-  InsightsPeriod.Today -> R.string.insights_today
-  InsightsPeriod.Week -> R.string.insights_week
-  InsightsPeriod.Month -> R.string.insights_month
-  InsightsPeriod.All -> R.string.insights_all
 }
 
 private fun InsightsUiState.activeResource(): InsightsResource<*> = when (tab) {
@@ -250,26 +270,20 @@ private fun LazyListScope.affectionContent(state: InsightsUiState, wide: Boolean
   onEvent: (InsightsEvent) -> Unit) {
   val resource = state.activeResource()
   item(key = "affection-controls") {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      FlowRow(Modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        InsightsAffectionView.entries.forEach { view ->
-          FilterChip(selected = state.view == view, onClick = { onEvent(InsightsEvent.View(view)) },
-            modifier = Modifier.heightIn(min = 48.dp).testTag("insights-view-${view.name}"),
-            label = { Text(stringResource(if (view == InsightsAffectionView.Participants)
-              R.string.insights_participants else R.string.insights_requesters)) })
-        }
+    val views = InsightsAffectionView.entries
+    val labels = listOf(stringResource(R.string.insights_participants), stringResource(R.string.insights_requesters))
+    Column {
+      FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        state.generation()?.let { InsightsTime(it, Modifier.align(Alignment.CenterVertically)) }
+        InsightsTabs(labels, state.view.ordinal, tag = { "insights-view-${views[it].name}" },
+          choose = { onEvent(InsightsEvent.View(views[it])) },
+          modifier = Modifier.widthIn(max = if (LocalDensity.current.fontScale >= 1.3f) 280.dp else 152.dp))
       }
-      if (state.view == InsightsAffectionView.Participants) {
-        ParticipantSelector(state, onEvent)
-        Text(stringResource(R.string.insights_affection_guide),
-          style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      } else Text(stringResource(R.string.insights_requester_guide),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      InsightsStatus(resource, state.online, onEvent)
+      if (state.view == InsightsAffectionView.Participants) ParticipantSelector(state, onEvent)
+      else InsightsNote(R.string.insights_requester_guide)
     }
-  }
-  item(key = "affection-status") {
-    InsightsStatus(resource, state.online, state.generation(), onEvent)
   }
   if (state.view == InsightsAffectionView.Participants) {
     val pages = state.participants.data
@@ -278,7 +292,10 @@ private fun LazyListScope.affectionContent(state: InsightsUiState, wide: Boolean
     }
     if (pages != null && entries.isEmpty()) item(key = "empty") { EmptyInsights() }
     items(entries.size, key = { "person-row-$it" }) { index ->
-      AffectionRankingCard(entries[index], state.participant)
+      val entry = entries[index]
+      if (index != 0) HorizontalDivider(thickness = Dp.Hairline)
+      AffectionRow(entry.rank, entry.displayName, entry.score, entry.resetCount, state.participant,
+        Modifier.testTag("insights-affection-row"), entry.avatar)
     }
     if (pages?.lastOrNull()?.nextCursor != null) item(key = "more") {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -291,6 +308,7 @@ private fun LazyListScope.affectionContent(state: InsightsUiState, wide: Boolean
           style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
+    if (pages != null) item(key = "affection-guide") { InsightsNote(R.string.insights_affection_guide) }
   } else {
     val pages = state.requesters.data
     val page = pages?.getOrNull(state.requesterPage)
@@ -298,7 +316,7 @@ private fun LazyListScope.affectionContent(state: InsightsUiState, wide: Boolean
     val rows = page?.requesters.orEmpty().chunked(if (wide) 2 else 1)
     items(rows.size, key = { "requester-row-$it" }) { index ->
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        rows[index].forEach { requester -> RequesterAffectionCard(requester, Modifier.weight(1f)) }
+        rows[index].forEach { requester -> RequesterAffection(requester, Modifier.weight(1f)) }
         if (wide && rows[index].size == 1) Box(Modifier.weight(1f))
       }
     }
@@ -306,6 +324,7 @@ private fun LazyListScope.affectionContent(state: InsightsUiState, wide: Boolean
       RequesterPaging(state, onEvent)
     }
   }
+  if (resource.data != null) item(key = "schedule") { InsightsNote(R.string.insights_scheduled) }
 }
 
 private data class ParticipantChoice(val slot: String, val name: String)
@@ -321,10 +340,10 @@ private fun ParticipantSelector(state: InsightsUiState, onEvent: (InsightsEvent)
     var expanded by remember { mutableStateOf(false) }
     val selected = choices.firstOrNull { it.slot == state.participant } ?: choices.first()
     val selectionDescription = stringResource(R.string.insights_participant_selected, selected.name)
-    Box {
+    Box(Modifier.padding(vertical = 12.dp)) {
       OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
         .testTag("insights-persona-picker").semantics { stateDescription = selectionDescription }) {
-        ShittimParticipantAvatar(selected.name, selected.slot, 32.dp)
+        InsightsPortrait(selected.name, selected.slot, 32.dp)
         Text(selected.name, Modifier.weight(1f).padding(horizontal = 12.dp))
         Icon(painterResource(R.drawable.ic_expand_more), stringResource(R.string.insights_choose_participant))
       }
@@ -333,7 +352,7 @@ private fun ParticipantSelector(state: InsightsUiState, onEvent: (InsightsEvent)
           DropdownMenuItem(text = { Text(choice.name) },
             onClick = { expanded = false; onEvent(InsightsEvent.Participant(choice.slot)) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("insights-persona-${choice.slot}"),
-            leadingIcon = { ShittimParticipantAvatar(choice.name, choice.slot, 28.dp) },
+            leadingIcon = { InsightsPortrait(choice.name, choice.slot, 28.dp) },
             trailingIcon = if (state.participant == choice.slot) {
               { Icon(painterResource(R.drawable.ic_check), stringResource(R.string.insights_participant_selected, choice.name)) }
             } else null)
@@ -341,15 +360,29 @@ private fun ParticipantSelector(state: InsightsUiState, onEvent: (InsightsEvent)
       }
     }
   } else {
-    FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp).selectableGroup()) {
       choices.forEach { choice ->
-        FilterChip(selected = state.participant == choice.slot,
-          onClick = { onEvent(InsightsEvent.Participant(choice.slot)) },
-          label = { Text(choice.name) }, leadingIcon = { ShittimParticipantAvatar(choice.name, choice.slot, 28.dp) },
-          modifier = Modifier.heightIn(min = 48.dp).testTag("insights-persona-${choice.slot}"))
+        val selected = state.participant == choice.slot
+        val ink = personaInk(choice.slot)
+        Column(Modifier.weight(1f).selectable(selected, role = Role.Tab,
+          onClick = { onEvent(InsightsEvent.Participant(choice.slot)) })
+          .testTag("insights-persona-${choice.slot}"), horizontalAlignment = Alignment.CenterHorizontally) {
+          Box(Modifier.fillMaxWidth().height(86.dp)
+            .then(if (selected) Modifier.portraitDots(ink) else Modifier), contentAlignment = Alignment.BottomCenter) {
+            InsightsPortrait(choice.name, choice.slot, if (selected) 86.dp else 62.dp,
+              Modifier.alpha(if (selected) 1f else 0.72f))
+          }
+          Box(Modifier.fillMaxWidth().height(3.dp), contentAlignment = Alignment.TopCenter) {
+            HorizontalDivider(thickness = if (selected) 3.dp else Dp.Hairline,
+              color = if (selected) ink else MaterialTheme.colorScheme.outline)
+          }
+          Text(choice.name, Modifier.padding(vertical = 9.dp), textAlign = TextAlign.Center,
+            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, fontSize = 14.sp)
+        }
       }
     }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = Dp.Hairline)
   }
 }
 
@@ -379,255 +412,102 @@ private fun RequesterPaging(state: InsightsUiState, onEvent: (InsightsEvent) -> 
 }
 
 @Composable
-private fun AffectionRankingCard(entry: InsightsAffectionEntry, participant: String) {
-  val largeText = LocalDensity.current.fontScale >= 1.5f
-  InsightsCard(Modifier.testTag("insights-affection-row")) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-      RankBadge(entry.rank)
-      RequesterAvatar(entry.displayName, entry.avatar, size = 40.dp)
-      if (!largeText) Text(entry.displayName, style = MaterialTheme.typography.titleMediumEmphasized,
-        modifier = Modifier.weight(1f))
-    }
-    if (largeText) Text(entry.displayName, style = MaterialTheme.typography.titleMediumEmphasized,
-      modifier = Modifier.fillMaxWidth())
-    ScorePresentation(entry.score, entry.resetCount, participant)
-  }
-}
-
-@Composable
-private fun RequesterAffectionCard(requester: InsightsRequester, modifier: Modifier = Modifier) {
-  val largeText = LocalDensity.current.fontScale >= 1.5f
-  InsightsCard(modifier.testTag("insights-requester-card"), contentPadding = 12.dp, contentSpacing = 8.dp) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun RequesterAffection(requester: InsightsRequester, modifier: Modifier) {
+  Column(modifier.padding(top = 16.dp, bottom = 12.dp).testTag("insights-requester-card")) {
+    Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+      verticalAlignment = Alignment.CenterVertically) {
       RequesterAvatar(requester.displayName, requester.avatar, size = 32.dp)
-      if (!largeText) Text(requester.displayName, style = MaterialTheme.typography.titleMediumEmphasized,
-        modifier = Modifier.weight(1f).semantics { heading() })
+      Text(requester.displayName, Modifier.weight(1f).semantics { heading() },
+        style = MaterialTheme.typography.titleMediumEmphasized, fontWeight = FontWeight.Bold)
     }
-    if (largeText) Text(requester.displayName, style = MaterialTheme.typography.titleMediumEmphasized,
-      modifier = Modifier.fillMaxWidth().semantics { heading() })
     val participants = requester.participants.sortedByDescending { it.score }
     participants.forEachIndexed { index, person ->
-      if (index > 0) HorizontalDivider()
+      HorizontalDivider(thickness = if (index == 0) 1.dp else Dp.Hairline,
+        color = if (index == 0) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant)
       val rank = participants.indexOfFirst { it.score == person.score } + 1
-      RequesterAffectionComparison(person, rank)
+      val summary = stringResource(R.string.insights_requester_person_summary,
+        person.displayName, rank, person.score, person.score / 100, person.resetCount)
+      AffectionRow(rank, person.displayName, person.score, person.resetCount, person.participant,
+        modifier = Modifier.testTag("insights-requester-person-${person.participant}")
+          .clearAndSetSemantics { contentDescription = summary })
     }
   }
 }
 
 @Composable
-private fun RequesterAffectionComparison(person: InsightsRequesterParticipant, rank: Int) {
-  val accent = shittimParticipantColor("", person.participant)
-  val summary = stringResource(R.string.insights_requester_person_summary,
-    person.displayName, rank, person.score, person.score / 100, person.resetCount)
-  BoxWithConstraints(Modifier.fillMaxWidth().testTag("insights-requester-person-${person.participant}")
-    .clearAndSetSemantics { contentDescription = summary }) {
-    val separateScore = maxWidth < 280.dp || LocalDensity.current.fontScale >= 1.5f
+private fun AffectionRow(rank: Int, name: String, score: Int, resets: Int, participant: String,
+  modifier: Modifier = Modifier, avatar: RecordAvatar? = null) {
+  BoxWithConstraints(modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+    val separate = maxWidth < 304.dp || LocalDensity.current.fontScale >= 1.3f
+    val scoreText = stringResource(R.string.insights_score, score)
+    val points = buildAnnotatedString {
+      append(stringResource(R.string.insights_points, score))
+      addStyle(SpanStyle(fontFamily = MaterialTheme.typography.bodySmall.fontFamily,
+        fontStyle = FontStyle.Normal, fontWeight = FontWeight.Normal, fontSize = 11.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 0.sp), score.toString().length, length)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.insights_rank, rank), style = MaterialTheme.typography.labelMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ShittimParticipantAvatar(person.displayName, person.participant, 24.dp)
-        Text(person.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleSmallEmphasized)
-        if (!separateScore) Text(stringResource(R.string.insights_score, person.score),
-          style = MaterialTheme.typography.titleSmallEmphasized, color = accent, softWrap = false)
-      }
-      if (separateScore) Text(stringResource(R.string.insights_score, person.score),
-        modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End,
-        style = MaterialTheme.typography.titleSmallEmphasized, color = accent)
-      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        AffectionHearts(person.score, person.participant, Modifier.heightIn(min = 20.dp), size = 12.dp, spacing = 2.dp)
-        if (person.resetCount > 0) Row(horizontalArrangement = Arrangement.spacedBy(4.dp),
-          verticalAlignment = Alignment.CenterVertically) {
-          Icon(painterResource(R.drawable.ic_crown), null, Modifier.size(14.dp), tint = accent)
-          Text(stringResource(R.string.insights_crowns, person.resetCount),
-            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        InsightsRank(rank, Modifier.widthIn(min = 26.dp))
+        if (avatar != null) RequesterAvatar(name, avatar, size = 30.dp)
+        else InsightsPortrait(name, participant, 38.dp)
+        if (!separate) {
+          Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            AffectionMeter(score, resets, participant)
+          }
         }
+        Text(points, Modifier.then(if (separate) Modifier.weight(1f) else Modifier)
+          .semantics { contentDescription = scoreText }, textAlign = TextAlign.End, style = insightsNumberStyle(rank == 1))
+      }
+      if (separate) {
+        Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        AffectionMeter(score, resets, participant)
       }
     }
   }
 }
 
 @Composable
-private fun ScorePresentation(score: Int, resets: Int, participant: String) {
-  val accent = shittimParticipantColor("", participant)
-  Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    Text(stringResource(R.string.insights_score, score), style = MaterialTheme.typography.titleLarge,
-      color = accent)
-    AffectionHearts(score, participant)
-    if (resets > 0) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-      Icon(painterResource(R.drawable.ic_crown), null, Modifier.size(20.dp), tint = accent)
-      Text(stringResource(R.string.insights_crowns, resets), style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-  }
-}
-
-@Composable
-private fun AffectionHearts(score: Int, participant: String, modifier: Modifier = Modifier,
-  size: Dp = 18.dp, spacing: Dp = 3.dp) {
-  val accent = shittimParticipantColor("", participant)
-  val heartCount = score / 100
-  val description = stringResource(R.string.insights_hearts, heartCount)
-  Row(modifier.clearAndSetSemantics { contentDescription = description },
-    horizontalArrangement = Arrangement.spacedBy(spacing), verticalAlignment = Alignment.CenterVertically) {
-    repeat(10) { index ->
-      Icon(painterResource(R.drawable.ic_detail_heart), null, Modifier.size(size),
-        tint = if (index < heartCount) accent else MaterialTheme.colorScheme.outlineVariant)
-    }
-  }
-}
-
-@Composable
-private fun RankBadge(rank: Int) {
-  Surface(shape = MaterialTheme.shapes.small,
-    color = if (rank <= 3) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
-    Text(stringResource(R.string.insights_rank, rank), Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-      style = MaterialTheme.typography.labelMedium)
-  }
-}
-
-private fun LazyListScope.rankingsContent(state: InsightsUiState, wide: Boolean,
-  onEvent: (InsightsEvent) -> Unit) {
-  item(key = "rankings-status") { InsightsStatus(state.rankings, state.online, state.rankings.data?.generatedAt, onEvent) }
-  val rankings = state.rankings.data ?: return
-  if (rankings.wins.isEmpty() && rankings.requests.isEmpty()) {
-    item(key = "empty") { EmptyInsights() }
-  } else if (wide) {
-    item(key = "rankings-columns") {
-      Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
-        CountRankingCard(rankings.wins, wins = true, Modifier.weight(1f))
-        CountRankingCard(rankings.requests, wins = false, Modifier.weight(1f))
+private fun AffectionMeter(score: Int, resets: Int, participant: String) {
+  val ink = personaInk(participant)
+  val hearts = score / 100
+  val description = stringResource(R.string.insights_hearts, hearts)
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(Modifier.align(Alignment.CenterVertically).heightIn(min = 16.dp).clearAndSetSemantics { contentDescription = description },
+      horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+      repeat(10) { index ->
+        Icon(painterResource(R.drawable.ic_detail_heart), null, Modifier.size(11.dp),
+          tint = if (index < hearts) ink else MaterialTheme.colorScheme.outlineVariant)
       }
     }
-  } else {
-    item(key = "wins") { CountRankingCard(rankings.wins, wins = true) }
-    item(key = "requests") { CountRankingCard(rankings.requests, wins = false) }
-  }
-}
-
-@Composable
-private fun CountRankingCard(entries: List<InsightsCountEntry>, wins: Boolean, modifier: Modifier = Modifier) {
-  val largeText = LocalDensity.current.fontScale >= 1.5f
-  val totalCount = entries.fold(BigDecimal.ZERO) { sum, entry -> sum + entry.count.toBigDecimal() }
-  val total = totalCount.toDouble()
-  InsightsCard(modifier) {
-    ShittimSectionHeading(stringResource(if (wins) R.string.insights_wins else R.string.insights_requests))
-    Text(stringResource(if (wins) R.string.insights_wins_share else R.string.insights_requests_share),
-      style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(stringResource(if (wins) R.string.insights_wins_total else R.string.insights_requests_total,
-      NumberFormat.getIntegerInstance(Locale.JAPAN).format(totalCount)), style = MaterialTheme.typography.titleLarge)
-    if (entries.isEmpty()) EmptyInsights()
-    entries.forEachIndexed { index, entry ->
-      if (index > 0) HorizontalDivider()
-      val share = if (total > 0) entry.count.toDouble() / total else 0.0
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-          RankBadge(entry.rank)
-          if (wins) ShittimParticipantAvatar(entry.displayName, null, 36.dp)
-          else RequesterAvatar(entry.displayName, entry.avatar, size = 36.dp)
-          if (!largeText) Text(entry.displayName, style = MaterialTheme.typography.titleSmallEmphasized,
-            modifier = Modifier.weight(1f))
-        }
-        if (largeText) Text(entry.displayName, style = MaterialTheme.typography.titleSmallEmphasized,
-          modifier = Modifier.fillMaxWidth())
-        Text(stringResource(R.string.insights_count_share,
-          NumberFormat.getIntegerInstance(Locale.JAPAN).format(entry.count), formatInsightsPercent(share)),
-          style = MaterialTheme.typography.titleMedium)
-        LinearProgressIndicator(progress = { share.toFloat().coerceIn(0f, 1f) },
-          modifier = Modifier.fillMaxWidth().clearAndSetSemantics {})
-      }
-    }
-  }
-}
-
-private fun LazyListScope.costsContent(state: InsightsUiState, wide: Boolean,
-  onEvent: (InsightsEvent) -> Unit) {
-  val resource = state.costs[state.period] ?: InsightsResource()
-  item(key = "cost-period") {
-    FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      InsightsPeriod.entries.forEach { period ->
-        FilterChip(selected = state.period == period, onClick = { onEvent(InsightsEvent.Period(period)) },
-          label = { Text(stringResource(period.title())) },
-          modifier = Modifier.heightIn(min = 48.dp).testTag("insights-period-${period.name}"))
-      }
-    }
-  }
-  item(key = "cost-status") { InsightsStatus(resource, state.online, resource.data?.updatedAt, onEvent, scheduled = false) }
-  val costs = resource.data ?: return
-  if (costs.status == "unavailable") {
-    item(key = "cost-unavailable") { InsightsCard { Text(stringResource(R.string.insights_cost_unavailable)) } }
-    return
-  }
-  if (wide) item(key = "cost-columns") {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-      CostSummary(costs, Modifier.weight(1f))
-      CostBreakdown(costs, Modifier.weight(1f))
-    }
-  } else {
-    item(key = "cost-summary") { CostSummary(costs) }
-    item(key = "cost-breakdown") { CostBreakdown(costs) }
-  }
-  item(key = "cost-notes") {
-    InsightsCard {
-      ShittimSectionHeading(stringResource(R.string.insights_cost_note_title))
-      Text(stringResource(R.string.insights_cost_note), style = MaterialTheme.typography.bodyMedium)
-      costs.openaiNextSubscriptionCredit?.let { next ->
-        Text(stringResource(R.string.insights_cost_openai_next_subscription_credit,
-          formatInsightsDate(next.date), next.amountUsd), style = MaterialTheme.typography.bodyMedium)
-      }
-      Text(stringResource(R.string.insights_cost_conversion), style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
-      costs.conversion.updatedAt?.let { date ->
-        Text(stringResource(R.string.insights_cost_conversion_at, formatInsightsDate(date)),
-          style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (resets > 0) {
+      val crowns = stringResource(R.string.insights_crowns, resets)
+      Row(Modifier.clearAndSetSemantics { contentDescription = crowns },
+        horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_crown), null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+        Text("×$resets", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
       }
     }
   }
 }
 
 @Composable
-private fun CostSummary(costs: InsightsCosts, modifier: Modifier = Modifier) {
-  InsightsCard(modifier) {
-    ShittimSectionHeading(stringResource(R.string.insights_cost_total))
-    Text(stringResource(if (costs.status == "partial") R.string.insights_cost_partial else R.string.insights_cost_estimate),
-      style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-    Text(stringResource(R.string.insights_yen, formatInsightsYen(costs.total)),
-      style = MaterialTheme.typography.headlineLarge, modifier = Modifier.testTag("insights-cost-total"))
-    Text(stringResource(R.string.insights_cost_range, formatInsightsDate(costs.startDate), formatInsightsDate(costs.endDate)),
-      style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-  }
+internal fun InsightsTime(timestamp: String, modifier: Modifier = Modifier, cost: Boolean = false) {
+  Text(stringResource(if (cost) R.string.insights_updated_at else R.string.insights_generated_at,
+    formatInsightsTimestamp(timestamp)), modifier, style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-private fun CostBreakdown(costs: InsightsCosts, modifier: Modifier = Modifier) {
-  val amounts = listOf(R.string.insights_cost_fargate to costs.breakdown.fargate,
-    R.string.insights_cost_lambda to costs.breakdown.lambda, R.string.insights_cost_openai to costs.breakdown.openai,
-    R.string.insights_cost_other to costs.breakdown.otherAws)
-  val credit = costs.openaiSubscriptionCredit?.takeIf { it.signum() > 0 }
-  InsightsCard(modifier) {
-    ShittimSectionHeading(stringResource(R.string.insights_cost_breakdown))
-    amounts.forEach { (title, amount) ->
-      val share = if (costs.total.signum() > 0) amount.divide(costs.total, MathContext.DECIMAL64).toDouble() else 0.0
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(title), style = MaterialTheme.typography.titleSmallEmphasized)
-        Text("${stringResource(R.string.insights_yen, formatInsightsYen(amount))} · ${formatInsightsPercent(share)}",
-          style = MaterialTheme.typography.bodyLarge)
-        if (title == R.string.insights_cost_openai && credit != null) {
-          Text(stringResource(R.string.insights_cost_openai_subscription_credit, formatInsightsYen(credit)),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        LinearProgressIndicator(progress = { share.toFloat().coerceIn(0f, 1f) },
-          modifier = Modifier.fillMaxWidth().clearAndSetSemantics {})
-      }
-    }
-  }
+internal fun InsightsNote(label: Int) {
+  Text(stringResource(label), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-private fun InsightsStatus(resource: InsightsResource<*>, online: Boolean, timestamp: String?,
-  onEvent: (InsightsEvent) -> Unit, scheduled: Boolean = true) {
+internal fun InsightsStatus(resource: InsightsResource<*>, online: Boolean, onEvent: (InsightsEvent) -> Unit) {
   Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     if (resource.data != null) {
       if (resource.saved || !online) {
@@ -635,10 +515,6 @@ private fun InsightsStatus(resource: InsightsResource<*>, online: Boolean, times
           color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("insights-saved"))
       }
       if (!online) Text(stringResource(R.string.insights_offline), style = MaterialTheme.typography.labelLarge)
-      if (timestamp != null) Text(stringResource(R.string.insights_generated_at, formatInsightsTimestamp(timestamp)),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      if (scheduled) Text(stringResource(R.string.insights_scheduled), style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (resource.loading) ShittimProgress(stringResource(if (resource.data == null)
       R.string.insights_loading else R.string.insights_updating))
@@ -669,33 +545,20 @@ private fun InsightsStatus(resource: InsightsResource<*>, online: Boolean, times
 }
 
 @Composable
-private fun EmptyInsights() {
+internal fun EmptyInsights() {
   Text(stringResource(R.string.insights_empty), style = MaterialTheme.typography.bodyMedium,
     color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-@Composable
-private fun InsightsCard(modifier: Modifier = Modifier, contentPadding: Dp = 16.dp,
-  contentSpacing: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
-  Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-    color = MaterialTheme.colorScheme.surfaceContainerLow) {
-    Column(Modifier.padding(contentPadding), verticalArrangement = Arrangement.spacedBy(contentSpacing), content = content)
-  }
-}
-
 internal fun formatInsightsYen(value: BigDecimal): String =
   NumberFormat.getIntegerInstance(Locale.JAPAN).format(value.setScale(0, RoundingMode.CEILING))
-
-private fun formatInsightsPercent(value: Double): String = NumberFormat.getPercentInstance(Locale.JAPAN).apply {
-  maximumFractionDigits = 1
-}.format(value)
 
 private fun formatInsightsTimestamp(value: String): String = runCatching {
   DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm", Locale.JAPAN).withZone(ZoneId.of("Asia/Tokyo"))
     .format(Instant.parse(value))
 }.getOrDefault("—")
 
-private fun formatInsightsDate(value: String): String = runCatching {
+internal fun formatInsightsDate(value: String): String = runCatching {
   LocalDate.parse(value).format(DateTimeFormatter.ofPattern("yyyy/MM/dd", Locale.JAPAN))
 }.getOrElse { formatInsightsTimestamp(value) }
 

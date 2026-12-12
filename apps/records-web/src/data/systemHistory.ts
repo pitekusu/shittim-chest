@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-12T12:11:45+09:00",
+    updatedAt: "2026-12-12T13:29:02+09:00",
+    summary:
+      "Android版の「いろいろな記録」を刷新しました。肖像から親愛度を切り替え、ランキングでは首位と次点の勝数の差を確認できます。概算費用もWeb版と同じ3期間に揃えました。",
+  },
+  {
+    updatedAt: "2026-12-12T12:44:40+09:00",
     summary:
       "概算費用の集計期間を「直近7日」「今月」「全期間」に絞り、合計と内訳を見分けやすくしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/48925913649",
   },
   {
     updatedAt: "2026-12-12T10:33:00+09:00",
