@@ -3296,9 +3296,23 @@ test("service status page presents localized visual status", async ({ page }, te
   const closedService = 'button[id^="admin-service-"][aria-expanded="false"]';
   await expect(attention.locator(closedService)).toHaveCount(3);
   await expect(healthy.locator(closedService)).toHaveCount(13);
-  await expect(attention.locator("#admin-service-inspector")).toContainText("異常");
-  await expect(attention.locator("#admin-service-lambda")).toContainText("注意");
-  await expect(healthy.locator("#admin-service-dynamodb")).toContainText("正常");
+  const icons = page.locator(`${closedService} strong img[alt=""][width="24"][height="24"]`);
+  await expect(icons).toHaveCount(15);
+  const iconOrigins = await icons.evaluateAll(async (images: HTMLImageElement[]) => {
+    await Promise.all(images.map((image) => image.decode()));
+    return [...new Set(images.map((image) => new URL(image.currentSrc).origin))];
+  });
+  expect(iconOrigins).toEqual([new URL(page.url()).origin]);
+  await expect(
+    page.locator('#admin-service-external strong svg[aria-hidden="true"]'),
+  ).toBeVisible();
+  await expect(attention.locator("#admin-service-inspector")).toHaveAccessibleName(
+    /^Inspector\s*異常/u,
+  );
+  await expect(attention.locator("#admin-service-lambda")).toHaveAccessibleName(/^Lambda\s*注意/u);
+  await expect(healthy.locator("#admin-service-dynamodb")).toHaveAccessibleName(
+    /^DynamoDB\s*正常/u,
+  );
   await expect(page.locator("#admin-detail-inspector")).toBeHidden();
   const mainNavigation = page.getByRole("complementary", { name: "主要ナビゲーション" });
   const statusLink = mainNavigation.getByRole("link", { name: "サービス状態確認" });
@@ -3552,6 +3566,14 @@ test("service status deep links and selected periods survive regrouping on refre
   await page.getByRole("button", { name: "閉じる（Lambdaの詳細）", exact: true }).press("Enter");
   await expect(page.locator("#admin-service-lambda")).toBeFocused();
   await expect(lambdaTable).toBeHidden();
+  await page.setViewportSize({ width: 320, height: 844 });
+  const longName = attention.locator("#admin-service-cloudformation strong");
+  await expect(longName).toBeVisible();
+  expect(
+    await longName.evaluate(
+      (el) => el.clientHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)),
+    ),
+  ).toBe(true);
   expect(requests).toEqual(["GET /api/v1/admin/status", "POST /api/v1/admin/status/refresh"]);
 });
 
