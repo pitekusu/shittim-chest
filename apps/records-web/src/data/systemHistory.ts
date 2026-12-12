@@ -7,6 +7,11 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
+    updatedAt: "2026-12-13T01:37:06+09:00",
+    summary:
+      "サービス状態確認を刷新しました。異常・注意・未確認の理由を一覧で確認し、複数のサービスの詳細を開いて比較できます。エラーのある処理や失敗メッセージの残るキューを先に表示します。",
+  },
+  {
     updatedAt: "2026-12-12T19:02:30+09:00",
     summary:
       "Android版に「シッテムの箱について」を追加しました。アプリを構成する技術とその用途・採用日、サーバーのAIモデル、月ごとの更新履歴を確認できます。",

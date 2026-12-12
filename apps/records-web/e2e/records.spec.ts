@@ -305,6 +305,7 @@ const adminFunctionKeys = [
   "records_mobile_push_worker",
   "records_admin_config",
   "records_mobile_debate_api",
+  "records_illustration_worker",
 ] as const;
 
 const nextTaskReleaseTag = "release-b7c975496109a6cf1b343fa1481a8577e999ec41-33177843936-1";
@@ -315,7 +316,7 @@ const adminStatus = {
   expiresAt: "2026-08-27T01:21:00Z",
   stale: false,
   overall: {
-    state: "warning",
+    state: "critical",
     criticalAlarms: 0,
     warningAlarms: 1,
     partial: false,
@@ -2503,6 +2504,10 @@ test("system configuration opens from navigation and browses dated version histo
     for (const height of [900, 720]) {
       await page.setViewportSize({ width: 1280, height });
       await page.evaluate(() => document.fonts.ready);
+      // Wait for the media query to update the history before measuring the panel.
+      await expect(dialog.getByRole("tabpanel").getByRole("listitem")).toHaveCount(
+        height === 900 ? 2 : 1,
+      );
       const source = dialog.getByRole("region", { name: "ソースとビルド" });
       const bottom = (element: Element) => element.getBoundingClientRect().bottom;
       await expect
@@ -3257,6 +3262,16 @@ test("prompt management is read-only for a non-admin member", async ({ page }, t
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
+async function expandServiceDetails(page: Page, services: readonly string[]) {
+  for (const service of services) {
+    const toggle = page.locator(`#admin-service-${service}`);
+    await expect(toggle).toHaveAttribute("aria-controls", `admin-detail-${service}`);
+    await toggle.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator(`#admin-detail-${service}`)).toBeVisible();
+  }
+}
+
 test("service status page presents localized visual status", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium");
   // Allow the long page and its service sections to finish rendering on shared CI runners.
@@ -3269,8 +3284,18 @@ test("service status page presents localized visual status", async ({ page }, te
 
   const heading = page.getByRole("heading", { name: "サービス状態確認" });
   await expect(heading).toBeVisible();
-  await expect(page.getByText("desired_count", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("タスク稼働", { exact: true })).toBeVisible();
+  await expect(heading).toHaveText("サービス状態確認");
+  await expect(heading).toHaveCSS("font-family", /^"LINE Seed JP"/u);
+  await expect(page.getByRole("heading", { name: /システム全体/ })).toBeVisible();
+  const attention = page.getByRole("region", { name: /^要確認/ });
+  const healthy = page.getByRole("region", { name: /^正常なサービス/ });
+  const closedService = 'button[id^="admin-service-"][aria-expanded="false"]';
+  await expect(attention.locator(closedService)).toHaveCount(3);
+  await expect(healthy.locator(closedService)).toHaveCount(13);
+  await expect(attention.locator("#admin-service-inspector")).toContainText("異常");
+  await expect(attention.locator("#admin-service-lambda")).toContainText("注意");
+  await expect(healthy.locator("#admin-service-dynamodb")).toContainText("正常");
+  await expect(page.locator("#admin-detail-inspector")).toBeHidden();
   const mainNavigation = page.getByRole("complementary", { name: "主要ナビゲーション" });
   const statusLink = mainNavigation.getByRole("link", { name: "サービス状態確認" });
   const promptLink = mainNavigation.getByRole("link", { name: "プロンプト管理" });
@@ -3278,15 +3303,30 @@ test("service status page presents localized visual status", async ({ page }, te
   await statusLink.hover();
   await expect(statusLink).toBeVisible();
   await page.mouse.move(0, 0);
-  await expect(page.getByRole("link", { name: /DynamoDBのスロットリング/ })).toHaveAttribute(
-    "href",
-    "#admin-service-dynamodb",
-  );
-  const sectionNavigation = page.getByRole("navigation", { name: "管理画面内ナビゲーション" });
-  await expect(sectionNavigation.getByRole("link", { name: "ECS" })).toHaveAttribute(
-    "href",
-    "#admin-service-ecs",
-  );
+  const alarm = page.getByRole("link", { name: /DynamoDBのスロットリング/ });
+  await expect(alarm).toHaveAttribute("href", /#admin-service-dynamodb$/u);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await expect(page).toHaveScreenshot("admin-console-dark.png", {
+    animations: "disabled",
+    fullPage: true,
+    maxDiffPixels: 20,
+    timeout: 15_000,
+  });
+  await alarm.click();
+  await expect(page).toHaveURL(/#admin-service-dynamodb$/u);
+  await expect(page.locator("#admin-service-dynamodb")).toBeInViewport();
+  await expect(page.locator("#admin-service-dynamodb")).toHaveAttribute("aria-expanded", "true");
+  const dynamodbCard = page.locator("#admin-detail-dynamodb");
+  await expect(dynamodbCard).toBeVisible();
+  await expect(dynamodbCard).toBeFocused();
+  await expect(dynamodbCard).toContainText("DynamoDBのスロットリング");
+  await dynamodbCard.getByRole("button", { name: "閉じる（DynamoDBの詳細）" }).click();
+  await expect(dynamodbCard).toBeHidden();
+  await alarm.click();
+  await expect(dynamodbCard).toBeFocused();
+  await page.locator("#admin-service-ecs").click();
+  await expect(page.getByText("desired_count", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("タスク稼働", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "ECS構成とデプロイ状態" })).toBeVisible();
   const nextTaskImage = page.getByRole("region", {
     name: "次回起動タスクのコンテナイメージ",
@@ -3294,10 +3334,7 @@ test("service status page presents localized visual status", async ({ page }, te
   await expect(nextTaskImage).toContainText("rev. 42");
   await expect(nextTaskImage).toContainText(nextTaskReleaseTag);
   const nextTaskEcrLink = nextTaskImage.getByRole("link", { name: /ECR一覧で確認/ });
-  await expect(nextTaskEcrLink).toHaveAttribute("href", "#admin-service-ecr");
-  const inspectorStatusLink = page.getByRole("link", { name: "Inspector（異常）" });
-  await expect(inspectorStatusLink).toHaveAttribute("data-state", "critical");
-  await expect(inspectorStatusLink.locator("svg")).toBeVisible();
+  await expect(nextTaskEcrLink).toHaveAttribute("href", /#admin-service-ecr$/u);
   const nextTaskTagScroller = nextTaskImage.getByRole("region", {
     name: "次回起動時に使用するECRイメージタグ",
   });
@@ -3305,6 +3342,10 @@ test("service status page presents localized visual status", async ({ page }, te
   expect(
     await nextTaskTagScroller.evaluate((element) => element.scrollWidth - element.clientWidth),
   ).toBeLessThanOrEqual(1);
+  await nextTaskEcrLink.click();
+  await expect(page).toHaveURL(/#admin-service-ecr$/u);
+  await expect(page.locator("#admin-detail-ecr")).toBeInViewport();
+  await expect(nextTaskImage).toBeVisible();
   const ecrImageTable = page.getByRole("region", { name: "タグ付きECRイメージ" });
   await expect(ecrImageTable).toBeVisible();
   await expect(ecrImageTable.getByText(nextTaskReleaseTag, { exact: true })).toBeVisible();
@@ -3319,6 +3360,12 @@ test("service status page presents localized visual status", async ({ page }, te
     (element) => element.scrollWidth - element.clientWidth,
   );
   expect(ecrHorizontalOverflow).toBeLessThanOrEqual(0);
+  await expandServiceDetails(
+    page,
+    adminStatus.sections
+      .map(({ service }) => service)
+      .filter((service) => !["dynamodb", "ecs", "ecr"].includes(service)),
+  );
   await expect(page.getByText("CVE-2026-12345", { exact: true })).toBeVisible();
   await expect(page.getByText("libexample", { exact: true })).toBeVisible();
   await expect(page.getByText("1.2.3-4", { exact: true })).toBeVisible();
@@ -3335,7 +3382,7 @@ test("service status page presents localized visual status", async ({ page }, te
   await expect(page.getByRole("region", { name: "Lambda関数状態" })).toBeVisible();
   await expect(
     page
-      .locator("#admin-service-lambda")
+      .locator("#admin-detail-lambda")
       .getByRole("rowheader", { name: /^Android議論受付・進捗API/ }),
   ).toContainText("稼働中 · 更新 正常");
   await expect(page.getByRole("region", { name: "API Gateway状態" })).toBeVisible();
@@ -3344,15 +3391,15 @@ test("service status page presents localized visual status", async ({ page }, te
     "rate(5 minutes)",
   );
   await expect(page.locator("#admin-service-affection")).toHaveCount(0);
-  const dynamodbCard = page.locator("#admin-service-dynamodb");
   await expect(dynamodbCard.getByRole("region", { name: "親愛度データ" })).toBeVisible();
   await expect(dynamodbCard).toContainText("プロフィール7 人");
   await expect(
-    page.locator("#admin-service-lambda").getByRole("rowheader", { name: /^記録・親愛度投影/ }),
+    page.locator("#admin-detail-lambda").getByRole("rowheader", { name: /^記録・親愛度投影/ }),
   ).toBeVisible();
   await expect(page.getByRole("rowheader", { name: /^ランキング・親愛度集計/ })).toHaveCount(2);
   await expect(page.getByText("非同期処理・失敗イベント", { exact: true })).toBeVisible();
   const queues = page.getByRole("region", { name: "SQSキュー一覧" });
+  await expect(queues.getByRole("rowheader").first()).toContainText("モモトーク");
   await expect(
     queues.getByRole("rowheader", { name: "勝者イラスト 生成キュー", exact: true }),
   ).toBeVisible();
@@ -3380,39 +3427,104 @@ test("service status page presents localized visual status", async ({ page }, te
     "font-family",
     /LINE Seed JP/,
   );
-  await expect(page.getByRole("heading", { name: "S3" }).locator("span")).toHaveCSS(
-    "font-family",
-    /^Delogy/u,
-  );
+  const s3Name = page.locator("#admin-service-s3").getByText("S3", { exact: true });
+  await expect(s3Name).toHaveCSS("font-family", /^"LINE Seed JP"/u);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(await dynamodbCard.evaluate((element) => element.scrollLeft)).toBe(0);
   await page.getByText("保護設定・自動削除を確認", { exact: true }).click();
   await page.getByText("テーブル状態・保護設定を確認", { exact: true }).click();
   await page
-    .locator("#admin-service-lambda")
+    .locator("#admin-detail-lambda")
     .getByRole("button", { name: "直近24時間", exact: true })
     .click();
   await expect(page.getByRole("table", { name: "直近24時間のLambda指標" })).toBeVisible();
   await page
-    .locator("#admin-service-apigateway")
+    .locator("#admin-detail-apigateway")
     .getByRole("button", { name: "直近24時間", exact: true })
     .click();
   await expect(page.getByRole("table", { name: "直近24時間のAPI指標" })).toBeVisible();
-  await expect(page).toHaveScreenshot("admin-console-dark.png", {
+  await heading.focus();
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(page).toHaveScreenshot("admin-console-expanded-dark.png", {
     animations: "disabled",
     fullPage: true,
     maxDiffPixels: 20,
     timeout: 15_000,
   });
   for (const service of ["s3", "dynamodb", "lambda", "apigateway", "sqs", "eventbridge"]) {
-    await page.locator(`#admin-service-${service}`).screenshot({
+    await page.locator(`#admin-detail-${service}`).screenshot({
       path: testInfo.outputPath(`${service}-desktop.png`),
       animations: "disabled",
     });
   }
-  await sectionNavigation.getByRole("link", { name: "DynamoDB" }).click();
-  await expect(page).toHaveURL(/#admin-service-dynamodb$/u);
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+});
+
+test("service status deep links and selected periods survive regrouping on refresh", async ({
+  page,
+}) => {
+  await mockAuthenticatedApi(page);
+  const requests: string[] = [];
+  await page.route(/\/api\/v1\/admin\/status(?:\/refresh)?$/u, (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    requests.push(`${request.method()} ${path}`);
+    if (path === "/api/v1/admin/status") return route.fulfill({ json: adminStatus });
+    return route.fulfill({
+      json: {
+        ...adminStatus,
+        overall: { ...adminStatus.overall, partial: true },
+        sections: adminStatus.sections.map((section) => {
+          if (section.service === "sns") {
+            return {
+              ...section,
+              state: "unknown",
+              summary: "状態を取得できません。",
+              metrics: [],
+            };
+          }
+          if (section.service !== "apigateway") return section;
+          return {
+            ...section,
+            state: "warning",
+            metrics: section.metrics.map((metric) =>
+              metric.name === "records_day_5xx" ? { ...metric, value: 1 } : metric,
+            ),
+          };
+        }),
+      },
+    });
+  });
+
+  await page.goto("/admin#admin-service-apigateway");
+  const api = page.locator("#admin-service-apigateway");
+  await expect(api).toHaveAttribute("aria-expanded", "true");
+  await expect(api).toBeInViewport();
+  await expect(api).toContainText("正常");
+  const apiDetail = page.locator("#admin-detail-apigateway");
+  await apiDetail.getByRole("button", { name: "直近24時間" }).click();
+  await expandServiceDetails(page, ["lambda"]);
+  const dailyLambda = page.getByRole("table", { name: "直近24時間のLambda指標" });
+  await expect(dailyLambda).toBeVisible();
+  await expect(dailyLambda.getByRole("rowheader").first()).toContainText("管理状態API");
+  await page.locator("#admin-detail-lambda").getByRole("button", { name: "直近1時間" }).click();
+  const lambdaTable = page.getByRole("table", { name: "直近1時間のLambda指標" });
+  const apiTable = page.getByRole("table", { name: "直近24時間のAPI指標" });
+  await expect(lambdaTable).toBeVisible();
+  await expect(apiTable).toBeVisible();
+  await page.getByRole("button", { name: "状態を更新" }).click();
+  const attention = page.getByRole("region", { name: /^要確認/ });
+  await expect(attention.locator("#admin-service-apigateway")).toContainText("注意");
+  await expect(attention.locator("#admin-service-sns")).toContainText("未確認");
+  await expect(apiTable).toBeVisible();
+  await expect(lambdaTable).toBeVisible();
+  await api.press("Space");
+  await expect(apiDetail).toBeHidden();
+  await expect(lambdaTable).toBeVisible();
+  await page.getByRole("button", { name: "閉じる（Lambdaの詳細）", exact: true }).press("Enter");
+  await expect(page.locator("#admin-service-lambda")).toBeFocused();
+  await expect(lambdaTable).toBeHidden();
+  expect(requests).toEqual(["GET /api/v1/admin/status", "POST /api/v1/admin/status/refresh"]);
 });
 
 test("service status shows student gacha readiness and unfinished jobs to members", async ({
@@ -3451,7 +3563,8 @@ test("service status shows student gacha readiness and unfinished jobs to member
 
   await page.goto("/admin");
 
-  const ecs = page.locator("#admin-service-ecs");
+  await expandServiceDetails(page, Object.keys(studentGachaMetrics));
+  const ecs = page.locator("#admin-detail-ecs");
   await expect(ecs.getByText("生徒ガチャの未完了ジョブ", { exact: true }).locator("..")).toHaveText(
     "生徒ガチャの未完了ジョブ0",
   );
@@ -3459,10 +3572,10 @@ test("service status shows student gacha readiness and unfinished jobs to member
   await expect(assets).toContainText("生徒名簿登録済み");
   await expect(assets).toContainText("学校ロゴ未取得");
   await expect(assets).toContainText("参照肖像B未登録");
-  const api = page.locator("#admin-service-apigateway");
+  const api = page.locator("#admin-detail-apigateway");
   await expect(api).toContainText("生徒ガチャのDiscord受付ルート登録済み");
   await expect(api).toContainText("リクエスト合計32");
-  const settings = page.locator("#admin-service-ssm");
+  const settings = page.locator("#admin-detail-ssm");
   await expect(settings).toContainText("生徒ガチャの受付設定無効");
   await expect(settings).toContainText("生徒ガチャのDiscord署名検証キー登録済み");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -3479,6 +3592,28 @@ test("service status page contains wide status tables on mobile", async ({ page 
   await page.goto("/admin");
 
   await expect(page.getByRole("heading", { name: "サービス状態確認" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^正常なサービス/ })).toBeVisible();
+  await expect(page.locator('button[id^="admin-service-"][aria-expanded="false"]')).toHaveCount(
+    adminStatus.sections.length,
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const navigation = page.getByRole("navigation", { name: "モバイルナビゲーション" });
+  const lastWarning = page.locator("#admin-service-sqs");
+  await expect(lastWarning).toContainText("待機2件");
+  await expect(lastWarning).toContainText("最古900秒");
+  await page.evaluate(() => document.fonts.ready);
+  expect(await lastWarning.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
+    await navigation.evaluate((el) => el.getBoundingClientRect().top),
+  );
+  await page.screenshot({
+    path: testInfo.outputPath("admin-mobile-dark.png"),
+    fullPage: true,
+    animations: "disabled",
+  });
+  await expandServiceDetails(
+    page,
+    adminStatus.sections.map(({ service }) => service),
+  );
   await expect(page.getByRole("region", { name: "タグ付きECRイメージ" })).toBeVisible();
   await expect(page.getByText("CVE-2026-12345", { exact: true })).toBeVisible();
   await page.getByText("保護設定・自動削除を確認", { exact: true }).click();
@@ -3487,8 +3622,10 @@ test("service status page contains wide status tables on mobile", async ({ page 
   await page.getByText("保護設定・自動削除を確認", { exact: true }).click();
   for (const service of ["lambda", "apigateway"]) {
     const periodButton = page
-      .locator(`#admin-service-${service}`)
+      .locator(`#admin-detail-${service}`)
       .getByRole("button", { name: "直近24時間", exact: true });
+    const table = page.locator(`#admin-detail-${service}`).getByRole("table").first();
+    expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await periodButton.focus();
     await page.keyboard.press("Enter");
     await expect(periodButton).toHaveAttribute("aria-pressed", "true");
@@ -3499,25 +3636,22 @@ test("service status page contains wide status tables on mobile", async ({ page 
   }));
   expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.clientWidth);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  expect(await page.locator("#admin-service-s3").evaluate((element) => element.scrollLeft)).toBe(0);
+  expect(await page.locator("#admin-detail-s3").evaluate((element) => element.scrollLeft)).toBe(0);
   const queues = page.getByRole("region", { name: "SQSキュー一覧" });
   expect(
     await queues.evaluate((element) => element.scrollWidth - element.clientWidth),
   ).toBeLessThanOrEqual(1);
-  // Isolate the card from the existing sticky navigation in component screenshots.
-  await page.getByRole("navigation", { name: "管理画面内ナビゲーション" }).evaluate((element) => {
-    element.style.position = "static";
-  });
-  await page.getByRole("navigation", { name: "モバイルナビゲーション" }).evaluate((element) => {
-    element.style.visibility = "hidden";
-  });
-  await page.locator("#admin-service-sqs").screenshot({
+  // Isolate the details from mobile navigation in component screenshots.
+  const hideMobileNavigation = 'nav[aria-label="モバイルナビゲーション"] { visibility: hidden; }';
+  await page.locator("#admin-detail-sqs").screenshot({
     path: testInfo.outputPath("sqs-mobile-dark.png"),
     animations: "disabled",
+    style: hideMobileNavigation,
   });
-  await page.locator("#admin-service-lambda").screenshot({
+  await page.locator("#admin-detail-lambda").screenshot({
     path: testInfo.outputPath("lambda-mobile-dark.png"),
     animations: "disabled",
+    style: hideMobileNavigation,
   });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = "light";
@@ -3537,19 +3671,16 @@ test("service status page contains wide status tables on mobile", async ({ page 
       ),
     )
     .toBe(false);
-  // Check the changed card content; existing header badges are outside this change.
-  const lightCards = new AxeBuilder({ page }).exclude("header");
-  for (const service of ["s3", "dynamodb", "lambda", "apigateway", "sqs"]) {
-    lightCards.include(`#admin-service-${service}`);
-  }
-  expect((await lightCards.analyze()).violations).toEqual([]);
-  await page.locator("#admin-service-sqs").screenshot({
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.locator("#admin-detail-sqs").screenshot({
     path: testInfo.outputPath("sqs-mobile-light.png"),
     animations: "disabled",
+    style: hideMobileNavigation,
   });
-  await page.locator("#admin-service-s3").screenshot({
+  await page.locator("#admin-detail-s3").screenshot({
     path: testInfo.outputPath("s3-mobile-light.png"),
     animations: "disabled",
+    style: hideMobileNavigation,
   });
 });
 
@@ -3923,7 +4054,7 @@ test("refreshed workspaces fit PC and narrow viewports with the whole shell acce
     }
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  for (const path of ["/", `/records/${RECORD_ID}`, "/admin/prompts"]) {
+  for (const path of ["/", `/records/${RECORD_ID}`, "/admin", "/admin/prompts"]) {
     await page.goto(path);
     await expect(page.locator('main h1[tabindex="-1"]').first()).toBeVisible();
     await page.evaluate(() => {
