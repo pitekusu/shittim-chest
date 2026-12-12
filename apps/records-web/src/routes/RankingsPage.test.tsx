@@ -265,7 +265,7 @@ describe("RankingsPage", () => {
         if (path.startsWith("/api/v1/insights/affection-rankings?")) {
           return Promise.resolve(response(affectionRankingsResponse()));
         }
-        const period = path.includes("period=today") ? "today" : "week";
+        const period = path.includes("period=all") ? "all" : "week";
         return Promise.resolve(
           response(path.includes("/costs?") ? costsResponse(period) : rankingsResponse()),
         );
@@ -274,11 +274,12 @@ describe("RankingsPage", () => {
 
     renderRoute(<RankingsPage />, { initialEntry: "/insights", path: "/insights" });
     await screen.findByText("¥124");
-    fireEvent.click(screen.getByRole("radio", { name: "今日" }));
+    expect(screen.queryByRole("radio", { name: "今日" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "全期間" }));
 
     await waitFor(() =>
       expect(requests).toContain(
-        "/api/v1/insights/costs?period=today&contract=subscription-credits-v1",
+        "/api/v1/insights/costs?period=all&contract=subscription-credits-v1",
       ),
     );
     expect(requests.filter((request) => request === "/api/v1/insights/rankings")).toHaveLength(1);

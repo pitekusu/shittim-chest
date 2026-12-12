@@ -469,6 +469,7 @@
 
 .totalLabel {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   color: var(--sheet-ink);
@@ -494,20 +495,13 @@
   content: "";
 }
 
-.costSummary > strong {
-  color: var(--sheet-ink);
-  overflow-wrap: anywhere;
-  font:
-    italic bold clamp(3.875rem, 7.4cqi, 6.25rem) / 1 Georgia,
-    serif;
+.totalLabel strong {
+  margin-inline-start: auto;
+  font-size: 1.25rem;
+  font-weight: inherit;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.055em;
-}
-
-.costSummary > strong::first-letter {
-  font-size: 0.65em;
-  letter-spacing: 0;
-  margin-inline-end: 0.12em;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
 }
 
 .costSummary small,
@@ -569,16 +563,16 @@
   border-bottom: 0;
 }
 
-.costList strong,
+.totalLabel strong,
+.costAmount,
 .costShare {
   overflow-wrap: anywhere;
   text-align: end;
 }
 
-.costList strong {
-  font-size: 1.25rem;
-  line-height: 1.35;
-  letter-spacing: -0.025em;
+.costAmount {
+  font-size: 1rem;
+  font-weight: 400;
 }
 
 .costShare {
@@ -640,12 +634,9 @@
   .costPeriod {
     display: grid;
     width: 100%;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     gap: 0;
-  }
-
-  .affectionView {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .costPeriod span {
