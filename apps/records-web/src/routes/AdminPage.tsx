@@ -193,6 +193,11 @@ const EVENT_RESOURCES = [
   { key: "momotalk_continuation", label: "モモトーク生成の再開", hasDeliveryMetrics: true },
   { key: "momotalk_announcement", label: "モモトーク公開通知", hasDeliveryMetrics: true },
   { key: "mobile_push_sweep", label: "Android通知の配送確認", hasDeliveryMetrics: true },
+  {
+    key: "debate_attachment_cleanup",
+    label: "討論で未使用の添付画像を削除",
+    hasDeliveryMetrics: true,
+  },
   { key: "abnormal_stop", label: "異常終了通知", hasDeliveryMetrics: true },
 ] as const;
 
@@ -281,11 +286,13 @@ function formatMetricValue(name: string, value: AdminStatusMetric["value"]): str
     ACTIVE: "稼働中",
     Active: "稼働中",
     AES256: "AES-256",
+    CHECK_IN_PROGRESS: "検査中",
     COMPLETED: "完了",
     CUSTOM_CAPACITY_PROVIDER: "カスタムCapacity Provider",
     Completed: "完了",
     DOCKER_LIST: "Docker manifest list",
     DOCKER_V2: "Docker image",
+    DRIFTED: "差分あり",
     DISABLED: "無効",
     Deployed: "配信済み",
     Disabled: "無効",
@@ -442,9 +449,8 @@ function ServiceDistribution({ sections }: Pick<AdminStatusResponse, "sections">
 function StatusOverview({ data }: { readonly data: AdminStatusResponse }) {
   const { overall, sections } = data;
   const activeAlarms = overall.activeAlarms ?? [];
-  const unknown = sections
-    .filter((s) => s.state === "unknown")
-    .map((s) => SERVICE_PRESENTATION[s.service].name);
+  const unknown = sections.filter((s) => s.state === "unknown");
+  const unknownNames = unknown.map((s) => SERVICE_PRESENTATION[s.service].name).join("、");
   return (
     <section id="admin-overview" aria-labelledby="overview-title">
       <div className={dashboard.overview}>
@@ -505,7 +511,9 @@ function StatusOverview({ data }: { readonly data: AdminStatusResponse }) {
           {data.stale && <span>取得済み情報の有効期限を過ぎています。</span>}
           {overall.partial && (
             <span>
-              {unknown.length ? unknown.join("、") : "一部"}の情報を確認できませんでした。
+              {unknown.some((s) => s.metrics.length > 0 || s.details)
+                ? `${unknownNames}に未確認の項目があります。`
+                : `${unknownNames || "一部"}の情報を確認できませんでした。`}
             </span>
           )}
         </output>
@@ -1676,6 +1684,11 @@ function CloudFormationMetrics({
       aria-label="CloudFormation Stack状態"
       tabIndex={0}
     >
+      {STACK_RESOURCES.some(({ key }) => metrics.get(`${key}_drift`)?.value === "NOT_CHECKED") && (
+        <p className={adminStyles.metricNote}>
+          「未検査」はドリフトの検査結果が記録されていない状態です。「状態を更新」では検査を開始しません。
+        </p>
+      )}
       <table className={`${adminStyles.resourceTable} ${adminStyles.wideTable}`}>
         <thead>
           <tr>

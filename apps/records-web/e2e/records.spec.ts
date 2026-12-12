@@ -647,6 +647,10 @@ const adminStatus = {
         { name: "mobile_push_sweep_expression", value: "rate(1 minute)" },
         { name: "mobile_push_sweep_day_invocations", value: 1440 },
         { name: "mobile_push_sweep_day_failures", value: 0 },
+        { name: "debate_attachment_cleanup_state", value: "ENABLED" },
+        { name: "debate_attachment_cleanup_expression", value: "cron(47 3 * * ? *)" },
+        { name: "debate_attachment_cleanup_day_invocations", value: 1 },
+        { name: "debate_attachment_cleanup_day_failures", value: 0 },
       ],
     },
     {
@@ -3390,6 +3394,9 @@ test("service status page presents localized visual status", async ({ page }, te
   await expect(page.getByRole("row", { name: /^モモトーク生成の再開/ })).toContainText(
     "rate(5 minutes)",
   );
+  await expect(
+    page.getByRole("row", { name: /^討論で未使用の添付画像を削除/ }).getByRole("cell"),
+  ).toHaveText(["有効", "cron(47 3 * * ? *)", "1", "0"]);
   await expect(page.locator("#admin-service-affection")).toHaveCount(0);
   await expect(dynamodbCard.getByRole("region", { name: "親愛度データ" })).toBeVisible();
   await expect(dynamodbCard).toContainText("プロフィール7 人");
@@ -3475,6 +3482,18 @@ test("service status deep links and selected periods survive regrouping on refre
         ...adminStatus,
         overall: { ...adminStatus.overall, partial: true },
         sections: adminStatus.sections.map((section) => {
+          if (section.service === "cloudformation") {
+            return {
+              ...section,
+              state: "unknown",
+              summary: "8スタックの状態を取得しました。うち7件はドリフト未検査です。",
+              metrics: section.metrics.map((metric) =>
+                metric.name.endsWith("_drift") && metric.name !== "stateful_drift"
+                  ? { ...metric, value: "NOT_CHECKED" }
+                  : metric,
+              ),
+            };
+          }
           if (section.service === "sns") {
             return {
               ...section,
@@ -3516,6 +3535,15 @@ test("service status deep links and selected periods survive regrouping on refre
   const attention = page.getByRole("region", { name: /^要確認/ });
   await expect(attention.locator("#admin-service-apigateway")).toContainText("注意");
   await expect(attention.locator("#admin-service-sns")).toContainText("未確認");
+  await expect(attention.locator("#admin-service-cloudformation")).toContainText(
+    "8スタックの状態を取得しました。うち7件はドリフト未検査です。",
+  );
+  await expandServiceDetails(page, ["cloudformation"]);
+  const stacks = page.getByRole("region", { name: "CloudFormation Stack状態" });
+  await expect(stacks.getByRole("cell", { name: "更新完了" })).toHaveCount(8);
+  await expect(stacks.getByRole("cell", { name: "未検査" })).toHaveCount(7);
+  await expect(stacks.getByRole("cell", { name: "一致" })).toHaveCount(1);
+  await expect(stacks).toContainText("「状態を更新」では検査を開始しません。");
   await expect(apiTable).toBeVisible();
   await expect(lambdaTable).toBeVisible();
   await api.press("Space");
