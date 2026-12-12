@@ -78,6 +78,8 @@ describe("RankingsPage", () => {
     expect(within(costs).getByText("¥2")).toBeVisible();
     expect(within(costs).getByText("¥100")).toBeVisible();
     expect(within(costs).getByText("¥22")).toBeVisible();
+    expect(within(costs).getByText("1%未満")).toBeVisible();
+    expect(within(costs).getByText("81%")).toBeVisible();
     for (const category of ["Fargate", "Lambda", "OpenAI", "その他AWS"]) {
       expect(within(costs).getByText(category)).toBeVisible();
     }
@@ -85,7 +87,7 @@ describe("RankingsPage", () => {
     expect(within(costs).getByText(/Route 53は含みません/)).toBeVisible();
     expect(within(costs).getByRole("radio", { name: "直近7日" })).toBeChecked();
     const affection = screen.getByRole("region", { name: "親愛度ランキング" });
-    expect(within(affection).getByText("AFFECTION", { exact: true })).toBeVisible();
+    expect(within(affection).getByRole("heading", { name: "親愛度ランキング" })).toBeVisible();
     expect(within(affection).getByRole("heading", { name: "アロナ" })).toBeVisible();
     expect(within(affection).getByRole("heading", { name: "プラナ" })).toBeVisible();
     expect(within(affection).getByRole("heading", { name: "安倍晋三AI" })).toBeVisible();

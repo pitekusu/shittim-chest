@@ -1,3 +1,4 @@
+import { Theme } from "@radix-ui/themes";
 import { useState } from "react";
 import {
   useInfiniteQuery,
@@ -20,16 +21,16 @@ import type {
   CostPeriod,
   CostsResponse,
   ParticipantAffectionRanking,
-  ParticipantSlot,
   RequesterAffectionRanking,
 } from "../api/types";
 import { Avatar } from "../components/Avatar";
-import { EditorialRankings } from "../components/EditorialRankings";
+import { EditorialRankings, RankingPortrait } from "../components/EditorialRankings";
 import { useAuthenticationRecovery } from "../hooks/useAuthenticationRecovery";
 import { formatCompletedDateTime } from "../lib/dateTime";
-import { personaAvatars } from "../lib/personaAvatars";
 import { routeMotionDelay } from "../lib/routePresentation";
+import { participantPortraits } from "../lib/victoryPortrait";
 import commonStyles from "../styles/common.module.css";
+import editorialStyles from "../styles/editorialRankings.module.css";
 import rankingStyles from "../styles/rankings.module.css";
 import routeStyles from "../styles/routeMotion.module.css";
 
@@ -52,11 +53,6 @@ const COST_CATEGORIES: readonly {
   { key: "otherAws", label: "その他AWS", className: rankingStyles.costOtherAws },
 ];
 
-const AFFECTION_VARIANTS: Readonly<Record<ParticipantSlot, string>> = {
-  "participant-a": "",
-  "participant-b": rankingStyles.affectionPink,
-  "participant-c": rankingStyles.affectionLavender,
-};
 const AFFECTION_HEART_COUNT = 10;
 
 function AffectionRankings({
@@ -82,47 +78,44 @@ function AffectionRankings({
       aria-labelledby="affection-rankings-title"
       aria-busy={view === "participants" && (query.isPending || query.isFetchingNextPage)}
     >
-      <header className={rankingStyles.affectionHeader}>
+      <header className={rankingStyles.sectionHead}>
         <div>
-          <p className={commonStyles.eyebrow} lang="en">
-            AFFECTION
-          </p>
           <h2 id="affection-rankings-title" className={JAPANESE_HEADING_CLASS}>
             親愛度ランキング
           </h2>
+          {view === "participants" && query.data && (
+            <p className={rankingStyles.updatedAt}>
+              最終集計{" "}
+              <time dateTime={query.data.generatedAt}>
+                {formatCompletedDateTime(query.data.generatedAt)}
+              </time>
+            </p>
+          )}
         </div>
-        {view === "participants" && query.data && (
-          <p className={rankingStyles.affectionGeneratedAt}>
-            最終集計:{" "}
-            <time dateTime={query.data.generatedAt}>
-              {formatCompletedDateTime(query.data.generatedAt)}
-            </time>
-          </p>
-        )}
+        <div
+          role="radiogroup"
+          aria-label="親愛度ランキングの表示方法"
+          className={`${rankingStyles.costPeriod} ${rankingStyles.affectionView}`}
+        >
+          {(
+            [
+              ["participants", "人格別"],
+              ["requesters", "依頼者別"],
+            ] as const
+          ).map(([value, label]) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="affection-view"
+                value={value}
+                checked={view === value}
+                onChange={() => setView(value)}
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
       </header>
-      <div
-        role="radiogroup"
-        aria-label="親愛度ランキングの表示方法"
-        className={`${rankingStyles.costPeriod} ${rankingStyles.affectionView}`}
-      >
-        {(
-          [
-            ["participants", "人格別"],
-            ["requesters", "依頼者別"],
-          ] as const
-        ).map(([value, label]) => (
-          <label key={value}>
-            <input
-              type="radio"
-              name="affection-view"
-              value={value}
-              checked={view === value}
-              onChange={() => setView(value)}
-            />
-            <span>{label}</span>
-          </label>
-        ))}
-      </div>
       <div hidden={view !== "participants"}>
         {query.isPending && (
           <p className={rankingStyles.affectionStatus} aria-live="polite">
@@ -311,18 +304,15 @@ function RequesterAffectionRankings({ active }: { readonly active: boolean }) {
       )}
       {page && (
         <>
-          <p className={rankingStyles.affectionGeneratedAt}>
-            最終集計:{" "}
-            <time dateTime={page.generatedAt}>{formatCompletedDateTime(page.generatedAt)}</time>
-          </p>
-          <button
-            className={commonStyles.secondaryButton}
-            type="button"
-            disabled={query.isFetching}
-            onClick={() => void restart()}
-          >
-            最新の集計に更新
-          </button>
+          <div className={rankingStyles.requesterRefresh}>
+            <p className={rankingStyles.updatedAt}>
+              最終集計{" "}
+              <time dateTime={page.generatedAt}>{formatCompletedDateTime(page.generatedAt)}</time>
+            </p>
+            <button type="button" disabled={query.isFetching} onClick={() => void restart()}>
+              最新の集計に更新
+            </button>
+          </div>
           {page.requesters.length === 0 ? (
             <p className={rankingStyles.affectionEmpty}>まだ集計対象がありません。</p>
           ) : (
@@ -381,7 +371,11 @@ function RequesterAffectionCard({
   return (
     <section className={rankingStyles.affectionRankingCard} aria-label={requester.displayName}>
       <header>
-        <Avatar avatar={requester.avatar} />
+        <RankingPortrait
+          avatar={requester.avatar}
+          name={requester.displayName}
+          className={rankingStyles.requesterAvatar}
+        />
         <h3>{requester.displayName}</h3>
       </header>
       <ol className={rankingStyles.affectionRankingList}>
@@ -391,25 +385,22 @@ function RequesterAffectionCard({
             <li
               key={participant.participant}
               value={rank}
-              className={AFFECTION_VARIANTS[participant.participant]}
+              data-persona={participantPortraits[participant.participant].fallbackVariant}
             >
-              <span className={rankingStyles.affectionRank}>
-                <span aria-hidden="true">{rank}</span>
-                <span className={commonStyles.visuallyHidden}>{rank}位</span>
-              </span>
+              <span className={rankingStyles.affectionRank}>{rank}位</span>
               <Avatar
                 avatar={{
-                  ...personaAvatars[participant.participant],
+                  ...participantPortraits[participant.participant],
                   alt: `${participant.displayName}のアイコン`,
                 }}
               />
               <span className={rankingStyles.affectionName}>{participant.displayName}</span>
-              <AffectionScore score={participant.score} resetCount={participant.resetCount} />
-              <AffectionHearts
+              <AffectionScore
                 participantName={participant.displayName}
                 requesterName={requester.displayName}
                 score={participant.score}
                 maxScore={maxScore}
+                resetCount={participant.resetCount}
               />
             </li>
           );
@@ -422,26 +413,43 @@ function RequesterAffectionCard({
 function AffectionScore({
   score,
   resetCount = 0,
+  participantName,
+  requesterName,
+  maxScore,
 }: {
   readonly score: number;
   readonly resetCount?: number;
+  readonly participantName: string;
+  readonly requesterName: string;
+  readonly maxScore: number;
 }) {
   return (
-    <span className={rankingStyles.affectionMeta}>
-      {resetCount > 0 && (
-        <span className={rankingStyles.memorialCrown}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m3 7 5 4 4-7 4 7 5-4-2 11H5Z" />
-            <path d="M6 21h12" />
-          </svg>
-          <span aria-hidden="true">×{resetCount}</span>
-          <span className={commonStyles.visuallyHidden}>
-            メモリアルロビーのリセット {resetCount}回
+    <>
+      <div className={rankingStyles.affectionMeta}>
+        <AffectionHearts
+          participantName={participantName}
+          requesterName={requesterName}
+          score={score}
+          maxScore={maxScore}
+        />
+        {resetCount > 0 && (
+          <span className={rankingStyles.memorialCrown}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m3 7 5 4 4-7 4 7 5-4-2 11H5Z" />
+              <path d="M6 21h12" />
+            </svg>
+            <span aria-hidden="true">×{resetCount}</span>
+            <span className={commonStyles.visuallyHidden}>
+              メモリアルロビーのリセット {resetCount}回
+            </span>
           </span>
-        </span>
-      )}
-      <strong className={rankingStyles.affectionScore}>{score}</strong>
-    </span>
+        )}
+      </div>
+      <span className={rankingStyles.affectionScore}>
+        <strong>{score}</strong>
+        <small> 点</small>
+      </span>
+    </>
   );
 }
 
@@ -460,17 +468,19 @@ function AffectionRankingCard({
     : ranking.entries.filter((entry) => entry.rank <= 3);
   return (
     <section
-      className={`${rankingStyles.affectionRankingCard} ${AFFECTION_VARIANTS[ranking.participant]}`}
+      className={rankingStyles.affectionRankingCard}
+      data-persona={participantPortraits[ranking.participant].fallbackVariant}
       aria-labelledby={titleId}
+      style={{ gridRowEnd: `span ${1 + Math.max(1, visibleEntries.length)}` }}
     >
-      <header>
+      <header className={`${rankingStyles.personaHeader} ${editorialStyles.halftone}`}>
+        <h3 id={titleId}>{ranking.displayName}</h3>
         <Avatar
           avatar={{
-            ...personaAvatars[ranking.participant],
+            ...participantPortraits[ranking.participant],
             alt: `${ranking.displayName}のアイコン`,
           }}
         />
-        <h3 id={titleId}>{ranking.displayName}</h3>
       </header>
       {visibleEntries.length === 0 ? (
         <p className={rankingStyles.affectionEmpty}>まだ集計対象がありません。</p>
@@ -478,18 +488,19 @@ function AffectionRankingCard({
         <ol className={rankingStyles.affectionRankingList}>
           {visibleEntries.map((entry, index) => (
             <li key={`${entry.rank}-${entry.displayName}-${index}`} value={entry.rank}>
-              <span className={rankingStyles.affectionRank}>
-                <span aria-hidden="true">{entry.rank}</span>
-                <span className={commonStyles.visuallyHidden}>{entry.rank}位</span>
-              </span>
-              <Avatar avatar={entry.avatar} />
+              <span className={rankingStyles.affectionRank}>{entry.rank}位</span>
+              <RankingPortrait
+                avatar={entry.avatar}
+                name={entry.displayName}
+                className={rankingStyles.requesterAvatar}
+              />
               <span className={rankingStyles.affectionName}>{entry.displayName}</span>
-              <AffectionScore score={entry.score} resetCount={entry.resetCount} />
-              <AffectionHearts
+              <AffectionScore
                 participantName={ranking.displayName}
                 requesterName={entry.displayName}
                 score={entry.score}
                 maxScore={maxScore}
+                resetCount={entry.resetCount}
               />
             </li>
           ))}
@@ -555,8 +566,12 @@ function CostDashboard({
   const values = costs.data?.breakdown;
   const openaiCredit = costs.data?.openaiSubscriptionCredit;
   const nextOpenaiCredit = costs.data?.openaiNextSubscriptionCredit;
-  const numericTotal = costs.data === undefined ? 0 : Number(costs.data.total);
-  const graphTotal = Number.isFinite(numericTotal) && numericTotal > 0 ? numericTotal : 0;
+  const total = Number(costs.data?.total);
+  const breakdown = COST_CATEGORIES.map((category) => {
+    const amount = Number(values?.[category.key]);
+    const share = total > 0 && amount > 0 ? (amount / total) * 100 : 0;
+    return { ...category, share };
+  });
 
   return (
     <section
@@ -566,14 +581,17 @@ function CostDashboard({
       aria-labelledby="cost-dashboard-title"
       aria-busy={costs.isPending}
     >
-      <header className={rankingStyles.costHeader}>
+      <header className={rankingStyles.sectionHead}>
         <div>
-          <p className={commonStyles.eyebrow} lang="en">
-            ESTIMATED COSTS
-          </p>
-          <h2 id="cost-dashboard-title" className={JAPANESE_HEADING_CLASS}>
-            概算費用
-          </h2>
+          <h2 id="cost-dashboard-title">概算費用</h2>
+          {costs.data?.updatedAt && (
+            <p className={rankingStyles.updatedAt}>
+              最終更新{" "}
+              <time dateTime={costs.data.updatedAt}>
+                {formatCompletedDateTime(costs.data.updatedAt)}
+              </time>
+            </p>
+          )}
         </div>
         <fieldset className={rankingStyles.costPeriod}>
           <legend className={commonStyles.visuallyHidden}>費用の集計期間</legend>
@@ -619,68 +637,58 @@ function CostDashboard({
       {costs.data && costs.data.status !== "unavailable" && values && (
         <div className={rankingStyles.costContent}>
           <div className={rankingStyles.costSummary}>
-            <span>概算合計</span>
+            <div className={rankingStyles.totalLabel}>
+              概算合計
+              {costs.data.status === "partial" && <em>一部集計中</em>}
+            </div>
             <strong>{formatJpy(costs.data.total)}</strong>
             <small>
               {formatCalendarDate(costs.data.startDate)}〜{formatCalendarDate(costs.data.endDate)}
               （日本時間）
             </small>
-            {costs.data.status === "partial" && <em>一部集計中</em>}
-          </div>
-          <div className={rankingStyles.costStack} aria-hidden="true">
-            {COST_CATEGORIES.map(({ key, label, className }) => {
-              const numericValue = Number(values[key]);
-              const share =
-                graphTotal > 0 && Number.isFinite(numericValue) && numericValue > 0
-                  ? (numericValue / graphTotal) * 100
-                  : 0;
-              return (
-                <span
-                  className={[rankingStyles.costStackPart, className].join(" ")}
-                  style={{ inlineSize: String(share) + "%" }}
-                  title={label + ": " + formatJpy(values[key])}
-                  key={key}
-                />
-              );
-            })}
+            <div className={rankingStyles.costStack} aria-hidden="true">
+              {breakdown.map(
+                ({ key, label, className, share }) =>
+                  share > 0 && (
+                    <span
+                      className={[rankingStyles.costStackPart, className].join(" ")}
+                      style={{ inlineSize: String(share) + "%" }}
+                      title={label + ": " + formatJpy(values[key])}
+                      key={key}
+                    />
+                  ),
+              )}
+            </div>
           </div>
           <ul className={rankingStyles.costList}>
-            {COST_CATEGORIES.map(({ key, label, className }) => (
+            {breakdown.map(({ key, label, className, share }) => (
               <li key={key}>
                 <span
                   className={[rankingStyles.costSwatch, className].join(" ")}
                   aria-hidden="true"
                 />
-                <span>
-                  {label}
-                  {key === "openai" && openaiCredit && /[1-9]/u.test(openaiCredit) && (
-                    <small>（ChatGPT特典で約{formatJpy(openaiCredit)}を充当）</small>
-                  )}
+                <span>{label}</span>
+                <span className={rankingStyles.costShare}>
+                  {share > 0 && share < 1 ? "1%未満" : `${Math.round(share)}%`}
                 </span>
                 <strong>{formatJpy(values[key])}</strong>
+                {key === "openai" && openaiCredit && /[1-9]/u.test(openaiCredit) && (
+                  <small>（ChatGPT特典で約{formatJpy(openaiCredit)}を充当）</small>
+                )}
               </li>
             ))}
           </ul>
           <footer className={[JAPANESE_PROSE_CLASS, rankingStyles.costNotes].join(" ")}>
-            <p>
-              概算・日本時間。Frankfurter v2の日次参照rateでUSD原価を円換算しています。
-              共有固定費のRoute 53は含みません。
-              {nextOpenaiCredit && (
-                <>
-                  <br />
-                  次回のChatGPT特典付与予定は{formatCalendarDate(nextOpenaiCredit.date)}（$
-                  {nextOpenaiCredit.amountUsd}）です。
-                </>
-              )}
-            </p>
-            {costs.data.updatedAt && (
+            {nextOpenaiCredit && (
               <p>
-                最終更新:{" "}
-                <time dateTime={costs.data.updatedAt}>
-                  {formatCompletedDateTime(costs.data.updatedAt)}
-                </time>
+                次回のChatGPT特典付与予定は{formatCalendarDate(nextOpenaiCredit.date)}（$
+                {nextOpenaiCredit.amountUsd}）です。
               </p>
             )}
+            <p>
+              米ドル建ての費用はFrankfurter v2の日次レートで円換算しています。共有固定費のRoute
+              53は含みません。
+            </p>
           </footer>
         </div>
       )}
@@ -724,12 +732,17 @@ export default function RankingsPage() {
   useAuthenticationRecovery(costs.error);
 
   return (
-    <>
+    <Theme
+      className={editorialStyles.editorial}
+      hasBackground={false}
+      grayColor="slate"
+      accentColor="gray"
+    >
       <EditorialRankings query={rankings} />
       <div className={rankingStyles.rankingsGrid}>
         <AffectionRankings query={affectionRankings} />
         <CostDashboard costs={costs} period={period} onPeriodChange={setPeriod} />
       </div>
-    </>
+    </Theme>
   );
 }
