@@ -1665,12 +1665,12 @@ test("shows applied and upcoming ChatGPT credits in the selected period's costs"
     const params = new URL(route.request().url()).searchParams;
     const period = params.get("period");
     expect(params.get("contract")).toBe("subscription-credits-v1");
-    if (period === "today") {
+    if (period === "month") {
       return route.fulfill({
         json: {
           ...costs,
           period,
-          startDate: costs.endDate,
+          startDate: "2026-08-01",
           total: "88.456789",
           breakdown: { ...costs.breakdown, openai: "65.000000" },
           openaiSubscriptionCredit: "35.000001",
@@ -1687,8 +1687,10 @@ test("shows applied and upcoming ChatGPT credits in the selected period's costs"
   await expect(openaiRow.getByText("¥100")).toBeVisible();
   await expect(dashboard.getByText(/ChatGPT特典/)).toHaveCount(0);
 
-  await dashboard.getByText("今日", { exact: true }).click();
-  await expect(dashboard.getByRole("radio", { name: "今日" })).toBeChecked();
+  await expect(dashboard.getByRole("radio")).toHaveCount(3);
+  await expect(dashboard.getByRole("radio", { name: "直近7日" })).toBeChecked();
+  await dashboard.getByText("今月", { exact: true }).click();
+  await expect(dashboard.getByRole("radio", { name: "今月" })).toBeChecked();
 
   await expect(openaiRow.getByText("¥65")).toBeVisible();
   await expect(openaiRow.getByText("（ChatGPT特典で約¥36を充当）")).toBeVisible();

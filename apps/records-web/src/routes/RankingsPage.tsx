@@ -37,7 +37,6 @@ import routeStyles from "../styles/routeMotion.module.css";
 const JAPANESE_HEADING_CLASS = `${commonStyles.japaneseText} ${commonStyles.japaneseHeading}`;
 const JAPANESE_PROSE_CLASS = `${commonStyles.japaneseText} ${commonStyles.japaneseProse}`;
 const COST_PERIODS: readonly { value: CostPeriod; label: string }[] = [
-  { value: "today", label: "今日" },
   { value: "week", label: "直近7日" },
   { value: "month", label: "今月" },
   { value: "all", label: "全期間" },
@@ -95,7 +94,7 @@ function AffectionRankings({
         <div
           role="radiogroup"
           aria-label="親愛度ランキングの表示方法"
-          className={`${rankingStyles.costPeriod} ${rankingStyles.affectionView}`}
+          className={rankingStyles.costPeriod}
         >
           {(
             [
@@ -640,8 +639,8 @@ function CostDashboard({
             <div className={rankingStyles.totalLabel}>
               概算合計
               {costs.data.status === "partial" && <em>一部集計中</em>}
+              <strong>{formatJpy(costs.data.total)}</strong>
             </div>
-            <strong>{formatJpy(costs.data.total)}</strong>
             <small>
               {formatCalendarDate(costs.data.startDate)}〜{formatCalendarDate(costs.data.endDate)}
               （日本時間）
@@ -671,7 +670,7 @@ function CostDashboard({
                 <span className={rankingStyles.costShare}>
                   {share > 0 && share < 1 ? "1%未満" : `${Math.round(share)}%`}
                 </span>
-                <strong>{formatJpy(values[key])}</strong>
+                <span className={rankingStyles.costAmount}>{formatJpy(values[key])}</span>
                 {key === "openai" && openaiCredit && /[1-9]/u.test(openaiCredit) && (
                   <small>（ChatGPT特典で約{formatJpy(openaiCredit)}を充当）</small>
                 )}
