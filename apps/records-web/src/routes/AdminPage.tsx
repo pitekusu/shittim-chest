@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 
 import { getAdminStatus, refreshAdminStatus } from "../api/adminStatus";
 import { RecordsApiError } from "../api/http";
@@ -12,6 +13,13 @@ import type {
 import { useAuthenticationRecovery } from "../hooks/useAuthenticationRecovery";
 import { AdminPanelState as PanelState } from "../components/AdminPanelState";
 import { formatCompletedDateTime } from "../lib/dateTime";
+import {
+  dailyFailures,
+  queueCountKeys,
+  serviceSummary,
+  SQS_QUEUES,
+} from "../lib/adminStatusSummary";
+import dashboard from "../styles/statusDashboard.module.css";
 import adminStyles from "../styles/admin.module.css";
 import commonStyles from "../styles/common.module.css";
 import routeStyles from "../styles/routeMotion.module.css";
@@ -65,10 +73,6 @@ const SERVICE_ORDER: readonly AdminService[] = [
   "cost_governance",
   "external",
 ];
-
-const SERVICE_ORDER_INDEX = new Map(
-  SERVICE_ORDER.map((service, index) => [service, index] as const),
-);
 
 const ALARM_LABELS: Readonly<Record<AdminAlarmCode, string>> = {
   "bot-not-ready": "Discord Botの準備未完了",
@@ -134,48 +138,6 @@ const STUDENT_GACHA_ASSETS = [
   { name: "student_gacha_reference_a_present", label: "参照肖像A" },
   { name: "student_gacha_reference_b_present", label: "参照肖像B" },
   { name: "student_gacha_reference_c_present", label: "参照肖像C" },
-] as const;
-
-const SQS_QUEUES = [
-  {
-    prefix: "illustration_",
-    label: "勝者イラスト",
-    dlq: false,
-    waiting: "illustration_visible_messages",
-  },
-  { prefix: "memorial_", label: "メモリアル", dlq: false, waiting: "memorial_queued_messages" },
-  { prefix: "momotalk_", label: "モモトーク", dlq: false, waiting: "momotalk_visible_messages" },
-  {
-    prefix: "mobile_push_",
-    label: "Android通知",
-    dlq: false,
-    waiting: "mobile_push_visible_messages",
-  },
-  { prefix: "", label: "記録・親愛度投影", dlq: true, waiting: "visible_messages" },
-  {
-    prefix: "illustration_dlq_",
-    label: "勝者イラスト",
-    dlq: true,
-    waiting: "illustration_dlq_visible_messages",
-  },
-  {
-    prefix: "memorial_dlq_",
-    label: "メモリアル",
-    dlq: true,
-    waiting: "memorial_dlq_visible_messages",
-  },
-  {
-    prefix: "momotalk_dlq_",
-    label: "モモトーク",
-    dlq: true,
-    waiting: "momotalk_dlq_visible_messages",
-  },
-  {
-    prefix: "mobile_push_dlq_",
-    label: "Android通知",
-    dlq: true,
-    waiting: "mobile_push_dlq_visible_messages",
-  },
 ] as const;
 
 const DYNAMODB_RESOURCES = [
@@ -268,13 +230,6 @@ function newIdempotencyKey(): string {
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof RecordsApiError ? error.message : fallback;
-}
-
-function healthTone(state: AdminHealthState): "normal" | "warning" | "critical" | "unknown" {
-  if (state === "healthy") return "normal";
-  if (state === "critical") return "critical";
-  if (state === "unknown") return "unknown";
-  return "warning";
 }
 
 function formatMetricValue(name: string, value: AdminStatusMetric["value"]): string {
@@ -397,373 +352,162 @@ function metricDays(metrics: ReadonlyMap<string, AdminStatusMetric>, name: strin
   return typeof value === "number" ? `${value.toLocaleString("ja-JP")}日` : "未取得";
 }
 
-function ServiceIcon({ service }: { readonly service: AdminService }): React.JSX.Element {
-  const common = {
-    className: adminStyles.serviceIconSvg,
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1.7,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-    "aria-hidden": true,
-  };
-  if (service === "ecs") {
-    return (
-      <svg {...common}>
-        <path d="m12 3 7.5 4.2v8.6L12 20l-7.5-4.2V7.2L12 3Z" />
-        <path d="m4.8 7.4 7.2 4.1 7.2-4.1M12 11.5V20" />
-      </svg>
-    );
-  }
-  if (service === "ecr") {
-    return (
-      <svg {...common}>
-        <path d="M5 6.5h14v11H5zM8 3.5h8v3H8z" />
-        <path d="M8 10h8M8 14h5" />
-      </svg>
-    );
-  }
-  if (service === "inspector") {
-    return (
-      <svg {...common}>
-        <path d="M12 3.2 19 6v5.1c0 4.4-2.8 7.7-7 9.7-4.2-2-7-5.3-7-9.7V6l7-2.8Z" />
-        <path d="m8.8 12 2 2 4.5-4.5" />
-      </svg>
-    );
-  }
-  if (service === "s3") {
-    return (
-      <svg {...common}>
-        <ellipse cx="12" cy="5.5" rx="6.5" ry="2.5" />
-        <path d="M5.5 5.5v6c0 1.4 2.9 2.5 6.5 2.5s6.5-1.1 6.5-2.5v-6M5.5 11.5v6c0 1.4 2.9 2.5 6.5 2.5s6.5-1.1 6.5-2.5v-6" />
-      </svg>
-    );
-  }
-  if (service === "dynamodb") {
-    return (
-      <svg {...common}>
-        <path d="M4 4h16v16H4zM4 9.3h16M4 14.7h16M9.3 4v16" />
-      </svg>
-    );
-  }
-  if (service === "lambda") {
-    return (
-      <svg {...common}>
-        <path d="M7 4h4l7 16h-4l-2.2-5H8.5L6 20H2l7-14" />
-      </svg>
-    );
-  }
-  if (service === "cloudfront") {
-    return (
-      <svg {...common}>
-        <circle cx="12" cy="12" r="8.5" />
-        <path d="M3.8 12h16.4M12 3.5c2.3 2.4 3.5 5.2 3.5 8.5S14.3 18.1 12 20.5C9.7 18.1 8.5 15.3 8.5 12S9.7 5.9 12 3.5Z" />
-      </svg>
-    );
-  }
-  if (service === "apigateway") {
-    return (
-      <svg {...common}>
-        <path d="M5 5h5v5H5zM14 14h5v5h-5z" />
-        <path d="M10 7.5h4a3 3 0 0 1 3 3V14M14 16.5h-4a3 3 0 0 1-3-3V10" />
-      </svg>
-    );
-  }
-  if (service === "eventbridge") {
-    return (
-      <svg {...common}>
-        <circle cx="6" cy="12" r="2.2" />
-        <circle cx="18" cy="6" r="2.2" />
-        <circle cx="18" cy="18" r="2.2" />
-        <path d="m8 11 7.8-4M8 13l7.8 4" />
-      </svg>
-    );
-  }
-  if (service === "cloudformation") {
-    return (
-      <svg {...common}>
-        <path d="m12 3 7 4v10l-7 4-7-4V7l7-4Z" />
-        <path d="m5 7 7 4 7-4M12 11v10M8.5 5l7 4" />
-      </svg>
-    );
-  }
-  if (service === "sns") {
-    return (
-      <svg {...common}>
-        <path d="M7 9a5 5 0 0 1 10 0c0 5 2 5 2 7H5c0-2 2-2 2-7Z" />
-        <path d="M10 19h4M3 7c0-2 1-3 2-4M21 7c0-2-1-3-2-4" />
-      </svg>
-    );
-  }
-  if (service === "ssm") {
-    return (
-      <svg {...common}>
-        <path d="M4 5h16v14H4zM8 9h8M8 13h5" />
-        <circle cx="17" cy="15.5" r="1.5" />
-      </svg>
-    );
-  }
-  if (service === "cost_governance") {
-    return (
-      <svg {...common}>
-        <circle cx="12" cy="12" r="8.5" />
-        <path d="M15.5 8.5c-.7-.8-1.8-1.2-3.1-1.2-1.8 0-3.2.9-3.2 2.2 0 3.5 6.2 1.2 6.2 4.8 0 1.4-1.4 2.4-3.4 2.4-1.5 0-2.8-.5-3.6-1.4M12 5.5v13" />
-      </svg>
-    );
-  }
-  if (service === "signer") {
-    return (
-      <svg {...common}>
-        <path d="M12 3.5 18.5 6v5c0 4.2-2.5 7.3-6.5 9.5-4-2.2-6.5-5.3-6.5-9.5V6L12 3.5Z" />
-        <path d="m8.7 12.2 2.1 2.1 4.6-4.6" />
-      </svg>
-    );
-  }
-  if (service === "external") {
-    return (
-      <svg {...common}>
-        <circle cx="12" cy="12" r="8.5" />
-        <path d="M3.5 12h17M12 3.5c2.1 2.3 3.2 5.1 3.2 8.5S14.1 18.2 12 20.5M16 8h4V4" />
-      </svg>
-    );
-  }
-  return (
-    <svg {...common}>
-      <path d="M4 7h11M4 12h16M9 17h11" />
-      <path d="m12 4 3 3-3 3M12 14l-3 3 3 3" />
-    </svg>
-  );
-}
-
-function SystemSignalIcon(): React.JSX.Element {
-  return (
-    <svg
-      className={adminStyles.systemSignalSvg}
-      viewBox="0 0 64 64"
-      fill="none"
-      stroke="currentColor"
-      aria-hidden="true"
-    >
-      <circle cx="32" cy="32" r="23" strokeWidth="1.4" />
-      <circle cx="32" cy="32" r="15" strokeWidth="1" opacity=".5" />
-      <path d="M11 32h11l4-8 8 17 5-10h14" strokeWidth="2.2" strokeLinecap="round" />
-      <path d="m50 12 2 4 4 2-4 2-2 4-2-4-4-2 4-2 2-4Z" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-function StatusLoadingState(): React.JSX.Element {
-  const stages = ["実行基盤", "データ", "配信", "運用"] as const;
+function StatusLoadingState() {
   return (
     <div className={adminStyles.statusLoading} aria-busy="true">
-      <output className={commonStyles.visuallyHidden}>
-        AWSの状態を読み込んでいます。16サービスを並列で確認しています。
-      </output>
-      <div className={adminStyles.statusLoadingVisual} aria-hidden="true">
-        <span className={adminStyles.statusLoadingOrbit}>
+      <output className={adminStyles.statusLoadingContent}>
+        <strong>AWSの状態を読み込んでいます</strong>
+        <span>{SERVICE_ORDER.length}サービスを並列で確認しています。</span>
+        <span className={adminStyles.statusLoadingTrack} aria-hidden="true">
           <span />
         </span>
-        <span className={adminStyles.statusLoadingDiamond} />
-      </div>
-      <div className={adminStyles.statusLoadingContent}>
-        <strong>AWSの状態を読み込んでいます</strong>
-        <span>16サービスを並列で確認しています。完了すると自動的に表示が切り替わります。</span>
-        <div className={adminStyles.statusLoadingTrack} aria-hidden="true">
-          <span />
-        </div>
-        <ol className={adminStyles.statusLoadingStages} aria-hidden="true">
-          {stages.map((stage) => (
-            <li key={stage}>
-              <span />
-              {stage}
-            </li>
-          ))}
-        </ol>
-      </div>
+      </output>
     </div>
   );
 }
 
-function StateBadge({ state }: { readonly state: AdminHealthState }): React.JSX.Element {
+const STATES = ["critical", "warning", "unknown", "healthy"] as const;
+
+function StateIcon({ state }: { readonly state: AdminHealthState }) {
   return (
-    <span className={adminStyles.stateBadge} data-tone={healthTone(state)}>
-      <span className={adminStyles.stateDot} aria-hidden="true" />
-      {HEALTH_LABELS[state]}
-    </span>
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {state === "healthy" && <path d="m4 12 5 5 11-11" />}
+      {state === "unknown" && (
+        <>
+          <circle cx="12" cy="12" r="9.5" />
+          <path d="M9 9a3 3 0 1 1 4 2.83c-1 .36-1 1-1 1.67M12 17h.01" />
+        </>
+      )}
+      {state === "warning" && (
+        <path d="M10.3 4a2 2 0 0 1 3.4 0L22 18a2 2 0 0 1-1.7 3H3.7A2 2 0 0 1 2 18Z M12 9v4.5M12 17h.01" />
+      )}
+      {state === "critical" && (
+        <path
+          fill="currentColor"
+          fillRule="evenodd"
+          stroke="none"
+          d="M12 0 24 12 12 24 0 12Z M10.9 6.5h2.2v7h-2.2z M10.9 15.5h2.2v2.2h-2.2z"
+        />
+      )}
+    </svg>
   );
 }
 
-function OverviewPanel({
-  csrfToken,
-  status,
-}: {
-  readonly csrfToken: string;
-  readonly status: UseQueryResult<AdminStatusResponse>;
-}): React.JSX.Element {
-  const client = useQueryClient();
-  const refresh = useMutation({
-    mutationFn: () => refreshAdminStatus(csrfToken, newIdempotencyKey()),
-    onSuccess: (response) => client.setQueryData(["admin", "status"], response),
-  });
-  useAuthenticationRecovery(refresh.error);
-  const data = status.data;
-  const state = data?.overall.state ?? "unknown";
-  const activeAlarms = data?.overall.activeAlarms ?? [];
-  const alarmCount = (data?.overall.criticalAlarms ?? 0) + (data?.overall.warningAlarms ?? 0);
+// Each service occupies one segment of the archive mark. The legend provides the text equivalent.
+function ServiceDistribution({ sections }: Pick<AdminStatusResponse, "sections">) {
+  const total = sections.length;
+  const groups = Object.groupBy(sections, (section) => section.state);
   return (
-    <section
-      className={`${adminStyles.adminPanel} ${adminStyles.overviewPanel}`}
-      id="admin-overview"
-      aria-labelledby="overview-title"
-    >
-      <header className={adminStyles.panelHeader}>
-        <div>
-          <p className={adminStyles.panelEyebrow} lang="en">
-            OVERVIEW
-          </p>
-          <h2 id="overview-title">現在の状態</h2>
-        </div>
-        <div className={adminStyles.panelActions}>
-          <button
-            className={`${commonStyles.secondaryButton} ${adminStyles.refreshButton}`}
-            type="button"
-            disabled={refresh.isPending || status.isFetching}
-            data-busy={refresh.isPending || undefined}
-            onClick={() => refresh.mutate()}
-          >
-            <svg
-              aria-hidden="true"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
+    <>
+      <div className={dashboard.chart}>
+        <svg aria-hidden="true" viewBox="0 0 120 120" fill="none">
+          <path d="M60 13 107 60 60 107 13 60Z" stroke="currentColor" />
+          {sections.map(({ service, state }, index) => (
+            <path
+              key={service}
+              data-state={state}
+              d="M60 5 115 60 60 115 5 60Z"
+              pathLength={total}
               stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7" />
-            </svg>
-            {refresh.isPending ? "更新しています" : "状態を更新"}
-          </button>
-        </div>
-      </header>
-      <div className={adminStyles.overviewBody}>
-        <div className={adminStyles.systemSignal} data-tone={healthTone(state)}>
-          <span className={adminStyles.systemSignalIcon}>
-            <SystemSignalIcon />
-          </span>
-          <div>
-            <span className={adminStyles.systemSignalLabel}>システム全体</span>
-            <StateBadge state={state} />
-          </div>
-        </div>
-        <dl className={adminStyles.overviewStats}>
-          <div className={adminStyles.overviewStat} data-tone="warning">
-            <dt>
-              <span className={adminStyles.overviewStatIcon} aria-hidden="true">
-                !
-              </span>
-              警告アラーム
-            </dt>
-            <dd>{data?.overall.warningAlarms ?? "—"}</dd>
-          </div>
-          <div className={adminStyles.overviewStat} data-tone="critical">
-            <dt>
-              <span className={adminStyles.overviewStatIcon} aria-hidden="true">
-                ×
-              </span>
-              重大アラーム
-            </dt>
-            <dd>{data?.overall.criticalAlarms ?? "—"}</dd>
-          </div>
-          <div className={adminStyles.overviewStat} data-tone="time">
-            <dt>
-              <span className={adminStyles.overviewStatIcon} aria-hidden="true">
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                >
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M12 6v6l4 2" />
-                </svg>
-              </span>
-              情報の鮮度
-            </dt>
-            <dd className={adminStyles.overviewFreshness}>
-              <span>
-                {data
-                  ? data.stale
-                    ? "期限超過"
-                    : data.overall.partial
-                      ? "一部未確認"
-                      : "最新"
-                  : "未確認"}
-              </span>
-              {data && (
-                <time dateTime={data.generatedAt}>
-                  {formatCompletedDateTime(data.generatedAt)} 取得
-                </time>
-              )}
-            </dd>
-          </div>
-        </dl>
+              strokeWidth="6"
+              strokeDasharray={`0.88 ${total - 0.88}`}
+              strokeDashoffset={-index - 0.06}
+            />
+          ))}
+        </svg>
+        <span className={dashboard.compactLabel}>総数</span>
+        <b>{total}</b>
+        <span className={dashboard.fullLabel}>サービス</span>
       </div>
-      {refresh.isPending && data && (
-        <output className={adminStyles.refreshProgress}>
-          <span aria-hidden="true" />
-          最新のAWS状態を確認しています。
-        </output>
-      )}
-      {refresh.isError && (
-        <PanelState
-          title="状態を更新できませんでした"
-          message={errorMessage(refresh.error, "直前に取得した状態を表示しています。")}
-        />
-      )}
-      {data && (data.stale || data.overall.partial) && (
-        <output className={adminStyles.statusNotice}>
-          {data.stale
-            ? "取得済み情報の有効期限を過ぎています。"
-            : "一部のサービスを確認できませんでした。取得できた状態だけを表示しています。"}
-        </output>
-      )}
-      {activeAlarms.length > 0 && (
-        <section className={adminStyles.activeAlarms} aria-labelledby="active-alarms-title">
-          <header>
-            <div>
-              <span className={adminStyles.activeAlarmPulse} aria-hidden="true" />
-              <h3 id="active-alarms-title">発生中のアラーム</h3>
-            </div>
-            <span>{activeAlarms.length}件の原因を確認</span>
-          </header>
-          <ul>
-            {activeAlarms.map((alarm) => {
-              const service = SERVICE_PRESENTATION[alarm.service];
+      <dl className={dashboard.legend}>
+        {STATES.map((state) => (
+          <div key={state} data-state={state}>
+            <dt>{HEALTH_LABELS[state]}</dt>
+            <dd>{groups[state]?.length ?? 0}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}
+
+function StatusOverview({ data }: { readonly data: AdminStatusResponse }) {
+  const { overall, sections } = data;
+  const activeAlarms = overall.activeAlarms ?? [];
+  const unknown = sections
+    .filter((s) => s.state === "unknown")
+    .map((s) => SERVICE_PRESENTATION[s.service].name);
+  return (
+    <section id="admin-overview" aria-labelledby="overview-title">
+      <div className={dashboard.overview}>
+        <div className={dashboard.signal}>
+          <h2 id="overview-title">システム全体</h2>
+          <strong data-state={overall.state}>{HEALTH_LABELS[overall.state]}</strong>
+        </div>
+        <ServiceDistribution sections={sections} />
+        <div className={dashboard.alarmGroup}>
+          <dl className={dashboard.alarmCounts}>
+            {(["critical", "warning"] as const).map((severity) => {
+              const count =
+                severity === "critical" ? overall.criticalAlarms : overall.warningAlarms;
               return (
-                <li key={`${alarm.severity}-${alarm.code}`} data-severity={alarm.severity}>
-                  <a href={`#admin-service-${alarm.service}`}>
-                    <span className={adminStyles.activeAlarmSeverity}>
-                      {alarm.severity === "critical" ? "重大" : "警告"}
-                    </span>
-                    <strong>{ALARM_LABELS[alarm.code]}</strong>
-                    <span>{service.name}を確認 →</span>
-                  </a>
-                </li>
+                <div key={severity} data-state={count > 0 ? severity : undefined}>
+                  <dt>{severity === "critical" ? "重大" : "警告"}アラーム</dt>
+                  <dd>{count}</dd>
+                </div>
               );
             })}
-          </ul>
-        </section>
-      )}
-      {alarmCount > 0 && activeAlarms.length === 0 && (
-        <output className={adminStyles.alarmDetailsPending}>
-          アラームの対象サービスを確認しています。
+          </dl>
+          {activeAlarms.length > 0 && (
+            <ul className={dashboard.alarms} aria-label="発生中のアラーム">
+              {activeAlarms.map((alarm) => (
+                <li key={alarm.code} data-state={alarm.severity}>
+                  <Link to={`#admin-service-${alarm.service}`}>
+                    <StateIcon state={alarm.severity} />
+                    <span className={commonStyles.visuallyHidden}>
+                      {alarm.severity === "critical" ? "重大" : "警告"}　
+                    </span>
+                    <span className={commonStyles.japaneseText}>{ALARM_LABELS[alarm.code]}</span>
+                    <span className={commonStyles.visuallyHidden}>
+                      {SERVICE_PRESENTATION[alarm.service].name}を確認
+                    </span>
+                    <svg
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M3 12h18m-7-7 7 7-7 7" />
+                    </svg>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {overall.criticalAlarms + overall.warningAlarms > 0 && activeAlarms.length === 0 && (
+            <output className={dashboard.notice}>アラームの原因を特定できませんでした。</output>
+          )}
+        </div>
+      </div>
+      {(data.stale || overall.partial) && (
+        <output className={dashboard.notice}>
+          {data.stale && <span>取得済み情報の有効期限を過ぎています。</span>}
+          {overall.partial && (
+            <span>
+              {unknown.length ? unknown.join("、") : "一部"}の情報を確認できませんでした。
+            </span>
+          )}
         </output>
       )}
     </section>
@@ -781,7 +525,6 @@ function SimpleMetricGrid({
     <dl className={adminStyles.metricGrid}>
       {definitions.map((definition) => (
         <div className={adminStyles.metricItem} key={definition.name}>
-          <span className={adminStyles.metricMarker} aria-hidden="true" />
           <dt>{definition.label}</dt>
           <dd>{metricValue(metrics, definition.name)}</dd>
         </div>
@@ -793,6 +536,14 @@ function SimpleMetricGrid({
 /* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- Horizontally scrollable data tables need keyboard focus. */
 function SqsMetrics({ metrics: source }: { readonly metrics: readonly AdminStatusMetric[] }) {
   const metrics = metricLookup(source);
+  const queues = SQS_QUEUES.map((queue) => {
+    const names = queueCountKeys(queue);
+    return {
+      queue,
+      names,
+      hasFailedMessages: queue.dlq && names.some((name) => Number(metrics.get(name)?.value) > 0),
+    };
+  }).sort((a, b) => Number(b.hasFailedMessages) - Number(a.hasFailedMessages));
   return (
     <>
       <section className={adminStyles.tableScroller} aria-label="SQSキュー一覧" tabIndex={0}>
@@ -808,14 +559,7 @@ function SqsMetrics({ metrics: source }: { readonly metrics: readonly AdminStatu
             </tr>
           </thead>
           <tbody>
-            {SQS_QUEUES.map((queue) => {
-              const names = [
-                queue.waiting,
-                `${queue.prefix}inflight_messages`,
-                `${queue.prefix}delayed_messages`,
-              ];
-              const hasFailedMessages =
-                queue.dlq && names.some((name) => Number(metrics.get(name)?.value ?? 0) > 0);
+            {queues.map(({ queue, names, hasFailedMessages }) => {
               return (
                 <tr key={queue.prefix} data-alert={hasFailedMessages}>
                   <th scope="row">
@@ -862,7 +606,7 @@ function SqsMetrics({ metrics: source }: { readonly metrics: readonly AdminStatu
               </tr>
             </thead>
             <tbody>
-              {SQS_QUEUES.map((queue) => (
+              {queues.map(({ queue }) => (
                 <tr key={queue.prefix}>
                   <th scope="row">
                     {queue.label}
@@ -919,17 +663,14 @@ function SignerMetrics({
   return (
     <dl className={`${adminStyles.metricGrid} ${adminStyles.signerMetricGrid}`}>
       <div className={adminStyles.metricItem}>
-        <span className={adminStyles.metricMarker} aria-hidden="true" />
-        <dt>署名profile</dt>
+        <dt>署名プロファイル</dt>
         <dd>{metricValue(metrics, "status")}</dd>
       </div>
       <div className={adminStyles.metricItem}>
-        <span className={adminStyles.metricMarker} aria-hidden="true" />
         <dt>署名方式</dt>
         <dd>{metricValue(metrics, "platform")}</dd>
       </div>
       <div className={`${adminStyles.metricItem} ${adminStyles.signerValidity}`}>
-        <span className={adminStyles.metricMarker} aria-hidden="true" />
         <dt>署名の有効期間</dt>
         <dd>{signerValidity(metrics)}</dd>
       </div>
@@ -976,7 +717,6 @@ function EcsMetrics({ section }: { readonly section: AdminStatusSection }): Reac
       </dl>
       <section className={adminStyles.nextTaskImage} aria-label="次回起動タスクのコンテナイメージ">
         <header>
-          <span>NEXT</span>
           <strong>次回起動時に使用</strong>
         </header>
         <div className={adminStyles.nextTaskImageLink}>
@@ -984,7 +724,6 @@ function EcsMetrics({ section }: { readonly section: AdminStatusSection }): Reac
             <span>タスク定義</span>
             <strong>{metricValue(metrics, "task_definition_revision")}</strong>
           </div>
-          <span className={adminStyles.nextTaskImageConnector} aria-hidden="true" />
           <div>
             <span>ECRイメージタグ</span>
             {nextTaskImageTags.length > 0 ? (
@@ -996,9 +735,9 @@ function EcsMetrics({ section }: { readonly section: AdminStatusSection }): Reac
                 >
                   <ImageTagList tags={nextTaskImageTags} />
                 </section>
-                <a className={adminStyles.nextTaskEcrLink} href="#admin-service-ecr">
+                <Link className={adminStyles.nextTaskEcrLink} to="#admin-service-ecr">
                   ECR一覧で確認
-                </a>
+                </Link>
               </div>
             ) : (
               <strong>未取得</strong>
@@ -1263,7 +1002,9 @@ function InspectorMetrics({
           >
             <header className={adminStyles.inspectorImageHeader}>
               <div>
-                <span className={adminStyles.inspectorImageLabel}>コンテナイメージ</span>
+                <span className={adminStyles.inspectorImageLabel}>
+                  コンテナイメージ {imageIndex + 1} / {details.images.length}
+                </span>
                 <h4 id={`inspector-image-${imageIndex}`}>
                   <ImageTagList tags={image.tags} />
                 </h4>
@@ -1279,13 +1020,10 @@ function InspectorMetrics({
                 </div>
               </dl>
             </header>
-            <dl className={adminStyles.severityGrid}>
+            <dl className={adminStyles.severityGrid} aria-label="このイメージの検出数">
               {INSPECTOR_SEVERITIES.map((severity) => (
                 <div data-severity={severity.key} key={severity.key}>
-                  <dt>
-                    <span aria-hidden="true" />
-                    {severity.label}
-                  </dt>
+                  <dt>{severity.label}</dt>
                   <dd>{image.counts[severity.key].toLocaleString("ja-JP")}</dd>
                 </div>
               ))}
@@ -1534,17 +1272,14 @@ function DynamoDbMetrics({
         <h4 id="translation-cache-status-title">脆弱性概要翻訳キャッシュ</h4>
         <dl className={`${adminStyles.metricGrid} ${adminStyles.translationCacheGrid}`}>
           <div className={adminStyles.metricItem}>
-            <span className={adminStyles.metricMarker} aria-hidden="true" />
             <dt>翻訳キャッシュ件数</dt>
             <dd>{metricValue(metrics, "translation_cache_count")}</dd>
           </div>
           <div className={adminStyles.metricItem}>
-            <span className={adminStyles.metricMarker} aria-hidden="true" />
             <dt>未翻訳件数</dt>
             <dd>{metricValue(metrics, "translation_missing_count")}</dd>
           </div>
           <div className={adminStyles.metricItem}>
-            <span className={adminStyles.metricMarker} aria-hidden="true" />
             <dt>最終翻訳日時</dt>
             <dd>{metricValue(metrics, "translation_last_translated_at")}</dd>
           </div>
@@ -1629,6 +1364,11 @@ function DynamoDbMetrics({
 /* oxlint-enable jsx-a11y/no-noninteractive-tabindex */
 type MetricPeriod = "hour" | "day";
 
+interface PeriodProps {
+  readonly period: MetricPeriod;
+  readonly onPeriodChange: (period: MetricPeriod) => void;
+}
+
 function MetricPeriodSelector({
   period,
   onChange,
@@ -1687,16 +1427,66 @@ function RequestSummary({
   );
 }
 
+// The same column names label the stacked values in the narrow layout.
+const LAMBDA_COLUMNS = [
+  { key: "invocations", label: "呼出" },
+  { key: "errors", label: "エラー", alert: true },
+  { key: "throttles", label: "抑制", alert: true },
+  { key: "duration", label: "p95最大" },
+];
+const API_COLUMNS = [
+  { key: "requests", label: "呼出" },
+  { key: "4xx", label: "4xx", alert: true },
+  { key: "5xx", label: "5xx", alert: true },
+  { key: "latency", label: "p95応答最大" },
+  { key: "integration_latency", label: "p95連携最大" },
+];
+
+function errorsFirst<T extends { readonly key: string }>(
+  resources: readonly T[],
+  metrics: ReadonlyMap<string, AdminStatusMetric>,
+  period: MetricPeriod,
+  errors: readonly string[],
+) {
+  const affected = ({ key }: T) =>
+    errors.some((name) => Number(metrics.get(`${key}_${period}_${name}`)?.value) > 0);
+  return resources.toSorted((a, b) => Number(affected(b)) - Number(affected(a)));
+}
+
+function PeriodCells({
+  columns,
+  prefix,
+  metrics,
+}: {
+  readonly columns: typeof LAMBDA_COLUMNS;
+  readonly prefix: string;
+  readonly metrics: ReadonlyMap<string, AdminStatusMetric>;
+}) {
+  return columns.map(({ key, label, alert }) => {
+    const name = `${prefix}_${key}`;
+    return (
+      <td
+        key={key}
+        data-label={label}
+        data-alert={(alert && Number(metrics.get(name)?.value) > 0) || undefined}
+      >
+        {metricValue(metrics, name)}
+      </td>
+    );
+  });
+}
+
 function LambdaMetrics({
   metrics: source,
+  period,
+  onPeriodChange,
 }: {
   readonly metrics: readonly AdminStatusMetric[];
-}): React.JSX.Element {
+} & PeriodProps): React.JSX.Element {
   const metrics = metricLookup(source);
-  const [period, setPeriod] = useState<MetricPeriod>("hour");
   return (
     <>
-      <MetricPeriodSelector period={period} onChange={setPeriod} />
+      <MetricPeriodSelector period={period} onChange={onPeriodChange} />
       <RequestSummary
         resources={LAMBDA_RESOURCES}
         metrics={metrics}
@@ -1714,41 +1504,32 @@ function LambdaMetrics({
           <thead>
             <tr>
               <th scope="col">処理</th>
-              <th scope="col">呼出</th>
-              <th scope="col">エラー</th>
-              <th scope="col">抑制</th>
-              <th scope="col">p95最大</th>
+              {LAMBDA_COLUMNS.map((column) => (
+                <th scope="col" key={column.key}>
+                  {column.label}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {LAMBDA_RESOURCES.map((resource) => (
-              <tr key={resource.key}>
-                <th scope="row">
-                  {resource.label}
-                  <small className={adminStyles.resourceSubtext}>
-                    {metricValue(metrics, `${resource.key}_state`)} · 更新{" "}
-                    {metricValue(metrics, `${resource.key}_update`)}
-                  </small>
-                </th>
-                <td>{metricValue(metrics, `${resource.key}_${period}_invocations`)}</td>
-                <td
-                  data-alert={
-                    Number(metrics.get(`${resource.key}_${period}_errors`)?.value) > 0 || undefined
-                  }
-                >
-                  {metricValue(metrics, `${resource.key}_${period}_errors`)}
-                </td>
-                <td
-                  data-alert={
-                    Number(metrics.get(`${resource.key}_${period}_throttles`)?.value) > 0 ||
-                    undefined
-                  }
-                >
-                  {metricValue(metrics, `${resource.key}_${period}_throttles`)}
-                </td>
-                <td>{metricValue(metrics, `${resource.key}_${period}_duration`)}</td>
-              </tr>
-            ))}
+            {errorsFirst(LAMBDA_RESOURCES, metrics, period, ["errors", "throttles"]).map(
+              (resource) => (
+                <tr key={resource.key}>
+                  <th scope="row">
+                    {resource.label}
+                    <small className={adminStyles.resourceSubtext}>
+                      {metricValue(metrics, `${resource.key}_state`)} · 更新{" "}
+                      {metricValue(metrics, `${resource.key}_update`)}
+                    </small>
+                  </th>
+                  <PeriodCells
+                    metrics={metrics}
+                    columns={LAMBDA_COLUMNS}
+                    prefix={`${resource.key}_${period}`}
+                  />
+                </tr>
+              ),
+            )}
           </tbody>
         </table>
       </section>
@@ -1762,14 +1543,15 @@ function LambdaMetrics({
 /* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- Horizontally scrollable data tables need keyboard focus. */
 function ApiGatewayMetrics({
   metrics: source,
+  period,
+  onPeriodChange,
 }: {
   readonly metrics: readonly AdminStatusMetric[];
-}): React.JSX.Element {
+} & PeriodProps): React.JSX.Element {
   const metrics = metricLookup(source);
-  const [period, setPeriod] = useState<MetricPeriod>("hour");
   return (
     <>
-      <MetricPeriodSelector period={period} onChange={setPeriod} />
+      <MetricPeriodSelector period={period} onChange={onPeriodChange} />
       <RequestSummary
         resources={API_RESOURCES}
         metrics={metrics}
@@ -1786,15 +1568,15 @@ function ApiGatewayMetrics({
           <thead>
             <tr>
               <th scope="col">API</th>
-              <th scope="col">呼出</th>
-              <th scope="col">4xx</th>
-              <th scope="col">5xx</th>
-              <th scope="col">p95応答最大</th>
-              <th scope="col">p95連携最大</th>
+              {API_COLUMNS.map((column) => (
+                <th scope="col" key={column.key}>
+                  {column.label}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {API_RESOURCES.map((resource) => (
+            {errorsFirst(API_RESOURCES, metrics, period, ["5xx"]).map((resource) => (
               <tr key={resource.key}>
                 <th scope="row">
                   {resource.label}
@@ -1803,23 +1585,11 @@ function ApiGatewayMetrics({
                     {metricValue(metrics, `${resource.key}_auto_deploy`)}
                   </small>
                 </th>
-                <td>{metricValue(metrics, `${resource.key}_${period}_requests`)}</td>
-                <td
-                  data-alert={
-                    Number(metrics.get(`${resource.key}_${period}_4xx`)?.value) > 0 || undefined
-                  }
-                >
-                  {metricValue(metrics, `${resource.key}_${period}_4xx`)}
-                </td>
-                <td
-                  data-alert={
-                    Number(metrics.get(`${resource.key}_${period}_5xx`)?.value) > 0 || undefined
-                  }
-                >
-                  {metricValue(metrics, `${resource.key}_${period}_5xx`)}
-                </td>
-                <td>{metricValue(metrics, `${resource.key}_${period}_latency`)}</td>
-                <td>{metricValue(metrics, `${resource.key}_${period}_integration_latency`)}</td>
+                <PeriodCells
+                  metrics={metrics}
+                  columns={API_COLUMNS}
+                  prefix={`${resource.key}_${period}`}
+                />
               </tr>
             ))}
           </tbody>
@@ -2073,6 +1843,8 @@ function ExternalMetrics({
 /* oxlint-enable jsx-a11y/no-noninteractive-tabindex */
 
 function ServiceMetrics({
+  period,
+  onPeriodChange,
   section,
   translationMetrics,
   nextTaskImageTags,
@@ -2080,7 +1852,7 @@ function ServiceMetrics({
   readonly section: AdminStatusSection;
   readonly translationMetrics: readonly AdminStatusMetric[];
   readonly nextTaskImageTags: readonly string[];
-}): React.JSX.Element {
+} & PeriodProps): React.JSX.Element {
   if (section.service === "ecs") return <EcsMetrics section={section} />;
   if (section.service === "ecr") {
     return <EcrMetrics section={section} nextTaskImageTags={nextTaskImageTags} />;
@@ -2090,9 +1862,19 @@ function ServiceMetrics({
   if (section.service === "dynamodb") {
     return <DynamoDbMetrics metrics={section.metrics} translationMetrics={translationMetrics} />;
   }
-  if (section.service === "lambda") return <LambdaMetrics metrics={section.metrics} />;
+  if (section.service === "lambda")
+    return (
+      <LambdaMetrics metrics={section.metrics} period={period} onPeriodChange={onPeriodChange} />
+    );
   if (section.service === "sqs") return <SqsMetrics metrics={section.metrics} />;
-  if (section.service === "apigateway") return <ApiGatewayMetrics metrics={section.metrics} />;
+  if (section.service === "apigateway")
+    return (
+      <ApiGatewayMetrics
+        metrics={section.metrics}
+        period={period}
+        onPeriodChange={onPeriodChange}
+      />
+    );
   if (section.service === "eventbridge") return <EventBridgeMetrics metrics={section.metrics} />;
   if (section.service === "cloudformation") {
     return <CloudFormationMetrics metrics={section.metrics} />;
@@ -2106,117 +1888,266 @@ function ServiceMetrics({
   return <SimpleMetricGrid section={section} />;
 }
 
-function ServiceCard({
-  section,
-  translationMetrics,
-  nextTaskImageTags,
-}: {
-  readonly section: AdminStatusSection;
-  readonly translationMetrics: readonly AdminStatusMetric[];
-  readonly nextTaskImageTags: readonly string[];
-}): React.JSX.Element {
-  const presentation = SERVICE_PRESENTATION[section.service];
-  const wide =
-    section.service === "ecs" ||
-    section.service === "ecr" ||
-    section.service === "inspector" ||
-    section.service === "s3" ||
-    section.service === "dynamodb" ||
-    section.service === "lambda" ||
-    section.service === "sqs" ||
-    section.service === "apigateway" ||
-    section.service === "eventbridge" ||
-    section.service === "cloudformation" ||
-    section.service === "ssm" ||
-    section.service === "cost_governance" ||
-    section.service === "external";
-  const summary =
-    section.service === "ecs" && section.summary === "IDLE"
-      ? "Scale-to-Zeroで待機しています。"
-      : section.summary;
-  return (
-    <article
-      className={adminStyles.statusCard}
-      id={`admin-service-${section.service}`}
-      data-layout={wide ? "wide" : "standard"}
-      data-service={section.service}
-    >
-      <header className={adminStyles.statusCardHeader}>
-        <div className={adminStyles.serviceIdentity}>
-          <span className={adminStyles.serviceIcon} data-service={section.service}>
-            <ServiceIcon service={section.service} />
-          </span>
-          <div>
-            <h3>
-              {presentation.name.split(/(\d+)/u).map((part, index) =>
-                /^\d+$/u.test(part) ? (
-                  <span
-                    className={
-                      section.service === "s3"
-                        ? adminStyles.displayNumericGlyph
-                        : adminStyles.numericGlyph
-                    }
-                    key={`${part}-${index}`}
-                  >
-                    {part}
-                  </span>
-                ) : (
-                  part
-                ),
+function ServiceList({ data }: { readonly data: AdminStatusResponse }) {
+  const { sections } = data;
+  const { key, hash } = useLocation();
+  const target = SERVICE_ORDER.find((service) => hash === `#admin-service-${service}`);
+  const [lastKey, setLastKey] = useState(key);
+  const [expanded, setExpanded] = useState<ReadonlySet<AdminService>>(
+    () => new Set(target ? [target] : []),
+  );
+  const [periods, setPeriods] = useState<Partial<Record<AdminService, MetricPeriod>>>({});
+  // A fresh navigation should reveal even the same fragment. A refresh should not reopen a closed row.
+  if (key !== lastKey) {
+    setLastKey(key);
+    if (target) setExpanded(new Set(expanded).add(target));
+  }
+  useEffect(() => {
+    if (!target) return;
+    const detail = document.getElementById(`admin-detail-${target}`);
+    detail?.focus({ preventScroll: true });
+    detail?.scrollIntoView({ behavior: "instant", block: "start" });
+  }, [target, key]);
+
+  function toggleService(service: AdminService) {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (!next.delete(service)) next.add(service);
+      return next;
+    });
+    if (!expanded.has(service)) {
+      // A previous full-width detail in the same grid row can push the new one off screen.
+      requestAnimationFrame(() => {
+        const detail = document.getElementById(`admin-detail-${service}`);
+        if (detail && detail.getBoundingClientRect().top > window.innerHeight - 160) {
+          detail.scrollIntoView({ behavior: "instant", block: "start" });
+        }
+      });
+    }
+  }
+
+  const translationMetrics =
+    sections
+      .find((section) => section.service === "inspector")
+      ?.metrics.filter((metric) => TRANSLATION_CACHE_METRIC_NAMES.has(metric.name)) ?? [];
+  const ecsDetails = sections.find((section) => section.service === "ecs")?.details;
+  const nextTaskImageTags = ecsDetails?.kind === "ecs" ? ecsDetails.nextTaskImageTags : [];
+  const attention = sections.filter((section) => section.state !== "healthy");
+  const normal = sections.filter((section) => section.state === "healthy");
+
+  function serviceRow(section: AdminStatusSection) {
+    const { service, state } = section;
+    const { name, purpose } = SERVICE_PRESENTATION[service];
+    const open = expanded.has(service);
+    const healthy = state === "healthy";
+    const hasMetrics =
+      section.metrics.length > 0 || (service === "dynamodb" && translationMetrics.length > 0);
+    const reason = serviceSummary(section);
+    const description = healthy ? reason : section.summary;
+    const relatedAlarms = data.overall.activeAlarms?.filter((alarm) => alarm.service === service);
+    return (
+      <Fragment key={service}>
+        <h3 data-service={service} className={dashboard.service}>
+          <button
+            id={`admin-service-${service}`}
+            type="button"
+            data-state={state}
+            aria-expanded={open}
+            aria-controls={`admin-detail-${service}`}
+            onClick={() => toggleService(service)}
+          >
+            <strong>{name}</strong>
+            <span className={dashboard.badge}>
+              <StateIcon state={state} />
+              <span className={healthy ? commonStyles.visuallyHidden : undefined}>
+                {HEALTH_LABELS[state]}
+              </span>
+            </span>
+            {healthy ? (
+              relatedAlarms?.length ? (
+                <span
+                  className={dashboard.related}
+                  data-state={
+                    relatedAlarms.some((alarm) => alarm.severity === "critical")
+                      ? "critical"
+                      : "warning"
+                  }
+                >
+                  関連アラームあり
+                </span>
+              ) : (
+                <span className={dashboard.purpose}>{purpose}</span>
+              )
+            ) : (
+              <span className={`${dashboard.reason} ${commonStyles.japaneseText}`}>
+                {reason.split(/(?<=、|　)/u).map((part, i) => (
+                  <span key={i}>{part}</span>
+                ))}
+              </span>
+            )}
+            <svg
+              className={dashboard.chevron}
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="m5 9 7 7 7-7" />
+            </svg>
+          </button>
+        </h3>
+        <article
+          id={`admin-detail-${service}`}
+          aria-label={`${name}の詳細`}
+          tabIndex={-1}
+          hidden={!open}
+          className={dashboard.details}
+          data-service={service}
+        >
+          {open && (
+            <>
+              <div className={dashboard.about}>
+                <div>
+                  <strong>{name}</strong>
+                  <span>{purpose}</span>
+                </div>
+                <button
+                  className={dashboard.close}
+                  type="button"
+                  aria-label={`閉じる（${name}の詳細）`}
+                  onClick={() => {
+                    toggleService(service);
+                    document.getElementById(`admin-service-${service}`)?.focus();
+                  }}
+                >
+                  閉じる
+                </button>
+                {(healthy ||
+                  (description !== reason && !description.endsWith("を確認しました。"))) && (
+                  <p className={commonStyles.japaneseText}>{description}</p>
+                )}
+                {relatedAlarms?.map((alarm) => (
+                  <p key={alarm.code} className={dashboard.related} data-state={alarm.severity}>
+                    {alarm.severity === "critical" ? "重大" : "警告"}アラーム　
+                    {ALARM_LABELS[alarm.code]}
+                  </p>
+                ))}
+              </div>
+              {state === "unknown" && !hasMetrics && !section.details ? (
+                <p className={dashboard.unavailable}>
+                  詳細データを取得できませんでした。時間をおいて状態を更新してください。
+                </p>
+              ) : (
+                <ServiceMetrics
+                  section={section}
+                  translationMetrics={translationMetrics}
+                  nextTaskImageTags={nextTaskImageTags}
+                  period={periods[service] ?? (dailyFailures(section) ? "day" : "hour")}
+                  onPeriodChange={(period) =>
+                    setPeriods((previous) => ({ ...previous, [service]: period }))
+                  }
+                />
               )}
-            </h3>
-            <span>{presentation.purpose}</span>
-          </div>
-        </div>
-        <StateBadge state={section.state} />
-      </header>
-      <p className={`${adminStyles.serviceSummary} ${commonStyles.japaneseText}`}>{summary}</p>
-      <ServiceMetrics
-        section={section}
-        translationMetrics={translationMetrics}
-        nextTaskImageTags={nextTaskImageTags}
-      />
-    </article>
+            </>
+          )}
+        </article>
+      </Fragment>
+    );
+  }
+  return (
+    <div className={dashboard.list} id="admin-status" data-route-motion-terminal="">
+      {sections.length === 0 && (
+        <p className={dashboard.unavailable}>
+          表示できるサービス情報がありません。時間をおいて状態を更新してください。
+        </p>
+      )}
+      {attention.length > 0 && (
+        <section aria-labelledby="attention-title">
+          <h2 id="attention-title">
+            要確認 <span>{attention.length}</span>
+          </h2>
+          <div className={dashboard.attention}>{attention.map(serviceRow)}</div>
+        </section>
+      )}
+      {normal.length > 0 && (
+        <section aria-labelledby="normal-title">
+          <h2 id="normal-title">
+            正常なサービス <span>{normal.length}</span>
+          </h2>
+          <div className={dashboard.normal}>{normal.map(serviceRow)}</div>
+        </section>
+      )}
+    </div>
   );
 }
 
-function AwsStatusPanel({
-  status,
-}: {
-  readonly status: UseQueryResult<AdminStatusResponse>;
-}): React.JSX.Element {
-  const data = status.data;
-  const translationMetrics =
-    data?.sections
-      .find((section) => section.service === "inspector")
-      ?.metrics.filter((metric) => TRANSLATION_CACHE_METRIC_NAMES.has(metric.name)) ?? [];
-  const ecsDetails = data?.sections.find((section) => section.service === "ecs")?.details;
-  const nextTaskImageTags = ecsDetails?.kind === "ecs" ? ecsDetails.nextTaskImageTags : [];
-  const orderedSections =
-    data === undefined
-      ? []
-      : data.sections.toSorted(
-          (left, right) =>
-            (SERVICE_ORDER_INDEX.get(left.service) ?? Number.MAX_SAFE_INTEGER) -
-            (SERVICE_ORDER_INDEX.get(right.service) ?? Number.MAX_SAFE_INTEGER),
-        );
-
+export default function AdminPage({ csrfToken }: AdminPageProps): React.JSX.Element {
+  const client = useQueryClient();
+  const status = useQuery({
+    queryKey: ["admin", "status"],
+    queryFn: ({ signal }) => getAdminStatus(signal),
+  });
+  const refresh = useMutation({
+    mutationFn: () => refreshAdminStatus(csrfToken, newIdempotencyKey()),
+    onSuccess: (response) => client.setQueryData(["admin", "status"], response),
+  });
+  useAuthenticationRecovery(status.error);
+  useAuthenticationRecovery(refresh.error);
+  const data = status.data && {
+    ...status.data,
+    sections: status.data.sections.toSorted(
+      (left, right) =>
+        STATES.indexOf(left.state) - STATES.indexOf(right.state) ||
+        SERVICE_ORDER.indexOf(left.service) - SERVICE_ORDER.indexOf(right.service),
+    ),
+  };
   return (
-    <section
-      className={adminStyles.adminPanel}
-      id="admin-status"
-      aria-labelledby="status-title"
-      data-route-motion-terminal=""
-    >
-      <header className={adminStyles.panelHeader}>
-        <div>
-          <p className={adminStyles.panelEyebrow} lang="en">
-            AWS STATUS
-          </p>
-          <h2 id="status-title">サービス状態</h2>
-        </div>
+    <div className={`${adminStyles.adminPage} ${dashboard.page}`} data-route-motion-ready="">
+      <header className={`${dashboard.heading} ${routeStyles.routeMotionItem}`}>
+        <h1
+          className={`${commonStyles.japaneseText} ${commonStyles.japaneseHeading}`}
+          tabIndex={-1}
+        >
+          サービス状態確認
+        </h1>
+        {data && (
+          <time dateTime={data.generatedAt}>
+            {formatCompletedDateTime(data.generatedAt)} <span>取得</span>
+          </time>
+        )}
+        <button
+          className={dashboard.refresh}
+          aria-label={refresh.isPending ? "更新中" : "状態を更新"}
+          type="button"
+          disabled={!data || refresh.isPending || status.isFetching}
+          onClick={() => refresh.mutate()}
+        >
+          <svg
+            aria-hidden="true"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M20 4v6h-6M20 10A8 8 0 1 0 19 16" />
+          </svg>
+          {refresh.isPending ? (
+            "更新中"
+          ) : (
+            <span>
+              <span>状態を</span>更新
+            </span>
+          )}
+        </button>
       </header>
-      {status.isPending && !data && <StatusLoadingState />}
+      {status.isPending && <StatusLoadingState />}
       {status.isError && !data && (
         <PanelState
           title="AWSの状態を読み込めませんでした"
@@ -2224,146 +2155,24 @@ function AwsStatusPanel({
           onRetry={() => void status.refetch()}
         />
       )}
-      {data && (
-        <div className={adminStyles.statusGrid}>
-          {orderedSections.map((section) => (
-            <ServiceCard
-              key={section.service}
-              section={section}
-              translationMetrics={translationMetrics}
-              nextTaskImageTags={nextTaskImageTags}
-            />
-          ))}
-        </div>
+      {refresh.isPending && data && (
+        <output className={adminStyles.refreshProgress}>最新のAWS状態を確認しています。</output>
       )}
-    </section>
-  );
-}
-
-function AuthorizedAdminPage({ csrfToken }: { readonly csrfToken: string }): React.JSX.Element {
-  const status = useQuery({
-    queryKey: ["admin", "status"],
-    queryFn: ({ signal }) => getAdminStatus(signal),
-  });
-  useAuthenticationRecovery(status.error);
-  const [currentSection, setCurrentSection] = useState("admin-overview");
-
-  useEffect(() => {
-    let frame: number | null = null;
-    function updateCurrentSection(): void {
-      if (frame !== null) return;
-      frame = window.requestAnimationFrame(() => {
-        frame = null;
-        const navigation = document.querySelector<HTMLElement>("[data-admin-navigation]");
-        const readingEdge =
-          window.innerWidth < 1024 ? (navigation?.getBoundingClientRect().bottom ?? 0) + 20 : 100;
-        const sections = document.querySelectorAll<HTMLElement>(
-          "#admin-overview, #admin-status, [id^='admin-service-']",
-        );
-        let selected = "admin-overview";
-        for (const section of sections) {
-          if (section.getBoundingClientRect().top > readingEdge) break;
-          selected = section.id;
-        }
-        setCurrentSection(selected);
-      });
-    }
-    window.addEventListener("scroll", updateCurrentSection, { passive: true });
-    window.addEventListener("resize", updateCurrentSection);
-    return () => {
-      window.removeEventListener("scroll", updateCurrentSection);
-      window.removeEventListener("resize", updateCurrentSection);
-      if (frame !== null) window.cancelAnimationFrame(frame);
-    };
-  }, []);
-
-  const serviceStates = new Map(
-    status.data?.sections.map((section) => [section.service, section.state] as const) ?? [],
-  );
-
-  return (
-    <div className={adminStyles.adminPage} data-route-motion-ready="">
-      <header className={`${commonStyles.pageHeader} ${routeStyles.routeMotionItem}`}>
-        <p className={commonStyles.eyebrow} lang="en">
-          SERVICE STATUS
-        </p>
-        <h1
-          className={`${commonStyles.japaneseText} ${commonStyles.japaneseHeading}`}
-          tabIndex={-1}
-        >
-          サービス状態確認
-        </h1>
-      </header>
-      <div className={adminStyles.adminWorkspace}>
-        <nav
-          className={adminStyles.sectionNavigation}
-          aria-label="管理画面内ナビゲーション"
-          data-admin-navigation=""
-        >
-          <a
-            className={adminStyles.sectionPrimaryLink}
-            href="#admin-overview"
-            aria-current={currentSection === "admin-overview" ? "location" : undefined}
-            onClick={() => setCurrentSection("admin-overview")}
-          >
-            概要
-          </a>
-          <a
-            className={adminStyles.sectionPrimaryLink}
-            href="#admin-status"
-            aria-current={currentSection === "admin-status" ? "location" : undefined}
-            onClick={() => setCurrentSection("admin-status")}
-          >
-            サービス
-          </a>
-          <div className={adminStyles.serviceAnchorList}>
-            {SERVICE_ORDER.map((service) => {
-              const state = serviceStates.get(service);
-              const attentionState = state === "warning" || state === "critical" ? state : null;
-              const serviceName = SERVICE_PRESENTATION[service].name;
-              return (
-                <a
-                  aria-label={
-                    attentionState === null
-                      ? undefined
-                      : `${serviceName}（${HEALTH_LABELS[attentionState]}）`
-                  }
-                  aria-current={
-                    currentSection === `admin-service-${service}` ? "location" : undefined
-                  }
-                  onClick={() => setCurrentSection(`admin-service-${service}`)}
-                  data-state={attentionState ?? undefined}
-                  href={`#admin-service-${service}`}
-                  key={service}
-                >
-                  <span className={adminStyles.serviceAnchorMarker} aria-hidden="true" />
-                  {serviceName}
-                  {attentionState !== null && (
-                    <span
-                      className={adminStyles.serviceAnchorAlert}
-                      data-state={attentionState}
-                      aria-hidden="true"
-                    >
-                      <svg viewBox="0 0 20 20" focusable="false">
-                        <path d="M10 2.5 18 17H2L10 2.5Z" />
-                        <path d="M10 7v4.5M10 14.5v.1" />
-                      </svg>
-                    </span>
-                  )}
-                </a>
-              );
-            })}
-          </div>
-        </nav>
-        <div className={adminStyles.adminContent}>
-          <OverviewPanel csrfToken={csrfToken} status={status} />
-          <AwsStatusPanel status={status} />
-        </div>
-      </div>
+      {(refresh.isError || (status.isError && data)) && (
+        <PanelState
+          title="状態を更新できませんでした"
+          message={errorMessage(
+            refresh.error ?? status.error,
+            "直前に取得した状態を表示しています。",
+          )}
+        />
+      )}
+      {data && (
+        <>
+          <StatusOverview data={data} />
+          <ServiceList data={data} />
+        </>
+      )}
     </div>
   );
-}
-
-export default function AdminPage({ csrfToken }: AdminPageProps): React.JSX.Element {
-  return <AuthorizedAdminPage csrfToken={csrfToken} />;
 }
