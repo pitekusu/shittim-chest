@@ -3284,6 +3284,8 @@ test("service status page presents localized visual status", async ({ page }, te
 
   const heading = page.getByRole("heading", { name: "サービス状態確認" });
   await expect(heading).toBeVisible();
+  await expect(heading).toHaveText("サービス状態確認");
+  await expect(heading).toHaveCSS("font-family", /^"LINE Seed JP"/u);
   await expect(page.getByRole("heading", { name: /システム全体/ })).toBeVisible();
   const attention = page.getByRole("region", { name: /^要確認/ });
   const healthy = page.getByRole("region", { name: /^正常なサービス/ });
@@ -3427,9 +3429,6 @@ test("service status page presents localized visual status", async ({ page }, te
   );
   const s3Name = page.locator("#admin-service-s3").getByText("S3", { exact: true });
   await expect(s3Name).toHaveCSS("font-family", /^"LINE Seed JP"/u);
-  const englishTitle = heading.getByText("SERVICE STATUS", { exact: true });
-  await expect(englishTitle).toBeVisible();
-  await expect(englishTitle).toHaveCSS("font-family", /^Delogy/u);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(await dynamodbCard.evaluate((element) => element.scrollLeft)).toBe(0);
   await page.getByText("保護設定・自動削除を確認", { exact: true }).click();

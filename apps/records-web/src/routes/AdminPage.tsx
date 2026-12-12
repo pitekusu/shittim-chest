@@ -2112,9 +2112,6 @@ export default function AdminPage({ csrfToken }: AdminPageProps): React.JSX.Elem
           tabIndex={-1}
         >
           サービス状態確認
-          <span lang="en" aria-hidden="true">
-            SERVICE STATUS
-          </span>
         </h1>
         {data && (
           <time dateTime={data.generatedAt}>
