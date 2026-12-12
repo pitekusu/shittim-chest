@@ -7,9 +7,14 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-12T04:28:44+09:00",
+    updatedAt: "2026-12-12T09:04:34+09:00",
+    summary: "勝利・依頼回数ランキングの表に表示される余分なスクロールバーを解消しました。",
+  },
+  {
+    updatedAt: "2026-12-12T05:09:32+09:00",
     summary:
       "「いろいろな記録」をスポーツ紙風に刷新しました。勝利回数の首位と次点の差、依頼者ごとの回数と割合がひと目で分かります。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/48863994557",
   },
   {
     updatedAt: "2026-12-12T02:56:31+09:00",
