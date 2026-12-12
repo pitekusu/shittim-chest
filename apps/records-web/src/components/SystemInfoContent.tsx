@@ -3,6 +3,7 @@ import { useState, useSyncExternalStore } from "react";
 
 import githubMark from "../assets/technology/github-icon.svg?no-inline";
 import { systemHistory, type SystemHistoryEntry } from "../data/systemHistory";
+import { participantPortraits } from "../lib/victoryPortrait";
 import styles from "../styles/systemInfo.module.css";
 import { systemInfo } from "../systemInfo";
 import { TechnologyLogo } from "./TechnologyLogo";
@@ -21,11 +22,12 @@ const TIME = new Intl.DateTimeFormat("ja-JP", {
 });
 // Keep these media queries in sync with the dialog's compact CSS.
 const layoutQueries = [
-  ["smallLandscape", "(max-height: 22em) and (max-width: 38em)"],
-  ["landscape", "(max-height: 29em)"],
+  ["smallLandscape", "(max-height: 22em)"],
+  ["landscape", "(max-height: 33em)"],
   ["short", "(max-height: 39em)"],
+  ["narrow", "(max-width: 35em)"],
   ["compact", "(max-width: 47em), (max-height: 44.5em)"],
-  ["desktop", "(max-height: 49em)"],
+  ["desktop", "(max-height: 50em)"],
 ] as const;
 type Layout = (typeof layoutQueries)[number][0] | "roomy";
 
@@ -45,11 +47,6 @@ function subscribeLayout(onChange: () => void) {
 const months = [...new Set(systemHistory.map(({ updatedAt }) => updatedAt.slice(0, 7)))];
 
 const paths = {
-  overview: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
-  history: "M3 12a9 9 0 1 1 2.6 6.4M3 6v6h6m3-5v5l3.5 2",
-  source: "M3 12h5m8 0h5m-5 0a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
-  build:
-    "M8 5h9a3 3 0 0 1 3 3v8M5 8v8m-3 3a3 3 0 1 0 6 0 3 3 0 1 0-6 0Zm0-14a3 3 0 1 0 6 0 3 3 0 1 0-6 0Zm15 14a3 3 0 1 0 6 0 3 3 0 1 0-6 0Z",
   external: "M6 18 18 6M7 6h11v11",
   previous: "m14 6-6 6 6 6",
   next: "m10 6 6 6-6 6",
@@ -74,13 +71,17 @@ function HistoryList({ entries }: { readonly entries: readonly SystemHistoryEntr
               <time dateTime={updatedAt}>
                 {DATE.format(date)} <span>{TIME.format(date)}</span>
               </time>
-              <small>{sourceUrl ? "配信完了" : "変更記録"}</small>
+              <small data-released={sourceUrl ? "" : undefined}>
+                {sourceUrl ? "配信完了" : "変更記録"}
+              </small>
             </div>
             {sourceUrl ? (
               <a
                 className={styles.historySummary}
                 href={sourceUrl}
-                aria-label={`${summary} GitHub Actions で配信記録を見る`}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${summary} GitHub Actions で配信記録を見る（新しいタブで開く）`}
               >
                 <span>{summary}</span>
                 <Icon kind="external" />
@@ -121,57 +122,6 @@ function VersionDetail({
   );
 }
 
-function ModelEmblem({ image }: { readonly image: boolean }) {
-  return (
-    <svg
-      className={styles.modelArt}
-      viewBox="0 0 138 96"
-      fill="none"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <g stroke="currentColor" opacity=".32">
-        <circle cx="91" cy="48" r="47" strokeDasharray="1 5" />
-        <circle cx="91" cy="48" r="39" />
-      </g>
-      {image ? (
-        <g stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
-          <rect
-            x="56"
-            y="26"
-            width="48"
-            height="38"
-            rx="5"
-            transform="rotate(-16 80 45)"
-            fill="currentColor"
-            fillOpacity=".1"
-          />
-          <g transform="rotate(9 96 53)">
-            <rect x="70" y="32" width="50" height="41" rx="5" fill="var(--model-art-fill)" />
-            <path d="m72 61 11-12 9 8 6-6 20 15" />
-            <path d="m105 40 4 4-4 4-4-4z" fill="currentColor" />
-          </g>
-          <path
-            d="m117 15 1.5 4.5L123 21l-4.5 1.5L117 27l-1.5-4.5L111 21l4.5-1.5z"
-            fill="currentColor"
-            stroke="none"
-          />
-        </g>
-      ) : (
-        <g stroke="currentColor" strokeWidth="1.7">
-          <path d="M73 22 115 42 77 75Z" strokeDasharray="3 3" />
-          <path d="m73 22 18 26 24-6M91 48 77 75" />
-          <circle cx="91" cy="48" r="16" fill="var(--model-art-fill)" />
-          <path d="m91 40 8 8-8 8-8-8z" strokeWidth="3" />
-          <circle cx="73" cy="22" r="5" fill="var(--model-art-fill)" />
-          <circle cx="115" cy="42" r="5" fill="var(--model-art-fill)" />
-          <circle cx="77" cy="75" r="5" fill="var(--model-art-fill)" />
-        </g>
-      )}
-    </svg>
-  );
-}
-
 function SectionTitle({ title }: { readonly title: string }) {
   return (
     <div className={styles.sectionTitle}>
@@ -186,12 +136,9 @@ function Models() {
     <dl className={styles.models} aria-label="AIモデル">
       {systemInfo.components
         .filter((component) => component.modelKind)
-        .map(({ name, version, updatedAt, modelKind }) => (
-          <div key={name} className={styles.modelCard} data-model={modelKind}>
-            <dt>
-              {name}
-              <ModelEmblem image={modelKind === "image"} />
-            </dt>
+        .map(({ name, version, updatedAt }) => (
+          <div key={name}>
+            <dt>{name}</dt>
             <dd>
               <strong>{version}</strong>
               <AdoptionDate value={updatedAt} />
@@ -212,11 +159,9 @@ function Environment({ pageSize = environment.length }: { readonly pageSize?: nu
     <>
       <dl className={styles.versions} aria-label="開発・実行環境">
         {items.map(({ name, version, updatedAt, primaryLabel, supplement }) => (
-          <div key={name} className={styles.techRow}>
+          <div key={name} className={styles.techRow} data-technology={name}>
             <dt>
-              <span className={styles.logoTile}>
-                <TechnologyLogo name={name} />
-              </span>
+              <TechnologyLogo name={name} />
               {name}
             </dt>
             <VersionDetail label={primaryLabel} version={version} updatedAt={updatedAt} />
@@ -295,7 +240,6 @@ function SourceAndBuild() {
               rel="noopener noreferrer"
               aria-describedby="source-build-link-hint"
             >
-              <Icon kind={kind} />
               <span>{title}</span>
               <code>{value}</code>
               <Icon kind="external" />
@@ -363,7 +307,7 @@ function History({ pageSize }: { readonly pageSize: number }) {
       <div className={styles.historyHeader}>
         <div>
           <h3>バージョン履歴</h3>
-          <p>主な更新とその日時（日本時間）</p>
+          <p>更新日時（日本時間）</p>
         </div>
         <label className={styles.filter}>
           表示月
@@ -393,6 +337,7 @@ const historyPageSize: Record<Layout, number> = {
   smallLandscape: 1,
   landscape: 1,
   short: 2,
+  narrow: 2,
   compact: 3,
   desktop: 5,
   roomy: 5,
@@ -411,31 +356,40 @@ export default function SystemInfoContent() {
   const tab = compact || selected === "history" ? selected : "overview";
   return (
     <Tabs.Root className={styles.tabs} value={tab} onValueChange={setSelected}>
+      <div className={styles.portraits} aria-hidden="true">
+        {Object.entries(participantPortraits).map(([key, portrait]) => (
+          <img key={key} alt="" src={portrait.url ?? undefined} />
+        ))}
+      </div>
       <Tabs.List className={styles.tabList} aria-label="システム構成" activateOnFocus>
-        <Tabs.Tab value="overview">
-          {!compact && <Icon kind="overview" />}
-          {compact ? "モデル" : "概要"}
-        </Tabs.Tab>
+        <Tabs.Tab value="overview">{compact ? "モデル" : "概要"}</Tabs.Tab>
         {compact && <Tabs.Tab value="environment">実行環境</Tabs.Tab>}
         {compact && <Tabs.Tab value="source">GitHub</Tabs.Tab>}
-        <Tabs.Tab value="history">
-          {!compact && <Icon kind="history" />}
-          更新履歴
-        </Tabs.Tab>
+        <Tabs.Tab value="history">更新履歴</Tabs.Tab>
+        <Tabs.Indicator className={styles.indicator} />
       </Tabs.List>
       <Tabs.Panel value="overview" className={styles.panel}>
-        <section>
-          <SectionTitle title={compact ? "AIモデル" : "主要バージョン"} />
-          <Models />
-          {!compact && <Environment />}
-        </section>
-        {!compact && <SourceAndBuild />}
+        <div className={styles.spread}>
+          <div className={styles.primary}>
+            <section>
+              <SectionTitle title="AIモデル" />
+              <Models />
+            </section>
+            {!compact && <SourceAndBuild />}
+          </div>
+          {!compact && (
+            <section>
+              <SectionTitle title="実行環境" />
+              <Environment />
+            </section>
+          )}
+        </div>
         {layout !== "smallLandscape" && <LatestUpdates count={layout === "roomy" ? 2 : 1} />}
       </Tabs.Panel>
       {compact && (
         <Tabs.Panel value="environment" className={styles.panel}>
           <section>
-            <SectionTitle title="主要バージョン" />
+            <SectionTitle title="実行環境" />
             <Environment pageSize={environmentPageSize[layout]} />
           </section>
         </Tabs.Panel>

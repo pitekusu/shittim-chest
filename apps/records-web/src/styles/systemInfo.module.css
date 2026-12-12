@@ -1,735 +1,781 @@
 .dialog {
-  --pad: clamp(16px, 3vw, 28px);
-  width: min(850px, calc(100% - 32px));
-  height: min(46rem, calc(100dvh - 32px));
+  container-type: inline-size;
+  --pad: clamp(24px, 3.6vw, 40px);
+  --gap: 22px;
+  --tab-height: 48px;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  width: min(960px, 100% - 24px);
+  height: min(50rem, 100dvh - 24px);
   max-width: none;
-  max-height: calc(100dvh - 32px);
+  max-height: none;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--records-line-strong);
-  border-radius: 22px;
-  background: var(--records-reading-surface);
-  color: var(--records-ink-900);
-  box-shadow: 0 25px 85px rgb(0 12 24 / 40%);
+  border: 0;
+  border-radius: 14px;
+  background: var(--sheet-paper);
+  color: var(--sheet-ink);
+  box-shadow: 0 24px 90px rgb(0 10 25 / 36%);
+  font-variant-numeric: tabular-nums;
 }
-.dialog[open] {
+.dialog[open],
+.tabs {
   display: flex;
   flex-direction: column;
 }
 .dialog::backdrop {
-  background: rgb(6 17 27 / 58%);
-  backdrop-filter: blur(3px);
+  background: rgb(5 15 30 / 65%);
+  backdrop-filter: blur(4px);
 }
 :global(html):has(.dialog[open]) {
   overflow: hidden;
 }
 .header {
-  position: relative;
   display: flex;
-  flex: none;
-  align-items: center;
-  gap: 18px;
-  isolation: isolate;
-  overflow: hidden;
-  padding: 13px var(--pad);
-  background: var(--records-panel-background);
-}
-.header::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 0 0 0 36%;
-  background:
-    repeating-radial-gradient(
-      circle at 85% 110%,
-      transparent 0 29px,
-      var(--records-line) 29px 30px,
-      transparent 30px 53px
-    ),
-    repeating-linear-gradient(135deg, transparent 0 29px, var(--records-line) 29px 30px);
-  mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 62%));
-}
-.heading {
-  min-width: 0;
+  align-items: start;
+  justify-content: space-between;
+  gap: 4px;
+  padding: var(--gap) var(--pad) 6px;
 }
 .heading > span {
-  color: var(--records-cyan-ink);
-  font-size: 0.68rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--sheet-muted);
+  font-size: 0.75rem;
   font-weight: 800;
-  letter-spacing: 0.17em;
+  letter-spacing: 0.13em;
+}
+.heading > span::before {
+  width: 5px;
+  height: 1em;
+  margin-inline: 2px 16px;
+  background: var(--sheet-cyan);
+  box-shadow:
+    8px 0 var(--sheet-pink),
+    16px 0 var(--sheet-lavender);
+  transform: skew(-20deg);
+  content: "";
 }
 .heading h2 {
-  margin: 3px 0 0;
-  font-size: clamp(1.25rem, 3.3vw, 1.72rem);
-  letter-spacing: 0.015em;
-  line-height: 1.4;
+  margin: 7px 0 0;
+  font-size: clamp(2rem, 4.2vw, 2.75rem);
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  line-height: 1.2;
+}
+.dialog :is(button, select) {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
 }
 .close {
   display: grid;
-  flex: 0 0 44px;
   place-items: center;
-  margin-left: auto;
-  padding: 0;
-  border: 1px solid var(--records-line);
+  margin: -9px -12px 0 0;
   border-radius: 50%;
-  background: var(--records-control-background-soft);
-  color: var(--records-ink-600);
-  cursor: pointer;
-}
-.close:hover,
-.close:focus-visible {
-  color: var(--records-ink-900);
-  background: var(--records-control-background);
 }
 .icon,
 .close svg {
   display: block;
+  flex: none;
   width: 16px;
   height: 16px;
-  flex: none;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.7;
+  stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 .close svg {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
 }
 .tabs {
-  display: flex;
+  position: relative;
   flex: 1;
   min-height: 0;
-  flex-direction: column;
+}
+.portraits {
+  position: absolute;
+  bottom: calc(100% - var(--tab-height) + 1px);
+  right: calc(var(--pad) + 36px);
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  width: min(37%, 330px);
+  isolation: isolate;
+  pointer-events: none;
+}
+.portraits::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 46% -3% 0;
+  background: linear-gradient(
+    90deg,
+    var(--sheet-cyan) 32.5%,
+    transparent 32.5% 33.5%,
+    var(--sheet-pink) 33.5% 66%,
+    transparent 66% 67%,
+    var(--sheet-lavender) 67%
+  );
+  transform: skew(-20deg);
+}
+.portraits img {
+  width: 38%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  object-position: bottom;
+}
+.portraits img + img {
+  margin-left: -6%;
+}
+.portraits img:last-child {
+  width: 32%;
 }
 .tabList {
+  position: relative;
   display: flex;
   flex: none;
-  gap: 16px;
-  padding: 0 var(--pad);
-  border-block: 1px solid var(--records-line);
+  align-items: stretch;
+  gap: 26px;
+  min-height: var(--tab-height);
+  margin-inline: var(--pad);
+  border-bottom: 1px solid var(--sheet-heading-rule);
 }
 .tabList button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 6px;
-  min-height: 46px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--records-ink-600);
-  font-size: 0.88rem;
+  color: var(--sheet-muted);
+  font-size: 0.9375rem;
   font-weight: 700;
-  cursor: pointer;
 }
 .tabList button[data-active] {
-  color: var(--records-cyan-ink);
-  border-bottom-color: currentColor;
+  color: var(--sheet-gold);
 }
-.tabList button:focus-visible {
-  outline-offset: -3px;
+.indicator {
+  position: absolute;
+  bottom: -1px;
+  left: var(--active-tab-left);
+  width: var(--active-tab-width);
+  height: 3px;
+  background: var(--sheet-gold);
+  pointer-events: none;
 }
 .panel {
   flex: 1;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 14px var(--pad) 16px;
+  padding: var(--gap) var(--pad);
 }
 .panel:focus-visible {
   outline-offset: -4px;
 }
-.panel section + section {
-  margin-top: 14px;
+.spread {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  column-gap: clamp(28px, 5vw, 56px);
+}
+.spread + section {
+  margin-top: var(--gap);
+}
+.spread > section {
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+.spread .versions {
+  display: grid;
+}
+.primary {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--gap);
 }
 .sectionTitle,
 .historyHeader {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 7px;
+  gap: 6px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--sheet-heading-rule);
 }
 .dialog h3 {
   margin: 0;
+  font-size: 1.25rem;
   font-weight: 800;
-  font-size: 1rem;
-  letter-spacing: 0.035em;
+  line-height: 1.3;
+  letter-spacing: -0.035em;
 }
 .sectionTitle > span,
-.historyHeader p {
-  color: var(--records-ink-600);
-  font-size: 0.74rem;
+.historyHeader p,
+.repositoryCaption,
+.models dd :is(time, span),
+.techRow dd :is(small, time, span) {
+  color: var(--sheet-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.sectionTitle > span:not([id]) {
+  margin-right: -0.45em;
 }
 .models,
-.versions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  padding: 0;
+.versions,
+.dialog dd,
+.historyList {
   margin: 0;
+  padding: 0;
 }
-.models {
-  gap: 12px;
-}
-.modelCard {
-  --model-ink: #80dfec;
-  --model-art-fill: #184854;
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  padding: 10px 16px;
-  border: 1px solid rgb(123 208 220 / 35%);
-  border-radius: 13px;
-  background:
-    radial-gradient(ellipse at 100% 16%, #26626d, transparent 62%),
-    linear-gradient(112deg, #102d3b, #154454);
-  color: #f2fcff;
-}
-.modelCard[data-model="image"] {
-  --model-ink: #e2baf3;
-  --model-art-fill: #544066;
-  border-color: rgb(210 172 229 / 35%);
-  background:
-    radial-gradient(ellipse at 100% 16%, #624b76, transparent 62%),
-    linear-gradient(112deg, #312d45, #463850);
-}
-.modelCard::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 0 52%;
-  z-index: -1;
-  background-image: radial-gradient(currentColor 0.65px, transparent 0.9px);
-  background-size: 7px 7px;
-  opacity: 0.16;
-  mask-image: linear-gradient(90deg, transparent, #000);
-}
-.modelArt {
-  position: absolute;
-  z-index: -1;
-  top: 50%;
-  right: 0;
-  width: 122px;
-  height: 96px;
-  transform: translateY(-50%);
-  color: var(--model-ink);
-  pointer-events: none;
-}
-.modelCard dt {
-  color: var(--model-ink);
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-.modelCard dd {
+.models > div {
   display: grid;
-  gap: 2px;
-  margin: 2px 62px 0 0;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  row-gap: 3px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--sheet-row-rule);
 }
-.modelCard strong {
-  font-size: clamp(0.93rem, 1.6vw, 1.13rem);
+.models dt {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--sheet-muted);
+}
+.models dd {
+  display: contents;
+}
+.models dd :is(time, span) {
+  grid-area: 1 / 2;
+}
+.models strong {
+  grid-column: 1 / -1;
+  font-size: clamp(1.375rem, 2.75vw, 1.625rem);
+  letter-spacing: -0.035em;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
-.modelCard dd :is(time, span) {
-  color: #dae6ed;
-  font-size: 0.72rem;
-}
-.versions {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  column-gap: 26px;
-  margin-top: 4px;
+.techRow,
+.techRow dt,
+.techRow dd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 .techRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 13px;
-  min-width: 0;
-  padding: 5px 1px;
-  border-bottom: 1px solid color-mix(in srgb, var(--records-ink-600) 22%, transparent);
+  min-height: 40px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--sheet-row-rule);
 }
 .techRow dt {
-  display: flex;
   flex: 1;
-  align-items: center;
-  gap: 11px;
-  min-width: min-content;
-  color: var(--records-ink-900);
-  font-size: 0.97rem;
+  font-size: 0.9375rem;
   font-weight: 700;
-  line-height: 1.25;
 }
-.logoTile {
-  display: grid;
-  flex: 0 0 33px;
-  width: 33px;
-  height: 33px;
-  padding: 6px;
-  place-items: center;
-  border-radius: 10px;
-  background: #f5f8fa;
-  box-shadow: inset 0 0 0 1px rgb(18 44 64 / 9%);
-}
-.logoTile img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
+.techRow dt img {
+  width: 22px;
+  height: 22px;
   object-fit: contain;
 }
+:global(:root[data-theme="dark"])
+  :is(
+    .githubMark,
+    .techRow:is(
+        [data-technology="OpenAI SDK"],
+        [data-technology="AWS CDK"],
+        [data-technology="Vite+"]
+      )
+      img
+  ) {
+  filter: brightness(0) invert(1);
+}
 .techRow dd {
-  display: grid;
-  flex: none;
-  justify-items: end;
-  gap: 3px;
-  margin: 0;
-  line-height: 1.15;
+  justify-content: end;
+  text-align: right;
 }
 .techRow strong {
-  color: var(--records-ink-900);
-  font-size: 1rem;
+  font: 700 0.9375rem/1.3 var(--mono);
 }
-.techRow dd + dd {
-  padding-left: 12px;
-  border-left: 1px solid var(--records-line);
-}
-.techRow dd small,
 .techRow dd :is(time, span) {
-  color: var(--records-ink-600);
-  font-size: 0.7rem;
+  min-width: 5.25rem;
 }
-.versions strong,
-.modelCard strong,
-.repositoryRefs code,
-.historyList time,
-.models time,
-.versions time,
-.pagination > output {
-  font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font-variant-numeric: tabular-nums;
+.techRow dd:has(small) {
+  display: grid;
+  justify-items: end;
+  gap: 1px;
 }
-.repositoryPanel {
-  --repository-line: color-mix(in srgb, var(--records-ink-600) 26%, transparent);
-  border: 1px solid var(--repository-line);
-  border-radius: 13px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--records-reading-surface) 93%, var(--records-ink-600));
+.techRow dd small {
+  font-size: 0.6875rem;
 }
-.repositoryPanel a {
-  color: var(--records-ink-900);
+.dialog a {
+  color: inherit;
   text-decoration: none;
 }
-.repositoryPanel a:focus-visible {
+.repositoryPanel a,
+.repositoryName,
+.historySummary,
+.historyDate,
+.filter,
+.pagination,
+.pagination button {
+  display: flex;
+  align-items: center;
+}
+.repositoryPanel a {
+  gap: 12px;
+  border-bottom: 1px solid var(--sheet-row-rule);
+}
+.dialog a:focus-visible {
   outline-offset: -3px;
 }
 .repositoryLink {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  padding: 10px 16px;
-  background: linear-gradient(
-    115deg,
-    transparent,
-    color-mix(in srgb, var(--records-ink-600) 7%, transparent)
-  );
+  padding-block: 8px;
 }
 .githubMark {
-  width: 34px;
-  height: 34px;
-  flex: none;
-  object-fit: contain;
-}
-:global([data-theme="dark"]) .githubMark {
-  filter: brightness(0) invert(1);
+  width: 30px;
+  height: 30px;
 }
 .repositoryText {
+  flex: 1;
   min-width: 0;
-}
-.repositoryCaption {
-  display: block;
-  color: var(--records-ink-600);
-  font-size: 0.72rem;
+  line-height: 1.35;
 }
 .repositoryName {
-  display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.32em;
-  font-size: 1.08rem;
-  line-height: 1.4;
-}
-.repositoryName > span {
-  color: var(--records-ink-600);
+  gap: 0 0.25em;
+  color: var(--sheet-muted);
+  font-size: clamp(1rem, 2vw, 1.125rem);
 }
 .repositoryName strong {
-  overflow-wrap: anywhere;
-}
-.repositoryLink > .icon {
-  margin-left: auto;
-  color: var(--records-ink-600);
+  color: var(--sheet-ink);
 }
 .repositoryRefs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-top: 1px solid var(--repository-line);
-  background: var(--records-reading-surface);
-}
-.repositoryRefs a {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 7px 16px;
-  font-size: 0.8rem;
-}
-.repositoryRefs a + a {
-  border-left: 1px solid var(--repository-line);
-}
-.repositoryRefs a > span {
-  white-space: nowrap;
-}
-.repositoryRefs .icon {
-  color: var(--records-ink-600);
-}
-.repositoryRefs .icon:last-child {
-  width: 12px;
-  height: 12px;
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 .repositoryRefs code {
-  min-width: 0;
   margin-left: auto;
-  font-size: 0.83rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-  text-align: end;
+  font-family: var(--mono);
+  font-weight: 400;
 }
-.repositoryPanel a:focus-visible,
-.repositoryPanel a:hover {
-  background: var(--records-cyan-100);
-  color: var(--records-link);
+.dialog a .icon {
+  color: var(--sheet-muted);
 }
 .historyList {
   list-style: none;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--records-line);
 }
 .historyList li {
   display: grid;
-  grid-template-columns: 145px 1fr;
-  align-items: baseline;
-  gap: 16px;
-  border-bottom: 1px solid var(--records-line);
+  grid-template-columns: 8.5rem 1fr;
+  align-items: start;
+  gap: 20px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--sheet-row-rule);
 }
 .historyDate {
-  display: grid;
-  color: var(--records-ink-600);
-  font-size: 0.76rem;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.55;
 }
-.historyList time span {
-  margin-left: 2px;
+.historyDate time span {
+  margin-left: 4px;
+}
+.historyDate small {
+  color: var(--sheet-muted);
+  font-weight: 400;
+  font-size: 0.75rem;
+}
+.historyDate [data-released] {
+  color: var(--sheet-gold);
 }
 .historySummary {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
   justify-content: space-between;
-  padding: 7px 0;
-  color: var(--records-ink-900);
-  font-size: 0.85rem;
+  gap: 10px;
+  font-size: 0.9375rem;
   line-height: 1.6;
-  text-decoration: none;
-}
-.historyList a:hover,
-.historyList a:focus-visible {
-  color: var(--records-link);
-  text-decoration: underline;
-}
-.historyList .icon {
-  width: 13px;
-  height: 13px;
-  align-self: center;
-  color: var(--records-cyan-ink);
-}
-.historyHeader {
-  align-items: center;
-  margin-bottom: 15px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 .historyPage {
   display: flex;
   flex-direction: column;
+  min-height: 100%;
+}
+.historyHeader {
+  align-items: center;
+  padding-bottom: 16px;
+}
+.historyHeader h3 {
+  font-size: 1.5rem;
 }
 .historyHeader p {
-  margin: 5px 0 0;
+  margin: 4px 0 0;
 }
 .filter {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.78rem;
-  color: var(--records-ink-600);
+  white-space: nowrap;
+  gap: 12px;
+  font-size: 0.8125rem;
 }
-.filter select,
-.pagination button {
-  padding: 0 12px;
-  border: 1px solid var(--records-line-strong);
-  border-radius: 9px;
-  background: var(--records-control-background);
-  color: var(--records-ink-900);
-  font-size: 0.85rem;
-  cursor: pointer;
+.filter select {
+  padding: 0 8px;
+  border: 1px solid var(--sheet-heading-rule);
+  border-radius: 6px;
+  background: var(--sheet-paper);
+  color: var(--sheet-ink);
+  font-size: 1rem;
+}
+.historyPage li {
+  padding-block: 16px;
+}
+.historyPage .historySummary {
+  font-size: 1rem;
 }
 .pagination {
-  display: flex;
-  align-items: center;
   gap: 8px;
-  padding-top: 12px;
+  margin-top: auto;
+  padding-top: 14px;
 }
-.pagination > output {
+.pagination output {
   margin-right: auto;
-  font-size: 0.78rem;
-  color: var(--records-ink-600);
+  font-size: 0.875rem;
+  color: var(--sheet-muted);
 }
 .pagination button {
-  display: flex;
-  align-items: center;
   justify-content: center;
   gap: 4px;
+  padding-inline: 10px;
+  border: 1px solid var(--sheet-heading-rule);
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 .pagination button:disabled {
   opacity: 0.45;
   cursor: default;
 }
-@media (min-width: 47.01em) {
-  .repositoryPanel {
-    display: grid;
-    grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+@media (hover: hover) and (pointer: fine) {
+  .dialog button:enabled:hover,
+  .dialog a:hover,
+  .dialog a:hover :is(strong, .icon) {
+    color: var(--sheet-gold);
   }
-  .repositoryRefs {
-    border-top: 0;
-    border-left: 1px solid var(--repository-line);
+  .dialog a:hover :is(code, .repositoryName),
+  a.historySummary:hover > span {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
-  .repositoryRefs a {
-    display: grid;
-    grid-template-columns: 16px minmax(0, 1fr) 12px;
-    grid-template-areas: "icon title external" ". value value";
-    align-content: center;
-    gap: 2px 6px;
-    padding: 7px 12px;
+  .close:hover,
+  .pagination button:enabled:hover {
+    background: var(--sheet-avatar);
   }
-  .repositoryRefs a > .icon:first-child {
-    grid-area: icon;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tabList:not(:has(:focus-visible)) .indicator {
+    transition:
+      left 160ms var(--records-ease-out),
+      width 160ms var(--records-ease-out);
   }
-  .repositoryRefs a > span {
-    grid-area: title;
+  .dialog button:enabled:active {
+    transform: scale(0.97);
   }
-  .repositoryRefs a > .icon:last-child {
-    grid-area: external;
+}
+
+@media (max-height: 50em), (max-width: 53em) {
+  .dialog {
+    --gap: 16px;
+    --tab-height: 45px;
   }
-  .repositoryRefs code {
-    grid-area: value;
-    margin-left: 0;
-    text-align: start;
+  .heading h2 {
+    font-size: clamp(1.875rem, 3.75vw, 2.375rem);
+  }
+  .portraits {
+    max-width: 300px;
+  }
+  .historyPage li {
+    padding-block: 10px;
+  }
+  .historyPage .historySummary {
+    font-size: 0.9375rem;
+  }
+}
+@container (width < 42rem) {
+  .spread {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--gap);
+  }
+  .portraits {
+    display: none;
   }
 }
 @media (max-width: 47em), (max-height: 44.5em) {
   .dialog {
-    --top-gap: clamp(10px, calc((100dvh - 38rem) / 2), 12dvh);
-    --pad: clamp(12px, 3.5vw, 22px);
-    width: min(44rem, calc(100% - 20px));
-    height: auto;
-    max-height: calc(100dvh - var(--top-gap) - 10px);
-    inset-block-end: auto;
-    /* Anchor the header while tabs change to pages with different heights. */
-    margin-block: var(--top-gap) 0;
-    border-radius: 17px;
-  }
-  .header {
-    gap: 12px;
-    padding-block: 10px;
-  }
-  .header > :first-child {
-    width: 34px;
-    height: 34px;
-    flex-basis: 34px;
+    --pad: clamp(16px, 5vw, 28px);
+    --gap: 20px;
+    width: min(640px, 100% - 20px);
+    height: min(46rem, 100dvh - 20px);
   }
   .heading h2 {
-    font-size: clamp(1rem, 4.8vw, 1.25rem);
+    font-size: clamp(1.45rem, 6.5vw, 2rem);
+  }
+  .portraits {
+    position: relative;
+    display: flex;
+    flex: none;
+    inset: auto;
+    align-self: center;
+    width: min(84%, 290px);
+    margin: 2px auto 0;
   }
   .tabList {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(4, 1fr);
     gap: 0;
-    padding-inline: var(--pad);
+  }
+  .spread {
+    grid-template-columns: minmax(0, 1fr);
   }
   .tabList button {
-    min-height: 44px;
-    padding-inline: 1px;
+    font-size: 0.84375rem;
   }
-  .panel {
-    padding-block: 12px 14px;
+  .models > div {
+    padding-block: 16px;
+    row-gap: 6px;
   }
-  .logoTile {
-    border-radius: 9px;
-    padding: 5px;
+  .models strong {
+    font-size: clamp(1.25rem, 6.5vw, 1.75rem);
   }
-  .historyPage {
-    display: block;
-  }
-}
-@media (max-width: 40em) {
-  .models,
-  .versions {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .models {
-    gap: 8px;
-  }
-  .modelCard {
-    padding: 12px 14px;
-  }
-  .modelCard dd {
-    margin-right: 55px;
-  }
-  .modelArt {
-    width: 98px;
-    height: 80px;
+  .repositoryLink,
+  .repositoryRefs a {
+    padding-block: 20px;
   }
   .techRow {
-    padding-block: 7px;
+    min-height: 43px;
   }
-  .repositoryLink {
-    padding: 12px;
-    gap: 10px;
+  .historyHeader {
+    padding-bottom: 8px;
   }
-  .repositoryName {
-    font-size: 1rem;
-  }
-  .repositoryRefs {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .repositoryRefs a {
-    padding-inline: 12px;
-  }
-  .repositoryRefs a + a {
-    border-left: 0;
-    border-top: 1px solid var(--repository-line);
+  .historyHeader h3 {
+    font-size: 1.125rem;
   }
   .historyList li {
     display: block;
-    padding-top: 7px;
+    padding-block: 10px;
   }
   .historyDate {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 8px;
+    margin-bottom: 4px;
   }
-  .historySummary {
-    padding: 2px 0 8px;
-  }
-  .historyHeader {
-    align-items: start;
+  .historySummary,
+  .historyPage .historySummary {
+    font-size: 0.875rem;
   }
   .filter {
-    flex-direction: column;
-    align-items: start;
-    gap: 2px;
+    gap: 6px;
+    font-size: 0.75rem;
+  }
+  .filter select {
+    padding-inline: 4px;
+    font-size: 0.875rem;
   }
 }
-@media (max-width: 23em) {
+@media (max-width: 24em) {
+  .dialog {
+    --pad: 14px;
+    --gap: 16px;
+  }
+  .tabList button {
+    font-size: 0.8125rem;
+  }
   .techRow,
   .techRow dt {
     gap: 6px;
   }
-  .techRow dd + dd {
-    padding-left: 6px;
+  .techRow dd :is(time, span) {
+    min-width: 0;
+    font-size: 0.6875rem;
   }
-  .modelCard dd {
-    margin-right: 34px;
+  .techRow dt {
+    font-size: 0.875rem;
   }
-  .modelArt {
-    right: -10px;
-    width: 74px;
+  .dialog h3 {
+    font-size: 1rem;
+  }
+  .historyHeader p {
+    font-size: 0.6875rem;
+  }
+  .pagination button {
+    padding-inline: 6px;
+  }
+}
+@media (max-height: 44.5em) {
+  .dialog {
+    --gap: 14px;
+  }
+  .portraits {
+    display: none;
+  }
+  .models > div {
+    padding-block: 12px;
+  }
+  .historyList li {
+    padding-block: 8px;
+  }
+  .techRow {
+    min-height: 42px;
+  }
+}
+@media (max-height: 39em) {
+  .historyHeader p,
+  .heading > span {
+    display: none;
+  }
+  .header {
+    align-items: center;
+    padding-block: 4px;
+  }
+  .heading h2,
+  .close {
+    margin-block: 0;
+  }
+  .heading h2 {
+    font-size: 1.375rem;
+  }
+  .historyHeader {
+    padding-bottom: 4px;
+  }
+  .pagination {
+    padding-top: 8px;
+  }
+}
+@media (height > 44.5em) and (max-width: 47em) {
+  .repositoryLink {
+    position: relative;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    text-align: center;
+    padding-block: 36px;
+  }
+  .repositoryCaption {
+    display: block;
+    margin-bottom: 6px;
+  }
+  .githubMark {
+    width: 48px;
+    height: 48px;
+  }
+  .repositoryLink .icon {
+    position: absolute;
+    right: 0;
+    top: 20px;
+  }
+  .repositoryName {
+    justify-content: center;
+    font-size: 1.25rem;
+  }
+}
+@media (max-height: 33em) {
+  .dialog {
+    --gap: 8px;
+  }
+  .models > div {
+    padding-block: 6px;
+  }
+  .historySummary {
+    line-height: 1.45;
   }
 }
 @media (max-height: 29em) {
+  .dialog {
+    --pad: 14px;
+    width: min(800px, 100% - 12px);
+    height: calc(100dvh - 12px);
+  }
   .header {
-    padding-block: 6px;
+    padding-block: 0;
   }
-  .historyHeader,
   .sectionTitle {
-    margin-bottom: 4px;
+    padding-bottom: 4px;
   }
-  .panel section + section {
-    margin-top: 10px;
+  .dialog h3 {
+    font-size: 1rem;
+  }
+
+  .models > div,
+  .repositoryPanel a,
+  .techRow {
+    padding-block: 4px;
+  }
+  .techRow,
+  .techRow dt {
+    gap: 6px;
   }
 }
-
 @media (max-height: 29em) and (min-width: 32em) {
   .models,
   .versions,
   .repositoryRefs {
+    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 20px;
   }
-  .versions {
-    column-gap: 16px;
+  .models strong {
+    font-size: 1.125rem;
   }
-  .techRow,
-  .techRow dt {
-    gap: 6px;
-  }
-  .techRow dd + dd {
-    padding-left: 6px;
-  }
-  .techRow {
-    padding-block: 4px;
-  }
-  .modelCard {
-    padding: 7px 12px;
-  }
-  .modelCard dd {
-    margin-right: 24px;
-  }
-  .modelArt {
-    width: 70px;
-  }
-  .repositoryRefs a + a {
-    border-left: 1px solid var(--repository-line);
-    border-top: 0;
-  }
-  .filter {
-    flex-direction: row;
-    align-items: center;
-    gap: 6px;
+  .techRow dd :is(time, span) {
+    min-width: 0;
+    font-size: 0.6875rem;
   }
   .historyList li {
     display: grid;
-    grid-template-columns: 8rem minmax(0, 1fr);
-    padding-top: 0;
-  }
-  .historyDate {
-    display: grid;
-    gap: 0;
-  }
-  .historySummary {
-    padding-block: 4px;
-  }
-  .panel {
-    padding-block: 7px;
-  }
-  .pagination {
-    padding-top: 6px;
+    grid-template-columns: 8.5rem 1fr;
+    padding-block: 0;
+    gap: 12px;
   }
 }
-@media (max-height: 22em) and (min-width: 32em) and (max-width: 38em) {
-  .techRow:has(dd + dd) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 3px;
+
+/* With enlarged text, keep controls and values inside the dialog. */
+@container (width < 18.75rem) {
+  .portraits,
+  .heading > span {
+    display: none;
   }
-  .techRow:has(dd + dd) dt {
-    grid-column: 1 / -1;
+  .tabList {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .indicator {
+    top: calc(var(--active-tab-top) + var(--active-tab-height) - 3px);
+  }
+  .models > div,
+  .techRow,
+  .techRow dd,
+  .repositoryPanel a,
+  .pagination,
+  .filter {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .models strong,
+  .techRow dt {
+    flex-basis: 100%;
+  }
+  .models dd :is(time, span) {
+    order: 1;
+  }
+  .techRow dd:has(small) {
+    display: grid;
+    justify-items: start;
+    flex-basis: 100%;
+  }
+  .repositoryPanel a {
+    overflow-wrap: anywhere;
+  }
+  .repositoryText {
+    flex: auto;
+  }
+  .filter select {
+    max-width: 100%;
   }
 }

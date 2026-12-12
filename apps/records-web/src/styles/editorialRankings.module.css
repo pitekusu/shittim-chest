@@ -1,14 +1,4 @@
 .editorial:global(.radix-themes) {
-  --sheet-paper: #f7f8f3;
-  --sheet-ink: #172944;
-  --sheet-muted: #485b70;
-  --sheet-gold: #805611;
-  --sheet-heading-rule: #7f8c98;
-  --sheet-row-rule: #c7d0d5;
-  --sheet-avatar: #e0e5e8;
-  --sheet-cyan: #48b5cf;
-  --sheet-pink: #e788ac;
-  --sheet-lavender: #9e8be0;
   --default-font-family: inherit;
   --heading-font-family: inherit;
   container: editorial / inline-size;
@@ -18,16 +8,6 @@
   background: var(--sheet-paper);
   color: var(--sheet-ink);
   font-family: inherit;
-}
-
-:global(:root[data-theme="dark"]) .editorial {
-  --sheet-paper: #11243c;
-  --sheet-ink: #f2f3ec;
-  --sheet-muted: #c4d0dc;
-  --sheet-gold: #f6d678;
-  --sheet-heading-rule: #94a4b3;
-  --sheet-row-rule: #384b60;
-  --sheet-avatar: #26394f;
 }
 
 .editorial [data-persona="cyan"] {

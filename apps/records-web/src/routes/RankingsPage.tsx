@@ -30,6 +30,7 @@ import { formatCompletedDateTime } from "../lib/dateTime";
 import { routeMotionDelay } from "../lib/routePresentation";
 import { participantPortraits } from "../lib/victoryPortrait";
 import commonStyles from "../styles/common.module.css";
+import paperStyles from "../styles/editorialPaper.module.css";
 import editorialStyles from "../styles/editorialRankings.module.css";
 import rankingStyles from "../styles/rankings.module.css";
 import routeStyles from "../styles/routeMotion.module.css";
@@ -732,7 +733,7 @@ export default function RankingsPage() {
 
   return (
     <Theme
-      className={editorialStyles.editorial}
+      className={`${paperStyles.paper} ${editorialStyles.editorial}`}
       hasBackground={false}
       grayColor="slate"
       accentColor="gray"
