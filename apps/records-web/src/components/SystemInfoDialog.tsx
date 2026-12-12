@@ -1,7 +1,7 @@
 import { lazy, Suspense, type RefObject } from "react";
 
+import paperStyles from "../styles/editorialPaper.module.css";
 import styles from "../styles/systemInfo.module.css";
-import { BrandMark } from "./Brand";
 import { RouteChunkBoundary, RouteLoadingFallback } from "./RouteChunkBoundary";
 
 const SystemInfoContent = lazy(() => import("./SystemInfoContent"));
@@ -18,13 +18,12 @@ export function SystemInfoDialog({
   return (
     <dialog
       ref={dialogRef}
-      className={styles.dialog}
+      className={`${paperStyles.paper} ${styles.dialog}`}
       closedby="any"
       aria-labelledby="system-info-title"
       onClose={onClose}
     >
       <header className={styles.header}>
-        <BrandMark compact />
         <div className={styles.heading}>
           <span lang="en">RECORDS WEB</span>
           <h2 id="system-info-title">シッテムの箱について</h2>

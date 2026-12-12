@@ -2499,6 +2499,20 @@ test("system configuration opens from navigation and browses dated version histo
   await expect(cells).toHaveCount(8);
   await expect(cells.locator("dt")).toHaveText(technologies.map((entry) => entry.name));
   await expectSystemInfoToFit(dialog);
+  if (!isMobile) {
+    for (const height of [900, 720]) {
+      await page.setViewportSize({ width: 1280, height });
+      await page.evaluate(() => document.fonts.ready);
+      const source = dialog.getByRole("region", { name: "ソースとビルド" });
+      const bottom = (element: Element) => element.getBoundingClientRect().bottom;
+      await expect
+        .poll(async () =>
+          Math.abs((await environment.evaluate(bottom)) - (await source.evaluate(bottom))),
+        )
+        .toBeLessThanOrEqual(1);
+      await expectSystemInfoToFit(dialog);
+    }
+  }
   const logos = environment.locator("img");
   await expect(logos).toHaveCount(8);
   await expect
@@ -2618,6 +2632,9 @@ test("system configuration opens from navigation and browses dated version histo
     expect(monthOfDate(date)).toBe(month);
   }
   await expect(dates.first()).toBeVisible();
+  const release = dialog.getByRole("link", { name: /GitHub Actions で配信記録を見る/u }).first();
+  await expect(release).toHaveAttribute("target", "_blank");
+  await expect(release).toHaveAttribute("rel", "noopener noreferrer");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
