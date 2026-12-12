@@ -287,6 +287,12 @@ internal fun AdaptiveRecordsUi(
               }, Modifier.fillMaxSize(), showAppBar = false)
             }
           }
+          entry<RecordsAbout> {
+            RecordsAboutScreen(onBack = {
+              val value = currentState.value
+              if (value.backStack.lastOrNull() == RecordsAbout) value.eventSink(BootstrapScreen.Event.CloseRecord)
+            })
+          }
           entry<StudentGalleryRoute> {
             val value = currentState.value
             ShittimBackdrop(Modifier.fillMaxSize()) {

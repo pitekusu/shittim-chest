@@ -37,6 +37,8 @@ class RecordsPublicLinksUiTest {
     compose.onNodeWithTag("records-menu-open").performClick()
     compose.onNodeWithTag("student-collection-open").performScrollTo().assertIsDisplayed().performClick()
     compose.onNodeWithTag("records-menu-open").performClick()
+    compose.onNodeWithTag("records-about-open").performScrollTo().assertIsDisplayed().performClick()
+    compose.onNodeWithTag("records-menu-open").performClick()
     compose.onNodeWithTag("web-page-Momotalk").assertDoesNotExist()
     compose.onNodeWithTag("web-page-StudentGacha").assertDoesNotExist()
     RecordsWebPage.entries.forEach { page ->
@@ -47,7 +49,8 @@ class RecordsPublicLinksUiTest {
     }
     compose.onNodeWithTag("records-menu-logout").performScrollTo().assertIsDisplayed()
     compose.runOnIdle { assertEquals(
-      listOf(BootstrapScreen.Event.ShowMomotalk, BootstrapScreen.Event.ShowStudentCollection) +
+      listOf(BootstrapScreen.Event.ShowMomotalk, BootstrapScreen.Event.ShowStudentCollection,
+        BootstrapScreen.Event.ShowRecordsAbout) +
         RecordsWebPage.entries.map { BootstrapScreen.Event.OpenWebPage(it) } +
         RecordsPublicPage.entries.map { BootstrapScreen.Event.OpenPublicPage(it) }, events) }
   }
@@ -58,6 +61,7 @@ class RecordsPublicLinksUiTest {
     compose.onNodeWithTag("momotalk-open").performScrollTo().assertIsDisplayed().performClick()
     compose.onNodeWithTag("records-menu-open").performClick()
     compose.onNodeWithTag("student-collection-open").assertDoesNotExist()
+    compose.onNodeWithTag("records-about-open").assertDoesNotExist()
     RecordsWebPage.entries.forEach { page ->
       compose.onNodeWithTag("web-page-${page.name}").assertDoesNotExist()
     }

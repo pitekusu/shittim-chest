@@ -106,6 +106,13 @@ internal fun RecordsNavigationMenu(state: BootstrapScreen.State, onDismiss: () -
         }
       }
       ShittimSectionHeading(stringResource(R.string.menu_public_information))
+      if (state.demoEntryId == null) {
+        MenuItem(R.string.records_about_title, R.drawable.ic_launcher_foreground,
+          modifier = Modifier.testTag("records-about-open"), onClick = {
+            onDismiss()
+            state.eventSink(BootstrapScreen.Event.ShowRecordsAbout)
+          })
+      }
       RecordsPublicPage.entries.forEach { page ->
         MenuItem(page.title, R.drawable.ic_open_web,
           modifier = Modifier.testTag("public-page-${page.name}"), onClick = {

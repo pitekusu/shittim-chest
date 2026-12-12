@@ -7,14 +7,21 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-12T18:19:14+09:00",
+    updatedAt: "2026-12-12T19:02:30+09:00",
     summary:
-      "「シッテムの箱について」を刷新しました。モデルや実行環境のバージョンと採用日を並べ、配信記録は新しいタブで開けるようにしました。",
+      "Android版に「シッテムの箱について」を追加しました。アプリを構成する技術とその用途・採用日、サーバーのAIモデル、月ごとの更新履歴を確認できます。",
   },
   {
-    updatedAt: "2026-12-12T13:29:02+09:00",
+    updatedAt: "2026-12-12T18:49:47+09:00",
+    summary:
+      "「シッテムの箱について」を刷新しました。モデルや実行環境のバージョンと採用日を並べ、配信記録は新しいタブで開けるようにしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/48959063994",
+  },
+  {
+    updatedAt: "2026-12-12T18:49:47+09:00",
     summary:
       "Android版の「いろいろな記録」を刷新しました。肖像から親愛度を切り替え、ランキングでは首位と次点の勝数の差を確認できます。概算費用もWeb版と同じ3期間に揃えました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/48959063994",
   },
   {
     updatedAt: "2026-12-12T12:44:40+09:00",

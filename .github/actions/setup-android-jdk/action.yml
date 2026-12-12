@@ -1,8 +1,13 @@
 name: Set up the pinned Android JDK
-description: Install the exact Temurin release configured for Records Android.
+description: Install the pinned Node.js runtime for About metadata and Temurin for Records Android.
 runs:
   using: composite
   steps:
+    - name: Read shared Records metadata with the pinned Node.js runtime
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: .node-version
+        package-manager-cache: false
     - name: Read the exact JDK version
       id: version
       shell: bash

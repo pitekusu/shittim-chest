@@ -48,7 +48,7 @@ import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Locale
 
-// Scope the Web edition's paper, ink and rules to Insights, including its separately hosted app bar.
+// Shared paper, ink and rules for Insights and About, including the separately hosted app bar.
 @Composable
 internal fun insightsColors() = MaterialTheme.colorScheme.let { base ->
   remember(base) {

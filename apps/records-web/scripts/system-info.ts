@@ -33,7 +33,8 @@ function pinDate(path: string, line: number, shallow: boolean): string | null {
   return timestamp ? new Date(Number(timestamp) * 1000).toISOString() : null;
 }
 
-export function readSystemInfo(): SystemInfo {
+// Both clients use the same service models and release metadata. Each reads its own dependencies.
+export function readSharedSystemInfo() {
   const sourceSha = git("rev-parse", "--verify", "HEAD");
   const shallow = git("rev-parse", "--is-shallow-repository") === "true";
   function readPin(name: string, path: string, pattern: RegExp) {
@@ -61,6 +62,32 @@ export function readSystemInfo(): SystemInfo {
     model.updatedAt && policy.updatedAt ? [model.updatedAt, policy.updatedAt].sort()[1] : null;
   const runId = process.env.GITHUB_RUN_ID ?? "";
   return {
+    readPin,
+    models: [
+      { ...model, updatedAt: modelUpdatedAt, modelKind: "debate" },
+      {
+        ...readPin(
+          "画像生成モデル",
+          "src/shittim_chest/adapters/openai/student_gacha.py",
+          /^IMAGE_MODEL: Final = "([^"]+)"$/m,
+        ),
+        modelKind: "image",
+      },
+    ] satisfies SystemInfo["components"],
+    repositoryUrl: `https://github.com/${repo}`,
+    sourceSha,
+    buildRunId:
+      process.env.GITHUB_REPOSITORY === repo &&
+      process.env.GITHUB_SHA === sourceSha &&
+      /^\d+$/.test(runId)
+        ? runId
+        : null,
+  };
+}
+
+export function readSystemInfo(): SystemInfo {
+  const { readPin, models, ...release } = readSharedSystemInfo();
+  return {
     components: [
       readPin("Node.js", ".node-version", /^(\S+)/),
       {
@@ -73,23 +100,8 @@ export function readSystemInfo(): SystemInfo {
         supplement: readPin("ビルド用", ".python-version", /^(\S+)/),
       },
       ...packagePins.map((pin) => readPin(...pin)),
-      { ...model, updatedAt: modelUpdatedAt, modelKind: "debate" },
-      {
-        ...readPin(
-          "画像生成モデル",
-          "src/shittim_chest/adapters/openai/student_gacha.py",
-          /^IMAGE_MODEL: Final = "([^"]+)"$/m,
-        ),
-        modelKind: "image",
-      },
+      ...models,
     ],
-    repositoryUrl: `https://github.com/${repo}`,
-    sourceSha,
-    buildRunId:
-      process.env.GITHUB_REPOSITORY === repo &&
-      process.env.GITHUB_SHA === sourceSha &&
-      /^\d+$/.test(runId)
-        ? runId
-        : null,
+    ...release,
   };
 }

@@ -1,0 +1,30 @@
+<resources>
+  <string name="about_edition">RECORDS ANDROID</string>
+  <string name="about_back">前の画面に戻る</string>
+  <string name="about_overview">概要</string>
+  <string name="about_model_tab">AIモデル</string>
+  <string name="about_models">サーバーのAIモデル</string>
+  <string name="about_technology_tab">技術構成</string>
+  <string name="about_technologies">Androidの技術構成</string>
+  <string name="about_github">GitHub</string>
+  <string name="about_adopted">採用日（日本時間）</string>
+  <string name="about_unknown">採用日不明</string>
+  <string name="about_source_build">ソースとビルド</string>
+  <string name="about_open_browser">ブラウザで開く</string>
+  <string name="about_repository">GitHub リポジトリ</string>
+  <string name="about_repository_name">pitekusu / shittim-chest</string>
+  <string name="about_source">ソース</string>
+  <string name="about_build">ビルド</string>
+  <string name="about_release">Android Closed Release</string>
+  <string name="about_version">アプリのバージョン</string>
+  <string name="about_latest">最新の更新</string>
+  <string name="about_history">更新履歴</string>
+  <string name="about_version_history">バージョン履歴</string>
+  <string name="about_time">更新日時（日本時間）</string>
+  <string name="about_all_months">すべての月</string>
+  <string name="about_month">%1$d年%2$d月</string>
+  <string name="about_deployed">配信完了</string>
+  <string name="about_logged">変更記録</string>
+  <string name="about_snapshot">掲載情報はアプリのビルド時点のものです。</string>
+  <string name="about_load_error">バージョン情報を読み込めませんでした。</string>
+</resources>

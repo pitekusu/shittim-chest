@@ -9,6 +9,28 @@ plugins {
 
 room3 { schemaDirectory("$projectDir/schemas") }
 
+// Bundle Android catalog versions with the service models and release history.
+// Git history and run IDs may change even when the inputs on disk do not.
+abstract class WriteRecordsAbout : DefaultTask() {
+  @get:Inject abstract val execOps: ExecOperations
+  @get:InputFile abstract val script: RegularFileProperty
+  @get:OutputDirectory abstract val destination: DirectoryProperty
+
+  @TaskAction fun write() {
+    execOps.exec {
+      commandLine("node", script.get().asFile, destination.file("records-about.json").get().asFile)
+    }
+  }
+}
+
+val writeRecordsAbout = tasks.register<WriteRecordsAbout>("writeRecordsAbout") {
+  script.set(rootProject.layout.projectDirectory.file("scripts/records-about.mjs"))
+  outputs.upToDateWhen { false }
+}
+androidComponents.onVariants { variant ->
+  variant.sources.assets?.addGeneratedSourceDirectory(writeRecordsAbout, WriteRecordsAbout::destination)
+}
+
 // The official plugin validates each variant's package and creates Firebase resources.
 // Keep its input outside Git; no configuration means a usable app with notifications disabled.
 val firebaseConfig = providers.environmentVariable("SHITTIM_ANDROID_FIREBASE_CONFIG").orNull
@@ -81,7 +103,10 @@ android {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
   }
-  buildFeatures { compose = true }
+  buildFeatures {
+    compose = true
+    buildConfig = true
+  }
 }
 
 // Fail closed before packaging; AGP can otherwise produce an unsigned release artifact.

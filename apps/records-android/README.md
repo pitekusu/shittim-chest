@@ -15,6 +15,7 @@ CodeQL接続（C04）はCodeQL 2.27.2で当時のKotlin 2.4.20のmanual抽出を
 ## 開発環境
 
 - Android Studioではこのディレクトリを開く。
+- Node.jsはリポジトリ直下の`.node-version`に合わせる。「シッテムの箱について」の表示用に、ビルド時にAndroidの`gradle/libs.versions.toml`と、Web版と共通のサーバー側AIモデル・公開履歴を読み込む。Webの依存インストールは不要。採用日をすべて表示するにはGitの履歴を含むcheckoutを使う。
 - JDKはTemurinを使用し、バージョンは`.java-version`に合わせる。
 - Android SDK Platform 37.2（`platforms;android-37.2`）とBuild Tools 37.0.0を用意する。
   AGP 9.4.1が対応する公開済みSDKを使い、minSdk 26・targetSdk 37は維持する。
