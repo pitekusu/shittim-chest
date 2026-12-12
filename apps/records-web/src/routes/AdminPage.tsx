@@ -1969,18 +1969,20 @@ function ServiceList({ data }: { readonly data: AdminStatusResponse }) {
             aria-controls={`admin-detail-${service}`}
             onClick={() => toggleService(service)}
           >
-            <strong>
-              <AdminServiceIcon service={service} />
-              {name}
-            </strong>
-            {healthy ? (
-              <span className={commonStyles.visuallyHidden}>{HEALTH_LABELS[state]}</span>
-            ) : (
-              <span className={dashboard.badge}>
-                <StateIcon state={state} />
-                {HEALTH_LABELS[state]}
-              </span>
-            )}
+            <span className={dashboard.identity}>
+              <strong>
+                <AdminServiceIcon service={service} />
+                {name}
+              </strong>
+              {healthy ? (
+                <span className={commonStyles.visuallyHidden}>{HEALTH_LABELS[state]}</span>
+              ) : (
+                <span className={dashboard.badge}>
+                  <StateIcon state={state} />
+                  {HEALTH_LABELS[state]}
+                </span>
+              )}
+            </span>
             {healthy ? (
               relatedAlarms?.length ? (
                 <span

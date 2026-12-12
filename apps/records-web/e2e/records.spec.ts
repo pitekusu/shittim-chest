@@ -3566,6 +3566,14 @@ test("service status deep links and selected periods survive regrouping on refre
   await page.getByRole("button", { name: "閉じる（Lambdaの詳細）", exact: true }).press("Enter");
   await expect(page.locator("#admin-service-lambda")).toBeFocused();
   await expect(lambdaTable).toBeHidden();
+  await page.setViewportSize({ width: 320, height: 844 });
+  const longName = attention.locator("#admin-service-cloudformation strong");
+  await expect(longName).toBeVisible();
+  expect(
+    await longName.evaluate(
+      (el) => el.clientHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)),
+    ),
+  ).toBe(true);
   expect(requests).toEqual(["GET /api/v1/admin/status", "POST /api/v1/admin/status/refresh"]);
 });
 
