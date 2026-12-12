@@ -1169,12 +1169,13 @@ describe("RecordsApplicationStack", () => {
     const configPolicy = Object.values(policies).find((policy) =>
       JSON.stringify(policy).includes("AdminConfigFunctionRole"),
     );
-    const statusPolicies = Object.values(policies).filter((policy) =>
-      JSON.stringify(policy).includes("AdminStatusFunctionRole"),
-    );
+    const statusPolicies = [
+      ...Object.values(policies),
+      ...Object.values(template.findResources("AWS::IAM::ManagedPolicy")),
+    ].filter((policy) => JSON.stringify(policy.Properties.Roles)?.includes("AdminStatusFunctionRole"));
 
     expect(configPolicy).toBeDefined();
-    expect(statusPolicies).toHaveLength(5);
+    expect(statusPolicies).toHaveLength(6);
     const configText = JSON.stringify(configPolicy);
     const statusText = JSON.stringify(statusPolicies);
     expect(configText).toContain("/records/admin/discord-user-id");
@@ -1279,11 +1280,11 @@ describe("RecordsApplicationStack", () => {
       template.findResources("AWS::IAM::ManagedPolicy"),
     ).filter(([, policy]) => JSON.stringify(policy.Properties.Roles)?.includes("AdminStatusFunctionRole"));
 
-    expect(statusPolicies).toHaveLength(5);
-    expect(statusManagedPolicies).toHaveLength(1);
+    expect(statusPolicies).toHaveLength(4);
+    expect(statusManagedPolicies).toHaveLength(2);
     template.hasResource("AWS::Lambda::Function", {
       Properties: { FunctionName: "shittim-chest-production-records-admin-status" },
-      DependsOn: Match.arrayWith(statusManagedPolicies.map(([id]) => id)),
+      DependsOn: Match.arrayWith(statusManagedPolicies.map(([id]) => id).sort()),
     });
     const allStatusPolicies = [...statusPolicies, ...statusManagedPolicies.map(([, policy]) => policy)];
     const statusText = JSON.stringify(allStatusPolicies);
@@ -1364,29 +1365,28 @@ describe("RecordsApplicationStack", () => {
     const statusEventBridgeRead = statusStatements.find((statement) =>
       actionsOf(statement).includes("events:DescribeRule"),
     );
-    expect(Array.isArray(statusEventBridgeRead?.Resource)).toBe(true);
-    const statusEventBridgeArns = statusEventBridgeRead?.Resource as unknown[];
     const eventRules = template.findResources("AWS::Events::Rule");
-    for (const description of [
+    // The collector enumerates every Records rule before validating its description.
+    expect(Object.values(eventRules).map((rule) => rule.Properties.Description).sort()).toEqual([
       "Rebuild the Records ranking snapshots every 15 minutes",
       "Collect Project-tagged AWS costs and USD/JPY rates daily at 12:17 JST",
       "Collect project-scoped OpenAI organization costs hourly at minute 37",
       "Translate unseen active Inspector descriptions hourly at minute 7",
       "Recover pending Android record notifications every minute",
+      "Collect weekly MomoTalk inputs at 18:00 JST Sunday",
       "Resume checkpointed MomoTalk after bounded SQS invocation chains",
-    ]) {
-      const [logicalId] = Object.entries(eventRules).find(
-        ([, resource]) => resource.Properties.Description === description,
-      ) ?? [undefined];
-      expect(logicalId).toBeDefined();
-      expect(statusEventBridgeArns).toContainEqual({
-        "Fn::GetAtt": [logicalId, "Arn"],
-      });
-    }
-    expect(statusEventBridgeArns).toHaveLength(9);
-    expect(JSON.stringify(statusEventBridgeArns)).not.toContain(
-      "ShittimChest-Prod-RecordsApplication-*",
-    );
+      "Announce readable MomoTalk at 20:00 JST Sunday",
+      "Clean up expired debate attachments daily at 12:47 JST",
+    ].sort());
+    const expectedRuleArns = [
+      ...Object.keys(eventRules).map((id) => ({ "Fn::GetAtt": [id, "Arn"] })),
+      { "Fn::Join": ["", [
+        "arn:", { Ref: "AWS::Partition" },
+        ":events:ap-northeast-1:000000000000:rule/shittim-chest-production-abnormal-task-stopped",
+      ]] },
+    ];
+    expect(statusEventBridgeRead?.Resource).toHaveLength(expectedRuleArns.length);
+    expect(statusEventBridgeRead?.Resource).toEqual(expect.arrayContaining(expectedRuleArns));
     const statusLambdaReads = statusStatements.filter((statement) =>
       actionsOf(statement).includes("lambda:GetFunctionConfiguration"),
     );

@@ -304,6 +304,34 @@ describe("AdminPage", () => {
     );
   });
 
+  it("distinguishes pending drift checks from a missing CloudFormation response", async () => {
+    const partial: AdminStatusResponse = {
+      ...statusResponse,
+      sections: [
+        {
+          service: "cloudformation",
+          state: "unknown",
+          summary: "ドリフト検査中のスタックがあります。",
+          metrics: [
+            { name: "runtime_status", value: "UPDATE_COMPLETE" },
+            { name: "runtime_drift", value: "CHECK_IN_PROGRESS" },
+            { name: "operations_drift", value: "DRIFTED" },
+            { name: "records_application_drift", value: "NOT_CHECKED" },
+          ],
+        },
+      ],
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(partial)));
+    renderAdmin();
+    expect(await screen.findByText("CloudFormationに未確認の項目があります。")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /^CloudFormation/ }));
+    const stacks = within(screen.getByRole("region", { name: "CloudFormation Stack状態" }));
+    expect(stacks.getByRole("row", { name: /^討論Runtime/ })).toHaveTextContent("更新完了検査中");
+    expect(stacks.getByRole("row", { name: /^運用監視/ })).toHaveTextContent("差分あり");
+    expect(stacks.getByRole("row", { name: /^議事録Application/ })).toHaveTextContent("未検査");
+    expect(screen.queryByText(/詳細データを取得できませんでした/)).not.toBeInTheDocument();
+  });
+
   it("shows an explicit empty result and allows a manual refresh", async () => {
     const empty = {
       ...statusResponse,

@@ -148,10 +148,10 @@ _EVENT_RULE_DESCRIPTIONS = {
     "momotalk_continuation": "Resume checkpointed MomoTalk after bounded SQS invocation chains",
     "momotalk_announcement": "Announce readable MomoTalk at 20:00 JST Sunday",
     "mobile_push_sweep": "Recover pending Android record notifications every minute",
+    "debate_attachment_cleanup": "Clean up expired debate attachments daily at 12:47 JST",
 }
 _STABLE_STACK_STATUSES = frozenset({"CREATE_COMPLETE", "IMPORT_COMPLETE", "UPDATE_COMPLETE"})
 _CRITICAL_STACK_STATUS_PARTS = ("FAILED", "ROLLBACK_IN_PROGRESS", "DELETE_")
-_UNKNOWN_STACK_DRIFT_STATUSES = frozenset({"NOT_CHECKED", "UNKNOWN", "CHECK_IN_PROGRESS"})
 _CHECKPOINT_SOURCES = ("AWS", "OPENAI", "FRANKFURTER")
 _INSPECTOR_SEVERITIES = ("critical", "high", "medium", "low", "untriaged")
 _ALARM_PRESENTATIONS: Mapping[str, tuple[Literal["critical", "warning"], AdminServiceName]] = (
@@ -2233,9 +2233,8 @@ class AwsAdminStatusSource:
 
     def _cloudformation_section(self) -> AdminStatusSection:
         metrics: list[AdminStatusMetric] = []
-        warning = False
         critical = False
-        unknown = False
+        missing_status = unstable = drifted = unchecked = unknown_drift = 0
         for label in _STACK_LABELS:
             client = self._stack_client(label)
             response = client.describe_stacks(StackName=self._config.stacks[label])
@@ -2247,14 +2246,18 @@ class AwsAdminStatusSource:
             drift = stack.get("DriftInformation", {}).get("StackDriftStatus")
             protected = stack.get("EnableTerminationProtection") is True
             updated_at = stack.get("LastUpdatedTime") or stack.get("CreationTime")
-            if not isinstance(status, str) or not isinstance(drift, str):
-                unknown = True
+            if not isinstance(status, str) or not status:
+                missing_status += 1
             else:
                 critical = critical or any(part in status for part in _CRITICAL_STACK_STATUS_PARTS)
-                warning = warning or status not in _STABLE_STACK_STATUSES or drift == "DRIFTED"
-                unknown = unknown or (
-                    drift in _UNKNOWN_STACK_DRIFT_STATUSES or drift not in {"IN_SYNC", "DRIFTED"}
-                )
+                if status not in _STABLE_STACK_STATUSES:
+                    unstable += 1
+            if drift == "DRIFTED":
+                drifted += 1
+            elif drift == "NOT_CHECKED":
+                unchecked += 1
+            elif drift != "IN_SYNC":
+                unknown_drift += 1
             metrics.extend(
                 (
                     _metric(f"{label}_status", status or "unknown"),
@@ -2267,19 +2270,34 @@ class AwsAdminStatusSource:
             "critical"
             if critical
             else "unknown"
-            if unknown
+            if missing_status or unchecked or unknown_drift
             else "warning"
-            if warning
+            if unstable or drifted
             else "healthy"
         )
+        reasons = [
+            f"{label}{count}件"
+            for label, count in (
+                ("状態要確認", unstable),
+                ("状態不明", missing_status),
+                ("ドリフト検出", drifted),
+                ("ドリフト未検査", unchecked),
+                ("ドリフト結果未確定", unknown_drift),
+            )
+            if count
+        ]
+        summary = f"{len(_STACK_LABELS)}スタックの状態とドリフトを確認しました。"
+        if unchecked and len(reasons) == 1:
+            summary = (
+                f"{len(_STACK_LABELS)}スタックの状態を取得しました。"
+                f"うち{unchecked}件はドリフト未検査です。"
+            )
+        elif reasons:
+            summary = f"{len(_STACK_LABELS)}スタック中、{'、'.join(reasons)}です。"
         return AdminStatusSection(
             service="cloudformation",
             state=state,
-            summary=(
-                "最後に記録されたdriftまたはStack状態を確認してください。"
-                if state != "healthy"
-                else "8 Stackの状態と最後のdrift結果を確認しました。"
-            ),
+            summary=summary,
             metrics=tuple(metrics),
         )
 

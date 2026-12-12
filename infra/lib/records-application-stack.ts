@@ -2102,31 +2102,6 @@ export class RecordsApplicationStack extends Stack {
       }),
     );
     this.adminStatusFunction.role!.attachInlinePolicy(
-      new iam.Policy(this, "AdminStatusEventBridgeReadPolicy", {
-        statements: [
-          new iam.PolicyStatement({
-            actions: ["events:DescribeRule"],
-            resources: [
-              rankingSchedule.ruleArn,
-              awsFxCostSchedule.ruleArn,
-              openAiCostSchedule.ruleArn,
-              inspectorTranslationSchedule.ruleArn,
-              momotalkWeeklyRule.ruleArn,
-              momotalkContinuationRule.ruleArn,
-              momotalkAnnouncementRule.ruleArn,
-              mobilePushSweepRule.ruleArn,
-              this.formatArn({
-                service: "events",
-                resource: "rule",
-                resourceName: "shittim-chest-production-abnormal-task-stopped",
-                arnFormat: ArnFormat.SLASH_RESOURCE_NAME,
-              }),
-            ],
-          }),
-        ],
-      }),
-    );
-    this.adminStatusFunction.role!.attachInlinePolicy(
       new iam.Policy(this, "AdminStatusMemorialReadPolicy", {
         statements: [
           new iam.PolicyStatement({
@@ -2150,7 +2125,7 @@ export class RecordsApplicationStack extends Stack {
     for (const [function_, reason] of [
       [
         this.adminStatusFunction,
-        "CloudWatch, Inspector, SSM metadata, Cost Explorer, CloudFront discovery, and ECS DescribeTaskDefinition APIs do not support complete resource-level scoping. DescribeTaskDefinition is restricted to the production region, and the handler validates the exact service task definition, container name, repository, and digest before resolving its ECR tags. API Gateway is restricted to HTTP API resources in the production region, EventBridge to five exact rule ARNs, and CloudFormation to eight exact production stack names whose immutable ARN suffixes cannot be predicted. CloudFront and ACM resources are resolved from the exact allowlisted public hostname. All remaining reads use exact production resources.",
+        "CloudWatch, Inspector, SSM metadata, Cost Explorer, CloudFront discovery, and ECS DescribeTaskDefinition APIs do not support complete resource-level scoping. DescribeTaskDefinition is restricted to the production region, and the handler validates the exact service task definition, container name, repository, and digest before resolving its ECR tags. API Gateway is restricted to HTTP API resources in the production region, EventBridge to exact rule ARNs, and CloudFormation to eight exact production stack names whose immutable ARN suffixes cannot be predicted. CloudFront and ACM resources are resolved from the exact allowlisted public hostname. All remaining reads use exact production resources.",
       ],
     ] as const) {
       Validations.of(function_.role!).acknowledge({
@@ -2380,10 +2355,38 @@ export class RecordsApplicationStack extends Stack {
         }),
       ],
     });
-    new events.Rule(this, "DebateAttachmentCleanupSchedule", {
+    const attachmentCleanupSchedule = new events.Rule(this, "DebateAttachmentCleanupSchedule", {
+      description: "Clean up expired debate attachments daily at 12:47 JST",
       schedule: events.Schedule.cron({ minute: "47", hour: "3" }),
       targets: [new eventTargets.LambdaFunction(attachmentCleanup)],
     });
+    // Keep exact rule ARNs without exceeding the role's aggregate inline policy limit.
+    const eventBridgeStatusPolicy = new iam.ManagedPolicy(this, "AdminStatusEventBridgeManagedPolicy", {
+      roles: [this.adminStatusFunction.role!],
+      statements: [
+        new iam.PolicyStatement({
+          actions: ["events:DescribeRule"],
+          resources: [
+            rankingSchedule.ruleArn,
+            awsFxCostSchedule.ruleArn,
+            openAiCostSchedule.ruleArn,
+            inspectorTranslationSchedule.ruleArn,
+            momotalkWeeklyRule.ruleArn,
+            momotalkContinuationRule.ruleArn,
+            momotalkAnnouncementRule.ruleArn,
+            mobilePushSweepRule.ruleArn,
+            attachmentCleanupSchedule.ruleArn,
+            this.formatArn({
+              service: "events",
+              resource: "rule",
+              resourceName: "shittim-chest-production-abnormal-task-stopped",
+              arnFormat: ArnFormat.SLASH_RESOURCE_NAME,
+            }),
+          ],
+        }),
+      ],
+    });
+    this.adminStatusFunction.node.addDependency(eventBridgeStatusPolicy);
     for (const function_ of [this.mobileDebateFunction, attachmentCleanup]) {
       function_.role!.node.addMetadata(Validations.ACKNOWLEDGED_RULES_METADATA_KEY, Object.fromEntries(
         ["arn:aws", "arn:<AWS::Partition>"].flatMap((partition) => [

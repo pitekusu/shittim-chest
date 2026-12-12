@@ -1868,6 +1868,7 @@ def test_eventbridge_reports_schedule_and_rules_without_names() -> None:
         "momotalk-continuation-rule": descriptions["momotalk_continuation"],
         "momotalk-announcement-rule": descriptions["momotalk_announcement"],
         "mobile-push-rule": descriptions["mobile_push_sweep"],
+        "attachment-cleanup-rule": "Clean up expired debate attachments daily at 12:47 JST",
     }
 
     class Events:
@@ -1920,6 +1921,7 @@ def test_eventbridge_reports_schedule_and_rules_without_names() -> None:
             "momotalk-continuation-rule",
             "momotalk-announcement-rule",
             "mobile-push-rule",
+            "attachment-cleanup-rule",
         )
         if stack == "records_application"
         else ("stop-rule",)
@@ -1932,6 +1934,9 @@ def test_eventbridge_reports_schedule_and_rules_without_names() -> None:
     assert values["runtime_retry_attempts"] == 2
     assert values["abnormal_stop_expression"] == "event pattern"
     assert values["momotalk_continuation_state"] == "ENABLED"
+    assert values["debate_attachment_cleanup_state"] == "ENABLED"
+    assert values["debate_attachment_cleanup_day_invocations"] == 1
+    assert values["debate_attachment_cleanup_day_failures"] == 0
     assert not any(name in section.model_dump_json() for name in rules)
 
 
@@ -1993,6 +1998,51 @@ def test_cloudformation_classifies_stack_drift_status(
     section = source(cloudformation=client, cloudformation_global=client)._cloudformation_section()
 
     assert section.state == expected_state
+
+
+def test_cloudformation_distinguishes_unchecked_drift_from_unavailable_stacks() -> None:
+    class CloudFormation:
+        def describe_stacks(self, *, StackName: str) -> dict[str, Any]:
+            drift = (
+                "IN_SYNC"
+                if StackName == ADMIN_STATUS_STACK_NAMES["release_identity"]
+                else "NOT_CHECKED"
+            )
+            return {
+                "Stacks": [
+                    {
+                        "StackStatus": "UPDATE_COMPLETE",
+                        "DriftInformation": {"StackDriftStatus": drift},
+                        "LastUpdatedTime": NOW,
+                    }
+                ]
+            }
+
+    client = CloudFormation()
+    section = source(cloudformation=client, cloudformation_global=client)._cloudformation_section()
+
+    assert section.state == "unknown"
+    assert section.summary == "8スタックの状態を取得しました。うち7件はドリフト未検査です。"
+    assert metrics(section)["records_application_status"] == "UPDATE_COMPLETE"
+    assert metrics(section)["records_application_drift"] == "NOT_CHECKED"
+
+
+def test_cloudformation_reports_failed_stack_even_without_drift_information() -> None:
+    class CloudFormation:
+        def describe_stacks(self, *, StackName: str) -> dict[str, Any]:
+            status = (
+                "UPDATE_FAILED"
+                if StackName == ADMIN_STATUS_STACK_NAMES["records_application"]
+                else "UPDATE_COMPLETE"
+            )
+            return {"Stacks": [{"StackStatus": status, "LastUpdatedTime": NOW}]}
+
+    client = CloudFormation()
+    section = source(cloudformation=client, cloudformation_global=client)._cloudformation_section()
+
+    assert section.state == "critical"
+    assert "状態要確認1件" in section.summary
+    assert "ドリフト結果未確定8件" in section.summary
 
 
 def test_sns_reports_delivery_counts_without_subscription_addresses() -> None:
