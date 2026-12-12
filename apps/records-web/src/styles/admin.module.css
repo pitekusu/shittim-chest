@@ -106,10 +106,6 @@
   color: var(--records-ink-600);
 }
 
-.displayNumericGlyph {
-  font-family: var(--records-font-display);
-}
-
 .metricGrid,
 .readinessGrid,
 .storageOverview,

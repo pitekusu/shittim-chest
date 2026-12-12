@@ -1956,15 +1956,7 @@ function ServiceList({ data }: { readonly data: AdminStatusResponse }) {
             aria-controls={`admin-detail-${service}`}
             onClick={() => toggleService(service)}
           >
-            <strong>
-              {service === "s3" ? (
-                <>
-                  S<span className={adminStyles.displayNumericGlyph}>3</span>
-                </>
-              ) : (
-                name
-              )}
-            </strong>
+            <strong>{name}</strong>
             <span className={dashboard.badge}>
               <StateIcon state={state} />
               <span className={healthy ? commonStyles.visuallyHidden : undefined}>
@@ -2120,6 +2112,9 @@ export default function AdminPage({ csrfToken }: AdminPageProps): React.JSX.Elem
           tabIndex={-1}
         >
           サービス状態確認
+          <span lang="en" aria-hidden="true">
+            SERVICE STATUS
+          </span>
         </h1>
         {data && (
           <time dateTime={data.generatedAt}>

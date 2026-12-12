@@ -80,6 +80,23 @@
   letter-spacing: 0.015em;
 }
 
+.heading h1 [lang="en"] {
+  display: none;
+  margin-inline-start: 1em;
+  color: var(--records-ink-600);
+  font-family: var(--records-font-display);
+  font-size: 0.625em;
+  font-weight: 400;
+  letter-spacing: 0.055em;
+  white-space: nowrap;
+}
+
+@container (width >= 58rem) {
+  .heading h1 [lang="en"] {
+    display: inline-block;
+  }
+}
+
 .heading time,
 .signal h2,
 .notice,

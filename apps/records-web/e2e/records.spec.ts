@@ -3425,10 +3425,11 @@ test("service status page presents localized visual status", async ({ page }, te
     "font-family",
     /LINE Seed JP/,
   );
-  await expect(page.locator("#admin-service-s3").getByText("3", { exact: true })).toHaveCSS(
-    "font-family",
-    /^Delogy/u,
-  );
+  const s3Name = page.locator("#admin-service-s3").getByText("S3", { exact: true });
+  await expect(s3Name).toHaveCSS("font-family", /^"LINE Seed JP"/u);
+  const englishTitle = heading.getByText("SERVICE STATUS", { exact: true });
+  await expect(englishTitle).toBeVisible();
+  await expect(englishTitle).toHaveCSS("font-family", /^Delogy/u);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(await dynamodbCard.evaluate((element) => element.scrollLeft)).toBe(0);
   await page.getByText("保護設定・自動削除を確認", { exact: true }).click();
