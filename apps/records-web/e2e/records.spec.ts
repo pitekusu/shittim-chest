@@ -2662,6 +2662,45 @@ test("system configuration opens from navigation and browses dated version histo
   }
 });
 
+test("navigation keeps its surface, selected style and link positions across pages", async ({
+  page,
+  isMobile,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockAuthenticatedApi(page);
+  await page.route("**/api/v1/momotalk/weeks?*", (route) =>
+    route.fulfill({ json: { schemaVersion: 1, weeks: [], nextCursor: null } }),
+  );
+  await page.goto("/");
+  const nav = isMobile
+    ? page.getByRole("navigation", { name: "モバイルナビゲーション" })
+    : page.getByRole("complementary", { name: "主要ナビゲーション" });
+  const appearance = () =>
+    nav.evaluate(async (el) => {
+      await document.fonts.ready;
+      const current = getComputedStyle(el.querySelector('[aria-current="page"]')!);
+      return {
+        background: getComputedStyle(el).backgroundColor,
+        selection: [current.background, current.borderRadius, current.boxShadow, current.color],
+        positions: Array.from(el.querySelectorAll("a, button"), (target) => {
+          const { x, y, width, height } = target.getBoundingClientRect();
+          return [x, y, width, height];
+        }),
+      };
+    });
+  await expect(nav).toBeVisible();
+  if (!isMobile) {
+    await expect(nav.getByRole("button", { name: "ログアウト" })).toBeInViewport({ ratio: 1 });
+  }
+  const initial = await appearance();
+  for (const path of ["/momotalk", "/memorial", "/insights", "/"]) {
+    const link = nav.locator(`a[href="${path}"]`).last();
+    await link.press("Enter");
+    await expect(link).toHaveAttribute("aria-current", "page");
+    expect(await appearance(), path).toEqual(initial);
+  }
+});
+
 test("Gallery, Memorial and SYSTEM ACCESS keep usable targets in the narrow mobile navigation", async ({
   page,
 }, testInfo) => {

@@ -1,4 +1,5 @@
 .appShell {
+  --nav-radius: 5px;
   position: relative;
   isolation: isolate;
   display: grid;
@@ -21,7 +22,6 @@
   padding: 28px 20px;
   border-right: 1px solid var(--records-line);
   background: var(--records-sidebar-background);
-  backdrop-filter: blur(22px);
   transition:
     background 170ms ease,
     border-color 170ms ease;
@@ -53,15 +53,13 @@
 
 .navLink,
 .navActive {
-  position: relative;
   display: flex;
   align-items: center;
-  isolation: isolate;
   min-height: 48px;
   overflow: hidden;
   gap: 12px;
   padding: 0 14px;
-  border-radius: 16px;
+  border-radius: var(--nav-radius);
   color: var(--records-ink-600);
   font-weight: 700;
   text-decoration: none;
@@ -71,107 +69,23 @@
     color 160ms ease;
 }
 
-.sidebarNavigation .navLink::before,
-.sidebarNavigation .navActive::before {
-  position: absolute;
-  inset: 5px 7px;
-  border-radius: 12px;
-  background:
-    linear-gradient(90deg, var(--records-line-strong), transparent) left top / 44% 1px no-repeat,
-    linear-gradient(90deg, transparent, var(--records-line-strong)) right bottom / 34% 1px no-repeat,
-    linear-gradient(115deg, transparent 24%, var(--records-line) 48%, transparent 70%);
-  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%);
-  content: "";
-  opacity: 0;
-  pointer-events: none;
-  transform: scaleX(0.86) scaleY(0.72);
-  transform-origin: center;
-  transition:
-    opacity 180ms ease,
-    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+.navActive {
+  background: var(--records-cyan-100);
+  box-shadow: inset 3px 0 0 var(--records-link);
+  color: var(--records-link);
 }
 
-.sidebarNavigation .navLink::after,
-.sidebarNavigation .navActive::after {
-  position: absolute;
-  top: 50%;
-  right: 12px;
-  width: 38px;
-  height: 14px;
-  background: var(--records-cyan-ink);
-  clip-path: polygon(
-    0 47%,
-    58% 47%,
-    68% 0,
-    78% 47%,
-    100% 47%,
-    100% 53%,
-    78% 53%,
-    68% 100%,
-    58% 53%,
-    0 53%
-  );
-  content: "";
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-50%) scale(0.72);
-  transform-origin: right center;
-  transition:
-    opacity 170ms ease,
-    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.sidebarNavigation .navLink:focus-visible,
-.sidebarNavigation .navActive:focus-visible {
+.sidebarNavigation .navLink:focus-visible {
   background: var(--records-control-background-soft);
-  box-shadow:
-    inset 0 0 0 1px var(--records-line-strong),
-    inset 0 0 24px var(--records-line);
   color: var(--records-ink-900);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sidebarNavigation .navLink:hover,
-  .sidebarNavigation .navActive:hover {
+  .sidebarNavigation .navLink:hover {
     background: var(--records-control-background-soft);
-    box-shadow:
-      inset 0 0 0 1px var(--records-line-strong),
-      inset 0 0 24px var(--records-line);
+    box-shadow: inset 0 0 0 1px var(--records-line-strong);
     color: var(--records-ink-900);
   }
-}
-
-.sidebarNavigation .navLink:focus-visible::before,
-.sidebarNavigation .navActive:focus-visible::before {
-  opacity: 0.68;
-  transform: scale(1);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .sidebarNavigation .navLink:hover::before,
-  .sidebarNavigation .navActive:hover::before {
-    opacity: 0.68;
-    transform: scale(1);
-  }
-}
-
-.sidebarNavigation .navLink:focus-visible::after,
-.sidebarNavigation .navActive:focus-visible::after {
-  opacity: 0.62;
-  transform: translateY(-50%) scale(1);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .sidebarNavigation .navLink:hover::after,
-  .sidebarNavigation .navActive:hover::after {
-    opacity: 0.62;
-    transform: translateY(-50%) scale(1);
-  }
-}
-
-.navActive {
-  background: var(--records-panel-background);
-  box-shadow: inset 3px 0 0 var(--records-cyan-500);
-  color: var(--records-ink-900);
 }
 
 .systemAccess {
@@ -189,42 +103,15 @@
 }
 
 .systemAccessLabel {
-  display: flex;
-  align-items: center;
-  gap: var(--records-space-2);
-  margin: 0 5px;
+  margin: 0 14px 6px;
+  border-top: 1px solid var(--records-line);
+  padding-top: 22px;
   color: var(--records-ink-600);
   font-family: var(--records-font-display);
   font-size: 0.56rem;
   font-weight: 400;
   letter-spacing: 0.16em;
-  opacity: 1;
   white-space: nowrap;
-}
-
-.systemAccessLabel::before,
-.systemAccessLabel::after {
-  height: 8px;
-  flex: 1 1 auto;
-  background: var(--records-cyan-ink);
-  clip-path: polygon(
-    0 44%,
-    calc(100% - 14px) 44%,
-    calc(100% - 10px) 0,
-    calc(100% - 6px) 44%,
-    100% 44%,
-    100% 56%,
-    calc(100% - 6px) 56%,
-    calc(100% - 10px) 100%,
-    calc(100% - 14px) 56%,
-    0 56%
-  );
-  content: "";
-  opacity: 0.52;
-}
-
-.systemAccessLabel::after {
-  transform: scaleX(-1);
 }
 
 .sidebarFooter {
@@ -242,7 +129,7 @@
   gap: 12px;
   padding: 4px 8px 4px 13px;
   border: 1px solid var(--records-theme-border);
-  border-radius: 15px;
+  border-radius: var(--nav-radius, 15px);
   background: var(--records-theme-row);
   color: var(--records-ink-600);
   cursor: pointer;
@@ -442,10 +329,43 @@
   display: none;
 }
 
+/* Keep account actions in view on short laptops without shrinking the text. */
+@media (min-width: 768px) and (max-height: 52rem) {
+  .sidebar {
+    padding-block: 16px;
+  }
+  .brandLink {
+    margin-bottom: var(--records-space-4);
+  }
+  .sidebarNavigation,
+  .primaryNavigation,
+  .systemAccess {
+    gap: var(--records-space-1);
+  }
+  .sidebarNavigation :is(.navLink, .navActive) {
+    min-height: 44px;
+  }
+  .systemAccess {
+    margin-top: 14px;
+  }
+  .systemAccessLabel {
+    margin-bottom: 2px;
+    padding-top: 14px;
+  }
+  .sidebarFooter {
+    padding-top: var(--records-space-3);
+    gap: 10px;
+  }
+  .account {
+    row-gap: 6px;
+    padding-top: var(--records-space-3);
+  }
+}
+
 @media (max-width: 767px) {
   .appShell {
     display: block;
-    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
   }
   .sidebar {
     display: none;
@@ -497,7 +417,7 @@
     gap: var(--records-space-2);
     padding: 4px 8px;
     border: 1px solid var(--records-line-strong);
-    border-radius: 14px;
+    border-radius: var(--nav-radius);
     background: var(--records-control-background);
     list-style: none;
     cursor: pointer;
@@ -524,7 +444,7 @@
     padding: 16px;
     border: 1px solid var(--records-line-strong);
     border-radius: 20px;
-    background: var(--records-menu-background);
+    background: var(--records-sidebar-background);
     box-shadow: var(--records-shadow);
   }
   .accountMenuName {
@@ -552,34 +472,25 @@
   .mobileNav {
     position: fixed;
     z-index: 20;
-    right: 12px;
-    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-    left: 12px;
+    inset-inline: 0;
+    bottom: 0;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: var(--records-space-1);
-    padding: 6px;
-    border: 1px solid var(--records-line-strong);
-    border-radius: 20px;
-    background: var(--records-menu-background);
-    box-shadow: var(--records-shadow-soft);
+    grid-template-columns: 0.85fr 1fr 1.12fr 1.12fr 1fr;
+    padding: 4px 2px calc(4px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--records-line);
+    background: var(--records-sidebar-background);
   }
   .mobileNav .navLink,
   .mobileNav .navActive {
-    display: flex;
     min-height: 56px;
     flex-direction: column;
     justify-content: center;
     gap: var(--records-space-1);
-    padding: 6px 2px;
-    font-size: 0.7rem;
+    padding: 6px 0;
+    font-size: 0.75rem;
     line-height: 1.25;
-    white-space: nowrap;
-    border-radius: 14px;
-  }
-  .mobileNav .navigationIcon {
-    width: 20px;
-    height: 20px;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
   }
   .mobileNav a > span {
     min-width: 0;
@@ -592,11 +503,7 @@
   .navLink,
   .navActive,
   .themeSwitch,
-  .themeSwitchThumb,
-  .sidebarNavigation .navLink::before,
-  .sidebarNavigation .navActive::before,
-  .sidebarNavigation .navLink::after,
-  .sidebarNavigation .navActive::after {
+  .themeSwitchThumb {
     transition: none;
   }
 }
@@ -636,60 +543,9 @@
   }
 }
 
-/* Keep the navigation quiet beside the illustrated reading surfaces. */
 .appShell[data-reading] {
   --records-page-background: var(--records-reading-surface);
-  --records-sidebar-background: var(--records-ice-50);
-  --records-menu-background: var(--records-ice-50);
   --records-panel-background: var(--records-cyan-100);
-}
-
-.appShell[data-reading] :is(.navLink, .navActive, .themeSwitch, .accountMenu summary) {
-  border-radius: 5px;
-}
-
-.appShell[data-reading] .sidebarNavigation a::before,
-.appShell[data-reading] .sidebarNavigation a::after,
-.appShell[data-reading] .systemAccessLabel::before,
-.appShell[data-reading] .systemAccessLabel::after {
-  content: none;
-}
-
-.appShell[data-reading] .systemAccessLabel {
-  margin: 0 14px 6px;
-  border-top: 1px solid var(--records-line);
-  padding-top: 22px;
-}
-
-.appShell[data-reading] .sidebarNavigation .navActive {
-  background: var(--records-cyan-100);
-  box-shadow: inset 3px 0 var(--records-link);
-  color: var(--records-link);
-}
-
-.appShell[data-reading] .mobileNav {
-  inset-inline: 0;
-  bottom: 0;
-  border: 0;
-  border-top: 1px solid var(--records-line);
-  border-radius: 0;
-  padding: 4px 2px calc(4px + env(safe-area-inset-bottom, 0px));
-  gap: 0;
-  grid-template-columns: 0.85fr 1fr 1.12fr 1.12fr 1fr;
-  box-shadow: none;
-}
-
-.appShell[data-reading] .mobileNav a {
-  padding-inline: 0;
-  font-size: 0.75rem;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-}
-
-@media (max-width: 767px) {
-  .appShell[data-reading] {
-    padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
-  }
 }
 
 /* The list and transcript scroll independently. Reserve the actual height of both
