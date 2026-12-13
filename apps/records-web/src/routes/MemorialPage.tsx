@@ -428,8 +428,9 @@ function MemoryArtwork({
       </figure>
       <div className={styles.memoryDownload}>
         <button
-          className={commonStyles.secondaryButton}
+          className={commonStyles.primaryButton}
           type="button"
+          aria-describedby="memorial-download-description"
           disabled={downloading || retrying}
           onClick={() => void downloadImage()}
         >
@@ -442,8 +443,9 @@ function MemoryArtwork({
           >
             <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
           </svg>
-          {downloading ? "保存を準備しています" : "画像を保存"}
+          {downloading ? "保存を準備しています" : "記念画像を保存"}
         </button>
+        <small id="memorial-download-description">ロゴと達成日入りのPNGです。</small>
         {downloadError !== null && <p role="alert">{memorialActionMessage(downloadError)}</p>}
       </div>
     </div>

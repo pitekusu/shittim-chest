@@ -1328,7 +1328,9 @@ describe("MemorialPage", () => {
       downloads.push(this);
     });
     await enterMemorial(readyState());
-    fireEvent.click(await screen.findByRole("button", { name: "画像を保存" }));
+    const save = await screen.findByRole("button", { name: "記念画像を保存" });
+    expect(save).toHaveAccessibleDescription("ロゴと達成日入りのPNGです。");
+    fireEvent.click(save);
     expect(screen.getByRole("button", { name: "保存を準備しています" })).toBeDisabled();
     const fresh = {
       ...memory(2),
@@ -1341,7 +1343,7 @@ describe("MemorialPage", () => {
     expect(downloads[0]).toHaveAttribute("download", "the-shittim-chest-memorial-2.png");
     expect(downloads[0]).toHaveAttribute("referrerpolicy", "no-referrer");
     expect(downloads[0]?.isConnected).toBe(false);
-    expect(screen.getByRole("button", { name: "画像を保存" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "記念画像を保存" })).toBeEnabled();
     expect(getMemoryMock).toHaveBeenCalledTimes(2);
     expect(queueGenerationMock).not.toHaveBeenCalled();
     expect(resetMock).not.toHaveBeenCalled();
@@ -1353,12 +1355,12 @@ describe("MemorialPage", () => {
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(() => undefined);
     await enterMemorial(readyState());
-    fireEvent.click(await screen.findByRole("button", { name: "画像を保存" }));
+    fireEvent.click(await screen.findByRole("button", { name: "記念画像を保存" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("通信状態を確認して");
     expect(click).not.toHaveBeenCalled();
     expect(screen.getByText("プラナとの思い出です。")).toBeVisible();
     getMemoryMock.mockResolvedValueOnce(memory(2));
-    fireEvent.click(screen.getByRole("button", { name: "画像を保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "記念画像を保存" }));
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });

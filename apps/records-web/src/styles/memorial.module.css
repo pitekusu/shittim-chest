@@ -87,6 +87,7 @@
 }
 
 .memorialPage .creationActions button:last-child,
+.memorialPage .memoryDownload button,
 .memorialPage .dialogActions button:last-child {
   color: var(--action-ink);
   border-color: var(--action);
@@ -105,7 +106,8 @@
     transform: none;
   }
 
-  .memorialPage :is(.creationActions, .dialogActions) button:last-child:enabled:hover {
+  .memorialPage :is(.creationActions, .dialogActions) button:last-child:enabled:hover,
+  .memorialPage .memoryDownload button:enabled:hover {
     background: color-mix(in srgb, var(--action) 85%, var(--ink));
   }
 }
@@ -122,6 +124,7 @@
 }
 
 .memorialPage button:disabled,
+.memorialPage .memoryDownload button:disabled,
 .memorialPage .creationActions button:last-child:disabled,
 .memorialPage .dialogActions button:last-child:disabled {
   cursor: not-allowed;
@@ -482,8 +485,16 @@
 
 .progressSteps li[data-complete="true"]::before,
 .completed::before {
-  content: "✓" / "";
-  margin-right: 0.35em;
+  /* A fallback font for the check mark would shift the Japanese label. */
+  content: "";
+  display: inline-block;
+  width: 0.82em;
+  height: 0.46em;
+  border-left: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  vertical-align: 0.24em;
+  transform: rotate(-45deg);
+  margin-right: 0.55em;
 }
 
 .memoryPanel,
@@ -583,6 +594,16 @@
   font-size: var(--records-type-caption);
   font-family: var(--records-font-display);
   letter-spacing: 0.06em;
+}
+
+.memoryDownload {
+  justify-content: start;
+  column-gap: var(--records-space-field);
+  margin-block-start: var(--records-space-field);
+}
+
+.memoryDownload p {
+  flex-basis: 100%;
 }
 
 .memoryDownload button {

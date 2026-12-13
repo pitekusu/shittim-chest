@@ -3275,10 +3275,7 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
     });
   });
   // The real S3 response uses attachment for both the embedded image and download.
-  const imageBytes = Buffer.from(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-    "base64",
-  );
+  const imageBytes = readFileSync(new URL("./fixtures/memorial-keepsake.png", import.meta.url));
   await page.route(`${MEMORIAL_MEDIA_ORIGIN}/**`, (route) =>
     route.fulfill({
       contentType: "image/png",
@@ -3299,15 +3296,21 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
     await route.fulfill({ json: memorialReset });
   });
 
+  const displayUrl = `${MEMORIAL_MEDIA_ORIGIN}/memorial/result.png?signature=1`;
+  const displayResponse = page.waitForResponse(displayUrl);
   await page.goto("/memorial");
   await expectMemorialEntry(page);
-  await expect(page.getByRole("img", { name: "アロナとのメモリアルロビー" })).toBeVisible();
-  await expect(page.getByRole("img", { name: "アロナとのメモリアルロビー" })).toHaveJSProperty(
-    "naturalWidth",
-    1,
-  );
+  const artwork = page.getByRole("img", { name: "アロナとのメモリアルロビー" });
+  await expect(artwork).toBeVisible();
+  await expect(artwork).toHaveAttribute("src", displayUrl);
+  await expect(artwork).toHaveJSProperty("naturalWidth", 1920);
+  await expect(artwork).toHaveJSProperty("naturalHeight", 1080);
+  const displayedBytes = await (await displayResponse).body();
+  expect(displayedBytes.equals(imageBytes)).toBe(true);
+  const save = page.getByRole("button", { name: "記念画像を保存", exact: true });
+  await expect(save).toHaveAccessibleDescription("ロゴと達成日入りのPNGです。");
   const downloadEvent = page.waitForEvent("download");
-  await page.getByRole("button", { name: "画像を保存", exact: true }).click();
+  await save.click();
   const download = await downloadEvent;
   expect(download.suggestedFilename()).toBe("the-shittim-chest-memorial-1.png");
   expect(download.url()).toBe(`${MEMORIAL_MEDIA_ORIGIN}/memorial/result.png?signature=2`);
@@ -3315,7 +3318,7 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
   const content = await download.createReadStream();
   const chunks: Buffer[] = [];
   for await (const chunk of content) chunks.push(Buffer.from(chunk));
-  expect(Buffer.concat(chunks)).toEqual(imageBytes);
+  expect(Buffer.concat(chunks).equals(displayedBytes)).toBe(true);
   expect(memoryReads).toBe(2);
   await expect(page).toHaveURL(/\/memorial$/u);
   await expect(page.getByText(memorialMemory.narrative)).toBeVisible();
