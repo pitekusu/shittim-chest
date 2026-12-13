@@ -3324,10 +3324,8 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
   await expect(page.getByText(memorialMemory.narrative)).toBeVisible();
   await expect(page.getByRole("tab", { name: /^1回目 アロナ/u })).toBeVisible();
   await expect(page.getByRole("button", { name: "親愛度をリセット", exact: true })).toBeEnabled();
-  await expect(page.getByText("THE SHITTIM CHEST", { exact: true })).toHaveCSS(
-    "font-family",
-    /Delogy/u,
-  );
+  await expect(artwork).toHaveAccessibleDescription("THE SHITTIM CHEST、2026年9月3日 12:04 達成");
+  await expect(page.getByText("THE SHITTIM CHEST", { exact: true })).toHaveCount(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,

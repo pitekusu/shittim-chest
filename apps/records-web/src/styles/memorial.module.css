@@ -40,7 +40,7 @@
   --wash: light-dark(#f3f0fe, #343155);
 }
 
-.memorialPage :is(h1, h2, h3, p, figure, ol) {
+.memorialPage :is(h1, h2, h3, p, ol) {
   margin: 0;
 }
 
@@ -570,29 +570,13 @@
   margin-block-start: var(--records-space-6);
 }
 
-.memoryArtwork figure > img {
+.memoryArtwork > img {
   display: block;
   width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
   object-fit: contain;
   background: var(--wash);
-}
-
-.memoryArtwork figcaption {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--records-space-caption);
-  margin-block-start: var(--records-space-3);
-}
-
-.memoryArtwork figcaption span {
-  color: var(--muted);
-  font-size: var(--records-type-caption);
-  font-family: var(--records-font-display);
-  letter-spacing: 0.06em;
 }
 
 .memoryDownload {

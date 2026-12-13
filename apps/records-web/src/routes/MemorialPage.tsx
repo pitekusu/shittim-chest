@@ -390,42 +390,38 @@ function MemoryArtwork({
 
   return (
     <div className={styles.memoryArtwork}>
-      <figure>
-        {imageFailed ? (
-          <div className={styles.memoryImageError} role="alert" aria-busy={retrying}>
-            <p>
-              画像を読み込めませんでした。通信状態や画像URLの有効期限を確認するため、再取得してください。
-            </p>
-            <button
-              className={commonStyles.secondaryButton}
-              type="button"
-              disabled={retrying}
-              onClick={() => void retryImage()}
-            >
-              {retrying ? "画像を再取得しています" : "画像を再取得"}
-            </button>
-            <small>完成した画像だけを読み直します。再生成は行いません。</small>
-          </div>
-        ) : (
-          <>
-            <img
-              key={imageAttempt}
-              src={memory.image.url}
-              width={memory.image.width}
-              height={memory.image.height}
-              alt={memory.image.alt}
-              referrerPolicy="no-referrer"
-              onError={() => setImageFailed(true)}
-            />
-            <figcaption>
-              <span lang="en">THE SHITTIM CHEST</span>
-              <time dateTime={memory.unlockedAt}>
-                達成　{formatCompletedDateTime(memory.unlockedAt)}
-              </time>
-            </figcaption>
-          </>
-        )}
-      </figure>
+      {imageFailed ? (
+        <div className={styles.memoryImageError} role="alert" aria-busy={retrying}>
+          <p>
+            画像を読み込めませんでした。通信状態や画像URLの有効期限を確認するため、再取得してください。
+          </p>
+          <button
+            className={commonStyles.secondaryButton}
+            type="button"
+            disabled={retrying}
+            onClick={() => void retryImage()}
+          >
+            {retrying ? "画像を再取得しています" : "画像を再取得"}
+          </button>
+          <small>完成した画像だけを読み直します。再生成は行いません。</small>
+        </div>
+      ) : (
+        <>
+          <img
+            key={imageAttempt}
+            src={memory.image.url}
+            width={memory.image.width}
+            height={memory.image.height}
+            alt={memory.image.alt}
+            aria-describedby="memorial-inscription"
+            referrerPolicy="no-referrer"
+            onError={() => setImageFailed(true)}
+          />
+          <span id="memorial-inscription" hidden>
+            THE SHITTIM CHEST、{formatCompletedDateTime(memory.unlockedAt)} 達成
+          </span>
+        </>
+      )}
       <div className={styles.memoryDownload}>
         <button
           className={commonStyles.primaryButton}
