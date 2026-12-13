@@ -210,6 +210,8 @@ class Room(StoredModel):
     display_name: str = Field(repr=False)
     avatar_key: str | None = None
     question_count: int = Field(ge=0)
+    # Only rooms without a group selfie need a separate frozen result.
+    affection_leader: ParticipantSlot | None = Field(default=None, exclude_if=lambda v: v is None)
     state: Literal["preparing", "ready", "failed"] = "preparing"
     plan: ConversationPlan | None = Field(default=None, repr=False)
     digest: WeekDigest | None = Field(default=None, repr=False)
@@ -221,6 +223,34 @@ class Room(StoredModel):
     lease_until: int = 0
     complete: bool = False
     continuation_pending: bool = False
+
+    @classmethod
+    def from_requester(cls, week: MomotalkWeek, requester: RequesterInput) -> Self:
+        images = image_targets(requester, week.week_id)
+        return cls(
+            week_id=week.week_id,
+            room_id=requester.room_id,
+            display_name=requester.display_name,
+            avatar_key=requester.avatar_key,
+            question_count=len(requester.questions),
+            images=images,
+            affection_leader=None if images else affection_order(requester.scores, week.week_id)[0],
+        )
+
+    @property
+    def portrait_participant(self) -> ParticipantSlot | None:
+        if not self.images:
+            return self.affection_leader
+        image = self.images[0]
+        if not image.has_frozen_affection:
+            return None
+        # Some older image leads weren't chosen by score. Use all three frozen scores.
+        scores = {
+            subject.participant: subject.affection_score
+            for subject in image.image_subjects
+            if subject.affection_score is not None
+        }
+        return affection_order(scores, self.week_id)[0]
 
     @model_validator(mode="after")
     def valid_checkpoint(self) -> Self:
@@ -276,13 +306,18 @@ def validate_week_id(value: str) -> date:
         raise MomotalkFailure("REQUEST_INVALID", 400) from error
 
 
+def affection_order(scores: dict[ParticipantSlot, int], week_id: date) -> list[ParticipantSlot]:
+    """Use the same weekly tie-break for portraits and group photos."""
+    rotation = (week_id - date(2026, 1, 4)).days // 7 % 3
+    order = (*PARTICIPANTS[rotation:], *PARTICIPANTS[:rotation])
+    return sorted(order, key=lambda slot: -scores[slot])
+
+
 def image_targets(requester: RequesterInput, week_id: date) -> list[SavedImage]:
     if not requester.questions or week_id < ALL_PARTICIPANTS_SELFIE_FIRST_WEEK:
         return []
-    rotation = (week_id - date(2026, 1, 4)).days // 7 % 3
-    order = (*PARTICIPANTS[rotation:], *PARTICIPANTS[:rotation])
     subjects = []
-    for slot in sorted(order, key=lambda slot: -requester.scores[slot]):
+    for slot in affection_order(requester.scores, week_id):
         score = requester.scores[slot]
         subjects.append(
             ImageSubject(participant=slot, mood=image_mood(score), affection_score=score)

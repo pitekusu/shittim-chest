@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { MomotalkImage, MomotalkMessage, MomotalkRoomResponse } from "../api/momotalk";
+import { participantPortraits } from "../lib/victoryPortrait";
 import common from "../styles/common.module.css";
 import styles from "../styles/momotalk.module.css";
 import { Avatar } from "./Avatar";
@@ -331,6 +332,7 @@ export function Conversation({
   );
   const last = data.messages[playback.shown - 1];
   const ready = data.room.state === "ready";
+  const leader = ready && data.participants.find((person) => person.slot === data.affectionLeader);
   const total = data.messages.length;
 
   return (
@@ -364,9 +366,16 @@ export function Conversation({
               </button>
             )}
             <span className={styles.counter}>
-              {playback.done
-                ? `発言 ${total}件`
-                : `${playback.paused ? "一時停止中" : "再生中"}　${playback.shown + 1} / ${total}`}
+              {playback.done ? (
+                `発言 ${total}件`
+              ) : (
+                <>
+                  <span>{playback.paused ? "一時停止中" : "再生中"}</span>
+                  <span>
+                    {playback.shown + 1} / {total}
+                  </span>
+                </>
+              )}
             </span>
             {!playback.done && (
               <button
@@ -398,67 +407,78 @@ export function Conversation({
           </div>
         )}
       </header>
-      <section
-        ref={transcript}
-        className={styles.transcript}
-        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users scroll the transcript independently of the page.
-        tabIndex={0}
-        aria-label="会話本文"
-        onScroll={() => {
-          const element = transcript.current;
-          if (!element) return;
-          const end = element.scrollHeight - element.clientHeight;
-          followsBottom.current = end - element.scrollTop < 2;
-          setJump(end <= 1 ? null : followsBottom.current ? "up" : "down");
-        }}
-      >
-        {!ready && (
-          <output className={styles.empty}>
-            {data.room.state === "preparing"
-              ? "3人が話す準備をしています。完成するとここに届きます。"
-              : "この週の会話を生成できませんでした。過去の週の会話は引き続き読めます。"}
-          </output>
-        )}
-        <ol
-          ref={posts}
-          className={styles.messages}
-          aria-label="チャットの発言"
-          data-single-photo={data.images.length === 1 || undefined}
-        >
-          <CompletedMessages
-            messages={data.messages}
-            participants={data.participants}
-            shown={playback.shown}
+      <div className={styles.scene}>
+        {leader && (
+          <img
+            className={styles.leader}
+            data-participant={leader.slot}
+            src={participantPortraits[leader.slot].url ?? undefined}
+            alt={`週の集計時に親愛度が最も高かった参加者　${leader.displayName}`}
+            draggable={false}
           />
-          {!playback.done && currentSpeaker && (
-            <Message speaker={currentSpeaker} typing>
-              {playback.partial || (
-                <span className={styles.typing}>
-                  <i />
-                  <i />
-                  <i />
-                </span>
-              )}
-            </Message>
-          )}
-          {playback.done &&
-            data.images.map((item) => (
-              <Photo
-                key={item.mood}
-                item={item}
-                participants={data.participants}
-                onOpen={(pointer) => setViewer({ pointer, mood: item.mood })}
-              />
-            ))}
-        </ol>
-        {ready && (
-          <p className={common.visuallyHidden} aria-live="polite" aria-atomic="true">
-            {last
-              ? `${data.participants.find((p) => p.slot === last.participant)?.displayName}: ${last.text}`
-              : "会話の再生を開始しました"}
-          </p>
         )}
-      </section>
+        <section
+          ref={transcript}
+          className={styles.transcript}
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users scroll the transcript independently of the page.
+          tabIndex={0}
+          aria-label="会話本文"
+          onScroll={() => {
+            const element = transcript.current;
+            if (!element) return;
+            const end = element.scrollHeight - element.clientHeight;
+            followsBottom.current = end - element.scrollTop < 2;
+            setJump(end <= 1 ? null : followsBottom.current ? "up" : "down");
+          }}
+        >
+          {!ready && (
+            <output className={styles.empty}>
+              {data.room.state === "preparing"
+                ? "3人が話す準備をしています。完成するとここに届きます。"
+                : "この週の会話を生成できませんでした。過去の週の会話は引き続き読めます。"}
+            </output>
+          )}
+          <ol
+            ref={posts}
+            className={styles.messages}
+            aria-label="チャットの発言"
+            data-single-photo={data.images.length === 1 || undefined}
+          >
+            <CompletedMessages
+              messages={data.messages}
+              participants={data.participants}
+              shown={playback.shown}
+            />
+            {!playback.done && currentSpeaker && (
+              <Message speaker={currentSpeaker} typing>
+                {playback.partial || (
+                  <span className={styles.typing}>
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                )}
+              </Message>
+            )}
+            {playback.done &&
+              data.images.map((item) => (
+                <Photo
+                  key={item.mood}
+                  item={item}
+                  participants={data.participants}
+                  onOpen={(pointer) => setViewer({ pointer, mood: item.mood })}
+                />
+              ))}
+          </ol>
+          {ready && (
+            <p className={common.visuallyHidden} aria-live="polite" aria-atomic="true">
+              {last
+                ? `${data.participants.find((p) => p.slot === last.participant)?.displayName}: ${last.text}`
+                : "会話の再生を開始しました"}
+            </p>
+          )}
+        </section>
+      </div>
       {viewer && image?.state === "ready" && (
         <ImageViewer
           image={image}

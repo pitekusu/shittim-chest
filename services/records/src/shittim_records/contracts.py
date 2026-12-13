@@ -1202,6 +1202,9 @@ class DebateControlResponse(PublicModel):
     request: DebateRequestResponse
 
 
+MOMOTALK_ROOM_CONTRACTS = ("momotalk-selfie-v2", "momotalk-selfie-v3", "momotalk-room-v4")
+
+
 class MomotalkWeek(PublicModel):
     week_id: date
     period_start: AwareDatetime
@@ -1331,6 +1334,10 @@ class MomotalkRoomV3Response(_MomotalkConversation):
     images: list[MomotalkImageV3] = Field(max_length=2)
 
 
+class MomotalkRoomV4Response(MomotalkRoomV3Response):
+    affection_leader: ParticipantSlot | None
+
+
 class GalleryCollector(PublicModel):
     id: RecordId
     display_name: NonEmptyText
@@ -1439,6 +1446,7 @@ PUBLIC_RESPONSE_MODELS: tuple[type[BaseModel], ...] = (
     MomotalkRoomsResponse,
     MomotalkRoomResponse,
     MomotalkRoomV3Response,
+    MomotalkRoomV4Response,
     SessionResponse,
     AdminPromptsResponse,
     AdminPromptApplyResponse,

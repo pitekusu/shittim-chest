@@ -25,6 +25,7 @@ from shittim_records.auth import (
 )
 from shittim_records.contracts import (
     GALLERY_COLLECTION_CONTRACT,
+    MOMOTALK_ROOM_CONTRACTS,
     AnonymousSession,
     AuthenticatedSession,
     ErrorBody,
@@ -540,14 +541,13 @@ class ReadHttpController:
                 if not set(query).issubset({"contract"}):
                     raise ReadFailure("REQUEST_INVALID", 400)
                 contract = _optional_single(query, "contract")
-                if contract not in {None, "momotalk-selfie-v2", "momotalk-selfie-v3"}:
+                if contract is not None and contract not in MOMOTALK_ROOM_CONTRACTS:
                     raise ReadFailure("REQUEST_INVALID", 400)
                 return self._momotalk().get_room(
                     week_id=request.path_parameters.get("weekId", ""),
                     room_id=request.path_parameters.get("roomId", ""),
                     now=now,
-                    include_image_subjects=contract == "momotalk-selfie-v2",
-                    use_v3=contract == "momotalk-selfie-v3",
+                    contract=contract,
                 )
             if not set(query).issubset({"limit", "cursor"}):
                 raise ReadFailure("REQUEST_INVALID", 400)

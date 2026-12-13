@@ -703,6 +703,7 @@
 .appShell[data-momotalk] .mainContent {
   display: flex;
   flex-direction: column;
+  width: min(100%, clamp(1600px, 72vw, 1800px));
   padding-block: var(--records-space-6);
   overflow: auto;
 }

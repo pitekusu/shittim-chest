@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 
 import type { MomotalkImage } from "../src/api/momotalk";
+import type { ParticipantSlot } from "../src/api/types";
 
 const roomId = "a".repeat(43);
 const week = {
@@ -59,7 +60,11 @@ async function setup(
     {
       participant: "participant-a",
       mood: "happy",
-      subjects: [{ participant: "participant-a", mood: "happy" }],
+      subjects: [
+        { participant: "participant-a", mood: "happy" },
+        { participant: "participant-b", mood: "happy" },
+        { participant: "participant-c", mood: "neutral" },
+      ],
       animated: false,
       state: "ready",
       url: "/test-selfie.svg",
@@ -105,7 +110,7 @@ async function setup(
     );
   }
   await page.route(
-    `**/api/v1/momotalk/weeks/${week.weekId}/rooms/${roomId}?contract=momotalk-selfie-v3`,
+    `**/api/v1/momotalk/weeks/${week.weekId}/rooms/${roomId}?contract=momotalk-room-v4`,
     (route) =>
       route.fulfill({
         json: {
@@ -113,6 +118,7 @@ async function setup(
           week,
           room,
           participants,
+          affectionLeader: images.length === 1 ? "participant-b" : null,
           messages,
           images,
         },
@@ -214,7 +220,7 @@ test("keeps all qualifying people and their expressions in one selfie", async ({
 
   for (const state of ["failed", "pending"] as const) {
     await page.route(
-      `**/api/v1/momotalk/weeks/${week.weekId}/rooms/${roomId}?contract=momotalk-selfie-v3`,
+      `**/api/v1/momotalk/weeks/${week.weekId}/rooms/${roomId}?contract=momotalk-room-v4`,
       (route) =>
         route.fulfill({
           json: {
@@ -222,6 +228,7 @@ test("keeps all qualifying people and their expressions in one selfie", async ({
             week,
             room,
             participants,
+            affectionLeader: "participant-a",
             messages,
             images: [{ ...image, state, url: null, thumbnailUrl: null, downloadUrl: null }],
           },
@@ -319,6 +326,7 @@ test("preserves both old single-person photos and their own save targets", async
   await expect(
     page.getByRole("list", { name: "チャットの発言" }).getByRole("listitem"),
   ).toHaveCount(11);
+  await expect(page.getByRole("img", { name: /集計時に親愛度/ })).toHaveCount(0);
   for (const [index, participant] of participants.slice(0, 2).entries()) {
     await page
       .getByRole("button", {
@@ -333,6 +341,64 @@ test("preserves both old single-person photos and their own save targets", async
     );
     await dialog.getByRole("button", { name: "閉じる" }).click();
   }
+});
+
+test("the portrait follows the frozen leader for the selected week and requester", async ({
+  page,
+  isMobile,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await setup(page, [week, previousWeek]);
+  const portrait = page.getByRole("img", { name: /集計時に親愛度/ });
+  const expectLeader = async (name: string, slot: ParticipantSlot) => {
+    await expect(portrait).toHaveAccessibleName(new RegExp(name));
+    await expect(portrait).toHaveAttribute("data-participant", slot);
+    await expect(portrait).toBeInViewport();
+    await expect
+      .poll(() => portrait.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
+  };
+  // The first photo subject and first speaker are both Arona.
+  await expectLeader("プラナ", "participant-b");
+  const firstSrc = await portrait.getAttribute("src");
+  const quietRoom = {
+    ...room,
+    roomId: "z".repeat(43),
+    requester: { ...room.requester, displayName: "読書好きの先生" },
+    questionCount: 0,
+  };
+  const path = `**/api/v1/momotalk/weeks/${previousWeek.weekId}/rooms`;
+  await page.route(`${path}?*`, (route) =>
+    route.fulfill({
+      json: { schemaVersion: 1, week: previousWeek, rooms: [room, quietRoom], nextCursor: null },
+    }),
+  );
+  for (const target of [room, quietRoom]) {
+    await page.route(`${path}/${target.roomId}?contract=momotalk-room-v4`, (route) =>
+      route.fulfill({
+        json: {
+          schemaVersion: 1,
+          week: previousWeek,
+          room: target,
+          participants,
+          messages,
+          images: [],
+          affectionLeader: target === quietRoom ? "participant-c" : "participant-a",
+        },
+      }),
+    );
+  }
+  await page.getByRole("button", { name: /今週とこれまで/ }).click();
+  await page.getByRole("button", { name: "2026年9月6日の週", exact: true }).click();
+  await expect(portrait).toHaveCount(0);
+  await page.getByRole("button", { name: /散歩好きの先生/ }).click();
+  await expectLeader("アロナ", "participant-a");
+  const previousSrc = await portrait.getAttribute("src");
+  if (isMobile) await page.getByRole("button", { name: "一覧へ戻る" }).click();
+  await page.getByRole("button", { name: /読書好きの先生/ }).click();
+  await expectLeader("安倍晋三AI", "participant-c");
+  expect(new Set([firstSrc, previousSrc, await portrait.getAttribute("src")]).size).toBe(3);
+  await expect(page.getByRole("figure")).toHaveCount(0);
 });
 
 test("reduced motion reveals all messages immediately and dark mode remains readable", async ({
@@ -448,7 +514,7 @@ for (const boundary of ["rooms", "room"] as const) {
     const pattern =
       boundary === "rooms"
         ? `**/api/v1/momotalk/weeks/${week.weekId}/rooms?*`
-        : `**/api/v1/momotalk/weeks/${week.weekId}/rooms/${roomId}?contract=momotalk-selfie-v3`;
+        : `**/api/v1/momotalk/weeks/${week.weekId}/rooms/${roomId}?contract=momotalk-room-v4`;
     await page.route(pattern, (route) => (failed ? route.abort("failed") : route.fallback()));
     await page.clock.fastForward(60_001);
     await expect(
@@ -570,6 +636,10 @@ test("fits the narrow reading area above navigation and returns focus to the sel
   await expect(photo.getByRole("img")).toHaveJSProperty("naturalWidth", 320);
   await expect.poll(bottomGap).toBeLessThan(2);
   await expect(photo).toBeInViewport({ ratio: 1 });
+  const leader = page.getByRole("img", { name: /集計時に親愛度/ });
+  expect(await leader.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(
+    await body.evaluate((el) => el.getBoundingClientRect().bottom),
+  );
   const nav = page.getByRole("navigation", { name: "モバイルナビゲーション" });
   expect(await body.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
     await nav.evaluate((el) => el.getBoundingClientRect().top),
@@ -600,6 +670,10 @@ test("wide panes keep the photograph beside the script and reflow at enlarged te
     await page.setViewportSize({ width, height });
     await expect(transcript).toHaveJSProperty("scrollTop", 0);
     await expect(photo).toBeInViewport({ ratio: 1 });
+    const portrait = page.getByRole("img", { name: /集計時に親愛度/ });
+    expect(await portrait.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThan(
+      await photo.evaluate((el) => el.getBoundingClientRect().bottom),
+    );
     expect(await photo.evaluate((el) => el.getBoundingClientRect().left)).toBeGreaterThan(
       await posts.first().evaluate((el) => el.getBoundingClientRect().right),
     );

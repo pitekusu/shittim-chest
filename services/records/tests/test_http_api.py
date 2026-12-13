@@ -377,13 +377,15 @@ def test_momotalk_selfie_contract_adds_subjects_without_changing_legacy_images(
             }
 
 
-@pytest.mark.parametrize("contract", ["momotalk-selfie-v2", "momotalk-selfie-v3"])
+@pytest.mark.parametrize(
+    "contract", ["momotalk-selfie-v2", "momotalk-selfie-v3", "momotalk-room-v4"]
+)
 @pytest.mark.parametrize("animated", [False, True])
 def test_momotalk_contract_projects_still_images_and_v3_neutral_mood(
     contract: str, animated: bool
 ) -> None:
     controller, signed = _momotalk_image_controller(True, animated=animated)
-    v3 = contract == "momotalk-selfie-v3"
+    modern_image = contract in ("momotalk-selfie-v3", "momotalk-room-v4")
     response = controller.handle(
         event(
             "GET /api/v1/momotalk/weeks/{weekId}/rooms/{roomId}",
@@ -394,11 +396,17 @@ def test_momotalk_contract_projects_still_images_and_v3_neutral_mood(
         now=NOW,
     )
     assert response["statusCode"] == 200
-    (image,) = json.loads(response["body"])["images"]
-    assert image["mood"] == ("neutral" if animated and v3 else "happy")
+    payload = json.loads(response["body"])
+    (image,) = payload["images"]
+    if contract == "momotalk-room-v4":
+        # Only the archived GIF in this fixture has three scores. Its lead is A, not C.
+        assert payload["affectionLeader"] == ("participant-c" if animated else None)
+    else:
+        assert "affectionLeader" not in payload
+    assert image["mood"] == ("neutral" if animated and modern_image else "happy")
     assert image["subjects"][0]["mood"] == image["mood"]
     assert all("affectionScore" not in subject for subject in image["subjects"])
-    if v3:
+    if modern_image:
         assert image["animated"] is False
     else:
         assert "animated" not in image

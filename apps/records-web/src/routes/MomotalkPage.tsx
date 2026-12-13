@@ -246,14 +246,7 @@ export default function MomotalkPage() {
       data-route-motion-ready={weeksQuery.isPending ? undefined : ""}
     >
       <header className={styles.heading}>
-        <h1 tabIndex={-1}>
-          <svg viewBox="0 0 48 44" width="42" height="39" fill="none" aria-hidden="true">
-            <path d="M13 15h29q5 0 5 5v21l-8-5H17q-4 0-4-5z" fill="#46c9e9" />
-            <path d="M2 12Q2 3 11 3h16q10 0 10 10v7q0 9-9 9H12L2 36z" fill="#ff718f" />
-            <path d="M7 16l3-3 3 3-3 3zm9 0 3-3 3 3-3 3zm9 0 3-3 3 3-3 3z" fill="white" />
-          </svg>
-          モモトーク
-        </h1>
+        <h1 tabIndex={-1}>モモトーク</h1>
         {weekId && (
           <WeekPicker
             weeks={weeks}

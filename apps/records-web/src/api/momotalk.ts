@@ -1,6 +1,6 @@
 import weeksValidator from "../generated/momotalk-weeks-response-validator.mjs";
 import roomsValidator from "../generated/momotalk-rooms-response-validator.mjs";
-import roomValidator from "../generated/momotalk-room-v3-response-validator.mjs";
+import roomValidator from "../generated/momotalk-room-v4-response-validator.mjs";
 import { requestJson } from "./http";
 import type { ParticipantSlot, ParticipantSummary, RequesterSummary } from "./types";
 
@@ -49,6 +49,7 @@ export interface MomotalkRoomResponse {
   readonly week: MomotalkWeek;
   readonly room: MomotalkRoomSummary;
   readonly participants: readonly ParticipantSummary[];
+  readonly affectionLeader: ParticipantSlot | null;
   readonly messages: readonly MomotalkMessage[];
   readonly images: readonly MomotalkImage[];
 }
@@ -85,7 +86,7 @@ export function getMomotalkRoom(
   signal?: AbortSignal,
 ): Promise<MomotalkRoomResponse> {
   return requestJson(
-    `/api/v1/momotalk/weeks/${encodeURIComponent(week)}/rooms/${encodeURIComponent(room)}?contract=momotalk-selfie-v3`,
+    `/api/v1/momotalk/weeks/${encodeURIComponent(week)}/rooms/${encodeURIComponent(room)}?contract=momotalk-room-v4`,
     (value): value is MomotalkRoomResponse => roomValidator(value),
     { signal },
   );

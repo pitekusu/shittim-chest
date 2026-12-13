@@ -681,17 +681,22 @@ def test_momotalk_publication_and_exclusive_announcement_receipt(dynamodb_client
 
 def test_momotalk_checkpoints_claim_cas_and_pagination(dynamodb_client, table_names):
     store = DynamoMomotalkStore(dynamodb_client, table_names[2])
-    value = momotalk_snapshot(questions=False)
+    value = momotalk_snapshot(scores=(499, 500, 498), questions=False)
     store.create_week(value, "version-1")
     store.mark_enqueued(WEEK.week_id)
     for letter in ("a", "b", "c"):
         store.create_room(WEEK, value.requesters[0].model_copy(update={"room_id": letter * 43}))
     room = store.get_room(WEEK.week_id, ROOM_ID)
     assert room is not None
+    assert not room.images and room.portrait_participant == "participant-b"
+    # Redelivery cannot replace the result with the requester's later scores.
+    store.create_room(WEEK, momotalk_snapshot(questions=False).requesters[0])
     claimed = store.claim(room, START)
     assert claimed is not None
     assert store.claim(room, START) is None
     store.save(claimed)
+    saved = store.get_room(WEEK.week_id, ROOM_ID)
+    assert saved is not None and saved.portrait_participant == "participant-b"
     # A stale worker cannot overwrite a more recent checkpoint.
     with pytest.raises(dynamodb_client.exceptions.ConditionalCheckFailedException):
         store.save(room)

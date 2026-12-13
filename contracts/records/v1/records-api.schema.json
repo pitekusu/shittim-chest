@@ -4005,6 +4005,129 @@
       "title": "MomotalkRoomV3Response",
       "type": "object"
     },
+    "MomotalkRoomV4Response": {
+      "additionalProperties": false,
+      "properties": {
+        "affectionLeader": {
+          "anyOf": [
+            {
+              "enum": [
+                "participant-a",
+                "participant-b",
+                "participant-c"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Affectionleader"
+        },
+        "images": {
+          "items": {
+            "$ref": "#/$defs/MomotalkImageV3"
+          },
+          "maxItems": 2,
+          "title": "Images",
+          "type": "array"
+        },
+        "messages": {
+          "items": {
+            "$ref": "#/$defs/MomotalkMessage"
+          },
+          "maxItems": 15,
+          "title": "Messages",
+          "type": "array"
+        },
+        "participants": {
+          "allOf": [
+            {
+              "contains": {
+                "properties": {
+                  "slot": {
+                    "const": "participant-a"
+                  }
+                },
+                "required": [
+                  "slot"
+                ],
+                "type": "object"
+              },
+              "maxContains": 1,
+              "minContains": 1
+            },
+            {
+              "contains": {
+                "properties": {
+                  "slot": {
+                    "const": "participant-b"
+                  }
+                },
+                "required": [
+                  "slot"
+                ],
+                "type": "object"
+              },
+              "maxContains": 1,
+              "minContains": 1
+            },
+            {
+              "contains": {
+                "properties": {
+                  "slot": {
+                    "const": "participant-c"
+                  }
+                },
+                "required": [
+                  "slot"
+                ],
+                "type": "object"
+              },
+              "maxContains": 1,
+              "minContains": 1
+            }
+          ],
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/ParticipantSummary"
+            },
+            {
+              "$ref": "#/$defs/ParticipantSummary"
+            },
+            {
+              "$ref": "#/$defs/ParticipantSummary"
+            }
+          ],
+          "title": "Participants",
+          "type": "array"
+        },
+        "room": {
+          "$ref": "#/$defs/MomotalkRoomSummary"
+        },
+        "schemaVersion": {
+          "const": 1,
+          "default": 1,
+          "title": "Schemaversion",
+          "type": "integer"
+        },
+        "week": {
+          "$ref": "#/$defs/MomotalkWeek"
+        }
+      },
+      "required": [
+        "week",
+        "room",
+        "participants",
+        "messages",
+        "images",
+        "affectionLeader"
+      ],
+      "title": "MomotalkRoomV4Response",
+      "type": "object"
+    },
     "MomotalkRoomsResponse": {
       "additionalProperties": false,
       "properties": {
@@ -5915,6 +6038,9 @@
     },
     {
       "$ref": "#/$defs/MomotalkRoomsResponse"
+    },
+    {
+      "$ref": "#/$defs/MomotalkRoomV4Response"
     },
     {
       "$ref": "#/$defs/SessionResponse"

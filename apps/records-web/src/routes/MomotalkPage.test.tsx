@@ -47,6 +47,7 @@ const conversation: MomotalkRoomResponse = {
     state: "ready",
   },
   participants: recordDetail().participants,
+  affectionLeader: null,
   messages: [{ id: 1, participant: "participant-a", text: "閲覧中の週の会話です。" }],
   images: [],
 };

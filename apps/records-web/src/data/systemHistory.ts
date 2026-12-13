@@ -7,9 +7,9 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-13T15:24:42+09:00",
+    updatedAt: "2026-12-13T16:28:31+09:00",
     summary:
-      "モモトークで会話を一時停止し、冒頭や続きへ移動できるようになりました。広い画面では3人の写真と表情を会話の横で見られます。",
+      "モモトークの会話画面を刷新しました。週の集計時に親愛度が最も高かった参加者が右下に登場します。会話を一時停止し、冒頭や続きへ移動できます。",
   },
   {
     updatedAt: "2026-12-13T14:18:56+09:00",

@@ -106,6 +106,14 @@ def read():
             "GET /api/v1/momotalk/weeks/{weekId}/rooms/{roomId}",
             "contract=momotalk-selfie-v2",
         ),
+        (
+            "GET /api/v1/momotalk/weeks/{weekId}/rooms/{roomId}",
+            "contract=momotalk-selfie-v3",
+        ),
+        (
+            "GET /api/v1/momotalk/weeks/{weekId}/rooms/{roomId}",
+            "contract=momotalk-room-v4",
+        ),
         *(
             ("GET /api/v1/insights/costs", f"period={period}")
             for period in ("today", "week", "month", "all")
@@ -126,7 +134,7 @@ def test_cookie_and_bearer_return_the_same_public_reads_without_cookies(read, ro
     if "/momotalk/" in route:
         assert len(momotalk.calls) == 2
         if route.endswith("/{roomId}"):
-            assert momotalk.calls[-1][1]["include_image_subjects"] is True
+            assert momotalk.calls[-1][1]["contract"] == query.removeprefix("contract=")
 
 
 @pytest.mark.parametrize(

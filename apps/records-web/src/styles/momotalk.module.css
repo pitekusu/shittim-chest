@@ -1,13 +1,21 @@
 .page {
   --gutter: clamp(20px, 2.2cqi, 36px);
-  --row-gap: clamp(18px, 2.5cqi, 28px);
+  --row-gap: clamp(18px, 1.8cqi, 22px);
   --paper: #fff;
-  --water: #edf6fc;
+  --bubble: #fff;
+  --masthead: #f35d80;
+  --selected: #ffebf1;
+  --marker: #d83964;
+  --room-bar: #244260;
+  --water: #b1dff5;
+  --shore: #f0fbff;
+  --water-ink: #355675;
+  --portrait-opacity: 0.78;
   --line: #d7e5ef;
   --control-line: #738c9e;
-  --blue: #086885;
-  --rose: #ab3e69;
-  --violet: #674f9c;
+  --blue: #006186;
+  --rose: #a32958;
+  --violet: #654594;
   container: talk / inline-size;
   display: flex;
   flex-direction: column;
@@ -19,8 +27,16 @@
   overflow-wrap: anywhere;
 }
 :global([data-theme="dark"]) .page {
-  --paper: #10283a;
-  --water: #0a1e30;
+  --paper: #142e45;
+  --bubble: #24465f;
+  --masthead: #a6355b;
+  --selected: #432b42;
+  --marker: #ff86a5;
+  --room-bar: #10243a;
+  --water: #112f49;
+  --shore: #081828;
+  --water-ink: #b6d3e6;
+  --portrait-opacity: 0.58;
   --line: #274559;
   --control-line: #7094a8;
   --blue: #7edcee;
@@ -67,6 +83,7 @@
 .page h1:focus-visible,
 .roomTitle h2:focus-visible {
   outline-offset: 3px;
+  outline-color: white;
 }
 .heading {
   display: flex;
@@ -74,14 +91,13 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--records-space-2) var(--records-space-4);
-  padding-block-end: var(--records-space-6);
+  padding: 18px clamp(20px, 2cqi, 32px);
+  background: var(--masthead);
+  color: white;
 }
 .heading h1 {
-  display: flex;
-  align-items: center;
-  gap: var(--records-space-3);
-  font-size: clamp(1.375rem, 1.125rem + 1cqi, 2rem);
-  letter-spacing: 0.025em;
+  font-size: clamp(1.375rem, 1.125rem + 0.8cqi, 2rem);
+  letter-spacing: 0.045em;
 }
 .weekPicker {
   min-width: 0;
@@ -89,7 +105,6 @@
 .weekPicker .weekTrigger {
   padding: 8px 16px;
   border-radius: 6px;
-  border: 1px solid var(--control-line);
   color: var(--records-ink-900);
   gap: 14px;
   background: var(--paper);
@@ -187,14 +202,13 @@
   min-height: 0;
   flex: 1;
   display: grid;
-  grid-template-columns: clamp(270px, 24%, 360px) minmax(0, 1fr);
+  grid-template-columns: clamp(270px, 22%, 340px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  border: 1px solid var(--line);
-  border-radius: 10px;
   overflow: hidden;
   background: var(--paper);
 }
 .contacts {
+  --inset: clamp(10px, 1.25cqi, 20px);
   min-width: 0;
   overflow-y: auto;
   border-inline-end: 1px solid var(--line);
@@ -203,28 +217,29 @@
 .contactsHeading {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  padding: 22px var(--gutter) 14px;
+  gap: var(--records-space-3);
+  padding: 20px calc(var(--inset) + 4px) 12px;
 }
 .contactsHeading h2 {
   font-size: var(--records-type-control);
 }
 .contactsHeading span,
 .contacts small,
-.roomTitle p,
-.counter,
 .invitation p,
 .imageSubjects {
   color: var(--records-ink-600);
   font-size: var(--records-type-caption);
   line-height: 1.6;
 }
+.contacts ul {
+  margin-inline: var(--inset);
+}
 .contacts li > button {
   width: 100%;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 14px;
-  padding: 16px var(--gutter);
+  padding: 16px 12px 16px 18px;
   text-align: left;
   overflow-wrap: anywhere;
 }
@@ -233,14 +248,18 @@
   width: 16px;
 }
 .contacts li > button[aria-current] {
-  background: var(--records-cyan-100);
-  box-shadow: inset 4px 0 var(--blue);
+  background: var(--selected);
+  box-shadow: inset 5px 0 var(--marker);
+}
+.contacts button[aria-current] > svg {
+  color: var(--rose);
 }
 .contacts :is(strong, small) {
   display: block;
 }
 .contacts strong {
   font-weight: 700;
+  text-wrap: balance;
 }
 .contacts small {
   margin-top: 3px;
@@ -349,8 +368,15 @@
   gap: 12px;
   align-items: center;
   flex-wrap: wrap;
-  padding: 18px var(--gutter);
-  border-bottom: 1px solid var(--line);
+  padding: 14px var(--gutter);
+  background: var(--room-bar);
+  color: white;
+}
+.roomTitle p,
+.counter {
+  color: #d7eaf9;
+  font-size: var(--records-type-caption);
+  line-height: 1.55;
 }
 .roomTitle {
   flex: 1 1 10rem;
@@ -373,9 +399,18 @@
   margin-inline-start: auto;
 }
 .counter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--records-space-3);
   margin-inline-end: 8px;
 }
-.playbackBar button,
+.playbackBar button {
+  border-radius: 5px;
+  color: white;
+}
+.roomHeader button:focus-visible {
+  outline-color: white;
+}
 .imageActions button,
 .imageActions .save {
   border: 1px solid var(--control-line);
@@ -389,18 +424,52 @@
   padding: 8px 14px;
 }
 .playbackBar .jump {
-  border: none;
+  padding-inline: 8px;
   font-size: var(--records-type-caption);
+}
+.playbackBar .playbackAction[data-playing] {
+  color: #1e3c5a;
+  background: #fff;
+}
+.scene {
+  background: linear-gradient(130deg, var(--water), var(--shore));
+}
+@container room (min-width: 38rem) {
+  .scene {
+    position: relative;
+    container: scene / size;
+    flex: 1;
+    min-height: 10rem;
+    isolation: isolate;
+    overflow: clip;
+  }
+  .leader {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    height: auto;
+    transform: translate(8%, 6%) rotate(-8deg);
+    opacity: var(--portrait-opacity);
+    pointer-events: none;
+    user-select: none;
+  }
+  .leader[data-participant="participant-c"] {
+    /* This cutout fills the whole square, including the upper third. */
+    transform-origin: bottom right;
+    transform: translate(8%, 10%) rotate(-5deg) scale(0.78);
+  }
 }
 .transcript {
   position: relative;
-  flex: 1;
-  min-height: 10rem;
+  height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: var(--water);
-  padding: var(--gutter);
+  padding: clamp(22px, 2.2cqi, 28px) clamp(22px, 5cqi, 64px);
   scroll-padding-block: var(--records-space-field);
+}
+.transcript .empty,
+.photo .imageSubjects {
+  color: var(--water-ink);
 }
 .message {
   display: grid;
@@ -426,27 +495,27 @@
   --wash: var(--records-lavender-100);
 }
 .portrait {
-  width: 60px;
-  height: 60px;
+  width: 64px;
+  height: 64px;
   background: var(--wash);
   border-radius: 50%;
 }
 .portrait > * {
-  outline: 2px solid var(--paper);
+  outline: 3px solid var(--paper);
 }
 .message strong {
   display: block;
   color: var(--speaker);
   font-size: var(--records-type-control);
   line-height: 1.45;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 .bubble {
   width: fit-content;
-  max-inline-size: min(100%, 40ic);
-  padding: 12px 18px;
-  border-radius: 2px 14px 14px 14px;
-  background: var(--paper);
+  max-inline-size: min(100%, 31ic);
+  padding: 10px 18px;
+  border-radius: 1px 16px 16px 16px;
+  background: var(--bubble);
   font-size: var(--records-type-reading);
   line-height: 1.8;
   letter-spacing: 0.015em;
@@ -480,7 +549,7 @@
   min-width: 0;
 }
 .photo figure {
-  width: min(100%, 16rem);
+  width: min(100%, 16rem, max(11rem, 41cqh));
   margin-inline: auto;
 }
 .photo figcaption {
@@ -536,12 +605,27 @@
 .imageSubjects dd {
   margin-inline-start: auto;
 }
-@container room (min-width: 61rem) {
+@container scene (min-width: 38rem) {
+  .leader {
+    width: min(30cqi, 42cqh);
+  }
+  .leader + .transcript .messages {
+    padding-right: min(25cqi, 36cqh);
+  }
+}
+@container scene (min-width: 61rem) and (min-height: 24rem) {
+  .leader {
+    width: min(36cqi, 48cqh, 28rem);
+  }
+  .leader + .transcript .messages:not([data-single-photo]) {
+    padding-right: min(31cqi, 43cqh);
+  }
   /* A room has at most 15 posts. Empty tracks collapse, and a late photo
      uses the reserved margin without rewrapping the conversation. */
-  .messages[data-single-photo] {
+  .transcript .messages[data-single-photo] {
+    padding-right: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) min(24%, 16rem);
+    grid-template-columns: minmax(0, 1fr) min(37%, 27rem);
     grid-template-rows: repeat(15, auto);
     column-gap: var(--gutter);
     align-items: start;
@@ -555,6 +639,34 @@
     position: sticky;
     top: 0;
     margin: 0;
+  }
+  .messages[data-single-photo] figure {
+    width: 100%;
+    display: grid;
+    grid-template-columns: clamp(7.5rem, 22cqh, 45%) minmax(0, 1fr);
+    gap: 0 1.25rem;
+    align-items: start;
+    grid-template-rows: auto 1fr;
+  }
+  .messages[data-single-photo] :is(.thumbnail, .photo p) {
+    grid-area: 1 / 1 / -1;
+  }
+  .messages[data-single-photo] figcaption {
+    margin: 6px 0 0;
+  }
+}
+@container scene (min-width: 61rem) and (24rem <= height < 32rem) {
+  .leader {
+    width: 32cqh;
+  }
+}
+@container scene (min-width: 80rem) and (min-height: 62rem) {
+  .messages {
+    --row-gap: 26px;
+  }
+  .bubble {
+    font-size: 1.125rem;
+    max-inline-size: min(100%, 33ic);
   }
 }
 .imageDialog {
@@ -590,20 +702,21 @@
   justify-content: space-between;
   margin-bottom: var(--records-space-3);
 }
-.playbackBar .playbackAction[data-playing],
 .imageActions .save {
   color: var(--paper);
   background: var(--blue);
   border-color: var(--blue);
 }
-.playbackBar .playbackAction[data-playing]:focus-visible,
+.playbackBar .playbackAction[data-playing]:focus-visible {
+  outline-color: var(--room-bar);
+  outline-offset: -5px;
+}
 .imageActions .save:focus-visible {
   outline-color: var(--paper);
   outline-offset: -5px;
 }
 
-/* The cover is the one illustrated surface. The same panorama becomes a
-   short masthead on screens where the list occupies the entire page. */
+/* On phones the cover becomes a short panorama above the list. */
 .welcome {
   flex: 1;
   display: flex;
@@ -713,6 +826,15 @@
 .contacts .coverArt {
   display: none;
 }
+@container talk (width < 85rem) {
+  .contacts {
+    --inset: 10px;
+  }
+  .contacts li > button {
+    gap: 10px;
+    padding: 14px 8px 14px 14px;
+  }
+}
 @container talk (width < 46rem) {
   .workspace {
     grid-template-columns: minmax(0, 1fr);
@@ -744,19 +866,13 @@
   }
   .page .back {
     display: inline-flex;
-    color: var(--blue);
     border-radius: 6px;
   }
   .heading {
     padding: 10px var(--records-space-field);
   }
   .heading h1 {
-    font-size: 1.125rem;
-    gap: 6px;
-  }
-  .heading h1 svg {
-    width: 28px;
-    height: 28px;
+    font-size: 1.25rem;
   }
   .weekPicker .weekTrigger {
     padding: 6px 8px;
@@ -766,22 +882,11 @@
   .weekTriggerIcon {
     display: none;
   }
-  .workspace {
-    border-radius: 0;
-    border-inline: 0;
-    border-bottom: 0;
-  }
 }
 @container talk (width < 23rem) {
   .heading {
     padding: 6px 10px;
     column-gap: 4px;
-  }
-  .heading h1 {
-    font-size: var(--records-type-control);
-  }
-  .heading h1 svg {
-    display: none;
   }
   .weekTriggerValue {
     text-wrap: balance;
@@ -790,35 +895,78 @@
     gap: 2px;
   }
 }
-@container room (width < 40rem) {
-  .roomHeader {
-    padding: 10px 12px;
-    gap: 6px;
+/* On a phone the playback controls and the portrait share the bottom edge.
+   Their row grows with text zoom and never covers a scrolling message. */
+@container room (width < 38rem) {
+  .conversation {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(10rem, 1fr) auto;
+    min-height: min-content;
+    background: var(--room-bar);
+  }
+  .roomHeader,
+  .scene {
+    display: contents;
+  }
+  .roomHeader .back {
+    grid-area: 1 / 1;
+    margin-left: 8px;
+    align-self: center;
   }
   .roomTitle {
-    flex-basis: max-content;
-    max-width: calc(100% - 50px);
+    grid-area: 1 / 2 / 2 / -1;
+    padding: 10px 12px;
+  }
+  .transcript {
+    grid-area: 2 / 1 / 3 / -1;
+    container-type: size;
+    background: linear-gradient(130deg, var(--water), var(--shore));
+  }
+  .leader {
+    grid-area: 3 / 3;
+    width: clamp(54px, 18cqi, 78px);
+    align-self: end;
   }
   .playbackBar {
+    grid-area: 3 / 1 / 4 / 3;
+    min-height: 60px;
+    padding: 6px 10px;
+    margin: 0;
     gap: 4px;
   }
-  .jump span {
+  .playbackBar:not([data-static]) .jump span {
     display: none;
   }
-  .playbackBar:not([data-static]) {
-    width: 100%;
+  .playbackBar .jump {
+    padding: 0;
   }
   .counter {
     margin-right: auto;
+    line-height: 1.4;
+  }
+  .counter:has(span) {
+    flex: 1 0 5em;
   }
   .playbackBar[data-static] .jump {
     order: 1;
   }
   .playbackBar .playbackAction {
-    padding: 6px 9px;
+    padding: 6px 8px;
     font-size: var(--records-type-caption);
     gap: 4px;
   }
+}
+@container room (width < 23rem) {
+  .playbackBar {
+    gap: 2px;
+    padding-inline: 4px;
+  }
+  .playbackAction svg {
+    display: none;
+  }
+}
+@container room (width < 40rem) {
   .transcript {
     padding: 20px 14px;
   }
@@ -839,7 +987,7 @@
     line-height: 1.75;
   }
   .photo figure {
-    width: min(85%, 14rem);
+    width: min(100%, 14rem, max(10rem, 43cqh));
   }
 }
 
@@ -868,22 +1016,18 @@
     min-height: 40px;
     padding-inline-start: 44px;
   }
-  .roomTitle {
-    flex-basis: 55%;
-  }
-  .photo figure {
-    width: 100%;
-  }
 }
 @media (hover: hover) and (pointer: fine) {
   .weekMenu button:hover,
   .contacts button:hover,
   .weekPicker button:hover,
-  .playbackBar button:hover,
   .imageActions button:hover,
   .photo .thumbnail:hover {
     background: var(--records-cyan-100);
     color: var(--records-link);
+  }
+  .roomHeader button:hover {
+    background: #3d6080;
   }
   .playbackBar .playbackAction[data-playing]:hover,
   .imageActions .save:hover {
