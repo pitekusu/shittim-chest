@@ -51,6 +51,7 @@ export function AvatarSelect<Value extends string>({
   value,
   options,
   animatedChevron = false,
+  inline = false,
   positionerClassName,
   status,
   onOpen,
@@ -60,6 +61,7 @@ export function AvatarSelect<Value extends string>({
   readonly value: Value;
   readonly options: readonly AvatarSelectOption<Value>[];
   readonly animatedChevron?: boolean;
+  readonly inline?: boolean;
   readonly positionerClassName?: string;
   readonly status?: string;
   readonly onOpen?: () => void;
@@ -69,8 +71,8 @@ export function AvatarSelect<Value extends string>({
   const [instant, setInstant] = useState(false);
   const selected = options.find((option) => option.value === value) ?? options[0];
   return (
-    <div className={styles.filterField}>
-      <span id={`${id}-label`}>{label}</span>
+    <div className={inline ? styles.inlineField : styles.filterField}>
+      {!inline && <span id={`${id}-label`}>{label}</span>}
       <Select.Root
         onOpenChange={(open, { event }) => {
           setInstant(
@@ -88,10 +90,17 @@ export function AvatarSelect<Value extends string>({
         <Select.Trigger
           className={styles.avatarSelectButton}
           aria-labelledby={`${id}-label`}
-          aria-describedby={selected?.valueAriaLabel ? `${id}-value` : undefined}
+          aria-describedby={inline || selected?.valueAriaLabel ? `${id}-value` : undefined}
         >
-          <OptionIcon avatar={selected?.avatar ?? null} icon={selected?.icon} />
-          <Select.Value id={`${id}-value`}>
+          {inline && (
+            <span id={`${id}-label`} data-select-label="">
+              {label}
+            </span>
+          )}
+          {(!inline || selected?.avatar || selected?.icon) && (
+            <OptionIcon avatar={selected?.avatar ?? null} icon={selected?.icon} />
+          )}
+          <Select.Value id={`${id}-value`} data-select-value="">
             {selected?.valueAriaLabel && (
               <OptionLabel label={selected.label} valueAriaLabel={selected.valueAriaLabel} />
             )}
@@ -114,7 +123,11 @@ export function AvatarSelect<Value extends string>({
               sideOffset={8}
               alignItemWithTrigger={false}
             >
-              <Select.Popup className={styles.avatarSelectMenu} data-instant={instant}>
+              <Select.Popup
+                className={styles.avatarSelectMenu}
+                data-instant={instant}
+                data-select-popup=""
+              >
                 {onOpen && <output className={styles.avatarSelectStatus}>{status}</output>}
                 <Select.List aria-labelledby={`${id}-label`}>
                   {options.map((option) => (
@@ -124,7 +137,9 @@ export function AvatarSelect<Value extends string>({
                       value={option.value}
                       label={option.valueAriaLabel}
                     >
-                      <OptionIcon avatar={option.avatar} icon={option.icon} />
+                      {(!inline || option.avatar || option.icon) && (
+                        <OptionIcon avatar={option.avatar} icon={option.icon} />
+                      )}
                       <Select.ItemText>
                         <OptionLabel label={option.label} valueAriaLabel={option.valueAriaLabel} />
                       </Select.ItemText>

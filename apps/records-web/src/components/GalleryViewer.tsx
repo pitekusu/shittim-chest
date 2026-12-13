@@ -153,13 +153,15 @@ function GalleryViewerContent({
 
   return (
     <>
-      <header className={styles.viewerHeader}>
+      <header className={styles.viewerHeader} data-performer={card?.performer}>
         <div>
           <Dialog.Title className={styles.viewerTitle}>{title}</Dialog.Title>
           {card && (
             <Dialog.Description className={styles.viewerSubtitle}>
               <GallerySchool schoolName={card.schoolName} logo={schoolLogos[card.schoolName]} />
-              <GalleryRarity rarity={card.rarity} />
+              <span className={styles.rarity}>
+                <GalleryRarity rarity={card.rarity} />
+              </span>
             </Dialog.Description>
           )}
         </div>
@@ -171,7 +173,9 @@ function GalleryViewerContent({
             if (event.key === "ArrowRight" && next) onSelect(next);
           }}
         >
-          ×
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
+            <path d="m5 5 14 14M19 5 5 19" />
+          </svg>
         </Dialog.Close>
       </header>
       {unavailable ? (
@@ -308,6 +312,7 @@ function GalleryViewerContent({
 }
 
 export default function GalleryViewer({
+  instant,
   cardId,
   scope,
   cards,
@@ -317,6 +322,7 @@ export default function GalleryViewer({
   trigger,
   fallbackFocus,
 }: {
+  readonly instant: boolean;
   readonly cardId: string | undefined;
   readonly scope: number;
   readonly cards: readonly GalleryCard[];
@@ -337,10 +343,11 @@ export default function GalleryViewer({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className={styles.backdrop} />
+        <Dialog.Backdrop className={styles.backdrop} data-instant={instant || undefined} />
         <Dialog.Viewport className={styles.viewport}>
           <Dialog.Popup
             className={styles.viewer}
+            data-instant={instant || undefined}
             finalFocus={() =>
               trigger.current?.isConnected ? trigger.current : fallbackFocus.current
             }

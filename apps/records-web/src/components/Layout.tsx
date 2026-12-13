@@ -155,7 +155,8 @@ export function Layout({
   const location = useLocation();
   const inMemorial = useMatch("/memorial") !== null;
   const inMomotalk = useMatch("/momotalk") !== null;
-  const reading = inMemorial || inMomotalk;
+  const inGallery = useMatch("/gallery/:cardId?") !== null;
+  const reading = inMemorial || inMomotalk || inGallery;
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const mainContent = useRef<HTMLElement>(null);
   const systemDialog = useRef<HTMLDialogElement>(null);
@@ -197,6 +198,7 @@ export function Layout({
     <div
       className={styles.appShell}
       data-reading={reading || undefined}
+      data-gallery={inGallery || undefined}
       data-momotalk={inMomotalk || undefined}
     >
       {!reading && <div className={commonStyles.backgroundGrid} aria-hidden="true" />}
