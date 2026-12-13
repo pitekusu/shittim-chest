@@ -155,24 +155,17 @@ class State:
 
     def create_room(self, week, requester):
         if self.room is None:
-            targets = image_targets(requester, week.week_id)
+            self.room = Room.from_requester(week, requester)
             if self.legacy_images:
                 # Historical checkpoints contained only one individual image per mood.
                 historical = []
-                for target in targets:
+                for target in self.room.images:
                     for subject in target.image_subjects:
                         if subject.mood != "neutral" and not any(
                             image.mood == subject.mood for image in historical
                         ):
                             historical.append(SavedImage(**subject.model_dump()))
-                targets = historical
-            self.room = Room(
-                week_id=week.week_id,
-                room_id=requester.room_id,
-                display_name=requester.display_name,
-                question_count=len(requester.questions),
-                images=targets,
-            )
+                self.room.images = historical
 
     def get_room(self, *_args):
         assert self.room is not None
@@ -242,6 +235,58 @@ def test_all_eligible_subjects_share_one_image_in_deterministic_order(scores, sl
     targets = image_targets(requester, WEEK.week_id)
     assert len(targets) == 1
     assert [subject.participant for subject in targets[0].image_subjects] == slots
+
+
+@pytest.mark.parametrize("questions", [True, False])
+def test_weekly_portrait_is_frozen_and_published_only_with_the_conversation(questions):
+    state = State(snapshot(scores=(500, 501, 499), questions=questions))
+    boundary = cast(Any, state)
+    collect_week(WEEK, boundary, boundary, boundary, boundary)
+    reader = MomotalkReadService(
+        boundary,
+        boundary,
+        cast(Any, SimpleNamespace(avatar_url=lambda **_: "https://media.example.invalid/avatar")),
+    )
+
+    def detail():
+        return reader.get_room(
+            week_id=str(WEEK.week_id),
+            room_id=ROOM_ID,
+            now=WEEK.publish_at,
+            contract="momotalk-room-v4",
+        ).model_dump(by_alias=True)
+
+    assert detail()["affectionLeader"] is None
+    service = MomotalkGenerationService(boundary, boundary, boundary, boundary)
+    for _ in range(20):
+        service.run(WEEK.week_id, ROOM_ID, now=START)
+        assert state.room is not None
+        if state.room.complete:
+            break
+    assert state.deleted
+    state.snapshot.requesters[0].scores["participant-c"] = 1000
+    result = detail()
+    assert result["affectionLeader"] == "participant-b"
+    assert bool(result["images"]) == questions
+    assert "affectionScore" not in str(result) and "scores" not in str(result)
+    if not questions:
+        assert state.room is not None
+        state.room.affection_leader = None  # No evidence in pre-portrait checkpoints.
+        assert detail()["affectionLeader"] is None
+
+
+def test_tied_portraits_rotate_with_the_photo_even_in_zero_question_rooms():
+    leaders = set()
+    for index in range(3):
+        week = week_for_schedule(START + timedelta(weeks=index))
+        requester = snapshot(scores=(0, 0, 0)).requesters[0]
+        photo_room = Room.from_requester(week, requester)
+        requester.questions.clear()
+        empty_room = Room.from_requester(week, requester)
+        lead = photo_room.images[0].participant
+        assert photo_room.portrait_participant == empty_room.portrait_participant == lead
+        leaders.add(lead)
+    assert leaders == set(PARTICIPANTS)
 
 
 def test_checkpoint_rejects_multiple_images_with_the_same_mood():

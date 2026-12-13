@@ -19,6 +19,7 @@ function roomResponse(): MomotalkRoomResponse {
     },
     room: { roomId: "r".repeat(43), requester: detail.requester, questionCount: 1, state: "ready" },
     participants: detail.participants,
+    affectionLeader: "participant-c",
     messages: [],
     images: [
       {
@@ -40,7 +41,7 @@ function roomResponse(): MomotalkRoomResponse {
 }
 
 describe("Momotalk image contract", () => {
-  it("negotiates every subject and individual mood in one selfie", async () => {
+  it("requests the weekly affection leader along with the individual moods", async () => {
     const payload = roomResponse();
     const fetchMock = vi
       .fn<typeof fetch>()
@@ -51,8 +52,23 @@ describe("Momotalk image contract", () => {
       payload,
     );
     expect(fetchMock.mock.calls[0]![0]).toBe(
-      `/api/v1/momotalk/weeks/${payload.week.weekId}/rooms/${payload.room.roomId}?contract=momotalk-selfie-v3`,
+      `/api/v1/momotalk/weeks/${payload.week.weekId}/rooms/${payload.room.roomId}?contract=momotalk-room-v4`,
     );
+  });
+
+  it("rejects an unknown participant as the weekly leader", async () => {
+    const payload = roomResponse();
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ ...payload, affectionLeader: "unknown" })),
+        ),
+    );
+    await expect(getMomotalkRoom(payload.week.weekId, payload.room.roomId)).rejects.toMatchObject({
+      code: "INVALID_API_RESPONSE",
+    });
   });
 
   it("accepts static two-photo rooms with one subject per photo", async () => {
@@ -71,7 +87,11 @@ describe("Momotalk image contract", () => {
     const images = subjects.map((subject) => ({ ...legacy, ...subject, subjects: [subject] }));
     vi.stubGlobal(
       "fetch",
-      vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ ...payload, images }))),
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ ...payload, images, affectionLeader: null })),
+        ),
     );
     await expect(getMomotalkRoom(payload.week.weekId, payload.room.roomId)).resolves.toMatchObject({
       images,

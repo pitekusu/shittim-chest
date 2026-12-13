@@ -16,6 +16,7 @@ from shittim_records.contracts import (
     MomotalkRoomsResponse,
     MomotalkRoomSummary,
     MomotalkRoomV3Response,
+    MomotalkRoomV4Response,
     MomotalkWeek,
     MomotalkWeeksResponse,
     ParticipantSummary,
@@ -92,8 +93,7 @@ class MomotalkReadService:
         week_id: str,
         room_id: str,
         now: datetime,
-        include_image_subjects: bool = False,
-        use_v3: bool = False,
+        contract: str | None = None,
     ) -> MomotalkRoomResponse | MomotalkRoomV3Response:
         # Gate before reading private state or signing a single media URL.
         week = self._week(week_id, now)
@@ -119,31 +119,33 @@ class MomotalkReadService:
                     room,
                     image,
                     expired=now >= week.publish_at + timedelta(days=1),
-                    include_subjects=include_image_subjects,
-                    use_v3=use_v3,
+                    contract=contract,
                 )
                 for image in room.images
             ]
             if summary.state == "ready"
             else []
         )
-        response = MomotalkRoomV3Response if use_v3 else MomotalkRoomResponse
-        return response.model_validate(
-            {
-                "week": week,
-                "room": summary,
-                "participants": participants,
-                "messages": [
-                    MomotalkMessage(
-                        id=index + 1, participant=message.participant, text=message.text
-                    )
-                    for index, message in enumerate(room.messages)
-                ]
-                if summary.state == "ready"
-                else [],
-                "images": images,
-            }
-        )
+        payload = {
+            "week": week,
+            "room": summary,
+            "participants": participants,
+            "messages": [
+                MomotalkMessage(id=index + 1, participant=message.participant, text=message.text)
+                for index, message in enumerate(room.messages)
+            ]
+            if summary.state == "ready"
+            else [],
+            "images": images,
+        }
+        if contract == "momotalk-room-v4":
+            payload["affection_leader"] = (
+                room.portrait_participant if summary.state == "ready" else None
+            )
+            return MomotalkRoomV4Response.model_validate(payload)
+        if contract == "momotalk-selfie-v3":
+            return MomotalkRoomV3Response.model_validate(payload)
+        return MomotalkRoomResponse.model_validate(payload)
 
     def _image(
         self,
@@ -151,8 +153,7 @@ class MomotalkReadService:
         image: SavedImage,
         *,
         expired: bool,
-        include_subjects: bool,
-        use_v3: bool,
+        contract: str | None,
     ) -> MomotalkImage | MomotalkImageV3:
         state = "failed" if image.state == "pending" and expired else image.state
         url = thumbnail_url = download_url = None
@@ -165,7 +166,7 @@ class MomotalkReadService:
                 url = self.assets.image_url(room, image)
                 download_url = self.assets.image_url(room, image, download=True)
 
-        if use_v3:
+        if contract in {"momotalk-selfie-v3", "momotalk-room-v4"}:
             return MomotalkImageV3(
                 participant=image.participant,
                 mood=image.mood,
@@ -189,7 +190,7 @@ class MomotalkReadService:
                 )
                 for subject in image.image_subjects
             ]
-            if include_subjects
+            if contract == "momotalk-selfie-v2"
             else None,
             state=state,
             url=url,

@@ -193,12 +193,13 @@ const samples = [
     { schemaVersion: 1, week, rooms: [room], nextCursor: null },
   ],
   [
-    "MomotalkRoomV3Response",
-    "momotalk-room-v3",
+    "MomotalkRoomV4Response",
+    "momotalk-room-v4",
     {
       schemaVersion: 1,
       week,
       room,
+      affectionLeader: "participant-b",
       participants: detail.participants,
       messages: [{ id: 1, participant: "participant-a", text: "test" }],
       images: [

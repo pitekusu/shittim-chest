@@ -26,7 +26,6 @@ from shittim_records.momotalk import (
     SavedImage,
     WeeklyInput,
     image_key,
-    image_targets,
     persona_checksum,
 )
 from shittim_records.ranking_adapters import DynamoRankingSource
@@ -124,14 +123,7 @@ class DynamoMomotalkStore:
         }
 
     def create_room(self, week: MomotalkWeek, requester: RequesterInput) -> None:
-        room = Room(
-            week_id=week.week_id,
-            room_id=requester.room_id,
-            display_name=requester.display_name,
-            avatar_key=requester.avatar_key,
-            question_count=len(requester.questions),
-            images=image_targets(requester, week.week_id),
-        )
+        room = Room.from_requester(week, requester)
         # Scheduled-event redelivery must preserve existing checkpoints.
         with suppress(self.client.exceptions.ConditionalCheckFailedException):
             self.client.put_item(

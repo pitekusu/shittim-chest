@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 440" fill="none">
+  <defs>
+    <path id="star" d="M-9 0Q-1-1 0-12 1-1 9 0 1 1 0 12-1 1-9 0" fill="#fff"/>
+  </defs>
+  <g stroke="#fff">
+    <path opacity=".5" d="M-80 365C163 186 805 53 1118 94M-50 356Q396 40 1090 76"/>
+    <ellipse cx="520" cy="233" rx="390" ry="138" transform="rotate(-13 520 233)" opacity=".45"/>
+    <path stroke-width="2.5" stroke-linecap="round" stroke-dasharray="3 9" d="M-14 204Q152 32 316 100C543 194 778 121 782 64c3-36-74-18-50 12s75 33 129-8"/>
+    <path stroke-width="2" stroke-linecap="round" d="M84 102q12-3 19 5 4-12 18-15m-1 26q8-2 12 3 1-6 10-10m734 139q9-3 15 5 5-12 16-13"/>
+  </g>
+  <g transform="translate(848 34) rotate(-9)">
+    <path d="M0 20 81 0 27 53l-4-26" fill="#91b5e5"/>
+    <path d="M0 20 81 0 23 28zM30 33 81 0 57 53z" fill="#fff"/>
+    <path d="M27 53 30 33l12 9z" fill="#ff88a1"/>
+  </g>
+  <use href="#star" x="210" y="189"/>
+  <use href="#star" x="405" y="82"/>
+  <use href="#star" x="748" y="307"/>
+  <use href="#star" x="812" y="196"/>
+  <use href="#star" x="270" y="353"/>
+  <use href="#star" x="124" y="285"/>
+  <use href="#star" x="663" y="164"/>
+</svg>

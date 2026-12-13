@@ -636,38 +636,38 @@
   }
 }
 
-/* The lobby's illustration supplies the colour behind its reading surface. */
-.appShell[data-memorial] {
+/* Keep the navigation quiet beside the illustrated reading surfaces. */
+.appShell[data-reading] {
   --records-page-background: var(--records-reading-surface);
   --records-sidebar-background: var(--records-ice-50);
   --records-menu-background: var(--records-ice-50);
   --records-panel-background: var(--records-cyan-100);
 }
 
-.appShell[data-memorial] :is(.navLink, .navActive, .themeSwitch, .accountMenu summary) {
+.appShell[data-reading] :is(.navLink, .navActive, .themeSwitch, .accountMenu summary) {
   border-radius: 5px;
 }
 
-.appShell[data-memorial] .sidebarNavigation a::before,
-.appShell[data-memorial] .sidebarNavigation a::after,
-.appShell[data-memorial] .systemAccessLabel::before,
-.appShell[data-memorial] .systemAccessLabel::after {
+.appShell[data-reading] .sidebarNavigation a::before,
+.appShell[data-reading] .sidebarNavigation a::after,
+.appShell[data-reading] .systemAccessLabel::before,
+.appShell[data-reading] .systemAccessLabel::after {
   content: none;
 }
 
-.appShell[data-memorial] .systemAccessLabel {
+.appShell[data-reading] .systemAccessLabel {
   margin: 0 14px 6px;
   border-top: 1px solid var(--records-line);
   padding-top: 22px;
 }
 
-.appShell[data-memorial] .sidebarNavigation .navActive {
+.appShell[data-reading] .sidebarNavigation .navActive {
   background: var(--records-cyan-100);
   box-shadow: inset 3px 0 var(--records-link);
   color: var(--records-link);
 }
 
-.appShell[data-memorial] .mobileNav {
+.appShell[data-reading] .mobileNav {
   inset-inline: 0;
   bottom: 0;
   border: 0;
@@ -679,7 +679,7 @@
   box-shadow: none;
 }
 
-.appShell[data-memorial] .mobileNav a {
+.appShell[data-reading] .mobileNav a {
   padding-inline: 0;
   font-size: 0.75rem;
   overflow-wrap: anywhere;
@@ -687,7 +687,45 @@
 }
 
 @media (max-width: 767px) {
-  .appShell[data-memorial] {
+  .appShell[data-reading] {
     padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* The list and transcript scroll independently. Reserve the actual height of both
+   mobile bars, including safe areas and wrapping labels, before sizing the page. */
+.appShell[data-momotalk] {
+  height: 100dvh;
+  grid-template-rows: minmax(0, 1fr);
+  background: var(--records-ice-50);
+}
+
+.appShell[data-momotalk] .mainContent {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, clamp(1600px, 72vw, 1800px));
+  padding-block: var(--records-space-6);
+  overflow: auto;
+}
+
+.appShell[data-momotalk] [data-route-stage] {
+  flex: 1;
+  container-type: size;
+  min-height: 22rem;
+}
+
+@media (max-width: 767px) {
+  .appShell[data-momotalk] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    grid-template-rows: auto minmax(22rem, 1fr) auto;
+    padding-bottom: 0;
+  }
+  .appShell[data-momotalk] .mainContent {
+    padding: 0;
+  }
+  .appShell[data-momotalk] .mobileNav {
+    position: static;
   }
 }

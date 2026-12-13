@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-13T13:16:24+09:00",
+    updatedAt: "2026-12-13T16:28:31+09:00",
+    summary:
+      "モモトークの会話画面を刷新しました。週の集計時に親愛度が最も高かった参加者が右下に登場します。会話を一時停止し、冒頭や続きへ移動できます。",
+  },
+  {
+    updatedAt: "2026-12-13T14:18:56+09:00",
     summary:
       "メモリアルロビーで、親愛度を達成した相手の色で封書が開くようになりました。絵と文章を並べて読み返し、ロゴと達成日入りの記念画像を保存できます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/49070196874",
   },
   {
     updatedAt: "2026-12-13T12:40:38+09:00",

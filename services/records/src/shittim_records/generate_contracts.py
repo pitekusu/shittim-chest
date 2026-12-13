@@ -15,6 +15,7 @@ from shittim_records.contracts import (
     DEBATE_FOLLOW_UP_IMAGES_CONTRACT,
     GALLERY_CARD_ID_PATTERN,
     GALLERY_COLLECTION_CONTRACT,
+    MOMOTALK_ROOM_CONTRACTS,
     PUBLIC_REQUEST_MODELS,
     PUBLIC_RESPONSE_MODELS,
     RECORDS_API_SCHEMA_VERSION,
@@ -237,7 +238,7 @@ def _momotalk_paths(error_responses: dict[str, Any]) -> dict[str, Any]:
                 _parameter(
                     "contract",
                     "query",
-                    {"type": "string", "enum": ["momotalk-selfie-v2", "momotalk-selfie-v3"]},
+                    {"type": "string", "enum": list(MOMOTALK_ROOM_CONTRACTS)},
                 )
             )
             old_schema = success["content"]["application/json"]["schema"]
@@ -245,6 +246,7 @@ def _momotalk_paths(error_responses: dict[str, Any]) -> dict[str, Any]:
                 "anyOf": [
                     old_schema,
                     {"$ref": "#/components/schemas/MomotalkRoomV3Response"},
+                    {"$ref": "#/components/schemas/MomotalkRoomV4Response"},
                 ],
             }
         result[path] = {
@@ -258,6 +260,8 @@ def _momotalk_paths(error_responses: dict[str, Any]) -> dict[str, Any]:
                     + (
                         "contract=momotalk-selfie-v2で各画像のsubjectsに登場人格と個別の表情を返す。"
                         "contract=momotalk-selfie-v3では中立の表情も返し、animatedはfalse。"
+                        "contract=momotalk-room-v4ではv3に週次集計時の親愛度が最も高い"
+                        "参加者のaffectionLeaderを加える。未完成または記録がない場合はnull。"
                         "過去のGIFは先頭フレームの静止画を閲覧・保存できる。"
                         "週内の完了済み依頼がある新しい部屋は全人格を1枚に含める。"
                         "既存の最大2画像も保持する。"

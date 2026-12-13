@@ -4278,6 +4278,129 @@
         "title": "MomotalkRoomV3Response",
         "type": "object"
       },
+      "MomotalkRoomV4Response": {
+        "additionalProperties": false,
+        "properties": {
+          "affectionLeader": {
+            "anyOf": [
+              {
+                "enum": [
+                  "participant-a",
+                  "participant-b",
+                  "participant-c"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Affectionleader"
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/MomotalkImageV3"
+            },
+            "maxItems": 2,
+            "title": "Images",
+            "type": "array"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/MomotalkMessage"
+            },
+            "maxItems": 15,
+            "title": "Messages",
+            "type": "array"
+          },
+          "participants": {
+            "allOf": [
+              {
+                "contains": {
+                  "properties": {
+                    "slot": {
+                      "const": "participant-a"
+                    }
+                  },
+                  "required": [
+                    "slot"
+                  ],
+                  "type": "object"
+                },
+                "maxContains": 1,
+                "minContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "slot": {
+                      "const": "participant-b"
+                    }
+                  },
+                  "required": [
+                    "slot"
+                  ],
+                  "type": "object"
+                },
+                "maxContains": 1,
+                "minContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "slot": {
+                      "const": "participant-c"
+                    }
+                  },
+                  "required": [
+                    "slot"
+                  ],
+                  "type": "object"
+                },
+                "maxContains": 1,
+                "minContains": 1
+              }
+            ],
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "$ref": "#/components/schemas/ParticipantSummary"
+              },
+              {
+                "$ref": "#/components/schemas/ParticipantSummary"
+              },
+              {
+                "$ref": "#/components/schemas/ParticipantSummary"
+              }
+            ],
+            "title": "Participants",
+            "type": "array"
+          },
+          "room": {
+            "$ref": "#/components/schemas/MomotalkRoomSummary"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "default": 1,
+            "title": "Schemaversion",
+            "type": "integer"
+          },
+          "week": {
+            "$ref": "#/components/schemas/MomotalkWeek"
+          }
+        },
+        "required": [
+          "week",
+          "room",
+          "participants",
+          "messages",
+          "images",
+          "affectionLeader"
+        ],
+        "title": "MomotalkRoomV4Response",
+        "type": "object"
+      },
       "MomotalkRoomsResponse": {
         "additionalProperties": false,
         "properties": {
@@ -10437,7 +10560,7 @@
     },
     "/api/v1/momotalk/weeks/{weekId}/rooms/{roomId}": {
       "get": {
-        "description": "Web CookieまたはモバイルBearer認証必須。日曜20時以降のモモトークを返す。CookieとAuthorizationの混在を拒否。private, no-store。contract=momotalk-selfie-v2で各画像のsubjectsに登場人格と個別の表情を返す。contract=momotalk-selfie-v3では中立の表情も返し、animatedはfalse。過去のGIFは先頭フレームの静止画を閲覧・保存できる。週内の完了済み依頼がある新しい部屋は全人格を1枚に含める。既存の最大2画像も保持する。未指定時はsubjectsを省略し、従来の応答fieldを維持する。",
+        "description": "Web CookieまたはモバイルBearer認証必須。日曜20時以降のモモトークを返す。CookieとAuthorizationの混在を拒否。private, no-store。contract=momotalk-selfie-v2で各画像のsubjectsに登場人格と個別の表情を返す。contract=momotalk-selfie-v3では中立の表情も返し、animatedはfalse。contract=momotalk-room-v4ではv3に週次集計時の親愛度が最も高い参加者のaffectionLeaderを加える。未完成または記録がない場合はnull。過去のGIFは先頭フレームの静止画を閲覧・保存できる。週内の完了済み依頼がある新しい部屋は全人格を1枚に含める。既存の最大2画像も保持する。未指定時はsubjectsを省略し、従来の応答fieldを維持する。",
         "operationId": "getMomotalkRoom",
         "parameters": [
           {
@@ -10465,7 +10588,8 @@
             "schema": {
               "enum": [
                 "momotalk-selfie-v2",
-                "momotalk-selfie-v3"
+                "momotalk-selfie-v3",
+                "momotalk-room-v4"
               ],
               "type": "string"
             }
@@ -10482,6 +10606,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/MomotalkRoomV3Response"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MomotalkRoomV4Response"
                     }
                   ]
                 }
