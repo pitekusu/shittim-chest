@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PropsWithChildren } from "react";
-import { Link, NavLink, useLocation, useMatch } from "react-router-dom";
+import { Link, matchPath, useLocation, useMatch } from "react-router-dom";
 
 import type { AvatarRef } from "../api/types";
 import commonStyles from "../styles/common.module.css";
@@ -35,6 +35,13 @@ const destinations = [
   { to: "/gallery", icon: "gallery", label: "生徒図鑑", short: "生徒図鑑" },
 ] as const;
 
+const systemDestinations = [
+  { to: "/admin", icon: "status", label: "サービス状態確認" },
+  { to: "/admin/prompts", icon: "prompts", label: "プロンプト管理" },
+] as const;
+
+const pages = [...destinations, ...systemDestinations];
+
 const iconPaths = {
   records: "M5 3h14v18H5zM8 8h8M8 12h8M8 16h5",
   insights: "M4 20h16M7 16V9M12 16V4M17 16v-5",
@@ -54,34 +61,26 @@ function NavigationIcon({ kind }: { readonly kind: keyof typeof iconPaths }) {
   );
 }
 
-function PrimaryLinks({ mobile = false }: { readonly mobile?: boolean }) {
-  const inRecord = useMatch("/records/:recordId");
-  return destinations.map(({ to, icon, label, short }) => {
-    const content = (
-      <>
-        <NavigationIcon kind={icon} />
-        <span>{mobile ? short : label}</span>
-      </>
-    );
-    // A record belongs to the archive even though its URL is outside the list route.
-    if (to === "/" && inRecord && !mobile) {
-      return (
-        <Link key={to} to={to} aria-current="location">
-          {content}
-        </Link>
-      );
-    }
-    return (
-      <NavLink key={to} to={to}>
-        {content}
-      </NavLink>
-    );
-  });
+function PageLink({
+  page,
+  current,
+  mobile = false,
+}: {
+  readonly page: (typeof pages)[number];
+  readonly current: "page" | "location" | undefined;
+  readonly mobile?: boolean;
+}) {
+  return (
+    <Link to={page.to} aria-current={current}>
+      <NavigationIcon kind={page.icon} />
+      <span>{mobile && "short" in page ? page.short : page.label}</span>
+    </Link>
+  );
 }
 
 function ArchiveBrand() {
   return (
-    <Link className={styles.brandLink} to="/">
+    <Link className={styles.brandLink} to="/" aria-label="シッテムの箱 議事録">
       <svg viewBox="0 0 48 48" aria-hidden="true" fill="none">
         <path fill="currentColor" d="m2 27 22 14 22-14v6L24 47 2 33Z" />
         <path
@@ -90,9 +89,8 @@ function ArchiveBrand() {
           d="M24 2 48 18 24 34 0 18ZM14 18l10 6.7L34 18l-10-6.7Z"
         />
       </svg>
-      <span>
-        シッテムの箱<span className={styles.subtitle}>議事録</span>
-      </span>
+      <span>シッテムの箱</span>
+      <span className={styles.subtitle}>議事録</span>
     </Link>
   );
 }
@@ -149,9 +147,14 @@ export function Layout({
   readonly onThemeToggle: () => void;
 }>) {
   const location = useLocation();
-  const inMemorial = useMatch("/memorial") !== null;
-  const inMomotalk = useMatch("/momotalk") !== null;
-  const reading = inMemorial || inMomotalk;
+  // The large index icon and the selected link share one route match.
+  const inRecord = useMatch("/records/:recordId");
+  const current = pages.find(({ to }) =>
+    matchPath({ path: to, end: to !== "/gallery" }, inRecord ? "/" : location.pathname),
+  );
+  const currentType = inRecord ? "location" : "page";
+  const inMomotalk = current?.to === "/momotalk";
+  const reading = current?.to === "/memorial" || inMomotalk;
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const mainContent = useRef<HTMLElement>(null);
   const systemDialog = useRef<HTMLDialogElement>(null);
@@ -216,8 +219,11 @@ export function Layout({
           <div className={styles.accountMenuPanel}>
             <p className={styles.accountMenuName}>{displayName}</p>
             <nav aria-label="アカウント操作">
-              <Link to="/admin">サービス状態確認</Link>
-              <Link to="/admin/prompts">プロンプト管理</Link>
+              {systemDestinations.map(({ to, label }) => (
+                <Link key={to} to={to}>
+                  {label}
+                </Link>
+              ))}
               <button
                 type="button"
                 aria-haspopup="dialog"
@@ -256,21 +262,26 @@ export function Layout({
             本文へ移動
           </button>
           <ArchiveBrand />
+          <span className={styles.wordmark} lang="en" aria-hidden="true">
+            THE SHITTIM CHEST
+          </span>
         </div>
         <nav className={styles.sidebarNavigation} aria-label="記録とシステム">
+          {current && <NavigationIcon kind={current.icon} />}
           <div className={styles.primaryNavigation}>
-            <PrimaryLinks />
+            {destinations.map((page) => (
+              <PageLink
+                key={page.to}
+                page={page}
+                current={current === page ? currentType : undefined}
+              />
+            ))}
           </div>
           <section className={styles.systemAccess} aria-labelledby="system-access-label">
             <h2 id="system-access-label">システム</h2>
-            <NavLink to="/admin" end>
-              <NavigationIcon kind="status" />
-              サービス状態確認
-            </NavLink>
-            <NavLink to="/admin/prompts">
-              <NavigationIcon kind="prompts" />
-              プロンプト管理
-            </NavLink>
+            {systemDestinations.map((page) => (
+              <PageLink key={page.to} page={page} current={current === page ? "page" : undefined} />
+            ))}
             <button
               type="button"
               aria-haspopup="dialog"
@@ -312,7 +323,14 @@ export function Layout({
         {children}
       </main>
       <nav className={styles.mobileNav} aria-label="モバイルナビゲーション">
-        <PrimaryLinks mobile />
+        {destinations.map((page) => (
+          <PageLink
+            key={page.to}
+            page={page}
+            current={!inRecord && current === page ? "page" : undefined}
+            mobile
+          />
+        ))}
       </nav>
       <SystemInfoDialog
         dialogRef={systemDialog}

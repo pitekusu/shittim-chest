@@ -7,9 +7,9 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-13T18:40:35+09:00",
+    updatedAt: "2026-12-13T19:08:27+09:00",
     summary:
-      "パソコンの左メニューを整理し、議論の詳細でも現在地がわかるようにしました。キーボードで「本文へ移動」を選ぶとメニューを飛ばせます。",
+      "パソコンの左メニューに縦書きの題字と現在地のアイコンを加えました。Tabキーで「本文へ移動」を選べます。",
   },
   {
     updatedAt: "2026-12-13T18:19:28+09:00",

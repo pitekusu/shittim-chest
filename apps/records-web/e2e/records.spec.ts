@@ -2702,8 +2702,22 @@ test("navigation keeps its surface, selected style and link positions across pag
         }),
       };
     });
+  const currentIcon = nav.locator('nav[aria-label="記録とシステム"] > svg[aria-hidden="true"]');
+  const checkCurrentIcon = async () => {
+    const path = (await nav.locator('a[aria-current="page"] svg path').getAttribute("d")) ?? "";
+    expect(path).not.toBe("");
+    await expect(currentIcon).toBeVisible();
+    await expect(currentIcon.locator("path")).toHaveAttribute("d", path);
+    return path;
+  };
   await expect(nav).toBeVisible();
+  let previousIcon: string | undefined;
   if (!isMobile) {
+    const brand = nav.getByText("THE SHITTIM CHEST", { exact: true });
+    await expect(brand).toBeVisible();
+    await expect(brand).toHaveAttribute("lang", "en");
+    await expect(brand).toHaveCSS("font-family", /^"?Delogy\b/u);
+    previousIcon = await checkCurrentIcon();
     await expect(nav.getByRole("button", { name: "ログアウト" })).toBeInViewport({ ratio: 1 });
   }
   const initial = await appearance();
@@ -2712,6 +2726,11 @@ test("navigation keeps its surface, selected style and link positions across pag
     await link.press("Enter");
     await expect(link).toHaveAttribute("aria-current", "page");
     await expect(nav.locator("[aria-current]")).toHaveCount(1);
+    if (!isMobile) {
+      const icon = await checkCurrentIcon();
+      expect(icon, path).not.toBe(previousIcon);
+      previousIcon = icon;
+    }
     expect(await appearance(), path).toEqual(initial);
   }
   if (!isMobile) {
@@ -3426,7 +3445,12 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
   await expect(page.getByRole("tab", { name: /^1回目 アロナ/u })).toBeVisible();
   await expect(page.getByRole("button", { name: "親愛度をリセット", exact: true })).toBeEnabled();
   await expect(artwork).toHaveAccessibleDescription("THE SHITTIM CHEST、2026年9月3日 12:04 達成");
-  await expect(page.getByText("THE SHITTIM CHEST", { exact: true })).toHaveCount(0);
+  const wordmark = page.getByText("THE SHITTIM CHEST", { exact: true });
+  const sidebar = page.locator('aside[aria-label="主要ナビゲーション"]');
+  await expect(page.getByRole("main").locator(wordmark)).toHaveCount(0);
+  await expect(wordmark).toHaveCount(1);
+  await expect(sidebar.locator(wordmark)).toHaveCount(1);
+  if (testInfo.project.name === "mobile-chromium") await expect(wordmark).toBeHidden();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
