@@ -601,6 +601,7 @@ export default function MemorialPage({
   const pageHeadingRef = useRef<HTMLHeadingElement>(null);
   const {
     stateQuery,
+    cancelStateRefresh,
     memoryQuery,
     selectedFile,
     selectedFileLabel,
@@ -635,36 +636,36 @@ export default function MemorialPage({
     if (!entryPending) pageHeadingRef.current?.focus();
   }, [entryPending]);
 
-  if (stateQuery.isPending) {
-    return (
-      <section className={styles.loadingPage} aria-live="polite" aria-busy="true">
-        <span className={styles.loadingSeal} aria-hidden="true" />
-        <h1>思い出を確認しています</h1>
-      </section>
-    );
-  }
-  if (state === undefined) {
-    const error = stateQuery.error instanceof RecordsApiError ? stateQuery.error : undefined;
-    return (
-      <div className={styles.openError}>
-        <ErrorPanel
-          title="メモリアルロビーを開けません"
-          message={error?.message ?? "しばらくしてから、もう一度お試しください。"}
-          requestId={error?.requestId}
-          onRetry={() => void stateQuery.refetch()}
-        />
-      </div>
-    );
-  }
-  const previouslyOpened = state.resetCount > 0;
-  if ((state.state !== "locked" || previouslyOpened) && entryPending) {
+  const previouslyOpened = state !== undefined && state.resetCount > 0;
+  const canEnter = state !== undefined && (state.state !== "locked" || previouslyOpened);
+  if (entryPending && (stateQuery.isLoading || canEnter)) {
     return (
       <MemorialEntryTransition
+        checking={!canEnter}
+        onCancelCheck={cancelStateRefresh}
         requesterName={requester.displayName}
         tone={participant?.color}
         participantName={participant?.name}
         onComplete={() => setEntryPending(false)}
       />
+    );
+  }
+  if (state === undefined) {
+    const error = stateQuery.error instanceof RecordsApiError ? stateQuery.error : undefined;
+    const cancelled = stateQuery.fetchStatus === "idle" && stateQuery.isPending;
+    return (
+      <div className={styles.openError}>
+        <ErrorPanel
+          title={cancelled ? "入室の確認を中断しました" : "メモリアルロビーを開けません"}
+          message={
+            cancelled
+              ? "入室するには、もう一度お試しください。"
+              : (error?.message ?? "通信状態を確認して、もう一度お試しください。")
+          }
+          requestId={error?.requestId}
+          onRetry={() => void stateQuery.refetch()}
+        />
+      </div>
     );
   }
 

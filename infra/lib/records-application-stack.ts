@@ -37,6 +37,8 @@ const COST_FUNCTION_NAME = "shittim-chest-production-records-cost";
 const INSPECTOR_TRANSLATION_FUNCTION_NAME =
   "shittim-chest-production-records-inspector-translation";
 const MEMORIAL_API_FUNCTION_NAME = "shittim-chest-production-records-memorial-api";
+// Give the first owner-state lookup one vCPU during cold starts.
+const MEMORIAL_API_MEMORY_MB = 1769;
 const MEMORIAL_WORKER_FUNCTION_NAME = "shittim-chest-production-records-memorial-worker";
 const RANKING_FUNCTION_NAME = "shittim-chest-production-records-ranking";
 const READ_FUNCTION_NAME = "shittim-chest-production-records-read";
@@ -1257,6 +1259,7 @@ export class RecordsApplicationStack extends Stack {
       functionName: MEMORIAL_API_FUNCTION_NAME,
       handler: "shittim_records.lambda_handlers.memorial_api_handler",
       code,
+      memorySize: MEMORIAL_API_MEMORY_MB,
       timeout: Duration.seconds(15),
       reservedConcurrentExecutions: 2,
       environment: {
@@ -2205,6 +2208,8 @@ export class RecordsApplicationStack extends Stack {
     const memorialApiVersion = new lambda.Version(this, "MemorialApiVersion", {
       lambda: this.memorialApiFunction,
       codeSha256: bundleCodeSha256.valueAsString,
+      // Publish memory-only changes to live even when the bundle hash stays the same.
+      description: `Memorial API memory=${MEMORIAL_API_MEMORY_MB} MB`,
     });
     const authAlias = new lambda.Alias(this, "AuthLiveAlias", {
       aliasName: "live",

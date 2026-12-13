@@ -98,7 +98,9 @@ export function useMemorialController(csrfToken: string) {
 
   const stateQuery = useQuery({
     queryKey: ["memorial"],
-    queryFn: ({ signal }) => getMemorialState(signal),
+    // Leave room for the API's 15 s timeout without trapping the user in a modal on a stalled connection.
+    queryFn: ({ signal }) =>
+      getMemorialState(AbortSignal.any([signal, AbortSignal.timeout(20_000)])),
     refetchInterval: (query) => {
       const state = (query.state.data as MemorialStateResponse | undefined)?.state;
       return state === "queued" || state === "generating" ? 3_000 : 30_000;
@@ -427,6 +429,7 @@ export function useMemorialController(csrfToken: string) {
   };
   return {
     stateQuery,
+    cancelStateRefresh,
     memoryQuery,
     selectedFile,
     selectedFileLabel,
