@@ -68,27 +68,27 @@ function usePlayback(messages: readonly MomotalkMessage[]) {
 
   const current = messages[completed];
   const currentText = current?.text;
-  const units = useMemo(
+  const offsets = useMemo(
     () =>
       currentText === undefined
         ? []
-        : Array.from(graphemes.segment(currentText), ({ segment }) => segment),
+        : Array.from(graphemes.segment(currentText), ({ index }) => index),
     [currentText],
   );
   useEffect(() => {
     if (paused || skipped || reduced || !visible || !current) return;
     const timeout = window.setTimeout(
       () => {
-        if (letters < units.length) setLetters(letters + 1);
+        if (letters < offsets.length) setLetters(letters + 1);
         else {
           setCompleted(completed + 1);
           setLetters(0);
         }
       },
-      letters === 0 ? 700 : letters === units.length ? 600 : 35,
+      letters === 0 ? 700 : letters === offsets.length ? 600 : 35,
     );
     return () => window.clearTimeout(timeout);
-  }, [completed, current, letters, paused, reduced, skipped, units.length, visible]);
+  }, [completed, current, letters, paused, reduced, skipped, offsets.length, visible]);
 
   const shown = skipped || reduced ? messages.length : completed;
   return {
@@ -96,7 +96,7 @@ function usePlayback(messages: readonly MomotalkMessage[]) {
     reducedMotion: reduced,
     paused,
     togglePause: () => setPaused((value) => !value),
-    partial: units.slice(0, letters).join(""),
+    visibleEnd: offsets[letters] ?? currentText?.length ?? 0,
     done: shown >= messages.length,
     skip: () => setSkipped(true),
     replay: () => {
@@ -449,9 +449,18 @@ export function Conversation({
               participants={data.participants}
               shown={playback.shown}
             />
-            {!playback.done && currentSpeaker && (
+            {!playback.done && current && currentSpeaker && (
               <Message speaker={currentSpeaker} typing>
-                {playback.partial || (
+                {playback.visibleEnd > 0 ? (
+                  <>
+                    <span className={styles.revealed}>
+                      {current.text.slice(0, playback.visibleEnd)}
+                    </span>
+                    <span className={styles.unrevealed}>
+                      {current.text.slice(playback.visibleEnd)}
+                    </span>
+                  </>
+                ) : (
                   <span className={styles.typing}>
                     <i />
                     <i />

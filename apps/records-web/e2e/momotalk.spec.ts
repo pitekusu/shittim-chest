@@ -2,8 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 
-import type { MomotalkImage } from "../src/api/momotalk";
-import type { ParticipantSlot } from "../src/api/types";
+import type { MomotalkImage, MomotalkMessage } from "../src/api/momotalk";
+import type { AvatarRef, ParticipantSlot, ParticipantSummary } from "../src/api/types";
 
 const roomId = "a".repeat(43);
 const week = {
@@ -18,9 +18,9 @@ const previousWeek = {
   periodEnd: "2026-09-06T09:00:00Z",
   publishAt: "2026-09-06T11:00:00Z",
 };
-const avatar = (name: string, variant = "cyan") => ({
+const avatar = (name: string, variant: AvatarRef["fallbackVariant"] = "cyan"): AvatarRef => ({
   kind: "placeholder",
-  url: null as string | null,
+  url: null,
   alt: `${name}のアバター`,
   fallbackVariant: variant,
 });
@@ -34,7 +34,7 @@ const participants = [
   { slot: "participant-a", displayName: "アロナ", avatar: avatar("アロナ") },
   { slot: "participant-b", displayName: "プラナ", avatar: avatar("プラナ", "pink") },
   { slot: "participant-c", displayName: "安倍晋三AI", avatar: avatar("安倍晋三AI", "lavender") },
-];
+] satisfies ParticipantSummary[];
 // Fictional visual-QA content, not provider output or real requester data.
 const lines = [
   [0, "先生、今週も秋のお散歩の話をしてくれましたね！一緒に落ち葉を集めたいです。"],
@@ -72,6 +72,7 @@ async function setup(
       downloadUrl: "/test-selfie.svg?download=1",
     },
   ],
+  posts: readonly MomotalkMessage[] = messages,
 ) {
   for (const participant of participants) {
     participant.avatar = {
@@ -119,7 +120,7 @@ async function setup(
           room,
           participants,
           affectionLeader: images.length === 1 ? "participant-b" : null,
-          messages,
+          messages: posts,
           images,
         },
       }),
@@ -570,6 +571,60 @@ test("earlier-week failure keeps the selected conversation and retries only that
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
+test("revealing a Japanese message keeps every visible grapheme on its final line", async ({
+  page,
+  isMobile,
+}) => {
+  await page.setViewportSize(
+    isMobile ? { width: 390, height: 844 } : { width: 1920, height: 1080 },
+  );
+  const text =
+    "雨上がりの道は、静かでいいですね。ただ、次の週末に出かけるなら、忘れずに青い傘を持っていきましょう。水たまりに空が映りますよ。🌦️";
+  await page.clock.install();
+  await setup(page, [week], [], [{ ...messages[0], text }, ...messages.slice(1)]);
+  const first = page.getByRole("list", { name: "チャットの発言" }).locator("li p").first();
+  await first.waitFor();
+  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 150));
+  await page.evaluate(() => document.fonts.ready);
+
+  // Use the visible text, not textContent, which may include the unrevealed suffix.
+  const read = () =>
+    first.evaluate((bubble: HTMLElement) => {
+      const box = bubble.getBoundingClientRect();
+      const visible = bubble.innerText;
+      const node = document.createTreeWalker(bubble, NodeFilter.SHOW_TEXT).nextNode();
+      const range = document.createRange();
+      const positions = [];
+      if (node) {
+        for (const { index, segment } of new Intl.Segmenter("ja").segment(visible)) {
+          range.setStart(node, index);
+          range.setEnd(node, index + segment.length);
+          const rect = range.getBoundingClientRect();
+          positions.push([Math.round(rect.left - box.left), Math.round(rect.top - box.top)]);
+        }
+      }
+      return { visible, positions, height: box.height };
+    });
+  const frames = [];
+  for (let step = 0; step < 90; step++) {
+    await page.clock.runFor(35);
+    const frame = await read();
+    if (frame.visible) frames.push(frame);
+    if (frame.visible === text) break;
+  }
+  expect(frames.length).toBeGreaterThan(40);
+  expect(frames.at(-1)?.visible).toBe(text);
+  await page.clock.runFor(700);
+  await expect(page.getByRole("listitem").filter({ hasText: text })).toBeVisible();
+  const final = await read();
+  expect(frames[0].height).toBeLessThan(final.height);
+  for (const frame of frames) {
+    expect(frame.positions, frame.visible).toEqual(
+      final.positions.slice(0, frame.positions.length),
+    );
+  }
+});
+
 test("pause, resume and skip keep the same week, speaker and reading controls", async ({
   page,
 }) => {
@@ -577,15 +632,17 @@ test("pause, resume and skip keep the same week, speaker and reading controls", 
   await setup(page);
   const transcript = page.getByRole("region", { name: "会話本文" });
   const posts = page.getByRole("list", { name: "チャットの発言" }).getByRole("listitem");
+  await expect(transcript).toContainText("先生、", { useInnerText: true });
   await page.getByRole("button", { name: "一時停止" }).click();
-  const paused = await transcript.textContent();
+  const paused = await transcript.innerText();
+  expect(paused).not.toContain(lines[0][1]);
   await page.clock.runFor(3500);
-  expect(await transcript.textContent()).toEqual(paused);
+  expect(await transcript.innerText()).toEqual(paused);
   await expect(page.getByText(/一時停止中/)).toBeVisible();
   await page.getByRole("button", { name: /今週とこれまで/ }).click();
   await page.getByRole("button", { name: "2026年9月13日の週 最新" }).click();
   await expect(page.getByRole("button", { name: "再生を続ける" })).toBeVisible();
-  expect(await transcript.textContent()).toEqual(paused);
+  expect(await transcript.innerText()).toEqual(paused);
   await page.getByRole("button", { name: "再生を続ける" }).click();
   await page.clock.runFor(3200);
   await expect(posts.first()).toContainText(lines[0][1]);

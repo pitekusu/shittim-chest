@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-13T16:28:31+09:00",
+    updatedAt: "2026-12-13T17:31:14+09:00",
+    summary:
+      "モモトークで文字が増えても、読みかけの文の改行位置が動かないようにしました。ページを移動しても同じ見た目と配置でナビゲーションを使えます。",
+  },
+  {
+    updatedAt: "2026-12-13T17:13:43+09:00",
     summary:
       "モモトークの会話画面を刷新しました。週の集計時に親愛度が最も高かった参加者が右下に登場します。会話を一時停止し、冒頭や続きへ移動できます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/49085094348",
   },
   {
     updatedAt: "2026-12-13T14:18:56+09:00",
