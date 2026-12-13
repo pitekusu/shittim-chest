@@ -12,7 +12,7 @@ export const ADMIN_PROMPT_APPLICATION_LABELS: Readonly<
 > = {
   legacy: "既存設定",
   saved: "保存済み",
-  "next-task": "次回task待ち",
+  "next-task": "次回起動待ち",
   "natural-stop": "自然停止待ち",
   applied: "適用済み",
 };

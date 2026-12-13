@@ -58,6 +58,13 @@ const REVISION_SUMMARY = {
   checksum: "a".repeat(64),
 } as const;
 
+const OLDER_REVISION_SUMMARY = {
+  ...REVISION_SUMMARY,
+  revision: `r${"6".repeat(26)}`,
+  createdAt: "2026-08-27T03:00:00Z",
+  checksum: "c".repeat(64),
+} as const;
+
 const CURRENT_REVISION_SUMMARY = {
   revision: CURRENT_REVISION,
   createdAt: "2026-08-29T03:00:00Z",
@@ -91,11 +98,13 @@ function requestBody(init: RequestInit | undefined): unknown {
 function installApi({
   mode = "managed",
   detailPrompts = { ...PROMPTS, moderator: "previous moderator" },
+  olderPrompts,
   applyConflict = false,
   failedPromptReads = [],
 }: {
   readonly mode?: "legacy" | "managed";
   readonly detailPrompts?: AdminPrompts;
+  readonly olderPrompts?: AdminPrompts;
   readonly applyConflict?: boolean;
   readonly failedPromptReads?: readonly number[];
 } = {}) {
@@ -150,7 +159,11 @@ function installApi({
         return Promise.resolve(
           response({
             schemaVersion: 1,
-            items: [CURRENT_REVISION_SUMMARY, REVISION_SUMMARY],
+            items: [
+              CURRENT_REVISION_SUMMARY,
+              REVISION_SUMMARY,
+              ...(olderPrompts ? [OLDER_REVISION_SUMMARY] : []),
+            ],
             nextCursor: null,
           }),
         );
@@ -158,6 +171,14 @@ function installApi({
       if (path === `/api/v1/admin/prompts/revisions/${PREVIOUS_REVISION}`) {
         return Promise.resolve(
           response({ schemaVersion: 1, ...REVISION_SUMMARY, prompts: detailPrompts }),
+        );
+      }
+      if (
+        olderPrompts &&
+        path === `/api/v1/admin/prompts/revisions/${OLDER_REVISION_SUMMARY.revision}`
+      ) {
+        return Promise.resolve(
+          response({ schemaVersion: 1, ...OLDER_REVISION_SUMMARY, prompts: olderPrompts }),
         );
       }
       if (path === "/api/v1/admin/prompts/apply") {
@@ -168,7 +189,7 @@ function installApi({
               {
                 error: {
                   code: "PROMPT_REVISION_CONFLICT",
-                  message: "最新revisionを確認してください。",
+                  message: "最新の版を確認してください。",
                   requestId: "request-id",
                 },
               },
@@ -208,31 +229,30 @@ describe("AdminPromptManager", () => {
     renderManager(false);
 
     expect(await screen.findByRole("heading", { name: "プロンプト参照" })).toBeVisible();
-    expect(
-      screen.getByText(
-        "閲覧専用です。プロンプトの反映とrevisionの復元は管理者だけが実行できます。",
-      ),
-    ).toBeVisible();
+    expect(screen.getByText("閲覧専用です。変更の反映と復元は管理者が行えます。")).toBeVisible();
     expect(await screen.findByLabelText("システムプロンプト")).toHaveAttribute("readonly");
     expect(screen.queryByRole("button", { name: "変更を反映" })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "現在の設定を管理版として登録" }),
     ).not.toBeInTheDocument();
-    expect(await screen.findByText(PREVIOUS_REVISION)).toBeVisible();
+    const previous = await screen.findByText(PREVIOUS_REVISION, { selector: "strong" });
+    fireEvent.click(previous.closest("details")!.querySelector("summary")!);
+    expect(previous).toBeVisible();
     expect(screen.queryByRole("button", { name: "復元" })).not.toBeInTheDocument();
     expect(screen.getByText("使用中")).toBeVisible();
     expect(screen.queryByRole("button", { name: "内容を見る" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "変更点を見る" }));
 
-    const moderatorSummary = await screen.findByText("事前調査AI", { selector: "summary" });
-    fireEvent.click(moderatorSummary);
+    const comparison = screen.getByRole("region", { name: "変更点の比較" });
+    const moderatorSummary = await within(comparison).findByText("事前調査AI");
+    expect(moderatorSummary.closest("details")).toHaveAttribute("open");
     const moderatorDiff = within(moderatorSummary.closest("details")!);
     expect(moderatorDiff.getByText("moderator prompt", { selector: "code" })).toBeVisible();
     expect(moderatorDiff.getByText("previous moderator", { selector: "code" })).toBeVisible();
-    expect(moderatorDiff.getByText("− 選択revision")).toBeVisible();
-    expect(moderatorDiff.getByText("＋ 現在")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "このrevisionを復元" })).not.toBeInTheDocument();
+    expect(moderatorDiff.getByText("− 選択した版")).toBeVisible();
+    expect(moderatorDiff.getByText("＋ 現在の版")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "この版を復元" })).not.toBeInTheDocument();
     expect(
       requests.some(
         ({ path }) =>
@@ -248,12 +268,12 @@ describe("AdminPromptManager", () => {
     trigger.focus();
     fireEvent.click(trigger);
 
-    const comparison = await screen.findByRole("region", { name: "revisionを比較" });
-    expect(within(comparison).getByRole("heading", { name: "revisionを比較" })).toHaveFocus();
+    const comparison = await screen.findByRole("region", { name: "変更点の比較" });
+    expect(within(comparison).getByRole("heading", { name: "変更点の比較" })).toHaveFocus();
     expect(trigger).toHaveAttribute("aria-pressed", "true");
     expect(
       within(screen.getByRole("region", { name: "変更履歴" })).queryByRole("region", {
-        name: "revisionを比較",
+        name: "変更点の比較",
       }),
     ).not.toBeInTheDocument();
     fireEvent.click(within(comparison).getByRole("button", { name: "閉じる" }));
@@ -270,13 +290,15 @@ describe("AdminPromptManager", () => {
 
     const systemTab = await screen.findByRole("tab", { name: "システム" });
     systemTab.focus();
-    fireEvent.keyDown(systemTab, { key: "ArrowRight" });
+    await act(async () => {
+      fireEvent.keyDown(systemTab, { key: "ArrowRight" });
+    });
     expect(screen.getByRole("tab", { name: "事前調査AI" })).toHaveFocus();
     fireEvent.click(systemTab);
 
     const textarea = screen.getByLabelText("システムプロンプト");
     fireEvent.change(textarea, { target: { value: "updated\r\nsystem e\u0301" } });
-    expect(screen.getByText(/17 \/ 3,500 bytes/)).toBeVisible();
+    expect(screen.getByText(/17 \/ 3,500 バイト/)).toBeVisible();
     const apply = screen.getByRole("button", { name: "変更を反映" });
     expect(apply).toBeDisabled();
 
@@ -301,6 +323,74 @@ describe("AdminPromptManager", () => {
     expect(headers.get("X-Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it("keeps drafts and exposes unsaved and invalid states on inactive keyboard tabs", async () => {
+    installApi();
+    renderManager();
+    const system = await screen.findByRole("tab", { name: "システム" });
+    const abe = screen.getByRole("tab", { name: "安倍晋三AI" });
+    const plana = screen.getByRole("tab", { name: "プラナ" });
+    system.focus();
+    await act(async () => {
+      fireEvent.keyDown(system, { key: "End" });
+    });
+    expect(abe).toHaveFocus();
+    const editor = screen.getByRole("textbox", { name: "安倍晋三AIのプロンプト" });
+    fireEvent.change(editor, { target: { value: "議事録を確認する。" } });
+    await act(async () => {
+      fireEvent.keyDown(abe, { key: "ArrowLeft" });
+    });
+    expect(plana).toHaveFocus();
+    const otherEditor = screen.getByRole("textbox", { name: "プラナのプロンプト" });
+    fireEvent.change(otherEditor, { target: { value: "　 \n" } });
+    expect(otherEditor).toHaveAttribute("aria-invalid", "true");
+    await act(async () => {
+      fireEvent.keyDown(plana, { key: "Home" });
+    });
+    expect(system).toHaveFocus();
+    expect(system).toHaveAttribute("aria-selected", "true");
+    expect(abe).toHaveAccessibleName("安倍晋三AI 未保存");
+    expect(plana).toHaveAccessibleName("プラナ 要修正");
+    expect(screen.getByRole("button", { name: "変更を反映" })).toBeDisabled();
+    await act(async () => {
+      fireEvent.keyDown(system, { key: "End" });
+    });
+    expect(screen.getByRole("textbox", { name: "安倍晋三AIのプロンプト" })).toBe(editor);
+    expect(editor).toHaveValue("議事録を確認する。");
+    await act(async () => {
+      fireEvent.keyDown(abe, { key: "ArrowLeft" });
+    });
+    fireEvent.change(otherEditor, { target: { value: PROMPTS.participantB } });
+    expect(plana).toHaveAccessibleName("プラナ");
+    expect(screen.getByRole("button", { name: "変更を反映" })).toBeEnabled();
+  });
+
+  it("enforces the UTF-8 byte limit after LF and NFC normalization", async () => {
+    const requests = installApi();
+    renderManager();
+    fireEvent.click(await screen.findByRole("tab", { name: "アロナ" }));
+    const editor = screen.getByRole("textbox", { name: "アロナのプロンプト" });
+    const apply = screen.getByRole("button", { name: "変更を反映" });
+    // 1,165 three-byte characters, one LF and the two-byte composed é.
+    const prefix = "記".repeat(1165);
+    const input = `${prefix}\r\ne\u0301`;
+    fireEvent.change(editor, { target: { value: `${input}a` } });
+    expect(screen.getByText("3,499 / 3,500 バイト")).toBeVisible();
+    expect(apply).toBeEnabled();
+    fireEvent.change(editor, { target: { value: `${input}abc` } });
+    expect(screen.getByText("3,501 / 3,500 バイト")).toBeVisible();
+    expect(editor).toHaveAttribute("aria-invalid", "true");
+    expect(apply).toBeDisabled();
+    fireEvent.change(editor, { target: { value: `${input}ab` } });
+    expect(screen.getByText("3,500 / 3,500 バイト")).toBeVisible();
+    expect(apply).toBeEnabled();
+    fireEvent.click(apply);
+    await waitFor(() => expect(requests.some(({ path }) => path.endsWith("/apply"))).toBe(true));
+    expect(requestBody(requests.find(({ path }) => path.endsWith("/apply"))?.init)).toMatchObject({
+      prompts: { participantA: `${prefix}\néab` },
+      systemConfirmation: null,
+    });
+  });
+
   it("allows an unchanged legacy configuration to be registered explicitly", async () => {
     installApi({ mode: "legacy" });
     renderManager();
@@ -316,7 +406,7 @@ describe("AdminPromptManager", () => {
     const requests = installApi();
     const client = renderManager();
 
-    await screen.findByText(PREVIOUS_REVISION);
+    await screen.findByText(PREVIOUS_REVISION, { selector: "strong" });
     expect(requests.some(({ path }) => path.endsWith(`/revisions/${PREVIOUS_REVISION}`))).toBe(
       false,
     );
@@ -327,8 +417,9 @@ describe("AdminPromptManager", () => {
     expect(screen.queryByRole("button", { name: "内容を見る" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "変更点を見る" }));
-    const moderatorSummary = await screen.findByText("事前調査AI", { selector: "summary" });
-    fireEvent.click(moderatorSummary);
+    const comparison = screen.getByRole("region", { name: "変更点の比較" });
+    const moderatorSummary = await within(comparison).findByText("事前調査AI");
+    expect(moderatorSummary.closest("details")).toHaveAttribute("open");
     const moderatorDiff = within(moderatorSummary.closest("details")!);
     expect(moderatorDiff.getByText("moderator prompt", { selector: "code" })).toBeVisible();
     expect(moderatorDiff.getByText("previous moderator", { selector: "code" })).toBeVisible();
@@ -342,7 +433,7 @@ describe("AdminPromptManager", () => {
         .getByText("moderator prompt", { selector: "code" })
         .closest('[data-kind="added"]'),
     ).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "このrevisionを復元" }));
+    fireEvent.click(screen.getByRole("button", { name: "この版を復元" }));
     fireEvent.click(screen.getByRole("button", { name: "新しい版として復元" }));
 
     await waitFor(() =>
@@ -356,8 +447,42 @@ describe("AdminPromptManager", () => {
       systemConfirmation: null,
     });
     expect(await screen.findByText(/を復元版として保存しました/)).toBeVisible();
-    expect(screen.queryByRole("region", { name: "revisionを比較" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "変更点の比較" })).not.toBeInTheDocument();
     expect(client.getQueryData(["admin", "prompt-revision", PREVIOUS_REVISION])).toBeUndefined();
+  });
+
+  it("resets system confirmation on revision changes and returns focus to the rollback trigger", async () => {
+    const requests = installApi({
+      detailPrompts: { ...PROMPTS, system: "ひとつ前の共通指示" },
+      olderPrompts: { ...PROMPTS, system: "ふたつ前の共通指示" },
+    });
+    renderManager();
+    const previous = await screen.findByText(PREVIOUS_REVISION, { selector: "strong" });
+    const older = screen.getByText(OLDER_REVISION_SUMMARY.revision, { selector: "strong" });
+    const restore = within(previous.closest("li")!).getByRole("button", { name: "復元" });
+    const compare = within(older.closest("li")!).getByRole("button", { name: "変更点を見る" });
+    restore.focus();
+    fireEvent.click(restore);
+    const confirmation = await screen.findByLabelText(/復元用確認文字列/);
+    const submit = screen.getByRole("button", { name: "新しい版として復元" });
+    expect(submit).toBeDisabled();
+    fireEvent.change(confirmation, { target: { value: SYSTEM_CONFIRMATION } });
+    expect(submit).toBeEnabled();
+
+    compare.focus();
+    fireEvent.click(compare);
+    expect(await screen.findByText("ふたつ前の共通指示", { selector: "code" })).toBeVisible();
+    expect(screen.queryByLabelText(/復元用確認文字列/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "新しい版として復元" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "この版を復元" })).toBeEnabled();
+
+    restore.focus();
+    fireEvent.click(restore);
+    expect(await screen.findByLabelText(/復元用確認文字列/)).toHaveValue("");
+    expect(screen.getByRole("button", { name: "新しい版として復元" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
+    expect(restore).toHaveFocus();
+    expect(requests.some(({ path }) => path.endsWith("/rollback"))).toBe(false);
   });
 
   it("preserves a local draft on 409 and rebases only after explicit confirmation", async () => {
@@ -371,9 +496,20 @@ describe("AdminPromptManager", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "変更を反映" }));
 
-    expect(await screen.findByText("別の画面で新しいrevisionが保存されました。")).toBeVisible();
+    expect(await screen.findByText("別の画面で新しい版が保存されました。")).toBeVisible();
     expect(textarea).toHaveValue("local draft");
-    fireEvent.click(screen.getByRole("button", { name: "最新revisionを基準にする" }));
+    expect(screen.getByRole("button", { name: "変更を反映" })).toBeDisabled();
+    expect(screen.getByText("− 最新の版")).toBeVisible();
+    expect(screen.getByText("＋ 下書き")).toBeVisible();
+    expect(screen.getByText("local draft", { selector: "tr[data-kind=added] code" })).toBeVisible();
+    fireEvent.click(screen.getByText("プラナ", { selector: "summary" }));
+    expect(
+      await screen.findByText("latest plana", { selector: "tr[data-kind=removed] code" }),
+    ).toBeVisible();
+    expect(
+      screen.getByText(PROMPTS.participantB, { selector: "tr[data-kind=added] code" }),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "最新の版を基準にする" }));
     expect(textarea).toHaveValue("local draft");
     fireEvent.click(screen.getByRole("button", { name: "変更を反映" }));
 
@@ -409,14 +545,12 @@ describe("AdminPromptManager", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "変更を反映" }));
 
-    expect(await screen.findByText("最新revisionを取得できませんでした")).toBeVisible();
+    expect(await screen.findByText("最新の版を取得できませんでした")).toBeVisible();
     expect(textarea).toHaveValue("local draft");
-    expect(
-      screen.queryByRole("button", { name: "最新revisionを基準にする" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "最新の版を基準にする" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "変更を反映" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "もう一度試す" }));
-    fireEvent.click(await screen.findByRole("button", { name: "最新revisionを基準にする" }));
+    fireEvent.click(await screen.findByRole("button", { name: "最新の版を基準にする" }));
     expect(textarea).toHaveValue("local draft");
     fireEvent.click(screen.getByRole("button", { name: "変更を反映" }));
 
@@ -441,7 +575,7 @@ describe("AdminPromptManager", () => {
     fireEvent.click(screen.getByRole("button", { name: "変更を反映" }));
 
     expect(await screen.findByText("保存した設定を再取得できませんでした")).toBeVisible();
-    expect(screen.getByText(/revision .* を保存しました。/)).toBeVisible();
+    expect(screen.getByText(/版 .* を保存しました。/)).toBeVisible();
     expect(textarea).toHaveValue("saved draft");
     expect(screen.getByRole("button", { name: "変更を反映" })).toBeDisabled();
     // Editing while synchronization is unavailable must also survive a successful retry.

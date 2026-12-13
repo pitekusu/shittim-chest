@@ -251,7 +251,7 @@ describe("AdminPage", () => {
     renderAdmin(true, "prompts");
 
     expect(screen.getByRole("heading", { name: "プロンプト管理" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "プロンプト編集" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "プロンプト編集" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "変更履歴" })).toBeVisible();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(
