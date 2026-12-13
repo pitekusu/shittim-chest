@@ -438,6 +438,20 @@ describe("MemorialPage", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("can cancel a stalled lookup without opening the lobby and retry it", async () => {
+    getStateMock
+      .mockReturnValueOnce(new Promise<MemorialStateResponse>(() => undefined))
+      .mockResolvedValueOnce(lockedState());
+    renderMemorial();
+    const [signal] = getStateMock.mock.calls[0]!;
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+    expect(await screen.findByText("入室の確認を中断しました")).toBeVisible();
+    expect(signal?.aborted).toBe(true);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "もう一度試す" }));
+    expect(await screen.findByText("メモリアルロビーは未解放です")).toBeVisible();
+  });
+
   it("does not restart the entry timer when memorial state refreshes", async () => {
     vi.useFakeTimers();
     const { client } = renderMemorial(unlockedState());

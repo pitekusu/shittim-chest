@@ -601,6 +601,7 @@ export default function MemorialPage({
   const pageHeadingRef = useRef<HTMLHeadingElement>(null);
   const {
     stateQuery,
+    cancelStateRefresh,
     memoryQuery,
     selectedFile,
     selectedFileLabel,
@@ -641,6 +642,7 @@ export default function MemorialPage({
     return (
       <MemorialEntryTransition
         checking={!canEnter}
+        onCancelCheck={cancelStateRefresh}
         requesterName={requester.displayName}
         tone={participant?.color}
         participantName={participant?.name}
@@ -650,11 +652,16 @@ export default function MemorialPage({
   }
   if (state === undefined) {
     const error = stateQuery.error instanceof RecordsApiError ? stateQuery.error : undefined;
+    const cancelled = stateQuery.fetchStatus === "idle" && stateQuery.isPending;
     return (
       <div className={styles.openError}>
         <ErrorPanel
-          title="メモリアルロビーを開けません"
-          message={error?.message ?? "通信状態を確認して、もう一度お試しください。"}
+          title={cancelled ? "入室の確認を中断しました" : "メモリアルロビーを開けません"}
+          message={
+            cancelled
+              ? "入室するには、もう一度お試しください。"
+              : (error?.message ?? "通信状態を確認して、もう一度お試しください。")
+          }
           requestId={error?.requestId}
           onRetry={() => void stateQuery.refetch()}
         />

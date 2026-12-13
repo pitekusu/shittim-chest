@@ -9,12 +9,14 @@ const MIN_OPENING_MS = 1_000;
 
 export function MemorialEntryTransition({
   checking,
+  onCancelCheck,
   requesterName,
   tone,
   participantName,
   onComplete,
 }: {
   readonly checking: boolean;
+  readonly onCancelCheck: () => Promise<void>;
   readonly requesterName: string;
   readonly participantName?: string;
   readonly tone?: "cyan" | "pink" | "lavender";
@@ -61,6 +63,7 @@ export function MemorialEntryTransition({
       tabIndex={-1}
       onCancel={(event) => {
         event.preventDefault();
+        if (checking) void onCancelCheck();
       }}
     >
       <div className={styles.entrySky} aria-hidden="true" />

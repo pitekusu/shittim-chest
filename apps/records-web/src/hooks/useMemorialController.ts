@@ -429,6 +429,7 @@ export function useMemorialController(csrfToken: string) {
   };
   return {
     stateQuery,
+    cancelStateRefresh,
     memoryQuery,
     selectedFile,
     selectedFileLabel,
