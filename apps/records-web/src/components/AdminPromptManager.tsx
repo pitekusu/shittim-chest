@@ -52,7 +52,9 @@ function CurrentSettings({ editor }: { readonly editor: Editor }) {
   return (
     <header className={styles.header}>
       <h1 className={common.japaneseHeading} tabIndex={-1}>
-        <span>プロンプト</span>管理
+        プロンプト
+        <wbr />
+        管理
       </h1>
       <section className={styles.facts} aria-label="現在の設定">
         {current === undefined ? (

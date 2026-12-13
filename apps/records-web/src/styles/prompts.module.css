@@ -239,7 +239,7 @@
   display: none;
 }
 .count,
-.paper h1 span {
+.paper h1 {
   word-break: keep-all;
 }
 .metadata summary span {
@@ -701,8 +701,11 @@
     display: block;
     padding-block: 8px;
   }
+  .metadata summary time {
+    display: block;
+  }
   .metadata summary span {
-    margin-inline: 6px;
+    margin-inline-end: 8px;
   }
   .metadata summary::after {
     display: inline-block;
