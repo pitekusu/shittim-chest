@@ -80,11 +80,14 @@ export function MemorialEntryTransition({
             strokeWidth="3"
           />
           <path d="m240 40 80 80-80 80-80-80z" stroke="#fcdf9c" strokeWidth="2" />
-          <path
-            d="M240 160 200 118C173 85 218 59 240 93 262 59 307 85 280 118Z"
-            fill="currentColor"
-          />
-          <path d="m240 144-29-31c-18-22 12-41 29-9 17-32 47-13 29 9z" fill="white" />
+          {/* Align the filled heart's visual center with the diamond at (240, 120). */}
+          <g transform="translate(0 10)">
+            <path
+              d="M240 160 200 118C173 85 218 59 240 93 262 59 307 85 280 118Z"
+              fill="currentColor"
+            />
+            <path d="m240 144-29-31c-18-22 12-41 29-9 17-32 47-13 29 9z" fill="white" />
+          </g>
           <path
             d="m56 94 66 5 14 12H88zm42 38h36l22 21h-26zm326-38-66 5-14 12h48zm-42 38h-36l-22 21h26z"
             fill="currentColor"

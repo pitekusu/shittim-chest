@@ -579,8 +579,7 @@
   background: var(--wash);
 }
 
-.memoryArtwork figcaption,
-.memoryDownload {
+.memoryArtwork figcaption {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -597,13 +596,10 @@
 }
 
 .memoryDownload {
-  justify-content: start;
-  column-gap: var(--records-space-field);
+  display: grid;
+  justify-items: start;
+  gap: var(--records-space-caption);
   margin-block-start: var(--records-space-field);
-}
-
-.memoryDownload p {
-  flex-basis: 100%;
 }
 
 .memoryDownload button {

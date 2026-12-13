@@ -1329,7 +1329,7 @@ describe("MemorialPage", () => {
     });
     await enterMemorial(readyState());
     const save = await screen.findByRole("button", { name: "記念画像を保存" });
-    expect(save).toHaveAccessibleDescription("ロゴと達成日入りのPNGです。");
+    expect(screen.queryByText("ロゴと達成日入りのPNGです。")).not.toBeInTheDocument();
     fireEvent.click(save);
     expect(screen.getByRole("button", { name: "保存を準備しています" })).toBeDisabled();
     const fresh = {

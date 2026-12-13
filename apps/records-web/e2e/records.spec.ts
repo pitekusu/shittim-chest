@@ -3308,7 +3308,7 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
   const displayedBytes = await (await displayResponse).body();
   expect(displayedBytes.equals(imageBytes)).toBe(true);
   const save = page.getByRole("button", { name: "記念画像を保存", exact: true });
-  await expect(save).toHaveAccessibleDescription("ロゴと達成日入りのPNGです。");
+  await expect(page.getByText("ロゴと達成日入りのPNGです。")).toHaveCount(0);
   const downloadEvent = page.waitForEvent("download");
   await save.click();
   const download = await downloadEvent;

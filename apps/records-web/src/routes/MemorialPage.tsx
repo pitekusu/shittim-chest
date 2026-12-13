@@ -430,7 +430,6 @@ function MemoryArtwork({
         <button
           className={commonStyles.primaryButton}
           type="button"
-          aria-describedby="memorial-download-description"
           disabled={downloading || retrying}
           onClick={() => void downloadImage()}
         >
@@ -445,7 +444,6 @@ function MemoryArtwork({
           </svg>
           {downloading ? "保存を準備しています" : "記念画像を保存"}
         </button>
-        <small id="memorial-download-description">ロゴと達成日入りのPNGです。</small>
         {downloadError !== null && <p role="alert">{memorialActionMessage(downloadError)}</p>}
       </div>
     </div>
