@@ -192,9 +192,13 @@ test("keeps all qualifying people and their expressions in one selfie", async ({
     name: "アロナ・プラナ・安倍晋三AIの自撮り（AI生成） タップして拡大・保存",
   });
   await expect(page.getByRole("button", { name: /タップして拡大・保存/ })).toHaveCount(1);
-  await expect(
-    page.getByText("アロナ：楽しそう / プラナ：嫌そう / 安倍晋三AI：楽しそう"),
-  ).toBeVisible();
+  const photo = page.getByRole("figure");
+  async function expectSubjects() {
+    await expect(photo.getByRole("term")).toHaveText(["アロナ", "プラナ", "安倍晋三AI"]);
+    await expect(photo.getByRole("definition")).toHaveText(["楽しそう", "嫌そう", "楽しそう"]);
+    for (const detail of await photo.locator("dt, dd").all()) await expect(detail).toBeVisible();
+  }
+  await expectSubjects();
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "モモトークの画像" });
   await expect(dialog.getByRole("img")).toHaveAttribute("src", image.url!);
@@ -230,7 +234,7 @@ test("keeps all qualifying people and their expressions in one selfie", async ({
       page.getByText(state === "failed" ? "画像を生成できませんでした" : "画像を準備しています"),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: /タップして拡大・保存/ })).toHaveCount(0);
-    await expect(page.getByText("アロナ・プラナ・安倍晋三AI", { exact: true })).toBeVisible();
+    await expectSubjects();
   }
 });
 
@@ -266,9 +270,10 @@ test("opens the animated selfie with the motion preference and can start or stop
   await setup(page, [week], [image]);
   const trigger = page.getByRole("button", { name: /タップして拡大・保存/ });
   await expect(trigger.getByRole("img")).toHaveAttribute("src", image.thumbnailUrl!);
-  await expect(
-    page.getByText("アロナ：自然体 / プラナ：嫌そう / 安倍晋三AI：楽しそう"),
-  ).toBeVisible();
+  const photo = page.getByRole("figure");
+  await expect(photo.getByRole("term")).toHaveText(["アロナ", "プラナ", "安倍晋三AI"]);
+  await expect(photo.getByRole("definition")).toHaveText(["自然体", "嫌そう", "楽しそう"]);
+  for (const detail of await photo.locator("dt, dd").all()) await expect(detail).toBeVisible();
   await trigger.click();
 
   const dialog = page.getByRole("dialog", { name: "モモトークの画像" });
@@ -497,4 +502,119 @@ test("earlier-week failure keeps the selected conversation and retries only that
   await page.keyboard.press("Escape");
   await expect(posts).toHaveCount(10);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("pause, resume and skip keep the same week, speaker and reading controls", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await setup(page);
+  const transcript = page.getByRole("region", { name: "会話本文" });
+  const posts = page.getByRole("list", { name: "チャットの発言" }).getByRole("listitem");
+  await page.getByRole("button", { name: "一時停止" }).click();
+  const paused = await transcript.textContent();
+  await page.clock.runFor(3500);
+  expect(await transcript.textContent()).toEqual(paused);
+  await expect(page.getByText(/一時停止中/)).toBeVisible();
+  await page.getByRole("button", { name: /今週とこれまで/ }).click();
+  await page.getByRole("button", { name: "2026年9月13日の週 最新" }).click();
+  await expect(page.getByRole("button", { name: "再生を続ける" })).toBeVisible();
+  expect(await transcript.textContent()).toEqual(paused);
+  await page.getByRole("button", { name: "再生を続ける" }).click();
+  await page.clock.runFor(3200);
+  await expect(posts.first()).toContainText(lines[0][1]);
+  await page.getByRole("button", { name: "すべて表示" }).click();
+  await expect(posts).toHaveCount(10);
+  await expect(page.getByText("発言 9件")).toBeVisible();
+  await expect(page.getByText(/再生中|一時停止中/)).toHaveCount(0);
+});
+
+test("reading earlier posts suspends automatic scrolling even as the photo arrives", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.clock.install();
+  await setup(page);
+  const body = page.getByRole("region", { name: "会話本文" });
+  await page.getByRole("button", { name: "一時停止" }).waitFor();
+  const jump = page.getByRole("button", { name: "会話の冒頭へ" });
+  await expect
+    .poll(
+      async () => {
+        await page.clock.runFor(1000);
+        return jump.isVisible();
+      },
+      { intervals: [50], timeout: 10_000 },
+    )
+    .toBe(true);
+  await body.evaluate((el) => (el.scrollTop = 0));
+  const follow = page.getByRole("button", { name: "会話の続きへ" });
+  await expect(follow).toBeVisible();
+  await page.getByRole("button", { name: "すべて表示" }).click();
+  await expect(page.getByRole("figure")).toBeAttached();
+  await expect(body).toHaveJSProperty("scrollTop", 0);
+  await follow.click();
+  await expect(page.getByRole("button", { name: /タップして拡大/ })).toBeInViewport();
+});
+
+test("fits the narrow reading area above navigation and returns focus to the selected requester", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  await page.getByRole("button", { name: "すべて表示" }).click();
+  const body = page.getByRole("region", { name: "会話本文" });
+  const bottomGap = () =>
+    body.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop);
+  const photo = page.getByRole("button", { name: /タップして拡大/ });
+  await expect(photo.getByRole("img")).toHaveJSProperty("naturalWidth", 320);
+  await expect.poll(bottomGap).toBeLessThan(2);
+  await expect(photo).toBeInViewport({ ratio: 1 });
+  const nav = page.getByRole("navigation", { name: "モバイルナビゲーション" });
+  expect(await body.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
+    await nav.evaluate((el) => el.getBoundingClientRect().top),
+  );
+  await page.getByRole("button", { name: "会話の冒頭へ" }).click();
+  await expect(body).toBeFocused();
+  await expect(body).toHaveJSProperty("scrollTop", 0);
+  await page.getByRole("button", { name: "会話の続きへ" }).click();
+  await expect.poll(bottomGap).toBeLessThan(2);
+  await page.getByRole("button", { name: "一覧へ戻る" }).click();
+  await expect(page.getByRole("button", { name: /散歩好きの先生/ })).toBeFocused();
+});
+
+test("wide panes keep the photograph beside the script and reflow at enlarged text", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await setup(page);
+  const transcript = page.getByRole("region", { name: "会話本文" });
+  const photo = page.getByRole("figure");
+  const posts = page.getByRole("list", { name: "チャットの発言" }).getByRole("listitem");
+  await expect(posts).toHaveCount(10);
+  for (const [width, height] of [
+    [1920, 1080],
+    [2560, 1440],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(transcript).toHaveJSProperty("scrollTop", 0);
+    await expect(photo).toBeInViewport({ ratio: 1 });
+    expect(await photo.evaluate((el) => el.getBoundingClientRect().left)).toBeGreaterThan(
+      await posts.first().evaluate((el) => el.getBoundingClientRect().right),
+    );
+    expect(await transcript.evaluate((el) => el.clientHeight)).toBeGreaterThan(height * 0.75);
+    expect(await page.locator("main").evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+  }
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await photo.scrollIntoViewIfNeeded();
+  expect(await photo.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(
+    await posts.nth(8).evaluate((el) => el.getBoundingClientRect().bottom),
+  );
+  for (const region of [page.locator("body"), transcript, photo]) {
+    expect(await region.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  }
 });

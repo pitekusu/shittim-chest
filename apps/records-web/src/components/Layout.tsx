@@ -98,6 +98,8 @@ export function Layout({
 }>) {
   const location = useLocation();
   const inMemorial = useMatch("/memorial") !== null;
+  const inMomotalk = useMatch("/momotalk") !== null;
+  const reading = inMemorial || inMomotalk;
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const systemDialog = useRef<HTMLDialogElement>(null);
   const [systemInfoOpen, setSystemInfoOpen] = useState(false);
@@ -135,8 +137,12 @@ export function Layout({
     };
   }, []);
   return (
-    <div className={styles.appShell} data-memorial={inMemorial || undefined}>
-      {!inMemorial && <div className={commonStyles.backgroundGrid} aria-hidden="true" />}
+    <div
+      className={styles.appShell}
+      data-reading={reading || undefined}
+      data-momotalk={inMomotalk || undefined}
+    >
+      {!reading && <div className={commonStyles.backgroundGrid} aria-hidden="true" />}
       <header className={styles.mobileHeader}>
         <Link className={styles.mobileBrand} to="/">
           <BrandMark compact />

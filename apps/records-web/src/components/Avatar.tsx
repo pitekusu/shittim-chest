@@ -3,7 +3,13 @@ import { useState } from "react";
 import type { AvatarRef } from "../api/types";
 import styles from "../styles/common.module.css";
 
-export function Avatar({ avatar }: { readonly avatar: AvatarRef }) {
+export function Avatar({
+  avatar,
+  fallbackText,
+}: {
+  readonly avatar: AvatarRef;
+  readonly fallbackText?: string;
+}) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   if (avatar.kind === "image" && avatar.url && avatar.url !== failedUrl) {
     return (
@@ -18,7 +24,7 @@ export function Avatar({ avatar }: { readonly avatar: AvatarRef }) {
   }
   return (
     <span className={`${styles.avatar} ${styles[`avatar-${avatar.fallbackVariant}`]}`}>
-      <span aria-hidden="true" />
+      {fallbackText ?? <span aria-hidden="true" />}
       <span className={styles.visuallyHidden}>{avatar.alt}</span>
     </span>
   );

@@ -166,13 +166,18 @@ describe("Momotalk selfies", () => {
       name: (name) =>
         name.replaceAll(/\s/gu, "") === `${names}の自撮り（AI生成）タップして拡大・保存`,
     });
-    const expressions = image.subjects
-      .map(
-        (subject, index) =>
-          `${conversation.participants[index]!.displayName}：${subject.mood === "happy" ? "楽しそう" : "嫌そう"}`,
-      )
-      .join(" / ");
-    expect(screen.getByText(expressions, { exact: true })).toBeVisible();
+    const terms = screen.getAllByRole("term");
+    const definitions = screen.getAllByRole("definition");
+    expect(terms).toHaveLength(count);
+    expect(definitions).toHaveLength(count);
+    image.subjects.forEach((subject, index) => {
+      expect(terms[index]).toBeVisible();
+      expect(terms[index]?.textContent).toEqual(conversation.participants[index]!.displayName);
+      expect(definitions[index]).toBeVisible();
+      expect(definitions[index]?.textContent).toEqual(
+        subject.mood === "happy" ? "楽しそう" : "嫌そう",
+      );
+    });
     trigger.focus();
     fireEvent.click(trigger);
     const dialog = screen.getByRole("dialog", { name: "モモトークの画像" });
