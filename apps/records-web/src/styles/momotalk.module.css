@@ -456,6 +456,13 @@
   user-select: text;
   -webkit-user-select: text;
 }
+/* Avoid an isolated ending on browsers without pretty wrapping. Balancing
+   while typing would move the line breaks with every new character. */
+@supports not (text-wrap: pretty) {
+  .message:not([aria-hidden="true"]) .bubble {
+    text-wrap: balance;
+  }
+}
 .typing {
   display: inline-flex;
   height: 1em;
