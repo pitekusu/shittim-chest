@@ -150,9 +150,7 @@ describe("App shell", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "メモリアルロビー" })).toBeVisible();
-    expect(
-      screen.getByRole("heading", { name: "まだメモリアルロビーにはログインできません" }),
-    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "メモリアルロビーは未解放です" })).toBeVisible();
     expect(requests).toEqual(["/api/v1/session?contract=admin-v1", "/api/v1/memorial"]);
   });
 

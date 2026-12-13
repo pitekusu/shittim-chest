@@ -50,6 +50,14 @@
   --records-space-4: 16px;
   --records-space-6: 24px;
   --records-space-8: 32px;
+  --records-space-caption: var(--records-space-2);
+  --records-space-field: var(--records-space-4);
+  --records-space-section: clamp(1.75rem, 3.5cqi, 3.5rem);
+  --records-type-caption: 0.875rem;
+  --records-type-control: 1rem;
+  --records-type-reading: 1.0625rem;
+  --records-type-section: clamp(1.25rem, 1rem + 0.8cqi, 1.75rem);
+  --records-type-title: clamp(1.5rem, 1.125rem + 1.2cqi, 2.25rem);
   --records-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --records-press-duration: 120ms;
   --records-popup-enter-duration: 180ms;

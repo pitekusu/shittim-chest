@@ -31,6 +31,12 @@ interface MemorialConfirmation {
   readonly pointerInitiated: boolean;
 }
 
+function formatImageSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 ** 2) return `${Math.ceil(bytes / 1024)} KiB`;
+  return `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
+}
+
 function idempotencyKey(): string {
   return `memorial-${crypto.randomUUID()}`;
 }
@@ -373,7 +379,7 @@ export function useMemorialController(csrfToken: string) {
   const selectedFileLabel =
     selectedFile === null
       ? "画像をドロップ、またはファイルを選択"
-      : `${selectedFile.name} · ${(selectedFile.size / 1024 / 1024).toFixed(1)} MiB`;
+      : `${selectedFile.name} · ${formatImageSize(selectedFile.size)}`;
 
   const actionsBlocked = actionPending || stateQuery.isError;
 

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" fill="none">
+  <defs>
+    <linearGradient id="cloud" x2="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".6" stop-color="#edfcff"/>
+      <stop offset="1" stop-color="#9be2ff"/>
+    </linearGradient>
+    <linearGradient id="bay" x2="0" y2="1">
+      <stop stop-color="#98e5fa"/>
+      <stop offset="1" stop-color="#49badf"/>
+    </linearGradient>
+    <pattern id="glass" width="10" height="12" patternUnits="userSpaceOnUse">
+      <path fill="#ddfcff" d="M0 0h7v8H0z"/>
+    </pattern>
+    <pattern id="fence" width="40" height="68" patternUnits="userSpaceOnUse">
+      <path stroke="#327ba0" stroke-width="3" d="M2 0v68m20 0V0"/>
+    </pattern>
+    <path id="spark" d="M0-10Q1-1 8 0 1 1 0 10-1 1-8 0-1-1 0-10" fill="#fff"/>
+    <g id="tower">
+      <path d="M0 0h34v110H0z" fill="#8acfe9"/>
+      <path d="M0 0h24v110H0z" fill="url(#glass)"/>
+      <path d="M4-6h15v6H4zM8-22h1V0H8z" fill="#80bfdc"/>
+    </g>
+  </defs>
+  <!-- Contrails and the far bank of clouds -->
+  <path d="M-30 208 386-8H375zM780-8 455 194 799-8z" fill="#fff" opacity=".4"/>
+  <path d="M0 167q29-28 62-21 12-34 50-34 11-21 33-15 15-38 59-36 42 0 58 37 32-4 40 29 42-2 52 34h126q34-27 74-19 17-39 55-35 7-23 38-24 6-15 16-17 3-35 42-31 33-41 95-33v307H0z" fill="url(#cloud)" opacity=".87"/>
+  <path d="M0 193q21-33 61-28 16 0 33 9 18-40 63-22 13-43 58-43 35 0 53 38 49-3 50 43l202 32q9-54 71-44 18-45 62-37 8-23 32-27 18-42 61-27 28-31 54-25v239H0z" fill="#a2defd" opacity=".52"/>
+  <path d="M0 86q50-2 54 57 28-3 38 25 34 4 46 51 66-9 79 39 45-32 96 9l200-5q17-31 51-30 14-31 43-24 24-42 74-20 7-39 46-40 13-36 73-33v196H0z" fill="url(#cloud)"/>
+  <path d="M0 139q23 1 36 24 21-2 31 9-26-7-44 10-5-11-23-7zm800 9q-26 0-37 21-32-7-43 21 29-15 51-3 8-14 29-13zM0 218q42-29 86-2 26-3 36 14-27-7-45 9-32-22-77 2z" fill="#ade3fb" opacity=".65"/>
+  <path d="M0 281l38-21 37 10 29-7 28 8 42-4 25 15 26-4 65 8 155-9 24 7 57-14 30-1 51-19 55 13 38-4 35 14 65-11v86H0" fill="#81c5e2" opacity=".7"/>
+  <path d="M0 282h87v-8h21v19h21v-25h26v18h12v-38h12v-8h9v53h10v-14h15v-30h25v31h20v-54h13v7h13v60h310v-34h22v31h23v-42h15v21h33v-14h30v40h83v49H0z" fill="#e3f8ff"/>
+  <path d="M0 310h800v110H0z" fill="url(#bay)"/>
+  <path d="M0 311h800M0 333h63m10 0h70m30-12h103m308 10h53m-80 10h78m-11 8h122m-618-3h103m412 21h60m-618 8h72" stroke="#e5ffff" stroke-width="2"/>
+  <use href="#tower" x="32" y="214"/>
+  <use href="#tower" transform="translate(70 244) scale(.75)"/>
+  <use href="#tower" transform="translate(118 230) scale(.8)"/>
+  <use href="#tower" transform="translate(627 241) scale(.7)"/>
+  <use href="#tower" x="695" y="212"/>
+  <use href="#tower" transform="translate(751 191) scale(1.2)"/>
+  <path d="M0 234h25v29h27v21h37v-29h27v38h34v-19h18v8h14v28H0zm800 19h-58v34h-29v-19h-33v23h-41v-9h-22v28h183z" fill="#6cb6d5"/>
+  <path d="M0 295h163v13H0zm655 3h132v11H655z" fill="url(#glass)"/>
+  <!-- Suspension bridge -->
+  <path stroke="#549cbd" stroke-width="3" d="M0 315h800M199 235v94m10 0v-94m370 91v-91m10 0v91"/>
+  <path stroke="#549cbd" stroke-width="1.7" d="M44 315q96 1 160-73 165 146 380 0 61 64 184 73M127 300v15m31-30v30m20-47v47m54-52v52m319-50v50m58-52v52m27-37v37m26-25v25m30-13v13"/>
+  <path stroke="#285e83" stroke-width="7" d="M0 357h800M8 356v64m148 0v-64m488 0v64m148 0v-64"/>
+  <path stroke="#e1faff" stroke-width="2" d="M0 353h800"/>
+  <path d="M0 360h800v60H0z" fill="url(#fence)"/>
+  <path stroke="#f4ffff" stroke-width="2" stroke-linecap="round" d="M89 60q14 0 20 9 4-13 21-18m26 18q9-1 13 4 3-8 10-9m468-14q7 0 11 6 3-9 13-11"/>
+  <use href="#spark" x="78" y="96"/>
+  <use href="#spark" x="229" y="187"/>
+  <use href="#spark" x="700" y="192"/>
+  <use href="#spark" x="592" y="81"/>
+  <use href="#spark" x="738" y="343"/>
+  <use href="#spark" x="114" y="343"/>
+</svg>

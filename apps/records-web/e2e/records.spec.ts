@@ -883,6 +883,7 @@ async function mockAuthenticatedApi(
     attachments?: readonly { attachmentId: string }[];
   } = detail,
   isAdmin = false,
+  displayName = "閲覧者",
 ): Promise<void> {
   let authenticated = true;
   await page.route("**/api/v1/session?*", (route) =>
@@ -892,7 +893,7 @@ async function mockAuthenticatedApi(
             schemaVersion: 1,
             authenticated: true,
             isAdmin,
-            user: { displayName: "閲覧者", avatar: placeholder("閲覧者", "cyan") },
+            user: { displayName, avatar: placeholder(displayName, "cyan") },
             csrfToken: "csrf-token",
           }
         : {
@@ -2716,11 +2717,9 @@ test("locked Memorial stays private, responsive, and visually clear", async ({
   await page.goto("/memorial");
 
   await expect(page.getByRole("heading", { name: "メモリアルロビー", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "メモリアルロビーは未解放です" })).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "まだメモリアルロビーにはログインできません" }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("MEMORIAL OWNER", { exact: true }).locator("..").getByText("閲覧者", {
+    page.getByText("本人のみ閲覧可", { exact: true }).locator("..").getByText("閲覧者", {
       exact: true,
     }),
   ).toBeVisible();
@@ -2743,6 +2742,16 @@ test("locked Memorial stays private, responsive, and visually clear", async ({
   });
 });
 
+async function expectMemorialEntry(page: Page) {
+  const transition = page.getByLabel("メモリアルロビーへログインしています");
+  await expect(transition).toBeVisible();
+  await expect(transition).toHaveAttribute("aria-busy", "true");
+  await expect(transition).not.toHaveCSS("animation-name", "none");
+  await expect(transition).toHaveCSS("animation-duration", "3s");
+  await expect(transition.getByRole("heading", { name: "閲覧者" })).toBeVisible();
+  await expect(transition).toHaveCount(0, { timeout: 5_000 });
+}
+
 test("unlocked Memorial plays the three-second entry before opening creation", async ({
   page,
 }, testInfo) => {
@@ -2751,14 +2760,7 @@ test("unlocked Memorial plays the three-second entry before opening creation", a
   await page.route("**/api/v1/memorial", (route) => route.fulfill({ json: memorialUnlocked }));
 
   await page.goto("/memorial");
-
-  const transition = page.getByLabel("メモリアルロビーへログインしています");
-  await expect(transition).toBeVisible();
-  await expect(transition).toHaveAttribute("aria-busy", "true");
-  await expect(transition).toHaveAttribute("data-reduced-motion", "false");
-  await expect(transition).toHaveCSS("animation-duration", "3s");
-  await expect(transition.getByRole("heading", { name: "閲覧者" })).toBeVisible();
-  await expect(transition).toHaveCount(0, { timeout: 5_000 });
+  await expectMemorialEntry(page);
 
   const lobbyHeading = page.getByRole("heading", { name: "メモリアルロビー", exact: true });
   await expect(lobbyHeading).toBeFocused();
@@ -2774,6 +2776,47 @@ test("unlocked Memorial plays the three-second entry before opening creation", a
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
+test("Memorial opens the seal even with reduced motion and fits enlarged names", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+  await mockAuthenticatedApi(page, detail, false, "放課後の図書室で本を読む先生");
+  await page.route("**/api/v1/memorial", (route) => route.fulfill({ json: memorialUnlocked }));
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/memorial");
+  const entry = page.getByRole("dialog", { name: "メモリアルロビーへログインしています" });
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(500);
+      return entry.isVisible();
+    })
+    .toBe(true);
+  await expect(entry).toHaveCSS("animation-duration", "3s");
+  await page.evaluate(() => document.fonts.ready);
+  await entry.evaluate((dialog) => {
+    for (const animation of dialog.getAnimations({ subtree: true })) {
+      animation.pause();
+      animation.currentTime = 1800;
+    }
+  });
+  await expect(page).toHaveScreenshot("records-memorial-entry.png", {
+    animations: "allow",
+    maxDiffPixels: 20,
+  });
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  for (const size of [
+    { width: 320, height: 568 },
+    { width: 667, height: 320 },
+  ]) {
+    await page.setViewportSize(size);
+    await expect(entry.getByRole("heading")).toBeInViewport({ ratio: 1 });
+    await expect(entry.getByText("アロナとの思い出をひらいています")).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test("Memorial retains its decorated unlock panel across themes and viewports", async ({
   page,
 }, testInfo) => {
@@ -2786,11 +2829,10 @@ test("Memorial retains its decorated unlock panel across themes and viewports", 
   const panel = page.getByRole("region", { name: "アロナとのメモリアルロビーが解放されました" });
   await expect(panel).toBeVisible();
   for (const theme of ["light", "dark"]) {
-    await page.evaluate(
-      (value) => document.documentElement.setAttribute("data-theme", value),
-      theme,
-    );
-    for (const width of [1280, 1440, 1920, 320, 390, 808]) {
+    if (theme === "dark") await page.getByRole("switch", { name: "ダークモード" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(page.locator("html")).toHaveCSS("color-scheme", theme);
+    for (const width of [1280, 1440, 1920, 2560, 320, 390, 808]) {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(() => document.fonts.ready);
       expect(
@@ -2905,12 +2947,10 @@ test("Memorial previews an image under production CSP and queues generation once
   });
 
   await page.goto("/memorial");
-  await expect(page.getByLabel("メモリアルロビーへログインしています")).toHaveCount(0, {
-    timeout: 1_000,
-  });
+  await expectMemorialEntry(page);
   const preview = page.getByRole("img", { name: "選択した画像のプレビュー", exact: true });
   await expect(preview).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "メモリアルロビーを開放" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "生成前の確認に進む" })).toBeDisabled();
   await page.getByLabel("メモリアル用の画像を選択").setInputFiles({
     name: "synthetic-landscape.png",
     mimeType: "image/png",
@@ -2937,13 +2977,13 @@ test("Memorial previews an image under production CSP and queues generation once
     animations: "disabled",
     fullPage: testInfo.project.name !== "mobile-chromium",
   });
-  await page.getByRole("button", { name: "メモリアルロビーを開放" }).click();
+  await page.getByRole("button", { name: "生成前の確認に進む" }).click();
   const dialog = page.getByRole("dialog", { name: "思い出を一度だけ生成します。" });
   await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
   for (let press = 0; press < 3; press += 1) await page.keyboard.press("Enter");
   expect(operations).toEqual([]);
   await expect(dialog).toHaveCount(0);
-  await page.getByRole("button", { name: "メモリアルロビーを開放" }).click();
+  await page.getByRole("button", { name: "生成前の確認に進む" }).click();
   await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
   await expect(dialog).toContainText(
     "このメモリアルロビーで生成できるアロナとの思い出は一度だけです。",
@@ -2982,8 +3022,10 @@ test("failed Memorial keeps reset disabled while allowing generation recovery", 
   await expect(page.getByRole("button", { name: "親愛度をリセット", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "前回の生成を再開", exact: true })).toBeEnabled();
   await expect(page.getByLabel("メモリアル用の画像を選択")).toBeEnabled();
-  await expect(page.getByText("NEW MEMORY", { exact: true })).toBeVisible();
-  await expect(page.getByText("親愛度を全てリセットし、最初からやり直します。")).toBeVisible();
+  await expect(page.getByText("作品の完成後にリセットできます。", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("3人の親愛度を500点に戻します。これまでの思い出は残ります。"),
+  ).toBeVisible();
 });
 
 test("queued Memorial can resend an existing request after reload", async ({ page }, testInfo) => {
@@ -3117,6 +3159,88 @@ test("Memorial image failure reloads only the signed image and keeps the story",
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("ready Memorial opens on the artwork and reflows long stories across history tabs", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await mockAuthenticatedApi(page);
+  const memories = participants.map(({ slot }, index) => ({
+    ...memorialReady.memories[0],
+    cycle: index + 1,
+    participant: slot,
+  }));
+  await page.route("**/api/v1/memorial", (route) =>
+    route.fulfill({
+      json: {
+        ...memorialReady,
+        cycle: 3,
+        resetCount: 2,
+        latestReadyCycle: 3,
+        unlockedParticipant: "participant-c",
+        memories,
+      },
+    }),
+  );
+  const narrative = [
+    "放課後、図書館から見える雲の形を一緒に眺めました。".repeat(12),
+    "翌日、机の上には昨日の空を描いた絵はがきが届いていました。",
+  ].join("\n\n");
+  for (const [index, memory] of memories.entries()) {
+    const alt = `${participants[index].displayName}とのメモリアルロビー`;
+    await page.route(`**/api/v1/memorial/memories/${memory.cycle}`, (route) =>
+      route.fulfill({
+        json: { ...memorialMemory, ...memory, image: { ...memorialMemory.image, alt }, narrative },
+      }),
+    );
+  }
+  await page.route(memorialMemory.image.url, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><rect width="1920" height="1080" fill="#80cbff"/></svg>',
+    }),
+  );
+
+  await page.goto("/memorial");
+  const latest = page.getByRole("tab", { name: /^3回目 安倍晋三AI/u });
+  const first = page.getByRole("tab", { name: /^1回目 アロナ/u });
+  const panel = page.getByRole("tabpanel");
+  const artwork = panel.getByRole("img", { name: "安倍晋三AIとのメモリアルロビー" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(latest).toHaveAttribute("aria-selected", "true");
+  await expect(artwork).toHaveJSProperty("naturalWidth", 1920);
+  await expect(panel).toContainText(narrative);
+
+  for (const [width, height] of [
+    [1920, 1080],
+    [2560, 1440],
+    [320, 800],
+  ]) {
+    await page.setViewportSize({ width, height });
+    for (const size of ["100%", "200%"]) {
+      await page.evaluate(async (fontSize) => {
+        document.documentElement.style.fontSize = fontSize;
+        await document.fonts.ready;
+      }, size);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+        `${width}px at ${size}`,
+      ).toBeLessThanOrEqual(1);
+      if (size === "100%") await expect(artwork).toBeInViewport({ ratio: 1 });
+    }
+  }
+
+  await latest.press("Home");
+  await expect(first).toBeFocused();
+  await expect(first).toBeInViewport();
+  await expect(panel.getByRole("img", { name: memorialMemory.image.alt })).toBeVisible();
+  await first.press("End");
+  await expect(latest).toBeFocused();
+  await expect(latest).toBeInViewport();
+  await expect(artwork).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
 test("ready Memorial downloads the selected image and confirms reset", async ({
   page,
 }, testInfo) => {
@@ -3176,9 +3300,7 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
   });
 
   await page.goto("/memorial");
-  await expect(page.getByLabel("メモリアルロビーへログインしています")).toHaveCount(0, {
-    timeout: 1_000,
-  });
+  await expectMemorialEntry(page);
   await expect(page.getByRole("img", { name: "アロナとのメモリアルロビー" })).toBeVisible();
   await expect(page.getByRole("img", { name: "アロナとのメモリアルロビー" })).toHaveJSProperty(
     "naturalWidth",
