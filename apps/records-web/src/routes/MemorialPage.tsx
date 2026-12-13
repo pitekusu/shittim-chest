@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { getMemorialMemory } from "../api/memorial";
 import { RecordsApiError } from "../api/http";
 import type {
-  AvatarRef,
   MemorialMemoryResponse,
   MemorialStateResponse,
   ParticipantSlot,
@@ -11,6 +10,7 @@ import type {
 } from "../api/types";
 import { Avatar } from "../components/Avatar";
 import { ErrorPanel } from "../components/ErrorPanel";
+import { MemorialLetter } from "../components/MemorialLetter";
 import { MemorialEntryTransition } from "../components/MemorialEntryTransition";
 import { useAuthenticationRecovery } from "../hooks/useAuthenticationRecovery";
 import {
@@ -18,49 +18,31 @@ import {
   useMemorialController,
   type LocalProgress,
 } from "../hooks/useMemorialController";
+import { participantPortraits } from "../lib/victoryPortrait";
 import { formatCompletedDateTime } from "../lib/dateTime";
 import commonStyles from "../styles/common.module.css";
 import styles from "../styles/memorial.module.css";
 
 const GENERATION_STEPS = ["画像確認", "生成受付", "思い出生成", "完成"] as const;
 
-const PARTICIPANT_PRESENTATION: Readonly<
-  Record<
-    ParticipantSlot,
-    { readonly name: string; readonly avatar: AvatarRef; readonly color: string }
-  >
-> = {
-  "participant-a": {
-    name: "アロナ",
-    color: "cyan",
-    avatar: {
-      kind: "image",
-      url: new URL("../../scripts/og-image-assets/participant-a.webp", import.meta.url).href,
-      alt: "アロナのアイコン",
-      fallbackVariant: "cyan",
-    },
-  },
-  "participant-b": {
-    name: "プラナ",
-    color: "pink",
-    avatar: {
-      kind: "image",
-      url: new URL("../../scripts/og-image-assets/participant-b.webp", import.meta.url).href,
-      alt: "プラナのアイコン",
-      fallbackVariant: "pink",
-    },
-  },
-  "participant-c": {
-    name: "安倍晋三AI",
-    color: "lavender",
-    avatar: {
-      kind: "image",
-      url: new URL("../../scripts/og-image-assets/participant-c.webp", import.meta.url).href,
-      alt: "安倍晋三AIのアイコン",
-      fallbackVariant: "lavender",
-    },
-  },
-};
+const participants = {
+  "participant-a": { name: "アロナ", color: "cyan" },
+  "participant-b": { name: "プラナ", color: "pink" },
+  "participant-c": { name: "安倍晋三AI", color: "lavender" },
+} as const satisfies Record<ParticipantSlot, { name: string; color: string }>;
+
+function Portrait({ slot }: { readonly slot: ParticipantSlot }) {
+  return <Avatar avatar={{ ...participantPortraits[slot], alt: participants[slot].name }} />;
+}
+
+function MemorialScene({ slot }: { readonly slot: ParticipantSlot | null }) {
+  return (
+    <div className={styles.scene} aria-hidden="true">
+      <div className={styles.sky} />
+      <div className={styles.portraits}>{slot && <Portrait slot={slot} />}</div>
+    </div>
+  );
+}
 
 function memoryTabTarget(
   memories: MemorialStateResponse["memories"],
@@ -115,42 +97,6 @@ function SelectedImagePreview({ file }: { readonly file: File }): React.JSX.Elem
   );
 }
 
-function UnlockOrbit(): React.JSX.Element {
-  const orbitRef = useRef<HTMLDivElement>(null);
-  const [animating, setAnimating] = useState(false);
-  useEffect(() => {
-    const orbit = orbitRef.current;
-    if (orbit === null) return;
-    const visibility = { inViewport: false };
-    const update = () =>
-      setAnimating(visibility.inViewport && document.visibilityState !== "hidden");
-    const observer =
-      typeof IntersectionObserver === "function"
-        ? new IntersectionObserver(([entry]) => {
-            visibility.inViewport = entry?.isIntersecting ?? false;
-            update();
-          })
-        : null;
-    if (observer) observer.observe(orbit);
-    else {
-      visibility.inViewport = true;
-      update();
-    }
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      observer?.disconnect();
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, []);
-  return (
-    <div ref={orbitRef} className={styles.heartOrbit} data-animating={animating} aria-hidden="true">
-      <span>♥</span>
-      <span>♥</span>
-      <span>♥</span>
-    </div>
-  );
-}
-
 function MemorialProgress({
   state,
   localProgress,
@@ -159,19 +105,17 @@ function MemorialProgress({
   readonly localProgress: LocalProgress;
 }): React.JSX.Element | null {
   const stage =
-    localProgress === "hashing"
+    localProgress === "hashing" || localProgress === "uploading"
       ? 1
-      : localProgress === "uploading"
-        ? 1
-        : localProgress === "queueing"
+      : localProgress === "queueing"
+        ? 2
+        : state === "queued"
           ? 2
-          : state === "queued"
-            ? 2
-            : state === "generating"
-              ? 3
-              : state === "ready"
-                ? 4
-                : 0;
+          : state === "generating"
+            ? 3
+            : state === "ready"
+              ? 4
+              : 0;
   if (stage === 0) return null;
   const complete = stage === 4;
   const message =
@@ -184,54 +128,42 @@ function MemorialProgress({
           : state === "generating"
             ? "ふたりの思い出をつくっています"
             : "メモリアルが完成しました";
+  const progress = (
+    <progress
+      className={commonStyles.visuallyHidden}
+      aria-label="メモリアル生成の進捗"
+      aria-valuetext={`${stage} / 4 工程：${message}`}
+      value={complete ? 100 : undefined}
+      max={100}
+    />
+  );
+  if (complete)
+    return (
+      <div className={styles.completed} aria-live="polite">
+        <span>{message}</span>
+        {progress}
+      </div>
+    );
   return (
-    <section className={styles.generationProgress} aria-live="polite" aria-busy={!complete}>
+    <section className={styles.generationProgress} aria-live="polite">
       <div className={styles.progressCopy}>
-        <span className={styles.progressPulse} aria-hidden="true" />
-        <div>
-          <p lang="en">MEMORY SYNTHESIS</p>
-          <strong>{message}</strong>
-        </div>
-        <span>{complete ? "完了" : `${stage} / 4 工程`}</span>
+        <strong>{message}</strong>
+        <span>{stage} / 4 工程</span>
       </div>
-      {!complete && (
-        <p className={styles.generationEstimate}>
-          生成には<strong>3分程度</strong>かかります。
-          <span>状況により前後します。</span>
-        </p>
-      )}
-      <progress
-        className={commonStyles.visuallyHidden}
-        aria-label="メモリアル生成の進捗"
-        aria-valuetext={`${stage} / 4 工程：${message}`}
-        value={complete ? 100 : undefined}
-        max={100}
-      />
-      <div className={styles.progressTrack} aria-hidden="true">
-        {GENERATION_STEPS.map((label, index) => (
-          <span
-            key={label}
-            data-complete={complete || stage > index + 1}
-            data-current={!complete && stage === index + 1}
-          >
-            <span />
-          </span>
-        ))}
-      </div>
+      <p className={styles.generationEstimate}>
+        生成には<strong>3分程度</strong>かかります。状況により前後します。
+      </p>
+      {progress}
       <ol className={styles.progressSteps} aria-label="生成の工程">
         {GENERATION_STEPS.map((label, index) => (
           <li
             key={label}
-            data-complete={complete || stage > index + 1}
-            aria-current={!complete && stage === index + 1 ? "step" : undefined}
+            data-complete={stage > index + 1}
+            aria-current={stage === index + 1 ? "step" : undefined}
           >
             {label}
             <span className={commonStyles.visuallyHidden}>
-              {complete || stage > index + 1
-                ? "（完了）"
-                : stage === index + 1
-                  ? "（進行中）"
-                  : "（待機）"}
+              {stage > index + 1 ? "（完了）" : stage === index + 1 ? "（進行中）" : "（待機）"}
             </span>
           </li>
         ))}
@@ -284,82 +216,57 @@ function ConfirmationDialog({
   }, [completionFocusRef]);
 
   return (
-    <div className={styles.dialogBackdrop}>
-      <dialog
-        ref={dialogRef}
-        className={styles.confirmationDialog}
-        data-pointer-initiated={pointerInitiated}
-        aria-labelledby={`${kind}-dialog-title`}
-        onCancel={(event) => {
-          event.preventDefault();
-          onCancel();
-        }}
-      >
-        <span className={styles.dialogIcon} aria-hidden="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            {generate ? (
-              <path
-                fill="currentColor"
-                d="M12 1.5c1.8 6.2 4.3 8.7 10.5 10.5-6.2 1.8-8.7 4.3-10.5 10.5C10.2 16.3 7.7 13.8 1.5 12 7.7 10.2 10.2 7.7 12 1.5Z"
-              />
-            ) : (
-              <g
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M4.6 7.2A8 8 0 1 1 4 14" />
-                <path d="M4 3v5h5" />
-              </g>
-            )}
-          </svg>
-        </span>
-        <p className={commonStyles.eyebrow} lang="en">
-          {generate ? "ONE-TIME GENERATION" : "RESET AFFECTION"}
-        </p>
-        <h2 id={`${kind}-dialog-title`}>
-          {generate ? "思い出を一度だけ生成します。" : "親愛度をリセットしますか？"}
-        </h2>
-        {generate ? (
-          <ul>
-            <li>
-              このメモリアルロビーで生成できる{participantName}との思い出は
-              <strong className={styles.onceOnly}>一度だけ</strong>です。
-            </li>
-            <li>選んだ画像が{participantName}との思い出の生成に使用されます。</li>
-          </ul>
-        ) : (
-          <ul>
-            <li>3人の親愛度をすべて500点に戻します。</li>
-            <li>次の生成には、もう一度誰かとの親愛度を1000点にする必要があります。</li>
-            <li>これまでに生成したメモリアルは残ります。</li>
-          </ul>
-        )}
-        <div className={styles.dialogActions}>
-          <button
-            ref={cancelActionRef}
-            className={commonStyles.secondaryButton}
-            type="button"
-            onClick={onCancel}
-          >
-            キャンセル
-          </button>
-          <button
-            className={commonStyles.primaryButton}
-            type="button"
-            disabled={confirmDisabled}
-            onClick={() => {
-              confirmedRef.current = true;
-              onConfirm();
-            }}
-          >
-            {generate ? "理解して生成する" : "500点にリセット"}
-          </button>
-        </div>
-      </dialog>
-    </div>
+    <dialog
+      ref={dialogRef}
+      className={styles.confirmationDialog}
+      data-pointer-initiated={pointerInitiated}
+      aria-labelledby={`${kind}-dialog-title`}
+      data-action={kind}
+      onCancel={(event) => {
+        event.preventDefault();
+        onCancel();
+      }}
+    >
+      <h2 id={`${kind}-dialog-title`}>
+        {generate ? "思い出を一度だけ生成します。" : "親愛度をリセットしますか？"}
+      </h2>
+      {generate ? (
+        <ul>
+          <li>
+            このメモリアルロビーで生成できる{participantName}との思い出は
+            <strong className={styles.onceOnly}>一度だけ</strong>です。
+          </li>
+          <li>選んだ画像が{participantName}との思い出の生成に使用されます。</li>
+        </ul>
+      ) : (
+        <ul>
+          <li>3人の親愛度をすべて500点に戻します。</li>
+          <li>次の生成には、もう一度誰かとの親愛度を1000点にする必要があります。</li>
+          <li>これまでに生成したメモリアルは残ります。</li>
+        </ul>
+      )}
+      <div className={styles.dialogActions}>
+        <button
+          ref={cancelActionRef}
+          className={commonStyles.secondaryButton}
+          type="button"
+          onClick={onCancel}
+        >
+          キャンセル
+        </button>
+        <button
+          className={commonStyles.primaryButton}
+          type="button"
+          disabled={confirmDisabled}
+          onClick={() => {
+            confirmedRef.current = true;
+            onConfirm();
+          }}
+        >
+          {generate ? "理解して生成する" : "500点にリセット"}
+        </button>
+      </div>
+    </dialog>
   );
 }
 
@@ -387,43 +294,41 @@ function ResetCompletedDialog({
   }, [completionFocusRef]);
 
   return (
-    <div className={styles.dialogBackdrop}>
-      <dialog
-        ref={dialogRef}
-        className={`${styles.confirmationDialog} ${styles.resetCompletedDialog}`}
-        aria-labelledby="reset-completed-title"
-        aria-describedby="reset-completed-message"
-        onCancel={(event) => {
-          event.preventDefault();
-          onDismiss();
-        }}
-      >
-        <span className={styles.dialogIcon} aria-hidden="true">
-          <svg viewBox="0 0 24 24">
-            <path
-              d="m5 12 4.5 4.5L19 7"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </span>
-        <h2 id="reset-completed-title">親愛度をリセットしました</h2>
-        <p id="reset-completed-message">3人の親愛度が500点に戻りました。</p>
-        <div className={styles.dialogActions}>
-          <button
-            ref={dismissRef}
-            className={commonStyles.primaryButton}
-            type="button"
-            onClick={onDismiss}
-          >
-            閉じる
-          </button>
-        </div>
-      </dialog>
-    </div>
+    <dialog
+      ref={dialogRef}
+      className={`${styles.confirmationDialog} ${styles.resetCompletedDialog}`}
+      aria-labelledby="reset-completed-title"
+      aria-describedby="reset-completed-message"
+      onCancel={(event) => {
+        event.preventDefault();
+        onDismiss();
+      }}
+    >
+      <span className={styles.dialogIcon} aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <path
+            d="m5 12 4.5 4.5L19 7"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </span>
+      <h2 id="reset-completed-title">親愛度をリセットしました</h2>
+      <p id="reset-completed-message">3人の親愛度が500点に戻りました。</p>
+      <div className={styles.dialogActions}>
+        <button
+          ref={dismissRef}
+          className={commonStyles.primaryButton}
+          type="button"
+          onClick={onDismiss}
+        >
+          閉じる
+        </button>
+      </div>
+    </dialog>
   );
 }
 
@@ -485,43 +390,41 @@ function MemoryArtwork({
 
   return (
     <div className={styles.memoryArtwork}>
-      <figure>
-        {imageFailed ? (
-          <div className={styles.memoryImageError} role="alert" aria-busy={retrying}>
-            <p>
-              画像を読み込めませんでした。通信状態や画像URLの有効期限を確認するため、再取得してください。
-            </p>
-            <button
-              className={commonStyles.secondaryButton}
-              type="button"
-              disabled={retrying}
-              onClick={() => void retryImage()}
-            >
-              {retrying ? "画像を再取得しています" : "画像を再取得"}
-            </button>
-            <small>完成した画像だけを読み直します。再生成は行いません。</small>
-          </div>
-        ) : (
-          <>
-            <img
-              key={imageAttempt}
-              src={memory.image.url}
-              width={memory.image.width}
-              height={memory.image.height}
-              alt={memory.image.alt}
-              referrerPolicy="no-referrer"
-              onError={() => setImageFailed(true)}
-            />
-            <figcaption>
-              <span lang="en">THE SHITTIM CHEST</span>
-              <time dateTime={memory.unlockedAt}>{formatCompletedDateTime(memory.unlockedAt)}</time>
-            </figcaption>
-          </>
-        )}
-      </figure>
+      {imageFailed ? (
+        <div className={styles.memoryImageError} role="alert" aria-busy={retrying}>
+          <p>
+            画像を読み込めませんでした。通信状態や画像URLの有効期限を確認するため、再取得してください。
+          </p>
+          <button
+            className={commonStyles.secondaryButton}
+            type="button"
+            disabled={retrying}
+            onClick={() => void retryImage()}
+          >
+            {retrying ? "画像を再取得しています" : "画像を再取得"}
+          </button>
+          <small>完成した画像だけを読み直します。再生成は行いません。</small>
+        </div>
+      ) : (
+        <>
+          <img
+            key={imageAttempt}
+            src={memory.image.url}
+            width={memory.image.width}
+            height={memory.image.height}
+            alt={memory.image.alt}
+            aria-describedby="memorial-inscription"
+            referrerPolicy="no-referrer"
+            onError={() => setImageFailed(true)}
+          />
+          <span id="memorial-inscription" hidden>
+            THE SHITTIM CHEST、{formatCompletedDateTime(memory.unlockedAt)} 達成
+          </span>
+        </>
+      )}
       <div className={styles.memoryDownload}>
         <button
-          className={commonStyles.secondaryButton}
+          className={commonStyles.primaryButton}
           type="button"
           disabled={downloading || retrying}
           onClick={() => void downloadImage()}
@@ -535,7 +438,7 @@ function MemoryArtwork({
           >
             <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
           </svg>
-          {downloading ? "保存を準備しています" : "画像を保存"}
+          {downloading ? "保存を準備しています" : "記念画像を保存"}
         </button>
         {downloadError !== null && <p role="alert">{memorialActionMessage(downloadError)}</p>}
       </div>
@@ -560,7 +463,6 @@ function MemoryGallery({
   readonly memoryUpdatedAt: number;
   readonly onRetryMemory: () => Promise<boolean>;
 }): React.JSX.Element | null {
-  if (state.memories.length === 0) return null;
   const effectiveSelectedCycle =
     state.memories.find((item) => item.cycle === selectedCycle)?.cycle ??
     state.memories.find((item) => item.cycle === state.latestReadyCycle)?.cycle ??
@@ -571,26 +473,43 @@ function MemoryGallery({
     role: "tabpanel" as const,
     "aria-labelledby": selectedTabId,
   };
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const tabs = tabsRef.current;
+    const current = tabs?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!tabs || !current) return;
+    // Reveal the current cycle without scrolling past the creation form above the history.
+    const showCurrent = () => {
+      const start = current.offsetLeft;
+      if (
+        start < tabs.scrollLeft ||
+        start + current.offsetWidth > tabs.scrollLeft + tabs.clientWidth
+      )
+        tabs.scrollLeft = start - (tabs.clientWidth - current.offsetWidth) / 2;
+    };
+    showCurrent();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(showCurrent);
+    observer.observe(tabs);
+    observer.observe(current);
+    return () => observer.disconnect();
+  }, [effectiveSelectedCycle]);
   return (
     <section className={styles.memoryPanel} aria-labelledby="memory-history-title">
       <header>
-        <div>
-          <p className={commonStyles.eyebrow} lang="en">
-            MEMORY ARCHIVE
-          </p>
-          <h2 id="memory-history-title">ふたりの思い出</h2>
-        </div>
-        <span>{state.memories.length} memories</span>
+        <h2 id="memory-history-title">ふたりの思い出</h2>
+        {state.state === "ready" && <MemorialProgress state="ready" localProgress="idle" />}
       </header>
-      <div className={styles.memoryTabs} role="tablist" aria-label="メモリアル履歴">
+      <div ref={tabsRef} className={styles.memoryTabs} role="tablist" aria-label="メモリアル履歴">
         {state.memories.map((item) => {
-          const participant = PARTICIPANT_PRESENTATION[item.participant];
+          const participant = participants[item.participant];
           return (
             <button
               key={item.cycle}
               id={`memorial-memory-tab-${item.cycle}`}
               type="button"
               role="tab"
+              data-tone={participant.color}
               aria-controls="memorial-memory-panel"
               aria-selected={effectiveSelectedCycle === item.cycle}
               tabIndex={effectiveSelectedCycle === item.cycle ? 0 : -1}
@@ -603,9 +522,14 @@ function MemoryGallery({
                 document.querySelector<HTMLElement>(`#memorial-memory-tab-${target}`)?.focus();
               }}
             >
+              <span aria-hidden="true" className={styles.tabPortrait}>
+                <Portrait slot={item.participant} />
+              </span>
               <span>{item.cycle}回目</span>
               <strong>{participant.name}</strong>
-              <time dateTime={item.generatedAt}>{formatCompletedDateTime(item.generatedAt)}</time>
+              <time dateTime={item.generatedAt}>
+                完成　{formatCompletedDateTime(item.generatedAt)}
+              </time>
             </button>
           );
         })}
@@ -643,11 +567,14 @@ function MemoryGallery({
               memory={memory}
               onRetryMemory={onRetryMemory}
             />
-            <div className={styles.memoryNarrative}>
-              <p className={commonStyles.eyebrow} lang="en">
-                OUR STORY
-              </p>
-              <h3>{PARTICIPANT_PRESENTATION[memory.participant].name}からあなたへ</h3>
+            <div
+              className={styles.memoryNarrative}
+              data-tone={participants[memory.participant].color}
+            >
+              <h3>{participants[memory.participant].name}からあなたへ</h3>
+              <time className={styles.mobileDate} dateTime={memory.generatedAt}>
+                完成　{formatCompletedDateTime(memory.generatedAt)}
+              </time>
               <p>{memory.narrative}</p>
             </div>
           </article>
@@ -702,9 +629,7 @@ export default function MemorialPage({
     resumeGeneration,
   } = useMemorialController(csrfToken);
   const state = stateQuery.data;
-  const participant = state?.unlockedParticipant
-    ? PARTICIPANT_PRESENTATION[state.unlockedParticipant]
-    : null;
+  const participant = state?.unlockedParticipant ? participants[state.unlockedParticipant] : null;
 
   useEffect(() => {
     if (!entryPending) pageHeadingRef.current?.focus();
@@ -713,10 +638,7 @@ export default function MemorialPage({
   if (stateQuery.isPending) {
     return (
       <section className={styles.loadingPage} aria-live="polite" aria-busy="true">
-        <span className={styles.loadingSeal} aria-hidden="true">
-          ♥
-        </span>
-        <p lang="en">MEMORIAL LOBBY</p>
+        <span className={styles.loadingSeal} aria-hidden="true" />
         <h1>思い出を確認しています</h1>
       </section>
     );
@@ -724,12 +646,14 @@ export default function MemorialPage({
   if (state === undefined) {
     const error = stateQuery.error instanceof RecordsApiError ? stateQuery.error : undefined;
     return (
-      <ErrorPanel
-        title="メモリアルロビーを開けません"
-        message={error?.message ?? "しばらくしてから、もう一度お試しください。"}
-        requestId={error?.requestId}
-        onRetry={() => void stateQuery.refetch()}
-      />
+      <div className={styles.openError}>
+        <ErrorPanel
+          title="メモリアルロビーを開けません"
+          message={error?.message ?? "しばらくしてから、もう一度お試しください。"}
+          requestId={error?.requestId}
+          onRetry={() => void stateQuery.refetch()}
+        />
+      </div>
     );
   }
   const previouslyOpened = state.resetCount > 0;
@@ -737,6 +661,8 @@ export default function MemorialPage({
     return (
       <MemorialEntryTransition
         requesterName={requester.displayName}
+        tone={participant?.color}
+        participantName={participant?.name}
         onComplete={() => setEntryPending(false)}
       />
     );
@@ -744,17 +670,16 @@ export default function MemorialPage({
 
   return (
     <div className={styles.memorialPage} data-route-motion-ready="">
-      <header className={`${commonStyles.pageHeader} ${styles.pageHeader}`}>
-        <p className={commonStyles.eyebrow} lang="en">
-          MEMORIAL LOBBY
-        </p>
+      <header className={styles.pageHeader}>
         <h1 ref={pageHeadingRef} className={commonStyles.japaneseHeading} tabIndex={-1}>
-          メモリアルロビー
+          メモリアル
+          <wbr />
+          ロビー
         </h1>
         <div className={styles.requesterIdentity}>
           <Avatar avatar={requester.avatar} />
           <span>
-            <small>MEMORIAL OWNER</small>
+            <small>本人のみ閲覧可</small>
             <strong>{requester.displayName}</strong>
           </span>
         </div>
@@ -778,211 +703,225 @@ export default function MemorialPage({
       )}
 
       {state.state === "locked" ? (
-        <section className={styles.lockedPanel} aria-labelledby="memorial-locked-title">
-          <div className={styles.lockedSeal} aria-hidden="true">
-            <span>◇</span>
-            <strong>♥</strong>
-          </div>
-          <div>
-            <p className={commonStyles.eyebrow} lang="en">
-              ACCESS LOCKED
-            </p>
-            <h2
-              id="memorial-locked-title"
-              className={`${commonStyles.japaneseText} ${commonStyles.japaneseHeading}`}
-            >
+        <section
+          className={styles.lockedPanel}
+          data-returning={previouslyOpened}
+          aria-labelledby="memorial-locked-title"
+        >
+          {!previouslyOpened && (
+            <div className={styles.sealed}>
+              <MemorialLetter />
+            </div>
+          )}
+          <div className={styles.lockedCopy}>
+            <span className={styles.cycle}>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                aria-hidden="true"
+              >
+                <rect x="4" y="10" width="16" height="12" rx="2" />
+                <path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v3" />
+              </svg>
+              {state.cycle}回目
+            </span>
+            <h2 id="memorial-locked-title">
               {previouslyOpened
                 ? "次のメモリアルロビーはまだ開放されていません"
-                : "まだメモリアルロビーにはログインできません"}
+                : "メモリアルロビーは未解放です"}
             </h2>
             <p>
-              {previouslyOpened
-                ? state.memories.length > 0
-                  ? "これまでの思い出はいつでも閲覧できます。次の開放を目指しましょう。"
-                  : "ロビーには入れます。次の開放を目指しましょう。"
-                : "3人のうち誰か1人との親愛度が1000点に達すると、特別な思い出を開放できます。"}
+              3人のうち誰か1人との親愛度が<strong>1,000点</strong>
+              に達すると、ふたりの思い出をつくれます。
             </p>
+            {state.memories.length > 0 && <p>これまでの思い出はいつでも閲覧できます。</p>}
           </div>
-          <span className={styles.cycleBadge}>{state.cycle}回目</span>
         </section>
       ) : (
-        <>
-          <section
-            className={`${styles.unlockPanel} ${participant ? styles[participant.color] : ""}`}
-            aria-labelledby="memorial-unlock-title"
-          >
-            <div className={styles.unlockPortrait}>
-              {participant && <Avatar avatar={participant.avatar} />}
-              <span aria-hidden="true">1000</span>
-            </div>
-            <div className={styles.unlockCopy}>
-              <p className={commonStyles.eyebrow} lang="en">
-                AFFECTION MAX
-              </p>
-              <h2
-                id="memorial-unlock-title"
-                className={`${commonStyles.japaneseText} ${commonStyles.japaneseHeading}`}
-              >
-                {participant?.name}とのメモリアルロビーが解放されました
-              </h2>
-              {state.unlockedAt && (
-                <p>
-                  達成日{" "}
-                  <time dateTime={state.unlockedAt}>
-                    {formatCompletedDateTime(state.unlockedAt)}
-                  </time>
-                </p>
-              )}
-            </div>
-            <UnlockOrbit />
-            <span className={styles.cycleBadge}>{state.cycle}回目</span>
-          </section>
-
-          <MemorialProgress state={state.state} localProgress={localProgress} />
-
-          {state.state === "queued" && (
-            <section className={styles.creationPanel} aria-label="生成受付の再送">
-              <p>受付後も生成が始まらない場合は、同じ生成依頼を再送できます。</p>
-              <button
-                className={commonStyles.secondaryButton}
-                type="button"
-                disabled={actionsBlocked}
-                onClick={() => resumeGeneration("queued")}
-              >
-                生成受付を再送
-              </button>
-              <p>確認済みの依頼を再送するだけで、別の作品は生成しません。</p>
-            </section>
-          )}
-
-          {(state.state === "unlocked" || state.state === "failed") && (
-            <section className={styles.creationPanel} aria-labelledby="memorial-create-title">
-              <header>
-                <div>
-                  <p className={commonStyles.eyebrow} lang="en">
-                    CREATE MEMORY
-                  </p>
-                  <h2 id="memorial-create-title">ふたりの一枚をつくる</h2>
+        state.state !== "ready" && (
+          <div className={styles.studio} data-tone={participant?.color}>
+            <section className={styles.unlockPanel} aria-labelledby="memorial-unlock-title">
+              <MemorialScene slot={state.unlockedParticipant} />
+              <div className={styles.unlockCopy}>
+                <div className={styles.achievement}>
+                  <span className={styles.cycle}>{state.cycle}回目</span>
+                  <strong>親愛度 1,000点</strong>
                 </div>
-              </header>
-              <input
-                ref={fileInputRef}
-                className={styles.fileInput}
-                type="file"
-                tabIndex={-1}
-                aria-label="メモリアル用の画像を選択"
-                accept="image/jpeg,image/png,image/webp"
-                disabled={busy || !canSelectFile || generationAttempt !== null}
-                onChange={(event) => chooseFile(event.currentTarget.files?.[0])}
-              />
-              <button
-                type="button"
-                className={styles.dropZone}
-                data-dragging={dragging}
-                data-selected={selectedFile !== null}
-                disabled={busy || !canSelectFile || generationAttempt !== null}
-                onClick={() => {
-                  if (!busy && canSelectFile && generationAttempt === null)
-                    fileInputRef.current?.click();
-                }}
-                onDragEnter={(event) => {
-                  event.preventDefault();
-                  setDragging(true);
-                }}
-                onDragOver={(event) => event.preventDefault()}
-                onDragLeave={() => setDragging(false)}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  setDragging(false);
-                  const droppedFile = event.dataTransfer.files[0];
-                  if (
-                    droppedFile !== undefined &&
-                    !busy &&
-                    canSelectFile &&
-                    generationAttempt === null
-                  ) {
-                    if (fileInputRef.current !== null) fileInputRef.current.value = "";
-                    chooseFile(droppedFile);
-                  }
-                }}
-              >
-                {selectedFile ? (
-                  <SelectedImagePreview file={selectedFile} />
-                ) : (
-                  <span className={styles.uploadGlyph} aria-hidden="true">
-                    ＋
-                  </span>
-                )}
-                <strong>{selectedFileLabel}</strong>
-                <small>JPEG / PNG / WebP · 最大10 MiB</small>
-              </button>
-              {fileError && (
-                <p className={styles.actionError} role="alert">
-                  {fileError}
-                </p>
-              )}
-              <div className={styles.creationActions}>
-                <p>選んだ原本は生成処理後に削除され、メモリアルだけが残ります。</p>
-                {generationAttempt ? (
-                  <div className={styles.retryActions}>
-                    <button
-                      className={commonStyles.secondaryButton}
-                      type="button"
-                      disabled={busy}
-                      onClick={discardAttempt}
-                    >
-                      画像を選び直す
-                    </button>
-                    <button
-                      className={commonStyles.primaryButton}
-                      type="button"
-                      disabled={busy || actionsBlocked}
-                      onClick={retryAttempt}
-                    >
-                      {generationAttempt.uploaded
-                        ? "生成受付を再試行"
-                        : generationAttempt.ticket
-                          ? "画像アップロードを再試行"
-                          : "生成準備を再試行"}
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    className={commonStyles.primaryButton}
-                    type="button"
-                    disabled={selectedFile === null || busy || !canSelectFile || actionsBlocked}
-                    onClick={(event) => openConfirmation("generate", event.detail > 0)}
-                  >
-                    メモリアルロビーを開放
-                  </button>
+                <h2 id="memorial-unlock-title">
+                  <span>{participant?.name}とのメモリアルロビーが</span>
+                  <wbr />
+                  解放されました
+                </h2>
+                {state.unlockedAt && (
+                  <p>
+                    達成日{" "}
+                    <time dateTime={state.unlockedAt}>
+                      {formatCompletedDateTime(state.unlockedAt)}
+                    </time>
+                  </p>
                 )}
               </div>
-              {state.state === "unlocked" &&
-                state.uploadReady &&
-                generationAttempt === null &&
-                selectedFile === null && (
-                  <button
-                    className={`${commonStyles.secondaryButton} ${styles.retryButton}`}
-                    type="button"
-                    disabled={busy || actionsBlocked}
-                    onClick={() => resumeGeneration("unlocked")}
-                  >
-                    準備済みの画像で生成を続ける
-                  </button>
-                )}
-              {state.state === "failed" && generationAttempt === null && (
-                <button
-                  className={`${commonStyles.secondaryButton} ${styles.retryButton}`}
-                  type="button"
-                  disabled={busy || actionsBlocked}
-                  onClick={() => resumeGeneration("failed")}
-                >
-                  前回の生成を再開
-                </button>
-              )}
             </section>
-          )}
-        </>
+            <div className={styles.workbench}>
+              <MemorialProgress state={state.state} localProgress={localProgress} />
+
+              {state.state === "queued" && (
+                <section className={styles.resend} aria-label="生成受付の再送">
+                  <p>受付後も生成が始まらない場合は、同じ生成依頼を再送できます。</p>
+                  <button
+                    className={commonStyles.secondaryButton}
+                    type="button"
+                    disabled={actionsBlocked}
+                    onClick={() => resumeGeneration("queued")}
+                  >
+                    生成受付を再送
+                  </button>
+                  <p>確認済みの依頼を再送するだけで、別の作品は生成しません。</p>
+                </section>
+              )}
+
+              {(state.state === "unlocked" || state.state === "failed") && (
+                <section className={styles.creationPanel} aria-labelledby="memorial-create-title">
+                  <h2 id="memorial-create-title">ふたりの一枚をつくる</h2>
+                  <p>
+                    {state.state === "failed"
+                      ? "前回の生成が完了しませんでした。再開するか、画像を選び直してください。"
+                      : "あなたの写真やアバターを1枚選んでください。生成は一度だけです。"}
+                  </p>
+                  <input
+                    ref={fileInputRef}
+                    className={styles.fileInput}
+                    type="file"
+                    tabIndex={-1}
+                    aria-label="メモリアル用の画像を選択"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={busy || !canSelectFile || generationAttempt !== null}
+                    onChange={(event) => chooseFile(event.currentTarget.files?.[0])}
+                  />
+                  <button
+                    type="button"
+                    className={styles.dropZone}
+                    data-dragging={dragging}
+                    data-selected={selectedFile !== null}
+                    disabled={busy || !canSelectFile || generationAttempt !== null}
+                    onClick={() => {
+                      if (!busy && canSelectFile && generationAttempt === null)
+                        fileInputRef.current?.click();
+                    }}
+                    onDragEnter={(event) => {
+                      event.preventDefault();
+                      setDragging(true);
+                    }}
+                    onDragOver={(event) => event.preventDefault()}
+                    onDragLeave={() => setDragging(false)}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      setDragging(false);
+                      const droppedFile = event.dataTransfer.files[0];
+                      if (
+                        droppedFile !== undefined &&
+                        !busy &&
+                        canSelectFile &&
+                        generationAttempt === null
+                      ) {
+                        if (fileInputRef.current !== null) fileInputRef.current.value = "";
+                        chooseFile(droppedFile);
+                      }
+                    }}
+                  >
+                    {selectedFile ? (
+                      <SelectedImagePreview file={selectedFile} />
+                    ) : (
+                      <svg
+                        className={styles.uploadGlyph}
+                        viewBox="0 0 64 54"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M12 42 3 39 13 3l33 9" />
+                        <path d="M45 16H14v34h44V31M14 42l14-14 12 12 6-6 12 12" />
+                        <circle cx="37" cy="25" r="2" />
+                        <path d="M54 8v16m-8-8h16" />
+                      </svg>
+                    )}
+                    <strong>{selectedFileLabel}</strong>
+                    <small>{selectedFile ? "画像を変更" : "JPEG / PNG / WebP　最大10 MiB"}</small>
+                  </button>
+                  {fileError && (
+                    <p className={styles.actionError} role="alert">
+                      {fileError}
+                    </p>
+                  )}
+                  <div className={styles.creationActions}>
+                    <p>選んだ画像の原本は生成後に削除されます。</p>
+                    {generationAttempt ? (
+                      <div className={styles.retryActions}>
+                        <button
+                          className={commonStyles.secondaryButton}
+                          type="button"
+                          disabled={busy}
+                          onClick={discardAttempt}
+                        >
+                          画像を選び直す
+                        </button>
+                        <button
+                          className={commonStyles.primaryButton}
+                          type="button"
+                          disabled={busy || actionsBlocked}
+                          onClick={retryAttempt}
+                        >
+                          {generationAttempt.uploaded
+                            ? "生成受付を再試行"
+                            : generationAttempt.ticket
+                              ? "画像アップロードを再試行"
+                              : "生成準備を再試行"}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        className={commonStyles.primaryButton}
+                        type="button"
+                        disabled={selectedFile === null || busy || !canSelectFile || actionsBlocked}
+                        onClick={(event) => openConfirmation("generate", event.detail > 0)}
+                      >
+                        生成前の確認に進む
+                      </button>
+                    )}
+                  </div>
+                  {state.state === "unlocked" &&
+                    state.uploadReady &&
+                    generationAttempt === null &&
+                    selectedFile === null && (
+                      <button
+                        className={`${commonStyles.secondaryButton} ${styles.retryButton}`}
+                        type="button"
+                        disabled={busy || actionsBlocked}
+                        onClick={() => resumeGeneration("unlocked")}
+                      >
+                        準備済みの画像で生成を続ける
+                      </button>
+                    )}
+                  {state.state === "failed" && generationAttempt === null && (
+                    <button
+                      className={`${commonStyles.secondaryButton} ${styles.retryButton}`}
+                      type="button"
+                      disabled={busy || actionsBlocked}
+                      onClick={() => resumeGeneration("failed")}
+                    >
+                      前回の生成を再開
+                    </button>
+                  )}
+                </section>
+              )}
+            </div>
+          </div>
+        )
       )}
 
       {actionError && (
@@ -991,24 +930,24 @@ export default function MemorialPage({
         </p>
       )}
 
-      <MemoryGallery
-        state={state}
-        selectedCycle={selectedCycle}
-        onSelect={setSelectedCycle}
-        memory={memoryQuery.data}
-        memoryError={memoryQuery.error}
-        memoryUpdatedAt={memoryQuery.dataUpdatedAt}
-        onRetryMemory={async () => (await memoryQuery.refetch()).isSuccess}
-      />
+      {state.memories.length > 0 && (
+        <MemoryGallery
+          state={state}
+          selectedCycle={selectedCycle}
+          onSelect={setSelectedCycle}
+          memory={memoryQuery.data}
+          memoryError={memoryQuery.error}
+          memoryUpdatedAt={memoryQuery.dataUpdatedAt}
+          onRetryMemory={async () => (await memoryQuery.refetch()).isSuccess}
+        />
+      )}
 
       {state.state !== "locked" && state.state !== "queued" && state.state !== "generating" && (
         <section className={styles.resetPanel} aria-labelledby="memorial-reset-title">
           <div>
-            <p className={commonStyles.eyebrow} lang="en">
-              NEW MEMORY
-            </p>
             <h2 id="memorial-reset-title">新しい思い出をはじめる</h2>
-            <p>親愛度を全てリセットし、最初からやり直します。</p>
+            <p>3人の親愛度を500点に戻します。これまでの思い出は残ります。</p>
+            {state.state !== "ready" && <small>作品の完成後にリセットできます。</small>}
           </div>
           <button
             className={commonStyles.secondaryButton}

@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-13T11:20:52+09:00",
+    updatedAt: "2026-12-13T13:16:24+09:00",
+    summary:
+      "メモリアルロビーで、親愛度を達成した相手の色で封書が開くようになりました。絵と文章を並べて読み返し、ロゴと達成日入りの記念画像を保存できます。",
+  },
+  {
+    updatedAt: "2026-12-13T12:40:38+09:00",
     summary:
       "プロンプト管理で5つの編集対象を共通設定と参加者に分けました。過去の版と比較すると、違いのある項目を最初に開きます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/49061871459",
   },
   {
     updatedAt: "2026-12-13T03:42:06+09:00",

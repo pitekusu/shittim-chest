@@ -635,3 +635,59 @@
     transform: none;
   }
 }
+
+/* The lobby's illustration supplies the colour behind its reading surface. */
+.appShell[data-memorial] {
+  --records-page-background: var(--records-reading-surface);
+  --records-sidebar-background: var(--records-ice-50);
+  --records-menu-background: var(--records-ice-50);
+  --records-panel-background: var(--records-cyan-100);
+}
+
+.appShell[data-memorial] :is(.navLink, .navActive, .themeSwitch, .accountMenu summary) {
+  border-radius: 5px;
+}
+
+.appShell[data-memorial] .sidebarNavigation a::before,
+.appShell[data-memorial] .sidebarNavigation a::after,
+.appShell[data-memorial] .systemAccessLabel::before,
+.appShell[data-memorial] .systemAccessLabel::after {
+  content: none;
+}
+
+.appShell[data-memorial] .systemAccessLabel {
+  margin: 0 14px 6px;
+  border-top: 1px solid var(--records-line);
+  padding-top: 22px;
+}
+
+.appShell[data-memorial] .sidebarNavigation .navActive {
+  background: var(--records-cyan-100);
+  box-shadow: inset 3px 0 var(--records-link);
+  color: var(--records-link);
+}
+
+.appShell[data-memorial] .mobileNav {
+  inset-inline: 0;
+  bottom: 0;
+  border: 0;
+  border-top: 1px solid var(--records-line);
+  border-radius: 0;
+  padding: 4px 2px calc(4px + env(safe-area-inset-bottom, 0px));
+  gap: 0;
+  grid-template-columns: 0.85fr 1fr 1.12fr 1.12fr 1fr;
+  box-shadow: none;
+}
+
+.appShell[data-memorial] .mobileNav a {
+  padding-inline: 0;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+@media (max-width: 767px) {
+  .appShell[data-memorial] {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+  }
+}

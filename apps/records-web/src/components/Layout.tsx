@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PropsWithChildren } from "react";
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation, useMatch } from "react-router-dom";
 
 import type { AvatarRef } from "../api/types";
 import commonStyles from "../styles/common.module.css";
@@ -97,6 +97,7 @@ export function Layout({
   readonly onThemeToggle: () => void;
 }>) {
   const location = useLocation();
+  const inMemorial = useMatch("/memorial") !== null;
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const systemDialog = useRef<HTMLDialogElement>(null);
   const [systemInfoOpen, setSystemInfoOpen] = useState(false);
@@ -134,8 +135,8 @@ export function Layout({
     };
   }, []);
   return (
-    <div className={styles.appShell}>
-      <div className={commonStyles.backgroundGrid} aria-hidden="true" />
+    <div className={styles.appShell} data-memorial={inMemorial || undefined}>
+      {!inMemorial && <div className={commonStyles.backgroundGrid} aria-hidden="true" />}
       <header className={styles.mobileHeader}>
         <Link className={styles.mobileBrand} to="/">
           <BrandMark compact />
