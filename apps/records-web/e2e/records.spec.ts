@@ -1266,21 +1266,32 @@ test("record card opens from its native keyboard link", async ({ page }) => {
   await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toBeVisible();
 });
 
-test("internal navigation keeps route headings focused", async ({ page }, testInfo) => {
+test("internal navigation keeps focus and distinguishes the archive from a record", async ({
+  page,
+}, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium");
   await mockAuthenticatedApi(page);
   await page.goto("/");
 
+  const archive = page.getByRole("link", { name: "議論の記録", exact: true });
+  await expect(archive).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "本文へ移動" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
   await page.getByRole("link", { name: /^いろいろ/ }).click();
   await expect(page.getByRole("heading", { name: "いろいろな記録" })).toBeFocused();
+  await expect(archive).not.toHaveAttribute("aria-current");
   await page.goBack();
   const archiveHeading = page.getByRole("heading", { name: "議論の記録" });
   await expect(archiveHeading).toBeFocused();
 
   await page.getByRole("link", { name: detail.question }).click();
   await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toBeFocused();
+  await expect(archive).toHaveAttribute("aria-current", "location");
   await page.getByRole("link", { name: "← 記録一覧へ" }).click();
   await expect(page.getByRole("link", { name: detail.question })).toBeFocused();
+  await expect(archive).toHaveAttribute("aria-current", "page");
 });
 
 test("archive controls remain usable across responsive breakpoints", async ({ page }) => {
@@ -2675,21 +2686,41 @@ test("navigation keeps its surface, selected style and link positions across pag
   const nav = isMobile
     ? page.getByRole("navigation", { name: "モバイルナビゲーション" })
     : page.getByRole("complementary", { name: "主要ナビゲーション" });
-  const appearance = () =>
-    nav.evaluate(async (el) => {
+  const appearance = (selector = '[aria-current="page"]') =>
+    nav.evaluate(async (el, rowSelector) => {
       await document.fonts.ready;
-      const current = getComputedStyle(el.querySelector('[aria-current="page"]')!);
+      const link = el.querySelector(rowSelector)!;
+      const current = getComputedStyle(link);
+      const marker = getComputedStyle(link, "::before");
       return {
         background: getComputedStyle(el).backgroundColor,
         selection: [current.background, current.borderRadius, current.boxShadow, current.color],
+        marker: {
+          background: marker.backgroundColor,
+          width: marker.borderWidth,
+          style: marker.borderStyle,
+          color: marker.borderColor,
+          transform: marker.transform,
+          clipPath: marker.clipPath,
+        },
         positions: Array.from(el.querySelectorAll("a, button"), (target) => {
           const { x, y, width, height } = target.getBoundingClientRect();
           return [x, y, width, height];
         }),
       };
-    });
+    }, selector);
   await expect(nav).toBeVisible();
   if (!isMobile) {
+    const brand = nav.getByText("THE SHITTIM CHEST", { exact: true });
+    await expect(brand).toBeVisible();
+    await expect(brand).toHaveAttribute("lang", "en");
+    await expect(brand).toHaveCSS("font-family", /^"?Delogy\b/u);
+    const menu = nav.getByRole("navigation", { name: "記録とシステム" });
+    await expect(menu).toBeVisible();
+    await expect(menu.locator(":scope > svg")).toHaveCount(0);
+    for (const row of await menu.locator("a, button").all()) {
+      await expect(row.locator('svg[aria-hidden="true"] path[d]')).toBeVisible();
+    }
     await expect(nav.getByRole("button", { name: "ログアウト" })).toBeInViewport({ ratio: 1 });
   }
   const initial = await appearance();
@@ -2697,11 +2728,68 @@ test("navigation keeps its surface, selected style and link positions across pag
     const link = nav.locator(`a[href="${path}"]`).last();
     await link.press("Enter");
     await expect(link).toHaveAttribute("aria-current", "page");
+    await expect(nav.locator("[aria-current]")).toHaveCount(1);
     expect(await appearance(), path).toEqual(initial);
+  }
+  if (!isMobile) {
+    const straight = { transform: "none", clipPath: "none" };
+    const selected = {
+      ...straight,
+      width: "0px 5px 0px 0px",
+      style: "none solid none none",
+    };
+    expect(initial.marker).toMatchObject(selected);
+    await nav.getByRole("link", { name: "いろいろな記録" }).hover();
+    const hover = (await appearance("a:hover")).marker;
+    expect(hover).toMatchObject({ ...straight, width: "1px", style: "solid" });
+    expect([initial.marker.background, hover.background]).not.toContain("rgba(0, 0, 0, 0)");
+    await expect(nav.locator('[aria-current="page"]')).toHaveText("議論の記録");
+    expect(await appearance()).toEqual(initial);
+    // The portraits must yield space to the account controls on short screens.
+    for (const height of [720, 900]) {
+      await page.setViewportSize({ width: 1280, height });
+      expect(await nav.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    }
+    await page.emulateMedia({ forcedColors: "active" });
+    expect((await appearance()).marker).toMatchObject(selected);
   }
 });
 
-test("Gallery, Memorial and SYSTEM ACCESS keep usable targets in the narrow mobile navigation", async ({
+test("sidebar keeps long names readable and logout reachable at large text sizes", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+  const displayName = "放課後の図書室で本を読む先生ArchiveReadingClub";
+  await mockAuthenticatedApi(page, detail, false, displayName);
+  await page.goto("/");
+  const sidebar = page.getByRole("complementary", { name: "主要ナビゲーション" });
+  const name = sidebar.getByText(displayName, { exact: true });
+  const logout = sidebar.getByRole("button", { name: "ログアウト", exact: true });
+  await expect(name).toBeVisible();
+  for (const viewport of [
+    { width: 1920, height: 1080 },
+    { width: 2560, height: 1440 },
+  ]) {
+    await page.setViewportSize(viewport);
+    for (const size of ["100%", "200%"]) {
+      await page.evaluate(async (value) => {
+        document.documentElement.style.fontSize = value;
+        await document.fonts.ready;
+      }, size);
+      await sidebar.getByRole("switch", { name: "ダークモード" }).press("Tab");
+      await expect(logout).toBeFocused();
+      await expect(logout).toBeInViewport({ ratio: 1 });
+      await expect(name).toBeInViewport({ ratio: 1 });
+      for (const target of [sidebar, name, logout]) {
+        const overflow = await target.evaluate((el) => el.scrollWidth - el.clientWidth);
+        expect(overflow, `sidebar at ${viewport.width}px, ${size}`).toBeLessThanOrEqual(1);
+      }
+      expect(await name.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
+test("Gallery, Memorial and system actions stay usable in narrow mobile navigation", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium");
@@ -3364,7 +3452,12 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
   await expect(page.getByRole("tab", { name: /^1回目 アロナ/u })).toBeVisible();
   await expect(page.getByRole("button", { name: "親愛度をリセット", exact: true })).toBeEnabled();
   await expect(artwork).toHaveAccessibleDescription("THE SHITTIM CHEST、2026年9月3日 12:04 達成");
-  await expect(page.getByText("THE SHITTIM CHEST", { exact: true })).toHaveCount(0);
+  const wordmark = page.getByText("THE SHITTIM CHEST", { exact: true });
+  const sidebar = page.locator('aside[aria-label="主要ナビゲーション"]');
+  await expect(page.getByRole("main").locator(wordmark)).toHaveCount(0);
+  await expect(wordmark).toHaveCount(1);
+  await expect(sidebar.locator(wordmark)).toHaveCount(1);
+  if (testInfo.project.name === "mobile-chromium") await expect(wordmark).toBeHidden();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
