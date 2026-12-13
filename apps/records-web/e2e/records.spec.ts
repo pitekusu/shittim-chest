@@ -2903,6 +2903,34 @@ test("unlocked Memorial plays the three-second entry before opening creation", a
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
+test("Memorial keeps the envelope sealed through a slow lookup and only plays the remaining reveal", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
+  await mockAuthenticatedApi(page);
+  const lookup = Promise.withResolvers<void>();
+  await page.route("**/api/v1/memorial", async (route) => {
+    await lookup.promise;
+    await route.fulfill({ json: memorialUnlocked });
+  });
+  await page.goto("/memorial");
+  const entry = page.getByRole("dialog", { name: "メモリアルロビーの入室を確認しています" });
+  await expect(entry).toBeVisible();
+  await page.clock.fastForward(9_000);
+  await expect(entry).toBeFocused();
+  await expect(entry.locator('svg[viewBox="0 0 480 320"]')).toBeVisible();
+  await expect(entry.getByText(/アロナ/u)).toHaveCount(0);
+  await expect(entry.locator('svg[viewBox="0 0 480 240"]')).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  lookup.resolve();
+  const opening = page.getByRole("dialog", { name: "メモリアルロビーへログインしています" });
+  await expect(opening.locator('svg[viewBox="0 0 480 240"]')).toHaveCSS("animation-duration", "1s");
+  await page.clock.fastForward(1_000);
+  await expect(page.getByRole("heading", { name: "メモリアルロビー", exact: true })).toBeFocused();
+});
+
 test("Memorial opens the seal even with reduced motion and fits enlarged names", async ({
   page,
 }, testInfo) => {

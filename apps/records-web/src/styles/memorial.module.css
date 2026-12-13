@@ -1,5 +1,4 @@
 .memorialPage,
-.loadingPage,
 .openError,
 .entryTransition {
   --paper: var(--records-reading-surface);
@@ -920,40 +919,11 @@
   }
 }
 
-.loadingPage,
 .entryTransition {
   display: grid;
   place-content: center;
   justify-items: center;
   text-align: center;
-}
-
-.loadingPage {
-  min-height: min(32rem, 70dvh);
-}
-
-.loadingPage h1 {
-  margin: 28px 0 0;
-  font-size: 1.25rem;
-}
-
-.loadingSeal {
-  position: relative;
-  width: 48px;
-  aspect-ratio: 1;
-  border: 3px solid currentColor;
-  transform: rotate(45deg);
-  color: var(--action);
-}
-
-.loadingSeal::before {
-  position: absolute;
-  inset: 15%;
-  content: "";
-  background: currentColor;
-}
-
-.entryTransition {
   position: fixed;
   isolation: isolate;
   inset: 0;
@@ -969,7 +939,11 @@
   background: #08274b;
   --light: #8df8ff;
   --entry-tint: #0096ca;
-  animation: entry-fade 3s ease both;
+  --opening-time: 3s;
+}
+
+.entryTransition:not([data-checking]) {
+  animation: entry-fade 3s ease calc(var(--opening-time) - 3s) both;
 }
 
 .entryTransition[data-tone="pink"] {
@@ -1044,6 +1018,7 @@
   aspect-ratio: 2 / 1;
   margin-bottom: clamp(20px, 4vmin, 48px);
   color: var(--light);
+  animation: arrive 3s ease both;
 }
 
 .crest,
@@ -1056,21 +1031,24 @@
 
 .entryEmblem .letter {
   overflow: visible;
-  animation: open-letter 3s ease both;
 }
 
-.entryEmblem .flap {
+.entryTransition:not([data-checking]) .letter {
+  animation: open-letter var(--opening-time) ease both;
+}
+
+.entryTransition:not([data-checking]) .flap {
   transform-origin: 50% 8%;
-  animation: open-flap 3s ease both;
+  animation: open-flap var(--opening-time) ease both;
 }
 
-.entryEmblem .seal {
-  animation: break-seal 3s ease both;
+.entryTransition:not([data-checking]) .seal {
+  animation: break-seal var(--opening-time) ease both;
 }
 
 .crest {
   filter: drop-shadow(0 0 12px var(--entry-tint));
-  animation: crest-in 3s var(--records-ease-out) both;
+  animation: crest-in var(--opening-time) var(--records-ease-out) both;
 }
 
 .entryTransition h1 {
@@ -1111,6 +1089,7 @@
 }
 
 .entryProgress {
+  overflow: hidden;
   width: min(60vw, 16rem);
   height: 2px;
   background: #ffffff40;
@@ -1121,7 +1100,21 @@
   height: 100%;
   background: var(--light);
   transform-origin: left;
-  animation: trace 3s linear both;
+  animation: trace var(--opening-time) linear both;
+}
+
+.entryTransition[data-checking] .entryProgress span {
+  width: 25%;
+  animation: searching 1.6s ease-in-out infinite;
+}
+
+@keyframes searching {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(400%);
+  }
 }
 
 @keyframes sunrise {
@@ -1134,12 +1127,20 @@
   }
 }
 
-@keyframes open-letter {
+@keyframes arrive {
   0% {
     opacity: 0;
     transform: translateY(8%) scale(0.95);
   }
   13%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes open-letter {
+  0%,
   30% {
     opacity: 1;
     transform: none;
@@ -1220,13 +1221,20 @@
   }
 }
 
-/* Keep this one-off three-second entrance in sync with the dialog timer in either OS setting. */
+/* Keep both phases synchronized with the entry timer in either OS setting. */
 @media (prefers-reduced-motion: reduce) {
   .entryTransition,
   .entrySky,
   .entryHalo span,
+  .entryEmblem {
+    animation-duration: 3s !important;
+  }
   .entryEmblem :is(.letter, .flap, .seal, .crest),
   .entryProgress span {
-    animation-duration: 3s !important;
+    animation-duration: var(--opening-time) !important;
+  }
+  .entryTransition[data-checking] .entryProgress span {
+    animation-duration: 1.6s !important;
+    animation-iteration-count: infinite !important;
   }
 }

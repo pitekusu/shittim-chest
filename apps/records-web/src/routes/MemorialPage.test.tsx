@@ -389,14 +389,53 @@ describe("MemorialPage", () => {
     },
   );
 
-  it("does not make the temporary state-loading heading the route focus target", () => {
+  it("keeps the envelope sealed without targeting a temporary heading while checking admission", () => {
     getStateMock.mockReturnValue(new Promise<MemorialStateResponse>(() => undefined));
 
     renderMemorial();
 
-    expect(screen.getByRole("heading", { name: "思い出を確認しています" })).not.toHaveAttribute(
-      "tabindex",
-    );
+    const entry = screen.getByRole("dialog", { name: "メモリアルロビーの入室を確認しています" });
+    expect(entry).toHaveFocus();
+    expect(within(entry).getByRole("heading")).not.toHaveAttribute("tabindex");
+    expect(entry.querySelector('svg[viewBox="0 0 480 240"]')).toBeNull();
+    expect(screen.queryByText("思い出を確認しています")).not.toBeInTheDocument();
+    expect(screen.queryByText(/アロナ/u)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [1_500, 1_500],
+    [9_000, 1_000],
+  ])(
+    "includes a %i ms state lookup in the entrance and leaves %i ms to open",
+    async (lookUp, remaining) => {
+      vi.useFakeTimers();
+      getStateMock.mockReturnValue(new Promise<MemorialStateResponse>(() => undefined));
+      const { client } = renderMemorial();
+      const entry = screen.getByRole("dialog");
+      await act(async () => vi.advanceTimersByTimeAsync(lookUp));
+      expect(entry).toHaveAttribute("data-checking");
+      await act(async () => {
+        client.setQueryData(["memorial"], unlockedState());
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(screen.getByLabelText("メモリアルロビーへログインしています")).toBe(entry);
+      expect(entry).toHaveTextContent("アロナとの思い出をひらいています");
+      await act(async () => vi.advanceTimersByTimeAsync(remaining - 2));
+      expect(entry).toBeInTheDocument();
+      await act(async () => vi.advanceTimersByTimeAsync(2));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "メモリアルロビー" })).toHaveFocus();
+    },
+  );
+
+  it("stops the sealed entrance immediately if the owner has not unlocked the lobby", async () => {
+    const pending = Promise.withResolvers<MemorialStateResponse>();
+    getStateMock.mockReturnValue(pending.promise);
+    renderMemorial();
+    expect(screen.getByRole("dialog")).toHaveAttribute("data-checking");
+    pending.resolve(lockedState());
+    expect(await screen.findByText("メモリアルロビーは未解放です")).toBeVisible();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("does not restart the entry timer when memorial state refreshes", async () => {

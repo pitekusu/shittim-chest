@@ -18,9 +18,10 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
-import httpx2
 from botocore.exceptions import BotoCoreError, ClientError
-from openai import (
+from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
+lazy import httpx2
+lazy from openai import (
     APIConnectionError,
     APIStatusError,
     APITimeoutError,
@@ -31,7 +32,6 @@ from openai import (
     PermissionDeniedError,
     RateLimitError,
 )
-from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient

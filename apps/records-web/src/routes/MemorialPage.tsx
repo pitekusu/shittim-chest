@@ -635,12 +635,17 @@ export default function MemorialPage({
     if (!entryPending) pageHeadingRef.current?.focus();
   }, [entryPending]);
 
-  if (stateQuery.isPending) {
+  const previouslyOpened = state !== undefined && state.resetCount > 0;
+  const canEnter = state !== undefined && (state.state !== "locked" || previouslyOpened);
+  if (entryPending && (stateQuery.isLoading || canEnter)) {
     return (
-      <section className={styles.loadingPage} aria-live="polite" aria-busy="true">
-        <span className={styles.loadingSeal} aria-hidden="true" />
-        <h1>思い出を確認しています</h1>
-      </section>
+      <MemorialEntryTransition
+        checking={!canEnter}
+        requesterName={requester.displayName}
+        tone={participant?.color}
+        participantName={participant?.name}
+        onComplete={() => setEntryPending(false)}
+      />
     );
   }
   if (state === undefined) {
@@ -649,22 +654,11 @@ export default function MemorialPage({
       <div className={styles.openError}>
         <ErrorPanel
           title="メモリアルロビーを開けません"
-          message={error?.message ?? "しばらくしてから、もう一度お試しください。"}
+          message={error?.message ?? "通信状態を確認して、もう一度お試しください。"}
           requestId={error?.requestId}
           onRetry={() => void stateQuery.refetch()}
         />
       </div>
-    );
-  }
-  const previouslyOpened = state.resetCount > 0;
-  if ((state.state !== "locked" || previouslyOpened) && entryPending) {
-    return (
-      <MemorialEntryTransition
-        requesterName={requester.displayName}
-        tone={participant?.color}
-        participantName={participant?.name}
-        onComplete={() => setEntryPending(false)}
-      />
     );
   }
 

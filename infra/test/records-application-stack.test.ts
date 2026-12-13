@@ -544,7 +544,11 @@ describe("RecordsApplicationStack", () => {
           S3ObjectVersion: { Ref: "RecordsBundleObjectVersion" },
         },
         FunctionName: functionName,
-        MemorySize: functionName.endsWith("-worker") || functionName.endsWith("-mobile-debate-api") ? 1024 : 512,
+        MemorySize: functionName.endsWith("-memorial-api")
+          ? 1769
+          : functionName.endsWith("-worker") || functionName.endsWith("-mobile-debate-api")
+            ? 1024
+            : 512,
         Runtime: "python3.15",
       });
     }
@@ -791,7 +795,7 @@ describe("RecordsApplicationStack", () => {
     template.hasResourceProperties("AWS::Lambda::Function", {
       FunctionName: "shittim-chest-production-records-memorial-api",
       Handler: "shittim_records.lambda_handlers.memorial_api_handler",
-      MemorySize: 512,
+      MemorySize: 1769,
       ReservedConcurrentExecutions: 2,
       Runtime: "python3.15",
       Timeout: 15,
@@ -849,6 +853,11 @@ describe("RecordsApplicationStack", () => {
       ScalingConfig: Match.absent(),
     });
 
+    template.hasResourceProperties("AWS::Lambda::Version", {
+      FunctionName: { Ref: Match.stringLikeRegexp("^MemorialApiFunction") },
+      CodeSha256: { Ref: "RecordsBundleCodeSha256" },
+      Description: "Memorial API memory=1769 MB",
+    });
     const aliases = Object.values(template.findResources("AWS::Lambda::Alias"));
     const memorialAlias = aliases.find((alias) =>
       JSON.stringify(alias.Properties.FunctionName).includes("MemorialApiFunction"),

@@ -77,7 +77,7 @@ def test_lambda_entry_points_avoid_unrelated_imports(handler: str) -> None:
 import importlib
 import sys
 
-importlib.import_module("shittim_records." + sys.argv[1])
+entry = importlib.import_module("shittim_records." + sys.argv[1])
 unrelated = {
     "firebase_admin",
     "openai",
@@ -87,6 +87,16 @@ unrelated = {
 if sys.argv[1] != "lambda_handlers":
     unrelated.add("shittim_records.lambda_handlers")
 assert not unrelated.intersection(sys.modules), unrelated.intersection(sys.modules)
+
+if sys.argv[1] == "lambda_handlers":
+    # The first state request resolves the shared Memorial adapters after module import.
+    entry.boto3.client = lambda *args, **kwargs: object()
+    entry._regional_s3_client = object
+    entry._environment = lambda name: "test"
+    entry.MemorialSecurityConfigurationRepository.load = lambda self: object()
+    entry._memorial_api_controller()
+    generation_only = {"openai", "httpx2"}
+    assert not generation_only.intersection(sys.modules), generation_only.intersection(sys.modules)
 """
     result = subprocess.run(  # noqa: S603 - fixed interpreter and local script.
         [sys.executable, "-X", "lazy_imports=normal", "-c", script, handler],
