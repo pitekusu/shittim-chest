@@ -3734,6 +3734,95 @@ test("service status page contains wide status tables on mobile", async ({ page 
   });
 });
 
+test("prompt management keeps the selected draft visible from wide screens to enlarged text", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await mockAuthenticatedApi(page, detail, true);
+  await page.goto("/admin/prompts");
+  const tabs = page.getByRole("tablist");
+  await expect(tabs).toHaveAttribute("aria-orientation", "vertical");
+  await page.getByRole("tab", { name: "システム" }).press("ArrowDown");
+  await page.getByLabel("事前調査AIプロンプト").fill("開館時間と閲覧席数を確認します。");
+  await page.getByRole("tab", { name: "事前調査AI" }).press("ArrowRight");
+  const arona = page.getByRole("tab", { name: "アロナ" });
+  await expect(arona).toBeFocused();
+  const editor = page.getByLabel("アロナのプロンプト");
+  const draft = [
+    "「先生」と呼びかけ、明るく丁寧な言葉で話してください。",
+    "大切なことは、最初に短く伝えます。",
+    "",
+    "## 意見をまとめるとき",
+    "",
+    "- 困っていることを整理します。",
+    "- 複数の案があれば、それぞれの良さを比べます。",
+    "- 最後に、今日から試せる小さな一歩を提案します。",
+    "",
+    "## 話し方の例",
+    "",
+    "「先生、今日は図書室を少し早めに開けてみませんか？",
+    "　朝の静かな時間なら、ゆっくり本を選べそうです！」",
+  ].join("\n");
+  await editor.fill(draft);
+  await editor.blur();
+  await expect(arona).toHaveAccessibleName("アロナ 未保存");
+  await expect(page.getByText(/未保存の変更 2件/)).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page).toHaveScreenshot("admin-prompts-wide-light.png", {
+    animations: "disabled",
+    fullPage: true,
+    maxDiffPixels: 20,
+  });
+  const longDraft =
+    draft +
+    "\n\n| 時間 | 席数 |\n| --- | --- |\n| 16:00 | 24席 |\n" +
+    "学園図書館の開館時間を延長する場合の窓口の混雑と閲覧席の確保について。".repeat(10) +
+    "\n~~~text\n" +
+    "LIBRARY_".repeat(30) +
+    "\n~~~";
+  await editor.fill(longDraft);
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await expect(tabs).toHaveAttribute("aria-orientation", "vertical");
+  expect(await editor.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await arona.press("End");
+  const last = page.getByRole("tab", { name: "安倍晋三AI" });
+  await expect(last).toBeFocused();
+  await page.getByLabel("安倍晋三AIのプロンプト").fill("あ".repeat(1167));
+  await expect(last).toHaveAccessibleName("安倍晋三AI 要修正");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await expect(page.getByRole("button", { name: "変更を反映" })).toBeDisabled();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await arona.click();
+  await expect(editor).toHaveValue(longDraft);
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  await expect(tabs).toHaveAttribute("data-orientation", "horizontal");
+  for (const width of [2560, 1920, 390, 320]) {
+    await page.setViewportSize({ width, height: 960 });
+    await tabs.evaluate((list) => list.scrollIntoView({ block: "center" }));
+    await expect(arona).toBeInViewport({ ratio: 1 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThanOrEqual(1);
+  }
+  const trigger = page.getByRole("button", { name: "変更点を見る" }).first();
+  await trigger.click();
+  const comparison = page.getByRole("region", { name: "変更点の比較" });
+  await expect(comparison.getByRole("heading", { name: "変更点の比較" })).toBeFocused();
+  const line = comparison.locator('tr[data-kind="added"] code').first();
+  expect(
+    await line.evaluate((el) => el.clientWidth / parseFloat(getComputedStyle(el).fontSize)),
+  ).toBeGreaterThan(6);
+  await comparison.getByRole("button", { name: "この版を復元" }).click();
+  await expect(comparison.getByRole("heading", { name: "新しい版として復元します" })).toBeFocused();
+  await expect(comparison.getByText("未保存の変更は復元した内容に置き換わります。")).toBeVisible();
+  await comparison.getByRole("button", { name: "キャンセル" }).click();
+  await comparison.getByRole("button", { name: "閉じる" }).click();
+  await expect(trigger).toBeFocused();
+  await expect(editor).toHaveValue(longDraft);
+});
+
 test("prompt management supports safe editing, history, and responsive layout", async ({
   page,
 }, testInfo) => {
@@ -3745,10 +3834,10 @@ test("prompt management supports safe editing, history, and responsive layout", 
   await page.goto("/admin/prompts");
 
   await expect(page.getByRole("heading", { name: "プロンプト管理" })).toBeVisible();
-  await expect(page.getByText("次回task待ち", { exact: true })).toBeVisible();
+  await expect(page.getByText("次回起動待ち", { exact: true })).toBeVisible();
   await expect(page.getByRole("tab")).toHaveCount(5);
   await expect(page.getByLabel("システムプロンプト")).toHaveValue(adminPromptValues.system);
-  await expect(page.getByText(/\/ 3,500 bytes/u)).toBeVisible();
+  await expect(page.getByRole("tabpanel").getByText(/\/ 3,500 バイト/u)).toBeVisible();
   await expect(page.getByRole("button", { name: "変更を反映" })).toBeDisabled();
   await expect(
     page
@@ -3778,11 +3867,18 @@ test("prompt management supports safe editing, history, and responsive layout", 
     has: page.locator("strong", { hasText: activePromptRevision }),
   });
   await expect(activeRevision.getByText("使用中", { exact: true })).toBeVisible();
+  await activeRevision.locator("summary").click();
+  await expect(activeRevision.getByText(activePromptRevision, { exact: true })).toBeVisible();
+  await expect(activeRevision.getByText("aaaaaaaaaaaa")).toBeVisible();
+  await activeRevision.locator("summary").click();
   await expect(activeRevision.getByRole("button")).toHaveCount(0);
   await previousRevision.getByRole("button", { name: "変更点を見る" }).click();
-  const revisionComparison = page.getByRole("region", { name: "revisionを比較" });
+  const revisionComparison = page.getByRole("region", { name: "変更点の比較" });
   await expect(revisionComparison).toBeVisible();
   const moderatorComparison = revisionComparison.locator("details", { hasText: "事前調査AI" });
+  await expect(moderatorComparison).toHaveAttribute("open", "");
+  await moderatorComparison.locator("summary").click();
+  await expect(moderatorComparison).not.toHaveAttribute("open");
   await moderatorComparison.locator("summary").click();
   await expect(
     moderatorComparison.locator('tr[data-kind="removed"] code', {
@@ -3795,6 +3891,7 @@ test("prompt management supports safe editing, history, and responsive layout", 
     }),
   ).toBeVisible();
   if (desktop) {
+    await page.mouse.move(0, 0);
     await expect(revisionComparison).toHaveScreenshot("admin-prompts-diff-dark.png", {
       animations: "disabled",
       // Element-clipped text has small rasterization differences between the
@@ -4107,9 +4204,15 @@ test("refreshed workspaces fit PC and narrow viewports with the whole shell acce
   for (const path of ["/", `/records/${RECORD_ID}`, "/admin", "/admin/prompts"]) {
     await page.goto(path);
     await expect(page.locator('main h1[tabindex="-1"]').first()).toBeVisible();
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
       document.documentElement.style.fontSize = "200%";
+      await document.fonts.ready;
     });
+    const sidebar = page.getByRole("complementary", { name: "主要ナビゲーション" });
+    expect(
+      await sidebar.evaluate((element) => element.scrollWidth - element.clientWidth),
+      `${path} sidebar at 200%`,
+    ).toBeLessThanOrEqual(1);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -4228,20 +4331,20 @@ for (const conflict of [false, true]) {
     await page.getByLabel(/変更用確認文字列/u).fill("APPLY SYSTEM PROMPT");
     await page.getByRole("button", { name: "変更を反映" }).click();
     const syncFailure = page.getByText(
-      conflict ? "最新revisionを取得できませんでした" : "保存した設定を再取得できませんでした",
+      conflict ? "最新の版を取得できませんでした" : "保存した設定を再取得できませんでした",
       { exact: true },
     );
     await expect(syncFailure).toBeVisible();
     await expect(editor).toHaveValue(nextDraft);
     await expect(page.getByRole("button", { name: "変更を反映" })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "最新revisionを基準にする" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "最新の版を基準にする" })).toHaveCount(0);
     const newestDraft = `${nextDraft}\n取得失敗中も編集できます。`;
     await editor.fill(newestDraft);
     await page.getByRole("button", { name: "もう一度試す" }).click();
     await expect(syncFailure).toHaveCount(0);
     await expect(editor).toHaveValue(newestDraft);
     if (conflict)
-      await expect(page.getByRole("button", { name: "最新revisionを基準にする" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "最新の版を基準にする" })).toBeVisible();
     expect(writes).toBe(1);
     expect(reads).toBe(3);
   });

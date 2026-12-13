@@ -7,14 +7,21 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-13T03:02:06+09:00",
+    updatedAt: "2026-12-13T11:20:52+09:00",
     summary:
-      "サービス状態確認にAWSのアイコンを追加し、サービス名の横に異常・注意・未確認の判定を表示しました。",
+      "プロンプト管理で5つの編集対象を共通設定と参加者に分けました。過去の版と比較すると、違いのある項目を最初に開きます。",
   },
   {
-    updatedAt: "2026-12-13T02:57:34+09:00",
+    updatedAt: "2026-12-13T03:42:06+09:00",
+    summary:
+      "サービス状態確認にAWSのアイコンを追加し、サービス名の横に異常・注意・未確認の判定を表示しました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/49010701181",
+  },
+  {
+    updatedAt: "2026-12-13T03:24:18+09:00",
     summary:
       "サービス状態確認でEventBridgeの情報を取得できない不具合を修正しました。CloudFormationはスタックの状態とドリフト未検査の件数を分けて表示します。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/49008658142",
   },
   {
     updatedAt: "2026-12-13T02:40:10+09:00",

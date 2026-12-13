@@ -73,10 +73,8 @@ export function promptIsValid(value: string): boolean {
   return normalized.trim().length > 0 && promptBytes(normalized) <= PROMPT_LIMIT_BYTES;
 }
 
-function promptsEqual(left: AdminPrompts, right: AdminPrompts): boolean {
-  const normalizedLeft = normalizePrompts(left);
-  const normalizedRight = normalizePrompts(right);
-  return PROMPT_KEYS.every((key) => normalizedLeft[key] === normalizedRight[key]);
+export function changedPromptKeys(left: AdminPrompts, right: AdminPrompts): AdminPromptKey[] {
+  return PROMPT_KEYS.filter((key) => normalizePrompt(left[key]) !== normalizePrompt(right[key]));
 }
 
 export function isRevisionConflict(error: unknown): boolean {
@@ -205,7 +203,7 @@ export function useAdminPromptEditor(canWrite: boolean, csrfToken: string) {
     },
     onSuccess: async ({ response, savedDraftVersion }) => {
       applyIdempotencyKey.current = null;
-      await loadSavedRevision(`revision ${response.revision} を保存しました。`, savedDraftVersion);
+      await loadSavedRevision(`版 ${response.revision} を保存しました。`, savedDraftVersion);
     },
     onError: async (error) => {
       if (isRevisionConflict(error)) await synchronize({ kind: "conflict" });
@@ -222,7 +220,7 @@ export function useAdminPromptEditor(canWrite: boolean, csrfToken: string) {
   const rollbackSameContent = Boolean(
     revision.data !== undefined &&
     prompts.data !== undefined &&
-    promptsEqual(revision.data.prompts, prompts.data.prompts),
+    changedPromptKeys(revision.data.prompts, prompts.data.prompts).length === 0,
   );
   const rollbackMutation = useMutation({
     mutationFn: async () => {
@@ -245,7 +243,7 @@ export function useAdminPromptEditor(canWrite: boolean, csrfToken: string) {
     },
     onSuccess: async ({ response, savedDraftVersion }) => {
       await loadSavedRevision(
-        `revision ${response.revision} を復元版として保存しました。`,
+        `版 ${response.revision} を復元版として保存しました。`,
         savedDraftVersion,
       );
     },
@@ -255,15 +253,12 @@ export function useAdminPromptEditor(canWrite: boolean, csrfToken: string) {
   });
   useAuthenticationRecovery(rollbackMutation.error);
 
-  const normalizedDrafts = drafts === null ? null : normalizePrompts(drafts);
-  const systemChanged = Boolean(
-    baseSnapshot !== null &&
-    normalizedDrafts !== null &&
-    normalizePrompt(baseSnapshot.prompts.system) !== normalizedDrafts.system,
-  );
-  const dirty = Boolean(
-    baseSnapshot !== null && drafts !== null && !promptsEqual(baseSnapshot.prompts, drafts),
-  );
+  const changedPrompts =
+    baseSnapshot && drafts && synchronization?.kind !== "saved"
+      ? changedPromptKeys(baseSnapshot.prompts, drafts)
+      : [];
+  const systemChanged = changedPrompts.includes("system");
+  const dirty = changedPrompts.length > 0;
   const invalidPrompts =
     drafts === null ? PROMPT_KEYS : PROMPT_KEYS.filter((key) => !promptIsValid(drafts[key]));
   const writePending = applyMutation.isPending || rollbackMutation.isPending;
@@ -304,7 +299,10 @@ export function useAdminPromptEditor(canWrite: boolean, csrfToken: string) {
     confirmation,
     setConfirmation,
     selectedRevision,
-    selectRevision: setSelectedRevision,
+    selectRevision: (target: string) => {
+      cancelRollback();
+      setSelectedRevision(target);
+    },
     rollbackTarget,
     rollbackConfirmation,
     setRollbackConfirmation,
@@ -315,6 +313,7 @@ export function useAdminPromptEditor(canWrite: boolean, csrfToken: string) {
     syncPending,
     applyMutation,
     rollbackMutation,
+    changedPrompts,
     systemChanged,
     invalidPrompts,
     canApply,

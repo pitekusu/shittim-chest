@@ -3,7 +3,7 @@
   isolation: isolate;
   display: grid;
   min-height: 100dvh;
-  grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-columns: minmax(248px, min-content) minmax(0, 1fr);
   background: var(--records-page-background);
   color: var(--records-ink-900);
   transition:
@@ -374,6 +374,7 @@
 .account {
   display: grid;
   grid-template-columns: 40px 1fr;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 10px;
   padding-top: 22px;
