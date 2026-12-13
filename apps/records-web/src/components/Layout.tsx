@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PropsWithChildren } from "react";
-import { Link, matchPath, useLocation, useMatch } from "react-router-dom";
+import { Link, NavLink, useLocation, useMatch } from "react-router-dom";
 
 import type { AvatarRef } from "../api/types";
 import commonStyles from "../styles/common.module.css";
@@ -40,8 +40,6 @@ const systemDestinations = [
   { to: "/admin/prompts", icon: "prompts", label: "プロンプト管理" },
 ] as const;
 
-const pages = [...destinations, ...systemDestinations];
-
 const iconPaths = {
   records: "M5 3h14v18H5zM8 8h8M8 12h8M8 16h5",
   insights: "M4 20h16M7 16V9M12 16V4M17 16v-5",
@@ -61,21 +59,29 @@ function NavigationIcon({ kind }: { readonly kind: keyof typeof iconPaths }) {
   );
 }
 
-function PageLink({
-  page,
-  current,
-  mobile = false,
-}: {
-  readonly page: (typeof pages)[number];
-  readonly current: "page" | "location" | undefined;
-  readonly mobile?: boolean;
-}) {
-  return (
-    <Link to={page.to} aria-current={current}>
-      <NavigationIcon kind={page.icon} />
-      <span>{mobile && "short" in page ? page.short : page.label}</span>
-    </Link>
-  );
+function PrimaryLinks({ mobile = false }: { readonly mobile?: boolean }) {
+  const inRecord = useMatch("/records/:recordId");
+  return destinations.map(({ to, icon, label, short }) => {
+    const content = (
+      <>
+        <NavigationIcon kind={icon} />
+        <span>{mobile ? short : label}</span>
+      </>
+    );
+    // A record belongs to the archive even though its URL is outside the list route.
+    if (to === "/" && inRecord && !mobile) {
+      return (
+        <Link key={to} to={to} aria-current="location">
+          {content}
+        </Link>
+      );
+    }
+    return (
+      <NavLink key={to} to={to} end={to !== "/gallery"}>
+        {content}
+      </NavLink>
+    );
+  });
 }
 
 function ArchiveBrand() {
@@ -147,14 +153,9 @@ export function Layout({
   readonly onThemeToggle: () => void;
 }>) {
   const location = useLocation();
-  // The large index icon and the selected link share one route match.
-  const inRecord = useMatch("/records/:recordId");
-  const current = pages.find(({ to }) =>
-    matchPath({ path: to, end: to !== "/gallery" }, inRecord ? "/" : location.pathname),
-  );
-  const currentType = inRecord ? "location" : "page";
-  const inMomotalk = current?.to === "/momotalk";
-  const reading = current?.to === "/memorial" || inMomotalk;
+  const inMemorial = useMatch("/memorial") !== null;
+  const inMomotalk = useMatch("/momotalk") !== null;
+  const reading = inMemorial || inMomotalk;
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const mainContent = useRef<HTMLElement>(null);
   const systemDialog = useRef<HTMLDialogElement>(null);
@@ -267,20 +268,16 @@ export function Layout({
           </span>
         </div>
         <nav className={styles.sidebarNavigation} aria-label="記録とシステム">
-          {current && <NavigationIcon kind={current.icon} />}
           <div className={styles.primaryNavigation}>
-            {destinations.map((page) => (
-              <PageLink
-                key={page.to}
-                page={page}
-                current={current === page ? currentType : undefined}
-              />
-            ))}
+            <PrimaryLinks />
           </div>
           <section className={styles.systemAccess} aria-labelledby="system-access-label">
             <h2 id="system-access-label">システム</h2>
-            {systemDestinations.map((page) => (
-              <PageLink key={page.to} page={page} current={current === page ? "page" : undefined} />
+            {systemDestinations.map(({ to, icon, label }) => (
+              <NavLink key={to} to={to} end>
+                <NavigationIcon kind={icon} />
+                <span>{label}</span>
+              </NavLink>
             ))}
             <button
               type="button"
@@ -323,14 +320,7 @@ export function Layout({
         {children}
       </main>
       <nav className={styles.mobileNav} aria-label="モバイルナビゲーション">
-        {destinations.map((page) => (
-          <PageLink
-            key={page.to}
-            page={page}
-            current={!inRecord && current === page ? "page" : undefined}
-            mobile
-          />
-        ))}
+        <PrimaryLinks mobile />
       </nav>
       <SystemInfoDialog
         dialogRef={systemDialog}

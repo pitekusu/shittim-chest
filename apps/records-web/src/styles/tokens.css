@@ -75,6 +75,7 @@
     linear-gradient(145deg, #f5fbff, #dff8fb);
   --records-transition-background: linear-gradient(145deg, #f5fbff, #dff8fb);
   --records-sidebar-background: var(--records-ice-50);
+  --records-archive-background: #f4fbff;
   --records-panel-border: rgb(255 255 255 / 92%);
   --records-panel-border-soft: rgb(255 255 255 / 90%);
   --records-control-background: rgb(255 255 255 / 86%);
@@ -126,6 +127,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --records-ice-50: #071724;
+  --records-archive-background: #081a28;
   --records-cyan-100: #123b49;
   --records-cyan-500: #62dbea;
   --records-pink-100: #3c2739;
@@ -275,6 +277,7 @@ summary {
     --records-panel-accent-line: var(--records-line-strong);
     --records-panel-shadow: none;
     --records-header-glow: none;
+    --records-archive-background: var(--records-sidebar-background);
     --records-ranking-panel-background: var(--records-surface-strong);
     --records-decision-background: var(--records-surface-strong);
     --records-final-proposal: var(--records-cyan-100);

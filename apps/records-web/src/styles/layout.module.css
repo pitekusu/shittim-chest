@@ -14,29 +14,45 @@
 
 .sidebar {
   --archive-blue: #0aaacb;
-  --archive-spine: max(44px, 2.6rem);
-  --archive-gutter: clamp(6px, 1vw - 7px, 12px);
-  --archive-inset: var(--records-space-2);
-  --archive-section: var(--records-space-8);
-  --archive-row: 54px;
-  --archive-top: 30px;
-  --archive-symbol: 84px;
+  --archive-spine: max(46px, 2.6rem);
+  --archive-mark: 29px;
+  --archive-inset: clamp(12px, 1vw, 20px);
+  --archive-row: clamp(50px, 5.45vh, 64px);
+  --archive-top: clamp(18px, 3.4vh, 42px);
+  --archive-rule: color-mix(in srgb, var(--records-ink-600) 28%, transparent);
+  --archive-rail: #123557;
+  --archive-selected-ink: #114763;
+  --archive-selected: #c4f2f7;
+  --archive-marker: #0089a8;
+  --archive-hover-ink: #174761;
+  --archive-hover: #e5f3fa;
+  --archive-hover-line: #9ec9db;
   position: sticky;
   top: 0;
   display: grid;
   grid-template-columns: var(--archive-spine) minmax(max-content, 1fr);
   grid-template-rows: auto 1fr;
-  row-gap: var(--archive-section);
+  row-gap: var(--records-space-8);
   height: 100dvh;
   overflow-y: auto;
   scroll-padding-block: var(--records-space-3);
   border-inline-end: 1px solid var(--records-line);
-  background: var(--records-sidebar-background);
+  background: var(--records-archive-background);
   line-height: 1.5;
   line-break: strict;
   text-autospace: normal;
   text-wrap: balance;
   word-break: auto-phrase;
+}
+
+:global(:root[data-theme="dark"]) .sidebar {
+  --archive-rail: #193655;
+  --archive-selected-ink: #9ef3ff;
+  --archive-selected: #11405a;
+  --archive-marker: #73e3ef;
+  --archive-hover-ink: #e4f8ff;
+  --archive-hover: #112f42;
+  --archive-hover-line: #416782;
 }
 
 .masthead {
@@ -46,21 +62,23 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--records-space-8);
-  padding-block: var(--archive-top);
-  background: #193655;
+  /* Align the mark with the first menu row. */
+  padding-block: calc(var(--archive-top) + (var(--archive-row) - var(--archive-mark)) / 2)
+    var(--archive-top);
+  background: var(--archive-rail);
   color: #fff;
 }
 
 .skipLink {
   position: absolute;
-  inset: var(--archive-top) var(--archive-gutter) auto
-    calc(var(--archive-spine) + var(--archive-gutter));
-  height: var(--archive-symbol);
+  inset: var(--archive-top) var(--records-space-2) auto var(--archive-spine);
+  min-height: var(--archive-row);
+  outline-offset: -3px;
   z-index: 1;
   border: 0;
   cursor: pointer;
   padding: 0;
-  background: var(--records-sidebar-background);
+  background: var(--records-archive-background);
   color: var(--records-link);
   font-weight: 700;
   text-align: center;
@@ -79,11 +97,11 @@
 .brandLink {
   display: flex;
   align-items: center;
-  gap: var(--records-space-4);
+  gap: 18px;
   color: inherit;
   font-size: 1.125rem;
-  font-weight: 800;
-  letter-spacing: 0.16em;
+  font-weight: 700;
+  letter-spacing: 0.18em;
   text-decoration: none;
 }
 
@@ -93,8 +111,8 @@
 }
 
 .brandLink svg {
-  width: 30px;
-  height: 30px;
+  width: var(--archive-mark);
+  height: var(--archive-mark);
   flex: none;
 }
 
@@ -106,58 +124,62 @@
 
 .wordmark {
   font-family: var(--records-font-display);
-  font-size: 1rem;
-  letter-spacing: 0.09em;
+  font-size: 0.94rem;
+  letter-spacing: 0.1em;
   line-height: 1;
 }
 
 .sidebarNavigation {
-  position: relative;
-  margin-inline: var(--archive-gutter);
-  padding-top: calc(var(--archive-top) + var(--archive-symbol) + var(--records-space-4));
+  padding-top: var(--archive-top);
 }
 
-/* Reserve the same space for each section so that the links never move. */
-.sidebarNavigation > .navigationIcon {
-  position: absolute;
-  top: var(--archive-top);
-  left: 0;
-  width: var(--archive-symbol);
-  height: var(--archive-symbol);
-  color: var(--archive-blue);
-  transform: skew(-7deg);
-}
-
-.primaryNavigation,
-.systemAccess {
+.primaryNavigation {
   display: grid;
-  gap: var(--records-space-1);
+  gap: 5px;
 }
 
 .sidebarNavigation :is(a, button) {
   position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
-  gap: var(--records-space-2);
+  gap: 10px;
   min-height: var(--archive-row);
-  padding: 6px var(--archive-inset);
+  margin-inline-end: var(--records-space-2);
+  padding: 6px var(--records-space-4) 6px var(--archive-inset);
   border: 0;
   background: transparent;
   color: var(--records-ink-900);
-  font-size: clamp(var(--records-type-reading), 0.875rem + 0.25vw, 1.1875rem);
-  letter-spacing: 0.01em;
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
   white-space: nowrap;
   text-align: start;
   text-decoration: none;
   cursor: pointer;
 }
 
-.sidebarNavigation :is(a, button) .navigationIcon {
+.sidebarNavigation :is(a, button):focus-visible {
+  outline-offset: -3px;
+  outline-color: currentColor;
+}
+
+.sidebarNavigation .navigationIcon {
+  width: 22px;
+  height: 22px;
   color: var(--records-ink-600);
 }
 
+/* Draw both states inside the hit area so borders cannot move the label. */
+.sidebarNavigation :is(a, button)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+}
+
 .sidebarNavigation [aria-current] {
-  color: var(--records-link);
+  color: var(--archive-selected-ink);
   font-weight: 700;
 }
 
@@ -167,44 +189,45 @@
 }
 
 .sidebarNavigation [aria-current]::before {
-  content: "";
-  position: absolute;
-  inset: 18% 0 18% calc(-1 * var(--archive-gutter));
-  border-inline-start: 4px solid var(--archive-blue);
+  background: var(--archive-selected);
+  border-inline-end: 5px solid var(--archive-marker);
 }
 
 .systemAccess {
-  margin-top: var(--archive-section);
+  display: grid;
+  margin-top: clamp(30px, 4.6vh, 60px);
 }
 
 .systemAccess h2 {
   display: flex;
   align-items: center;
   gap: var(--records-space-3);
-  margin: 0 var(--archive-inset) var(--records-space-2);
+  margin: 0 var(--archive-inset) 10px;
   color: var(--records-ink-600);
   font-size: var(--records-type-caption);
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
 }
 
 .systemAccess h2::after {
   content: "";
   flex: 1;
   height: 1px;
-  background: var(--records-line);
+  background: var(--archive-rule);
 }
 
 .systemAccess :is(a, button) {
-  min-height: 44px;
+  min-height: 46px;
   font-size: var(--records-type-control);
+  font-weight: 400;
+  letter-spacing: 0.015em;
   color: var(--records-ink-600);
 }
 
 .sidebarFooter {
   container-type: inline-size;
   display: flex;
-  padding: 0 6px var(--records-space-6);
+  padding: 0 6px clamp(12px, 2.15vh, 28px);
   flex-direction: column;
 }
 
@@ -228,13 +251,16 @@
   align-items: end;
   width: 100%;
   height: 96px;
-  margin-bottom: var(--records-space-3);
+  margin-bottom: 10px;
   background: linear-gradient(
-    115deg,
-    var(--records-cyan-100) 35%,
-    var(--records-pink-100) 35% 66%,
-    var(--records-lavender-100) 66%
+    106deg,
+    color-mix(in srgb, var(--records-cyan-100) 82%, var(--records-persona-cyan)) 34%,
+    var(--records-archive-background) 34% 35%,
+    color-mix(in srgb, var(--records-pink-100) 82%, var(--records-persona-pink)) 35% 67%,
+    var(--records-archive-background) 67% 68%,
+    color-mix(in srgb, var(--records-lavender-100) 82%, var(--records-persona-lavender)) 68%
   );
+  clip-path: polygon(0 10px, 100% 0, 100% 100%, 0 100%);
   pointer-events: none;
   user-select: none;
 }
@@ -267,6 +293,15 @@
   transition: none;
 }
 
+.sidebarFooter .themeSwitch {
+  min-height: 48px;
+  padding-inline: 10px;
+}
+
+.sidebarFooter button:focus-visible {
+  outline-offset: -2px;
+}
+
 .sidebarFooter .themeSwitchLabel {
   font-size: inherit;
   font-weight: 400;
@@ -295,9 +330,9 @@
   grid-template-columns: 36px minmax(0, 1fr) auto;
   gap: 6px;
   align-items: center;
-  margin-top: var(--records-space-2);
-  padding: var(--records-space-4) 0 0 var(--records-space-2);
-  border-top: 1px solid var(--records-line);
+  margin-top: 3px;
+  padding: var(--records-space-3) 0 0 var(--records-space-2);
+  border-top: 1px solid var(--archive-rule);
   font-size: var(--records-type-caption);
   font-weight: 700;
   overflow-wrap: anywhere;
@@ -332,12 +367,21 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sidebarNavigation :is(a:not([aria-current]), button):hover,
+  .sidebarNavigation :is(a:not([aria-current]), button):hover {
+    color: var(--archive-hover-ink);
+  }
+
+  .sidebarNavigation :is(a:not([aria-current]), button):hover::before {
+    background: var(--archive-hover);
+    border: 1px solid var(--archive-hover-line);
+  }
+
+  .sidebarNavigation :is(a, button):hover .navigationIcon {
+    color: inherit;
+  }
+
   .sidebarFooter button:enabled:hover {
     background: var(--records-cyan-100);
-  }
-  .sidebarNavigation :is(a, button):hover,
-  .sidebarFooter button:enabled:hover {
     color: var(--records-link);
   }
 }
@@ -367,18 +411,43 @@
   }
 }
 
-@media (max-height: 52rem) {
+@media (max-width: 112.5rem) {
   .sidebar {
-    --archive-section: var(--records-space-4);
-    --archive-row: 44px;
-    --archive-top: var(--records-space-4);
-    --archive-symbol: 54px;
+    --archive-inset: 10px;
+  }
+  .sidebarNavigation :is(a, button) {
+    gap: 7px;
+    padding-inline-end: 15px;
+  }
+  .primaryNavigation a {
+    font-size: var(--records-type-reading);
+  }
+  .sidebarNavigation .navigationIcon {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+@media (max-height: 52.5rem) {
+  .sidebar {
+    --archive-row: 46px;
+    --archive-top: 18px;
+    row-gap: 14px;
+  }
+  .primaryNavigation {
+    gap: 2px;
+  }
+  .systemAccess {
+    margin-top: 22px;
+  }
+  .systemAccess :is(a, button) {
+    min-height: 44px;
   }
   .sidebarFooter {
-    padding-bottom: var(--records-space-4);
+    padding-bottom: 12px;
   }
   .account {
-    padding-top: var(--records-space-2);
+    padding-top: 7px;
   }
 }
 

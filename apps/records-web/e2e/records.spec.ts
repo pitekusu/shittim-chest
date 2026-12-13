@@ -2686,38 +2686,41 @@ test("navigation keeps its surface, selected style and link positions across pag
   const nav = isMobile
     ? page.getByRole("navigation", { name: "モバイルナビゲーション" })
     : page.getByRole("complementary", { name: "主要ナビゲーション" });
-  const appearance = () =>
-    nav.evaluate(async (el) => {
+  const appearance = (selector = '[aria-current="page"]') =>
+    nav.evaluate(async (el, rowSelector) => {
       await document.fonts.ready;
-      const link = el.querySelector('[aria-current="page"]')!;
+      const link = el.querySelector(rowSelector)!;
       const current = getComputedStyle(link);
       const marker = getComputedStyle(link, "::before");
       return {
         background: getComputedStyle(el).backgroundColor,
         selection: [current.background, current.borderRadius, current.boxShadow, current.color],
-        marker: [marker.backgroundColor, marker.borderInlineStart, marker.transform],
+        marker: {
+          background: marker.backgroundColor,
+          width: marker.borderWidth,
+          style: marker.borderStyle,
+          color: marker.borderColor,
+          transform: marker.transform,
+          clipPath: marker.clipPath,
+        },
         positions: Array.from(el.querySelectorAll("a, button"), (target) => {
           const { x, y, width, height } = target.getBoundingClientRect();
           return [x, y, width, height];
         }),
       };
-    });
-  const currentIcon = nav.locator('nav[aria-label="記録とシステム"] > svg[aria-hidden="true"]');
-  const checkCurrentIcon = async () => {
-    const path = (await nav.locator('a[aria-current="page"] svg path').getAttribute("d")) ?? "";
-    expect(path).not.toBe("");
-    await expect(currentIcon).toBeVisible();
-    await expect(currentIcon.locator("path")).toHaveAttribute("d", path);
-    return path;
-  };
+    }, selector);
   await expect(nav).toBeVisible();
-  let previousIcon: string | undefined;
   if (!isMobile) {
     const brand = nav.getByText("THE SHITTIM CHEST", { exact: true });
     await expect(brand).toBeVisible();
     await expect(brand).toHaveAttribute("lang", "en");
     await expect(brand).toHaveCSS("font-family", /^"?Delogy\b/u);
-    previousIcon = await checkCurrentIcon();
+    const menu = nav.getByRole("navigation", { name: "記録とシステム" });
+    await expect(menu).toBeVisible();
+    await expect(menu.locator(":scope > svg")).toHaveCount(0);
+    for (const row of await menu.locator("a, button").all()) {
+      await expect(row.locator('svg[aria-hidden="true"] path[d]')).toBeVisible();
+    }
     await expect(nav.getByRole("button", { name: "ログアウト" })).toBeInViewport({ ratio: 1 });
   }
   const initial = await appearance();
@@ -2726,25 +2729,29 @@ test("navigation keeps its surface, selected style and link positions across pag
     await link.press("Enter");
     await expect(link).toHaveAttribute("aria-current", "page");
     await expect(nav.locator("[aria-current]")).toHaveCount(1);
-    if (!isMobile) {
-      const icon = await checkCurrentIcon();
-      expect(icon, path).not.toBe(previousIcon);
-      previousIcon = icon;
-    }
     expect(await appearance(), path).toEqual(initial);
   }
   if (!isMobile) {
+    const straight = { transform: "none", clipPath: "none" };
+    const selected = {
+      ...straight,
+      width: "0px 5px 0px 0px",
+      style: "none solid none none",
+    };
+    expect(initial.marker).toMatchObject(selected);
+    await nav.getByRole("link", { name: "いろいろな記録" }).hover();
+    const hover = (await appearance("a:hover")).marker;
+    expect(hover).toMatchObject({ ...straight, width: "1px", style: "solid" });
+    expect([initial.marker.background, hover.background]).not.toContain("rgba(0, 0, 0, 0)");
+    await expect(nav.locator('[aria-current="page"]')).toHaveText("議論の記録");
+    expect(await appearance()).toEqual(initial);
     // The portraits must yield space to the account controls on short screens.
     for (const height of [720, 900]) {
       await page.setViewportSize({ width: 1280, height });
       expect(await nav.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
     }
     await page.emulateMedia({ forcedColors: "active" });
-    const marker = await nav.locator('[aria-current="page"]').evaluate((link) => {
-      const style = getComputedStyle(link, "::before");
-      return [style.borderInlineStartWidth, style.borderInlineStartStyle];
-    });
-    expect(marker).toEqual(["4px", "solid"]);
+    expect((await appearance()).marker).toMatchObject(selected);
   }
 });
 
