@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { focusManager, QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -127,7 +127,7 @@ describe("App shell", () => {
     expect(screen.getByRole("button", { name: "もう一度試す" })).toBeVisible();
   });
 
-  it("shows Memorial and both SYSTEM ACCESS links and opens service status for a member", async () => {
+  it("shows Memorial and groups system actions for a member viewing service status", async () => {
     window.history.replaceState(null, "", "/admin");
     const requests = mockApi();
 
@@ -139,7 +139,17 @@ describe("App shell", () => {
     expect(screen.getAllByRole("link", { name: "プロンプト管理" })).toHaveLength(2);
     expect(screen.getByRole("link", { name: "メモリアルロビー" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "メモリアル" })).toBeInTheDocument();
-    expect(screen.getByText("SYSTEM ACCESS")).toBeVisible();
+    const system = within(screen.getByRole("region", { name: "システム" }));
+    expect(system.getByRole("heading", { name: "システム" })).toBeVisible();
+    expect(system.getByRole("link", { name: "サービス状態確認" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(system.getByRole("link", { name: "プロンプト管理" })).toBeVisible();
+    expect(system.getByRole("button", { name: "システム構成" })).toHaveAttribute(
+      "aria-haspopup",
+      "dialog",
+    );
     expect(requests).toEqual(["/api/v1/session?contract=admin-v1", "/api/v1/admin/status"]);
   });
 

@@ -7,6 +7,7 @@ import styles from "../styles/layout.module.css";
 import type { Theme } from "../theme";
 import { Avatar } from "./Avatar";
 import { BrandMark, ProductName } from "./Brand";
+import { ParticipantPortraits } from "./ParticipantPortraits";
 import { SystemInfoDialog } from "./SystemInfoDialog";
 
 function SunIcon() {
@@ -26,22 +27,73 @@ function MoonIcon() {
   );
 }
 
-function NavigationIcon({
-  kind,
-}: {
-  readonly kind: "records" | "insights" | "momotalk" | "memorial" | "gallery";
-}) {
-  const paths = {
-    records: "M5 3h14v18H5zM8 8h8M8 12h8M8 16h5",
-    insights: "M4 20h16M7 16V9M12 16V4M17 16v-5",
-    momotalk: "M4 4h16v12H9l-5 4zM8 9h8M8 12h5",
-    memorial: "M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 8h.01",
-    gallery: "M7 3h11v14H7zM4 7v14h10M12.5 6v6M9.5 9h6",
-  };
+const destinations = [
+  { to: "/", icon: "records", label: "議論の記録", short: "記録" },
+  { to: "/insights", icon: "insights", label: "いろいろな記録", short: "いろいろ" },
+  { to: "/momotalk", icon: "momotalk", label: "モモトーク", short: "モモトーク" },
+  { to: "/memorial", icon: "memorial", label: "メモリアルロビー", short: "メモリアル" },
+  { to: "/gallery", icon: "gallery", label: "生徒図鑑", short: "生徒図鑑" },
+] as const;
+
+const iconPaths = {
+  records: "M5 3h14v18H5zM8 8h8M8 12h8M8 16h5",
+  insights: "M4 20h16M7 16V9M12 16V4M17 16v-5",
+  momotalk: "M4 4h16v12H9l-5 4zM8 9h8M8 12h5",
+  memorial: "M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 8h.01",
+  gallery: "M7 3h11v14H7zM4 7v14h10M12.5 6v6M9.5 9h6",
+  status: "M2 12h5l3-8 4 16 3-8h5",
+  prompts: "M4 6l6 6-6 6m9-1h7",
+  about: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v5m0-9v.3",
+};
+
+function NavigationIcon({ kind }: { readonly kind: keyof typeof iconPaths }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className={styles.navigationIcon}>
-      <path d={paths[kind]} />
+      <path d={iconPaths[kind]} />
     </svg>
+  );
+}
+
+function PrimaryLinks({ mobile = false }: { readonly mobile?: boolean }) {
+  const inRecord = useMatch("/records/:recordId");
+  return destinations.map(({ to, icon, label, short }) => {
+    const content = (
+      <>
+        <NavigationIcon kind={icon} />
+        <span>{mobile ? short : label}</span>
+      </>
+    );
+    // A record belongs to the archive even though its URL is outside the list route.
+    if (to === "/" && inRecord && !mobile) {
+      return (
+        <Link key={to} to={to} aria-current="location">
+          {content}
+        </Link>
+      );
+    }
+    return (
+      <NavLink key={to} to={to}>
+        {content}
+      </NavLink>
+    );
+  });
+}
+
+function ArchiveBrand() {
+  return (
+    <Link className={styles.brandLink} to="/">
+      <svg viewBox="0 0 48 48" aria-hidden="true" fill="none">
+        <path fill="currentColor" d="m2 27 22 14 22-14v6L24 47 2 33Z" />
+        <path
+          fillRule="evenodd"
+          fill="var(--archive-blue)"
+          d="M24 2 48 18 24 34 0 18ZM14 18l10 6.7L34 18l-10-6.7Z"
+        />
+      </svg>
+      <span>
+        シッテムの箱<span className={styles.subtitle}>議事録</span>
+      </span>
+    </Link>
   );
 }
 
@@ -101,6 +153,7 @@ export function Layout({
   const inMomotalk = useMatch("/momotalk") !== null;
   const reading = inMemorial || inMomotalk;
   const accountMenu = useRef<HTMLDetailsElement>(null);
+  const mainContent = useRef<HTMLElement>(null);
   const systemDialog = useRef<HTMLDialogElement>(null);
   const [systemInfoOpen, setSystemInfoOpen] = useState(false);
   const openSystemInfo = (trigger: HTMLButtonElement) => {
@@ -194,94 +247,55 @@ export function Layout({
         </details>
       </header>
       <aside className={styles.sidebar} aria-label="主要ナビゲーション">
-        <Link className={styles.brandLink} to="/">
-          <BrandMark compact />
-          <ProductName />
-        </Link>
-        <nav className={styles.sidebarNavigation}>
+        <div className={styles.masthead}>
+          <button
+            type="button"
+            className={styles.skipLink}
+            onClick={() => mainContent.current?.focus()}
+          >
+            本文へ移動
+          </button>
+          <ArchiveBrand />
+        </div>
+        <nav className={styles.sidebarNavigation} aria-label="記録とシステム">
           <div className={styles.primaryNavigation}>
-            <NavLink
-              className={({ isActive }) => (isActive ? styles.navActive : styles.navLink)}
-              to="/"
-              end
-            >
-              <NavigationIcon kind="records" />
-              議論の記録
-            </NavLink>
-            <NavLink
-              className={({ isActive }) => (isActive ? styles.navActive : styles.navLink)}
-              to="/insights"
-            >
-              <NavigationIcon kind="insights" />
-              いろいろな記録
-            </NavLink>
-            <NavLink
-              className={({ isActive }) => (isActive ? styles.navActive : styles.navLink)}
-              to="/momotalk"
-            >
-              <NavigationIcon kind="momotalk" />
-              モモトーク
-            </NavLink>
-            <NavLink
-              className={({ isActive }) => (isActive ? styles.navActive : styles.navLink)}
-              to="/memorial"
-            >
-              <NavigationIcon kind="memorial" />
-              メモリアルロビー
-            </NavLink>
-            <NavLink
-              className={({ isActive }) => (isActive ? styles.navActive : styles.navLink)}
-              to="/gallery"
-            >
-              <NavigationIcon kind="gallery" />
-              生徒図鑑
-            </NavLink>
+            <PrimaryLinks />
           </div>
           <section className={styles.systemAccess} aria-labelledby="system-access-label">
-            <p className={styles.systemAccessLabel} id="system-access-label" lang="en">
-              SYSTEM ACCESS
-            </p>
-            <NavLink
-              aria-label="サービス状態確認"
-              className={({ isActive }) => (isActive ? styles.navActive : styles.navLink)}
-              to="/admin"
-              end
-            >
+            <h2 id="system-access-label">システム</h2>
+            <NavLink to="/admin" end>
+              <NavigationIcon kind="status" />
               サービス状態確認
             </NavLink>
-            <NavLink
-              className={({ isActive }) => (isActive ? styles.navActive : styles.navLink)}
-              to="/admin/prompts"
-            >
+            <NavLink to="/admin/prompts">
+              <NavigationIcon kind="prompts" />
               プロンプト管理
             </NavLink>
             <button
-              className={styles.navLink}
               type="button"
               aria-haspopup="dialog"
               onClick={(event) => openSystemInfo(event.currentTarget)}
             >
+              <NavigationIcon kind="about" />
               システム構成
             </button>
           </section>
         </nav>
         <div className={styles.sidebarFooter}>
+          <div className={styles.portraitSpace}>
+            <ParticipantPortraits className={styles.portraits} />
+          </div>
           <ThemeSwitch theme={theme} onToggle={onThemeToggle} />
           <div className={styles.account}>
             <Avatar avatar={avatar} />
-            <span>{displayName}</span>
-            <button
-              className={commonStyles.quietButton}
-              type="button"
-              disabled={logoutPending}
-              onClick={onLogout}
-            >
+            <bdi>{displayName}</bdi>
+            <button type="button" disabled={logoutPending} onClick={onLogout}>
               {logoutPending ? "ログアウト中…" : "ログアウト"}
             </button>
           </div>
         </div>
       </aside>
-      <main className={styles.mainContent} id="main-content" tabIndex={-1}>
+      <main ref={mainContent} className={styles.mainContent} id="main-content" tabIndex={-1}>
         {logoutError && (
           <div className={styles.logoutError} role="alert">
             <p>{logoutError}</p>
@@ -298,48 +312,7 @@ export function Layout({
         {children}
       </main>
       <nav className={styles.mobileNav} aria-label="モバイルナビゲーション">
-        <NavLink
-          className={({ isActive }) => (isActive ? styles.navActive : styles.navLink)}
-          to="/"
-          end
-        >
-          <NavigationIcon kind="records" />
-          <span>記録</span>
-        </NavLink>
-        <NavLink
-          className={({ isActive }) => (isActive ? styles.navActive : styles.navLink)}
-          to="/insights"
-        >
-          <NavigationIcon kind="insights" />
-          <span>いろいろ</span>
-        </NavLink>
-        <NavLink
-          aria-label="モモトーク"
-          className={({ isActive }) =>
-            `${isActive ? styles.navActive : styles.navLink} ${styles.mobileMemorialLink}`
-          }
-          to="/momotalk"
-        >
-          <NavigationIcon kind="momotalk" />
-          <span>モモトーク</span>
-        </NavLink>
-        <NavLink
-          className={({ isActive }) =>
-            `${isActive ? styles.navActive : styles.navLink} ${styles.mobileMemorialLink}`
-          }
-          to="/memorial"
-        >
-          <NavigationIcon kind="memorial" />
-          <span>メモリアル</span>
-        </NavLink>
-        <NavLink
-          aria-label="生徒図鑑"
-          className={({ isActive }) => (isActive ? styles.navActive : styles.navLink)}
-          to="/gallery"
-        >
-          <NavigationIcon kind="gallery" />
-          <span>生徒図鑑</span>
-        </NavLink>
+        <PrimaryLinks mobile />
       </nav>
       <SystemInfoDialog
         dialogRef={systemDialog}

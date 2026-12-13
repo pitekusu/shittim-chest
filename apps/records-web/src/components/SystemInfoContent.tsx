@@ -3,9 +3,9 @@ import { useState, useSyncExternalStore } from "react";
 
 import githubMark from "../assets/technology/github-icon.svg?no-inline";
 import { systemHistory, type SystemHistoryEntry } from "../data/systemHistory";
-import { participantPortraits } from "../lib/victoryPortrait";
 import styles from "../styles/systemInfo.module.css";
 import { systemInfo } from "../systemInfo";
+import { ParticipantPortraits } from "./ParticipantPortraits";
 import { TechnologyLogo } from "./TechnologyLogo";
 
 const DATE = new Intl.DateTimeFormat("ja-JP", {
@@ -356,11 +356,7 @@ export default function SystemInfoContent() {
   const tab = compact || selected === "history" ? selected : "overview";
   return (
     <Tabs.Root className={styles.tabs} value={tab} onValueChange={setSelected}>
-      <div className={styles.portraits} aria-hidden="true">
-        {Object.entries(participantPortraits).map(([key, portrait]) => (
-          <img key={key} alt="" src={portrait.url ?? undefined} />
-        ))}
-      </div>
+      <ParticipantPortraits className={styles.portraits} />
       <Tabs.List className={styles.tabList} aria-label="システム構成" activateOnFocus>
         <Tabs.Tab value="overview">{compact ? "モデル" : "概要"}</Tabs.Tab>
         {compact && <Tabs.Tab value="environment">実行環境</Tabs.Tab>}

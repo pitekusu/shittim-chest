@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-13T17:31:14+09:00",
+    updatedAt: "2026-12-13T18:40:35+09:00",
+    summary:
+      "パソコンの左メニューを整理し、議論の詳細でも現在地がわかるようにしました。キーボードで「本文へ移動」を選ぶとメニューを飛ばせます。",
+  },
+  {
+    updatedAt: "2026-12-13T18:19:28+09:00",
     summary:
       "モモトークで文字が増えても、読みかけの文の改行位置が動かないようにしました。ページを移動しても同じ見た目と配置でナビゲーションを使えます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/49091020007",
   },
   {
     updatedAt: "2026-12-13T17:13:43+09:00",
