@@ -19,7 +19,7 @@
   --sky: light-dark(#ecfaff, #17344e);
   background:
     linear-gradient(to right, var(--sky) 8rem, transparent 13rem),
-    url("../assets/gallery-sky.svg") center bottom / auto 100% no-repeat,
+    url("../assets/gallery-prism.svg") center bottom / auto 100% no-repeat,
     linear-gradient(
       105deg,
       var(--sky) 12%,
