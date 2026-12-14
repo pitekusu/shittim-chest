@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -234,6 +235,136 @@ async function mockGallery(
   );
   return { cards, requests };
 }
+
+test("keeps the display and sort when clearing filters and returning from a card", async ({
+  page,
+}) => {
+  const blocked: string[] = [];
+  page.on("console", (message) => {
+    if (/Content Security Policy/iu.test(message.text())) blocked.push(message.type());
+  });
+  await mockGallery(page, 8);
+  await page.goto("/gallery");
+  const list = page.getByRole("list", { name: "生徒図鑑" });
+  const search = page.getByRole("searchbox", { name: "生徒名" });
+  const compact = page.getByRole("button", { name: "リスト表示" });
+  const firstSlot = list.getByRole("listitem").first();
+  await expect(firstSlot).toHaveAttribute("aria-setsize", "8");
+  await expect(compact).toHaveAttribute("aria-pressed", "false");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  await compact.click();
+  await expect(compact).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/view=list/u);
+  const sort = page.getByRole("combobox", { name: "並べ替え" });
+  await sort.click();
+  await page.getByRole("option", { name: "初回獲得日が新しい順" }).click();
+  await search.fill("生徒2");
+  await expect(list.getByRole("link")).toHaveCount(1);
+  await expect(sort).toContainText("初回獲得日が新しい順");
+  await expect(page.getByText("1人が該当")).toBeVisible();
+  const link = list.getByRole("link", { name: /生徒2/u });
+  await expect(link).toHaveAccessibleDescription(
+    /アビドス高等学校 着用者 アロナ 獲得者 春の先生 2026\/11\/14/u,
+  );
+  await expect(link).toHaveAttribute("aria-haspopup", "dialog");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await link.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveAccessibleName("アロナ（生徒2）");
+  await expect(dialog).toHaveCSS("transition-duration", "0s");
+  await expect(dialog.getByRole("img", { name: /生徒2/u })).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(link).toBeFocused();
+  await expect(search).toHaveValue("生徒2");
+  await page.getByRole("button", { name: "絞り込みを解除" }).click();
+  await expect(search).toBeFocused();
+  await expect(page).toHaveURL(/\/gallery\?sort=newest&view=list$/u);
+  await expect(firstSlot).toHaveAttribute("aria-setsize", "8");
+  const wearer = page.getByRole("combobox", { name: "着用者" });
+  await wearer.press("Enter");
+  await expect(page.getByRole("option", { name: "プラナ" })).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(wearer).toBeFocused();
+  await page.getByRole("button", { name: "カード表示" }).click();
+  await expect(page).toHaveURL(/\/gallery\?sort=newest$/u);
+  expect(blocked).toEqual([]);
+});
+
+test("reflows the virtual collection across wide and narrow layouts", async ({ page }) => {
+  await mockGallery(page, 18);
+  await page.goto("/gallery?sort=unknown&view=unknown");
+  const list = page.getByRole("list", { name: "生徒図鑑" });
+  await expect(page.getByRole("combobox", { name: "並べ替え" })).toContainText("レア度が低い順");
+  await expect(page.getByRole("button", { name: "カード表示" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(list.getByRole("listitem").first()).toBeVisible();
+  const firstRow = () =>
+    list
+      .getByRole("listitem")
+      .evaluateAll(
+        (items) =>
+          items.filter(
+            (item) => item.getBoundingClientRect().top === items[0]?.getBoundingClientRect().top,
+          ).length,
+      );
+  for (const [width, columns] of [
+    [1920, 4],
+    [2560, 5],
+    [320, 1],
+  ] as const) {
+    await page.setViewportSize({ width, height: 1080 });
+    await expect.poll(firstRow).toBe(columns);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.getByRole("button", { name: "リスト表示" }).click();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await expect.poll(firstRow).toBe(1);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect.poll(firstRow).toBe(2);
+});
+
+test("opens a student at the top and wraps long names with 200% text", async ({ page }) => {
+  const studentName = "西園寺 アレクサンドリーナ（美術展覧会実行委員・冬季特別衣装）";
+  const displayName = "青葉台の放課後放送委員会からのお知らせ担当";
+  const cards = [0, 1, 2].map((index) => ({
+    ...cardFixture(index, 4),
+    studentId: studentId(0),
+    studentName,
+    rarity: 1 as const,
+    collector: { ...collectors.first, displayName },
+  }));
+  await mockGallery(page, 0, { cards: () => cards, roster: [rosterEntry(cards[0]!)] });
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/gallery?view=list");
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await page.getByRole("combobox", { name: "着用者" }).press("Enter");
+  await expect(page.getByRole("option", { name: "プラナ" })).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("combobox", { name: "依頼者" })).toBeFocused();
+  const cover = page.getByRole("link", { name: /3枚のカードを見る/u });
+  await cover.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await cover.click();
+  const group = page.getByRole("list", { name: /の獲得カード/u });
+  await expect(group.getByRole("link")).toHaveCount(3);
+  await expect(page.getByRole("heading", { name: studentName })).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await group.getByRole("link").first().press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(displayName, { exact: true })).toBeVisible();
+  await expect.poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await expect(dialog.getByRole("button", { name: "拡大表示を閉じる" })).toBeInViewport();
+});
 
 test("loads every card page before displaying a virtualized collection", async ({
   page,

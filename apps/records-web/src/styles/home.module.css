@@ -802,6 +802,40 @@
   transform: none;
 }
 
+.inlineField {
+  min-width: 0;
+}
+
+.inlineField .avatarSelectButton {
+  display: flex;
+  gap: var(--records-space-caption);
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--records-type-control);
+}
+
+.inlineField [data-select-label] {
+  flex: none;
+  color: var(--records-ink-600);
+  font-size: var(--records-type-caption);
+  font-weight: 400;
+}
+
+.inlineField [data-select-value] {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-break: strict;
+  text-wrap: pretty;
+}
+
+.inlineField .avatarSelectButton:active {
+  transform: none;
+}
+
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .debateCard {
     background: var(--records-panel-background);

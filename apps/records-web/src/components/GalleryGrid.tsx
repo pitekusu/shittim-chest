@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-virtual";
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -29,6 +30,7 @@ import {
   galleryDetailQuery,
   galleryImageUrl,
   galleryOriginalQuery,
+  galleryPerformers,
   galleryRarityAriaLabel,
   galleryThumbnailsQuery,
   isGalleryAnimation,
@@ -36,6 +38,7 @@ import {
   useGalleryReducedMotion,
   type GalleryCollectionEntry,
 } from "../lib/gallery";
+import common from "../styles/common.module.css";
 import styles from "../styles/gallery.module.css";
 import { GalleryCollector, GalleryRarity, GallerySchool } from "./GalleryMetadata";
 
@@ -171,6 +174,7 @@ function GalleryGridCard({
   const rarity = entry.rarity;
   const copies = collection?.cards.length ?? 0;
   const opensGroup = copies > 1;
+  const descriptionId = useId();
   if (previewCard && (!previewEnabled || previewCard !== card?.cardId)) setPreviewCard(undefined);
   const stopHover = () => {
     window.clearTimeout(hoverTimer.current);
@@ -185,11 +189,9 @@ function GalleryGridCard({
 
   const contents = (
     <>
-      <div className={styles.cardMedia}>
+      <div className={styles.cardMedia} aria-hidden="true">
         {!card ? (
-          <span className={styles.question} aria-hidden="true">
-            ？
-          </span>
+          <span className={styles.question}>？</span>
         ) : image ? (
           <GalleryThumbnail key={card.cardId} image={image} />
         ) : (
@@ -204,29 +206,46 @@ function GalleryGridCard({
         {card && previewEnabled && previewCard === card.cardId && (
           <GalleryHoverPreview cardId={card.cardId} scope={scope} />
         )}
-        {opensGroup && <span className={styles.copyCount}>{copies.toLocaleString("ja-JP")}枚</span>}
       </div>
-      <div className={styles.cardBody}>
+      <div className={styles.cardBody} aria-hidden={!!card}>
         <div className={styles.cardTitle}>
           <strong title={name}>{name}</strong>
           <span className={styles.rarity}>
             <GalleryRarity rarity={rarity} />
           </span>
         </div>
-        {school && (
-          <span className={styles.school}>
-            <GallerySchool schoolName={school} logo={schoolLogos[school]} />
-          </span>
-        )}
+        <div className={styles.school}>
+          {school && (
+            <GallerySchool
+              id={`${descriptionId}-school`}
+              schoolName={school}
+              logo={schoolLogos[school]}
+            />
+          )}
+          {opensGroup && (
+            <span className={styles.copyCount}>
+              <svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M6 2h12v12H6zM2 6v12h12" />
+              </svg>
+              {copies.toLocaleString("ja-JP")}枚
+            </span>
+          )}
+          {first && <span className={styles.firstCard}>初回獲得</span>}
+        </div>
         {card && (
-          <>
-            <div className={styles.cardFooter}>
-              <GalleryCollector card={card} />
-              <time dateTime={card.postedAt}>{galleryDateText(card.postedAt)}</time>
-            </div>
-            {first && <span className={styles.firstCard}>初回獲得</span>}
-          </>
+          <div className={styles.cardFooter} id={descriptionId}>
+            {collection && (
+              <span className={styles.performer}>
+                <span className={common.visuallyHidden}>着用者 </span>
+                {galleryPerformers[card.performer]}
+              </span>
+            )}
+            <span className={common.visuallyHidden}>獲得者 </span>
+            <GalleryCollector card={card} />
+            <time dateTime={card.postedAt}>{galleryDateText(card.postedAt)}</time>
+          </div>
         )}
+        {!card && <span className={styles.unacquired}>未入手</span>}
       </div>
     </>
   );
@@ -243,13 +262,11 @@ function GalleryGridCard({
   if (opensGroup) params.set("student", id);
   return (
     <Link
-      aria-label={
-        opensGroup
-          ? `${name}、${galleryRarityAriaLabel(rarity)}、${copies}枚のカードを見る`
-          : `${name}、${galleryRarityAriaLabel(rarity)}を拡大${first ? "、初回獲得" : ""}`
-      }
+      aria-describedby={school ? `${descriptionId}-school ${descriptionId}` : descriptionId}
+      aria-haspopup={opensGroup ? undefined : "dialog"}
       className={styles.card}
       data-rarity={rarity ?? "unrecorded"}
+      data-performer={card.performer}
       to={{
         pathname: opensGroup ? "/gallery" : `/gallery/${card.cardId}`,
         search: params.toString(),
@@ -284,12 +301,19 @@ function GalleryGridCard({
       }}
       onPointerLeave={stopHover}
     >
+      <span className={common.visuallyHidden}>
+        {opensGroup
+          ? `${name}、${galleryRarityAriaLabel(rarity)}、${copies}枚のカードを見る`
+          : `${name}、${galleryRarityAriaLabel(rarity)}を拡大${first ? "、初回獲得" : ""}`}
+      </span>
       {contents}
     </Link>
   );
 }
 
-function gridColumns(width: number) {
+function gridColumns(width: number, list: boolean) {
+  if (list) return width >= 1000 ? 2 : 1;
+  if (width >= 1690) return 5;
   if (width >= 1220) return 4;
   if (width >= 870) return 3;
   if (width >= 550) return 2;
@@ -331,6 +355,7 @@ type GalleryGridContent =
   | { readonly entries?: never; readonly groups: readonly GalleryCollectionEntry[] };
 
 export function GalleryGrid({
+  list,
   entries: ungroupedEntries,
   groups,
   schoolLogos,
@@ -344,6 +369,7 @@ export function GalleryGrid({
   onOpen,
   onOpenGroup,
 }: GalleryGridContent & {
+  readonly list: boolean;
   readonly schoolLogos: Readonly<Record<string, string>>;
   readonly scope: number;
   readonly search: string;
@@ -358,12 +384,13 @@ export function GalleryGrid({
     position: GalleryGridReturn,
   ) => void;
 }) {
-  const grid = useRef<HTMLUListElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<{ id: string; scrollY?: number } | undefined>(restoreFocus);
   const [layout, setLayout] = useState(restoreFocus?.layout ?? { width: 0, top: 0 });
   const [focusedCard, setFocusedCard] = useState(restoreFocus?.id);
   const reducedMotion = useGalleryReducedMotion();
-  const columns = gridColumns(layout.width);
+  const availableColumns = gridColumns(layout.width, list);
+  const columns = firstCardId || groups ? Math.min(availableColumns, 3) : availableColumns;
   const entries = useMemo(
     () => ungroupedEntries ?? groups?.flatMap((group) => group.cards) ?? [],
     [ungroupedEntries, groups],
@@ -403,8 +430,12 @@ export function GalleryGrid({
   const virtual = useWindowVirtualizer({
     count: layoutRows.length,
     estimateSize: (index) =>
-      Math.max(210, (layout.width / columns) * 0.462 + 120) +
+      (list
+        ? Math.max(120, (layout.width / columns) * 0.14 + 32)
+        : (layout.width / columns) * 0.462 + 124) +
       (layoutRows[index]?.group ? (index === 0 ? 36 : 52) : 0),
+    // The student page starts at the top, even when its cover was far down the catalog.
+    ...(firstCardId && { initialOffset: 0 }),
     ...(restoreFocus && {
       initialOffset: restoreFocus.scrollY,
       initialMeasurementsCache: restoreFocus.measurements,
@@ -513,9 +544,12 @@ export function GalleryGrid({
           サムネイルを再読み込み
         </button>
       )}
-      <ul
+      <div
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- A ul cannot contain the virtualizer's measurement wrappers.
+        role="list"
         aria-label={label}
         className={styles.grid}
+        data-list={list || undefined}
         ref={grid}
         style={{ height: virtual.getTotalSize() }}
       >
@@ -524,13 +558,12 @@ export function GalleryGrid({
           if (!cells) return null;
           const { start, end, group } = cells;
           return (
-            <li
+            <div
               className={styles.row}
               data-index={row.index}
               data-group-start={group ? "" : undefined}
               key={row.key}
               ref={virtual.measureElement}
-              role="none"
               style={{
                 gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
                 transform: `translateY(${row.start - layout.top}px)`,
@@ -548,7 +581,7 @@ export function GalleryGrid({
                 const card = entryCard(entry);
                 const id = entryId(entry);
                 return (
-                  <article
+                  <div
                     aria-label={
                       "cards" in entry && !card
                         ? `${galleryCollectionName(entry) ?? hiddenStudentName}、${galleryRarityAriaLabel(entry.rarity)}、未入手`
@@ -557,7 +590,7 @@ export function GalleryGrid({
                     aria-posinset={start + offset + 1}
                     aria-setsize={entries.length}
                     key={id}
-                    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- A virtual row groups the native list items.
+                    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- A virtual row cannot directly contain native li elements.
                     role="listitem"
                   >
                     <GalleryGridCard
@@ -583,13 +616,13 @@ export function GalleryGrid({
                       onFocus={() => setFocusedCard(id)}
                       onTab={(event) => handleTab(event, start + offset)}
                     />
-                  </article>
+                  </div>
                 );
               })}
-            </li>
+            </div>
           );
         })}
-      </ul>
+      </div>
     </>
   );
 }

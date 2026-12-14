@@ -823,6 +823,10 @@
   --records-panel-background: var(--records-cyan-100);
 }
 
+.appShell[data-gallery] .mainContent {
+  width: min(100%, 1984px);
+}
+
 /* The list and transcript scroll independently. Reserve the actual height of both
    mobile bars, including safe areas and wrapping labels, before sizing the page. */
 .appShell[data-momotalk] {

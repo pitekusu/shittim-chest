@@ -17,23 +17,17 @@ import {
   type GalleryCollectionCard,
 } from "../api/gallery";
 import { RecordsApiError } from "../api/http";
-import { AvatarSelect, type AvatarSelectOption } from "../components/AvatarSelect";
+import type { AvatarSelectOption } from "../components/AvatarSelect";
+import { GalleryFilters, performers } from "../components/GalleryFilters";
 import { GalleryGrid, type GalleryGridReturn } from "../components/GalleryGrid";
-import { GallerySchoolIcon } from "../components/GalleryMetadata";
 import { useAuthenticationRecovery } from "../hooks/useAuthenticationRecovery";
 import {
   filterGallery,
   galleryCollection,
   galleryCollectionName,
-  galleryCollectionSchool,
   galleryListQuery,
-  galleryPerformers,
-  galleryRarityAriaLabel,
-  galleryRarityLabel,
-  gallerySorts,
   type GalleryCollectionEntry,
 } from "../lib/gallery";
-import { personaAvatars } from "../lib/personaAvatars";
 import styles from "../styles/gallery.module.css";
 
 const GalleryViewer = lazy(() => import("../components/GalleryViewer"));
@@ -49,155 +43,22 @@ const filterKeys = [
   "duplicates",
 ] as const;
 
+function collectionParams(params: URLSearchParams) {
+  const result = new URLSearchParams();
+  for (const key of [...filterKeys, "sort", "view"]) {
+    const value = params.get(key);
+    if (value) result.set(key, value);
+  }
+  return result;
+}
+
 function isPlainClick(event: MouseEvent<HTMLAnchorElement>) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
-const allOption = { value: "all", label: "すべて", avatar: null } as const;
-const sorts = Object.entries(gallerySorts).map(([value, label]) => ({
-  value,
-  label,
-  avatar: null,
-}));
-const rarities = ([1, 2, 3, 4, 0] as const).map((rarity) => ({
-  value: String(rarity),
-  label: galleryRarityLabel(rarity),
-  valueAriaLabel: galleryRarityAriaLabel(rarity),
-  avatar: null,
-}));
-
-const performers = (Object.keys(galleryPerformers) as GalleryCollectionCard["performer"][]).map(
-  (value) => ({
-    value,
-    label: galleryPerformers[value],
-    avatar: { ...personaAvatars[value], alt: "" },
-  }),
-);
-
-function GalleryCheckbox({
-  checked,
-  label,
-  onChange,
-}: {
-  readonly checked: boolean;
-  readonly label: string;
-  readonly onChange: (value: string) => void;
-}) {
-  const [input, setInput] = useState({ query: checked, checked });
-  if (input.query !== checked) setInput({ query: checked, checked });
-
-  return (
-    <label className={styles.acquiredFilter}>
-      <input
-        type="checkbox"
-        checked={input.checked}
-        onChange={(event) => {
-          const next = event.currentTarget.checked;
-          setInput({ query: checked, checked: next });
-          onChange(next ? "1" : "");
-        }}
-      />
-      {label}
-    </label>
-  );
-}
-
-function GalleryFilters({
-  entries,
-  requesters,
-  schoolLogos,
-  filters,
-  onChange,
-}: {
-  readonly entries: readonly GalleryCollectionEntry[];
-  readonly requesters: readonly AvatarSelectOption<string>[];
-  readonly schoolLogos: Readonly<Record<string, string>>;
-  readonly filters: URLSearchParams;
-  readonly onChange: (key: string, value: string) => void;
-}) {
-  const nameQuery = filters.get("q") ?? "";
-  const [nameInput, setNameInput] = useState({ query: nameQuery, value: nameQuery });
-  const composingName = useRef(false);
-  if (nameInput.query !== nameQuery) {
-    setNameInput({ query: nameQuery, value: nameQuery });
-  }
-  const changeName = (value: string) => {
-    setNameInput({ query: nameQuery, value });
-    // Replacing the URL during composition interrupts the IME's input session.
-    if (!composingName.current && value !== nameQuery) onChange("q", value);
-  };
-  const schools = new Set<string>();
-  for (const entry of entries) {
-    const name = galleryCollectionSchool(entry);
-    if (name) schools.add(name);
-  }
-  const schoolOptions: AvatarSelectOption<string>[] = [...schools]
-    .sort((left, right) => left.localeCompare(right, "ja"))
-    .map((school) => ({
-      value: school,
-      label: school,
-      avatar: null,
-      icon: <GallerySchoolIcon logo={schoolLogos[school]} />,
-    }));
-  const sections = [
-    { key: "school", label: "学校", options: [allOption, ...schoolOptions] },
-    { key: "rarity", label: "レア度", options: [allOption, ...rarities] },
-    { key: "performer", label: "着用者", options: [allOption, ...performers] },
-    { key: "requester", label: "依頼者", options: [allOption, ...requesters] },
-    { key: "sort", label: "並べ替え", options: sorts, className: styles.sortField },
-  ];
-  return (
-    <fieldset className={styles.filters} aria-label="生徒図鑑の表示条件">
-      <label className={styles.searchField}>
-        生徒名
-        <input
-          type="search"
-          value={nameInput.value}
-          onChange={(event) => changeName(event.currentTarget.value)}
-          onCompositionStart={() => {
-            composingName.current = true;
-          }}
-          onCompositionEnd={(event) => {
-            composingName.current = false;
-            changeName(event.currentTarget.value);
-          }}
-          placeholder="生徒名を入力"
-        />
-      </label>
-      {sections.map(({ key, label, options, className }) => {
-        const selected = filters.get(key);
-        const value = options.find((option) => option.value === selected)?.value;
-        return (
-          <div key={key} className={className}>
-            <AvatarSelect
-              label={label}
-              options={options}
-              value={value ?? (key === "sort" ? "commonest" : allOption.value)}
-              onChange={(next) => onChange(key, next === allOption.value ? "" : next)}
-              animatedChevron
-              positionerClassName={key === "performer" ? styles.performerPositioner : undefined}
-            />
-          </div>
-        );
-      })}
-      <div className={styles.filterChecks}>
-        <GalleryCheckbox
-          checked={filters.get("acquired") === "1"}
-          label="獲得済みのみ表示"
-          onChange={(value) => onChange("acquired", value)}
-        />
-        <GalleryCheckbox
-          checked={filters.get("duplicates") === "1"}
-          label="2枚以上の生徒のみ表示"
-          onChange={(value) => onChange("duplicates", value)}
-        />
-      </div>
-    </fieldset>
-  );
-}
-
 export default function GalleryPage({ scope }: { readonly scope: number }) {
   const { cardId } = useParams<{ cardId?: string }>();
+  const [instantViewer, setInstantViewer] = useState(true);
   const [viewerRequested, setViewerRequested] = useState(Boolean(cardId));
   if (cardId && !viewerRequested) setViewerRequested(true);
   const navigate = useNavigate();
@@ -209,11 +70,7 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
   const [collectionReturn, setCollectionReturn] = useState<GalleryGridReturn>();
   const studentId = filters.get("student");
   const hasFilters = filterKeys.some((key) => filters.has(key));
-  const collectionSearch = new URLSearchParams();
-  for (const key of [...filterKeys, "sort"]) {
-    const value = filters.get(key);
-    if (value) collectionSearch.set(key, value);
-  }
+  const collectionSearch = collectionParams(filters);
   const gridParams = new URLSearchParams(collectionSearch);
   if (studentId !== null) gridParams.set("student", studentId);
   const gridSearch = gridParams.toString();
@@ -301,26 +158,27 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
     [entries, showAllCards],
   );
   const viewerCards = selected?.cards ?? collectionCards;
-  const matchingSummary = `該当する生徒 ${entries.length.toLocaleString("ja-JP")}人・カード ${entries.reduce((total, entry) => total + entry.cards.length, 0).toLocaleString("ja-JP")}枚`;
+  const acquired = collection?.filter((entry) => entry.cards.length > 0).length ?? 0;
+  const list = filters.get("view") === "list";
   const retryCards = () => {
     if (query.error instanceof RecordsApiError && query.error.code === "CURSOR_INVALID") {
       void queryClient.resetQueries({ queryKey: listOptions.queryKey, exact: true });
     } else if (isFetchNextPageError) void fetchNextPage();
     else void query.refetch();
   };
+  // BrowserRouter updates history before the transition renders. Keep intervening edits.
+  const currentParams = () => collectionParams(new URLSearchParams(window.location.search));
   const setFilter = (key: string, value: string) => {
-    setFilters(
-      () => {
-        const next = new URLSearchParams(collectionSearch);
-        if (!value || (key === "sort" && value === "commonest")) next.delete(key);
-        else next.set(key, value);
-        return next;
-      },
-      { replace: key === "q" },
-    );
+    const next = currentParams();
+    if (!value || (key === "sort" && value === "commonest")) next.delete(key);
+    else next.set(key, value);
+    setFilters(next, { replace: key === "q" });
   };
   const onOpen = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (isPlainClick(event)) trigger.current = event.currentTarget;
+    if (isPlainClick(event)) {
+      trigger.current = event.currentTarget;
+      setInstantViewer(event.detail === 0);
+    }
   };
   const onOpenGroup = (event: MouseEvent<HTMLAnchorElement>, position: GalleryGridReturn) => {
     if (isPlainClick(event)) setCollectionReturn(position);
@@ -331,22 +189,74 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
         <h1 ref={heading} tabIndex={-1}>
           生徒図鑑
         </h1>
+        {selected ? (
+          <div className={styles.progress}>
+            <span>
+              <span>獲得カード</span>{" "}
+              <span>
+                <strong>{selected.cards.length.toLocaleString("ja-JP")}</strong>枚
+              </span>
+            </span>
+          </div>
+        ) : (
+          <output className={styles.progress}>
+            {!collection ? (
+              query.isError || roster.isError ? (
+                "図鑑の読み込み中断"
+              ) : (
+                "図鑑を読み込み中…"
+              )
+            ) : showAllCards ? (
+              <span>
+                <span>該当する生徒</span>{" "}
+                <span>
+                  <strong>{entries.length.toLocaleString("ja-JP")}</strong>人
+                </span>
+                ・カード{" "}
+                <span>
+                  <strong>{collectionCards.length.toLocaleString("ja-JP")}</strong>枚
+                </span>
+              </span>
+            ) : (
+              <>
+                <span>
+                  <span>獲得済み</span>{" "}
+                  <span>
+                    <strong>{acquired.toLocaleString("ja-JP")}</strong> /{" "}
+                    {collection.length.toLocaleString("ja-JP")}体
+                  </span>
+                </span>
+                <progress aria-hidden="true" value={acquired} max={collection.length || 1} />
+              </>
+            )}
+          </output>
+        )}
       </header>
       {studentId !== null ? (
-        <button
-          className={styles.backButton}
-          type="button"
-          onClick={() => {
-            if (openedFromCollection) void navigate(-1);
-            else
-              void navigate(
-                { pathname: "/gallery", search: collectionSearch.toString() },
-                { replace: true },
-              );
-          }}
-        >
-          図鑑に戻る
-        </button>
+        <div className={styles.groupBar}>
+          <button
+            className={styles.backButton}
+            type="button"
+            onClick={() => {
+              if (openedFromCollection) void navigate(-1);
+              else
+                void navigate(
+                  { pathname: "/gallery", search: collectionSearch.toString() },
+                  { replace: true },
+                );
+            }}
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M21 12H3m7-7-7 7 7 7" />
+            </svg>
+            図鑑に戻る
+          </button>
+          {selected && (
+            <h2 className={styles.groupTitle} ref={groupHeading} tabIndex={-1}>
+              {galleryCollectionName(selected)}
+            </h2>
+          )}
+        </div>
       ) : (
         <GalleryFilters
           entries={collection ?? emptyEntries}
@@ -354,32 +264,17 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
           schoolLogos={schoolLogos}
           filters={collectionSearch}
           onChange={setFilter}
+          resultCount={collection && !showAllCards ? entries.length : undefined}
+          onReset={
+            hasFilters
+              ? () => {
+                  const next = currentParams();
+                  for (const key of filterKeys) next.delete(key);
+                  setFilters(next);
+                }
+              : undefined
+          }
         />
-      )}
-      {(studentId === null || !collection) && (
-        <div className={styles.resultsBar}>
-          <output>
-            {collection
-              ? duplicatesOnly || hasCardScope
-                ? matchingSummary
-                : `獲得済み ${collection.filter((entry) => entry.cards.length > 0).length.toLocaleString("ja-JP")} / ${collection.length.toLocaleString("ja-JP")}体`
-              : query.isError || roster.isError
-                ? "図鑑の読み込み中断"
-                : "図鑑を読み込み中…"}
-          </output>
-          {studentId === null && hasFilters && (
-            <button
-              className={styles.secondary}
-              type="button"
-              onClick={() => {
-                const sort = collectionSearch.get("sort");
-                setFilters(sort ? { sort } : {});
-              }}
-            >
-              絞り込みを解除
-            </button>
-          )}
-        </div>
       )}
       {roster.isError && (
         <div className={styles.empty} role="alert">
@@ -393,28 +288,27 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
         <p className={styles.empty}>この生徒の獲得カードは見つかりませんでした。</p>
       )}
       {selected && (
-        <>
-          <h2 className={styles.groupTitle} ref={groupHeading} tabIndex={-1}>
-            {galleryCollectionName(selected)}
-          </h2>
-          <GalleryGrid
-            key={selected.studentId}
-            entries={selected.cards}
-            label={`${galleryCollectionName(selected)}の獲得カード`}
-            firstCardId={selected.cards[0]?.cardId}
-            schoolLogos={schoolLogos}
-            scope={scope}
-            search={gridSearch}
-            viewerOpen={cardId !== undefined}
-            onOpen={onOpen}
-          />
-        </>
+        <GalleryGrid
+          list={list}
+          key={selected.studentId}
+          entries={selected.cards}
+          label={`${galleryCollectionName(selected)}の獲得カード`}
+          firstCardId={selected.cards[0]?.cardId}
+          schoolLogos={schoolLogos}
+          scope={scope}
+          search={gridSearch}
+          viewerOpen={cardId !== undefined}
+          onOpen={onOpen}
+        />
       )}
       {studentId === null &&
         collection &&
         (entries.length ? (
           <GalleryGrid
-            key={duplicatesOnly ? "duplicates" : showAllCards ? "cards" : "collection"}
+            list={list}
+            key={
+              String(list) + (duplicatesOnly ? "duplicates" : showAllCards ? "cards" : "collection")
+            }
             {...(duplicatesOnly
               ? { groups: entries }
               : { entries: showAllCards ? collectionCards : entries })}
@@ -442,6 +336,7 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
       {viewerRequested && (
         <Suspense fallback={<output className={styles.empty}>拡大表示を準備中…</output>}>
           <GalleryViewer
+            instant={instantViewer}
             scope={scope}
             cardId={cardId}
             cards={viewerCards}

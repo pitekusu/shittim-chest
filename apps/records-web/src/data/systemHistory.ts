@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-13T21:57:04+09:00",
+    updatedAt: "2026-12-14T00:32:18+09:00",
+    summary:
+      "生徒図鑑で、イラストを大きく並べるカード表示と、学校や獲得日を見比べるリスト表示を選べます。絞り込みを解除しても、表示形式と並び順はそのままです。",
+  },
+  {
+    updatedAt: "2026-12-13T22:42:23+09:00",
     summary:
       "メモリアルロビーでは入室の確認中から封書が現れます。確認にかかった時間を入室演出に含め、初回の読み込みも軽くしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/49115876901",
   },
   {
     updatedAt: "2026-12-13T20:42:42+09:00",
