@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import shutil
@@ -87,9 +86,7 @@ SCOPES = (
     "runtime_container",
     "android",
     "records_python",
-    "records_contract",
     "records_web",
-    "records_infra",
 )
 PIPELINE_FILES = ANDROID_SHARED_FILES | {
     ".github/workflows/records-ci.yml",
@@ -107,11 +104,6 @@ HOST_TOOL_FILES = frozenset(
 )
 CI_WORKFLOW = ".github/workflows/ci.yml"
 TOOL_VERSIONS = ".github/tool-versions.json"
-SCOPE_CLASSIFIER = "tools/classify_ci_paths.py"
-# The initial split changes routing without changing the runtime inputs. Every later
-# classifier edit requires the container check. Hash the initial source without this value.
-LEGACY_SCOPE_SHA256 = "c2eade2cdd27bfb10da8b363f79bdc81eec069a34141380a2117fbd308f5e975"
-SPLIT_SCOPE_SHA256 = "a4324a94d687d4f1939f46f426aff4ced891a82b70048e53dc610fba47797f4e"
 HOST_PYTHON_WORKFLOWS = frozenset(
     {
         ".github/workflows/android-release.yml",
@@ -133,7 +125,6 @@ NODE_SETUP_PIN = re.compile(
 EXACT_PIN_FILES = HOST_PYTHON_WORKFLOWS | {
     CI_WORKFLOW,
     TOOL_VERSIONS,
-    SCOPE_CLASSIFIER,
     ".github/workflows/release.yml",
     "tools/check_notification_workflows.py",
     "tests/unit/tools/test_check_notification_workflows.py",
@@ -156,6 +147,15 @@ SHARED_CONTAINER_FILES = frozenset(
         "tools/run_dynamodb_local.py",
         "tests/unit/tools/test_container_images.py",
         "tests/unit/tools/test_run_dynamodb_local.py",
+    }
+)
+WEB_DEPENDENCY_FILES = frozenset(
+    {
+        ".npmrc",
+        "apps/records-web/.npmrc",
+        "apps/records-web/package.json",
+        "apps/records-web/pnpm-lock.yaml",
+        "apps/records-web/pnpm-workspace.yaml",
     }
 )
 WEB_LAMBDA_ASSETS = (
@@ -186,21 +186,18 @@ def _path_scopes(path: str) -> set[str]:
     if path in ANDROID_BUILD_TOOL_FILES:
         return {"core_tests", "android"}
     if path.startswith("services/records/"):
-        return {"records_python", "records_contract"}
-    if path.startswith("contracts/records/"):
-        return {"records_python", "records_contract", "records_web"}
-    if path.startswith(WEB_LAMBDA_ASSETS):
-        return {"records_python", "records_contract", "records_web"}
+        return {"records_python"}
+    if path.startswith(("contracts/records/", *WEB_LAMBDA_ASSETS)):
+        return {"records_python", "records_web"}
     if path.startswith("apps/records-web/"):
         return {"records_web"}
     if path == "infra/check-audit.mjs":
         # Both package managers use this gate; its regression tests live in Core.
-        return {"core_tests", "infra", "records_web", "records_infra"}
+        return {"core_tests", "infra", "records_web"}
     if path.startswith("infra/") or path in INFRA_FILES:
-        # records-infra owns only synthesis; the shared infra job owns all tests and audit.
-        return {"infra", "records_infra"}
+        return {"infra"}
     if path in SHARED_CONTAINER_FILES:
-        return {"core_tests", "runtime_container", "records_python", "records_contract"}
+        return {"core_tests", "runtime_container", "records_python"}
     if path in RUNTIME_CONTEXT_FILES or path.startswith(RUNTIME_CONTEXT_PREFIXES):
         # Records bundles and imports Core as a local Python dependency.
         return {
@@ -208,7 +205,6 @@ def _path_scopes(path: str) -> set[str]:
             "core_package",
             "runtime_container",
             "records_python",
-            "records_contract",
         }
     if path in RUNTIME_VALIDATION_FILES or path.startswith(RUNTIME_VALIDATION_PREFIXES):
         return {"core_tests", "runtime_container"}
@@ -217,9 +213,7 @@ def _path_scopes(path: str) -> set[str]:
             "core_tests",
             "infra",
             "records_python",
-            "records_contract",
             "records_web",
-            "records_infra",
         }
     if path.startswith("tests/") or path == ".github/dependabot.yml":
         return {"core_tests"}
@@ -240,24 +234,21 @@ def classify_paths(
 ) -> dict[str, bool]:
     normalized = tuple(_normalized(path) for path in paths if path.strip())
     host_scopes = set(SCOPES) - {"runtime_container"}
-    scopes = (
-        set().union(
-            *(
-                host_scopes
-                if path in HOST_TOOL_FILES or path in host_pin_changes
-                else _path_scopes(path)
-                for path in normalized
-            )
-        )
-        if normalized
-        else set(SCOPES)
-    )
+    scopes = set() if normalized else set(SCOPES)
+    for path in normalized:
+        if path in HOST_TOOL_FILES or path in host_pin_changes:
+            scopes.update(host_scopes)
+        else:
+            scopes.update(_path_scopes(path))
     if WEB_SYSTEM_INFO_FILES.intersection(normalized):
         scopes.add("records_web")
     values = {scope: scope in scopes for scope in SCOPES}
     # Preserve the aggregate output names used by release routing and existing callers.
     values["core"] = any(values[name] for name in ("core_tests", "core_package", "infra"))
-    values["records"] = any(values[name] for name in SCOPES if name.startswith("records_"))
+    values["records"] = any(values[name] for name in ("records_python", "records_web", "infra"))
+    values["records_web_dependencies"] = not normalized or bool(
+        WEB_DEPENDENCY_FILES.intersection(normalized)
+    )
     return values
 
 
@@ -336,20 +327,6 @@ def _git_read(git: str, *args: str) -> str | None:
     return result.stdout if result.returncode == 0 else None
 
 
-def _only_host_pin_changes(path: str, previous: str, current: str) -> bool:
-    if previous == current:
-        return False
-    if path == SCOPE_CLASSIFIER:
-        initial_source = current.replace(
-            f'SPLIT_SCOPE_SHA256 = "{SPLIT_SCOPE_SHA256}"', 'SPLIT_SCOPE_SHA256 = ""', 1
-        )
-        return (
-            hashlib.sha256(previous.encode()).hexdigest() == LEGACY_SCOPE_SHA256
-            and hashlib.sha256(initial_source.encode()).hexdigest() == SPLIT_SCOPE_SHA256
-        )
-    return _without_host_pins(path, previous) == _without_host_pins(path, current)
-
-
 def classify_changes(base: str, head: str) -> dict[str, bool]:
     paths = changed_paths(base, head)
     possible_pin_changes = EXACT_PIN_FILES.intersection(paths)
@@ -368,7 +345,8 @@ def classify_changes(base: str, head: str) -> dict[str, bool]:
         if (
             previous is not None
             and current is not None
-            and _only_host_pin_changes(path, previous, current)
+            and previous != current
+            and _without_host_pins(path, previous) == _without_host_pins(path, current)
         ):
             host_pin_changes.add(path)
     return classify_paths(paths, host_pin_changes=frozenset(host_pin_changes))

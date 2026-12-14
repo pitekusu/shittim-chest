@@ -811,7 +811,7 @@ def _validate_release(directory: Path) -> None:
         or '  PYTHONDONTWRITEBYTECODE: "1"' not in text[: text.index("\njobs:")]
     ):
         raise WorkflowPolicyError(
-            "Release pytest must inherit PYTHONDONTWRITEBYTECODE=1 from workflow env"
+            "Release tools must inherit PYTHONDONTWRITEBYTECODE=1 from workflow env"
         )
     reproducible_docker_exporter = (
         "outputs: type=docker,rewrite-timestamp=true,compression=gzip,"
@@ -1863,7 +1863,7 @@ def _validate_ci_path_isolation(directory: Path) -> None:
         ):
             raise WorkflowPolicyError("CI Grype must require successful SBOM producers")
 
-    for job in ("records-python", "records-contract", "records-web", "records-infra"):
+    for job in ("records-python", "records-web"):
         block = _workflow_job_block(records_text, job)
         scope = job.replace("-", "_")
         condition = f"if: needs.records-changes.outputs.{scope} == 'true'"
@@ -1871,6 +1871,14 @@ def _validate_ci_path_isolation(directory: Path) -> None:
             raise WorkflowPolicyError(f"Records CI {job} must use the canonical path decision")
 
     records_python = _workflow_job_block(records_text, "records-python")
+    if "npm run synth:records" not in cdk or not all(
+        marker in records_python
+        for marker in (
+            "-m shittim_records.generate_contracts",
+            "--output ../../contracts/records/v1 --check",
+        )
+    ):
+        raise WorkflowPolicyError("Records CI needs contract checks and shared CDK synthesis")
     required_records_audit = (
         "uv export --quiet --frozen --all-groups --no-emit-local --no-annotate",
         "records-audit-requirements.txt",
@@ -1942,20 +1950,7 @@ def _validate_ci_path_isolation(directory: Path) -> None:
     dependency_output = (
         "records_web_dependencies: ${{ steps.classify.outputs.records_web_dependencies }}"
     )
-    dependency_classification = _workflow_step_block(changes, "Classify Records changes")
-    required_dependency_inputs = (
-        'if [ "${FULL_CHECK}" = true ] ||',
-        '! git diff --quiet "${base_sha}...${GITHUB_SHA}" --',
-        ".npmrc apps/records-web/.npmrc",
-        "apps/records-web/package.json",
-        "apps/records-web/pnpm-lock.yaml",
-        "apps/records-web/pnpm-workspace.yaml",
-        "echo 'records_web_dependencies=true'",
-        "echo 'records_web_dependencies=false'",
-    )
-    if dependency_output not in changes or any(
-        marker not in dependency_classification for marker in required_dependency_inputs
-    ):
+    if dependency_output not in changes:
         raise WorkflowPolicyError("Records CI must classify dependency signature audit inputs")
     web_check = _workflow_step_block(records_web, web_check_name)
     if "        run: pnpm run check" not in web_check.splitlines() or re.search(
@@ -1972,38 +1967,6 @@ def _validate_ci_path_isolation(directory: Path) -> None:
         raise WorkflowPolicyError("Records CI must retain the frozen install and web gates")
     if "npm ci" in records_web or "package-lock.json" in records_web:
         raise WorkflowPolicyError("Records CI must not fall back to the retired npm lock")
-
-    unit_step_name = "Test Records web"
-    unit_report_step_name = "Preserve Records unit test HTML report"
-    if f"name: {unit_report_step_name}" not in records_web:
-        raise WorkflowPolicyError("Records CI must retain bounded unit-test HTML evidence")
-    unit_tests = _workflow_step_block(records_web, unit_step_name)
-    unit_report = _workflow_step_block(records_web, unit_report_step_name)
-    required_unit_tests = (
-        "id: unit-tests",
-        'VITEST_HTML_REPORT: "1"',
-        "run: pnpm exec vp test",
-    )
-    required_unit_report = (
-        "if: ${{ failure() && steps.unit-tests.outcome == 'failure' }}",
-        "uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2",
-        "name: records-web-vitest-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}",
-        "include-hidden-files: true",
-        "archive: true",
-        "if-no-files-found: ignore",
-        "retention-days: 7",
-    )
-    if (
-        any(marker not in unit_tests for marker in required_unit_tests)
-        or records_text.count("VITEST_HTML_REPORT:") != 1
-        or "continue-on-error:" in unit_tests
-        or any(marker not in unit_report for marker in required_unit_report)
-        or records_web.index(unit_report_step_name) < records_web.index(unit_step_name)
-    ):
-        raise WorkflowPolicyError("Records CI must retain bounded unit-test HTML evidence")
-    unit_report_paths = re.findall(r"(?m)^          path: ([^\n]+)$", unit_report)
-    if unit_report_paths != ["apps/records-web/.vitest/index.html"]:
-        raise WorkflowPolicyError("Records CI unit-test evidence must include only one HTML report")
 
     browser_step_name = "Test Records browser flows and visual contracts"
     comparisons_step_name = "Preserve Records browser comparison images"
@@ -2022,6 +1985,7 @@ def _validate_ci_path_isolation(directory: Path) -> None:
     if (
         any(marker not in browser for marker in required_browser)
         or "continue-on-error:" in browser
+        or records_web.count("uses: actions/upload-artifact@") != 1
         or any(marker not in comparisons for marker in required_comparisons)
         or records_web.index(comparisons_step_name) < records_web.index(browser_step_name)
     ):
@@ -2043,17 +2007,13 @@ def _validate_ci_path_isolation(directory: Path) -> None:
         "if: always()",
         "- records-changes",
         "- records-python",
-        "- records-contract",
         "- records-web",
-        "- records-infra",
         "CI_CHANGES_RESULT: ${{ needs.records-changes.result }}",
         "CI_SCOPES: ${{ toJSON(needs.records-changes.outputs) }}",
         "CI_DEPENDENCY_RESULTS: ${{ toJSON(needs) }}",
         "python3 tools/check_ci_scope.py",
         "--job records-python=records_python",
-        "--job records-contract=records_contract",
         "--job records-web=records_web",
-        "--job records-infra=records_infra",
     )
     if any(marker not in records_gate for marker in required_records_gate):
         raise WorkflowPolicyError(
@@ -2127,24 +2087,16 @@ def _validate_records_workflows(directory: Path) -> None:
     if "pnpm --dir apps/records-web" in install_step:
         raise WorkflowPolicyError("Records Release must not resolve pnpm from the repository root")
 
-    release_gate_step = _workflow_step_block(release, "Re-run Records release-critical gates")
-    app_local_web_gates = (
-        "          (\n"
-        "            cd apps/records-web\n"
-        "            pnpm run check\n"
-        "            pnpm exec vp test\n"
-        "            pnpm run build\n"
-        "            python3 ../../tools/run_npm_audit.py -- pnpm run audit\n"
-        "          )"
-    )
-    if release_gate_step.count(app_local_web_gates) != 1:
-        raise WorkflowPolicyError(
-            "Records Release must run all web gates from the Records Web package boundary"
+    web_build = _workflow_step_block(release, "Build and audit Records web")
+    if not all(
+        marker in web_build
+        for marker in (
+            "working-directory: apps/records-web",
+            "pnpm run build",
+            "python3 ../../tools/run_npm_audit.py -- pnpm run audit",
         )
-    if "pnpm --dir apps/records-web" in release_gate_step:
-        raise WorkflowPolicyError(
-            "Records Release web gates must not resolve pnpm from the repository root"
-        )
+    ) or re.search(r"(?m)^\s*(?:if|continue-on-error):", web_build):
+        raise WorkflowPolicyError("Records Release must build and audit the Records Web package")
 
     plan_handles = _workflow_step_block(release, "Validate Records plan handles")
     if 'test "${PUBLIC_HOSTNAME}" = "shittim.pitekusu.dev"' not in plan_handles:

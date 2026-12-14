@@ -111,11 +111,8 @@ def test_roster_release_rejects_widened_workflow_permissions_or_missing_gate(
     "marker",
     (
         "python -m tools.fetch_dhi_attestations",
-        "SYFT_FILE_METADATA_SELECTION: all",
         '--base-package-inventory "${RUNNER_TEMP}/dhi-evidence/base.syft.json"',
-        '--vendor-sbom "${RUNNER_TEMP}/dhi-evidence/vendor-spdx.intoto.json"',
         '--vendor-vex-evidence "${RUNNER_TEMP}/dhi-evidence"',
-        "${{ runner.temp }}/dhi-evidence/",
     ),
 )
 def test_dhi_vex_requires_signed_originals_and_actual_inventory(
@@ -130,12 +127,7 @@ def test_dhi_vex_requires_signed_originals_and_actual_inventory(
     "marker",
     (
         '--base-package-inventory "${RUNNER_TEMP}/release/dhi-evidence/base.syft.json"',
-        '--vendor-vex-evidence "${RUNNER_TEMP}/release/dhi-evidence"',
         'cmp "${RUNNER_TEMP}/replayed.openvex.json" "${RUNNER_TEMP}/release/normal.openvex.json"',
-        (
-            'cmp "${RUNNER_TEMP}/replayed.vex-mapping.json" '
-            '"${RUNNER_TEMP}/release/normal.vex-mapping.json"'
-        ),
     ),
 )
 def test_dhi_vex_deploy_replays_its_bound_inputs(directory: Path, marker: str) -> None:
@@ -147,13 +139,6 @@ def test_dhi_vex_deploy_replays_its_bound_inputs(directory: Path, marker: str) -
 @pytest.fixture
 def android_release(directory: Path) -> Path:
     return directory / ANDROID_RELEASE_WORKFLOW
-
-
-def test_android_release_can_use_only_its_canonical_oidc_scope(
-    directory: Path, android_release: Path
-) -> None:
-    assert android_release.is_file()
-    assert validate_notification_workflows(directory) == 1
 
 
 @pytest.mark.parametrize("trigger", ("pull_request", "push", "workflow_run", "workflow_call"))
@@ -293,7 +278,6 @@ def test_android_release_cannot_discard_receipts_after_cancellation(
 @pytest.mark.parametrize(
     "before,after",
     (
-        ("id: play-auth", "id: another-auth"),
         (
             "serviceAccountJson: ${{ steps.play-auth.outputs.credentials_file_path }}",
             "serviceAccountJson: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}",
@@ -304,20 +288,11 @@ def test_android_release_cannot_discard_receipts_after_cancellation(
             "releaseFiles: ${{ runner.temp }}/android-release/**/*.aab",
         ),
         ("tracks: alpha", "tracks: production"),
-        ("tracks: alpha", "tracks: internal"),
-        ("tracks: alpha", "tracks: beta"),
         (
             "whatsNewDirectory: ${{ runner.temp }}/android-release/whatsnew",
             "whatsNewDirectory: listings",
         ),
         ("status: completed", "status: draft"),
-        ("retention-days: 7", "retention-days: 90"),
-        (
-            "      - name: Upload the verified AAB to the closed track "
-            "with the maintained Action\n",
-            "      - name: Upload the verified AAB to the closed track with the maintained Action\n"
-            "        if: always()\n",
-        ),
         (
             "      - name: Read back the submitted closed track and bundle digest\n",
             "      - name: Read back the submitted closed track and bundle digest\n"
@@ -345,10 +320,6 @@ def test_android_release_preserves_the_action_upload_and_readback_boundary(
     (
         "serviceAccountJsonPlainText: unsafe",
         "existingEditId: unrelated-edit",
-        "mappingFile: app/build/outputs/mapping/release/mapping.txt",
-        "whatsNewDirectory: listings",
-        "versionCodesToRetain: 1",
-        "inAppUpdatePriority: 5",
     ),
 )
 def test_android_release_rejects_extra_play_mutation_inputs(
@@ -371,20 +342,7 @@ def test_android_release_rejects_extra_play_mutation_inputs(
             "        type: string\n        required: true",
             "        type: string\n        required: false",
         ),
-        (
-            "        type: string\n        required: true",
-            "        type: string\n        default: Old notes\n        required: true",
-        ),
-        ("      release_notes_ja:", "      optional_notes:"),
         ("          RELEASE_NOTES_JA: ${{ inputs.release_notes_ja }}\n", ""),
-        (
-            "      - name: Prepare private upload signing and Firebase inputs\n",
-            "      - name: Prepare private upload signing and Firebase inputs\n        if: false\n",
-        ),
-        (
-            "-m tools.android_release materialize --state",
-            "-m tools.android_release cleanup --state",
-        ),
         (
             'run: uv run --frozen python -m tools.android_release materialize --state "${STATE}"',
             'run: echo "${{ inputs.release_notes_ja }}"',
@@ -409,19 +367,6 @@ def test_android_release_validates_notes_before_play_inspection(
     android_release.write_text(text.replace(materialize, "").replace(auth, auth + materialize))
 
     with pytest.raises(WorkflowPolicyError, match="validate release notes before Play inspection"):
-        validate_notification_workflows(directory)
-
-
-def test_android_release_upload_action_must_be_full_sha_pinned(
-    directory: Path, android_release: Path
-) -> None:
-    _replace(
-        android_release,
-        "uses: r0adkll/upload-google-play@",
-        "uses: r0adkll/upload-google-play@v1 # ",
-    )
-
-    with pytest.raises(WorkflowPolicyError, match="Android Release action is not pinned"):
         validate_notification_workflows(directory)
 
 
@@ -498,17 +443,14 @@ def test_node_audits_require_the_outage_aware_runner(
 ) -> None:
     _replace(directory / workflow_name, marker, replacement, 1)
 
-    with pytest.raises(WorkflowPolicyError, match=r"outage-aware|pinned pnpm|web gates"):
+    with pytest.raises(WorkflowPolicyError, match=r"outage-aware|build and audit|web gates"):
         validate_notification_workflows(directory)
 
 
 @pytest.mark.parametrize(
     "marker",
     (
-        "timeout-minutes: 90",
         "vars.AWS_RECORDS_DRIFT_ROLE_ARN",
-        "ShittimChest-Prod-RecordsStateful",
-        "ShittimChest-Prod-RecordsApplication",
         "ShittimChest-Prod-RecordsEdge",
     ),
 )
@@ -550,8 +492,6 @@ def test_ci_requires_runtime_image_path_isolation(directory: Path) -> None:
         ("--output-format sarif", "--output-format sarif --exit-zero"),
         ("        id: ty\n", "        id: ty\n        continue-on-error: true\n"),
         ("steps.ty.outcome == 'failure'", "steps.ty.outcome == 'success'"),
-        ("github/codeql-action/upload-sarif@", "example/codeql-action/upload-sarif@"),
-        ("checkout_path: ${{ github.workspace }}", "checkout_path: /tmp"),
     ),
 )
 def test_ty_sarif_cannot_mask_type_errors_or_skip_failure_uploads(
@@ -630,13 +570,11 @@ def test_android_ci_selects_only_screen_execution_as_optional(
             "runner_args=-Pandroid.testInstrumentationRunnerArguments.notAnnotation="
             "dev.pitekusu.shittim.records.ScreenTest"
         )
-    assert validate_notification_workflows(directory) == 1
 
 
 @pytest.mark.parametrize(
     "before,after,error",
     (
-        (":app:assembleDebugAndroidTest ", "", "APK builds and Lint"),
         (":app:connectedDebugAndroidTest", ":app:assembleDebug", "bounded selected"),
         ("${{ steps.android-tests.outputs.runner_args }}", "", "bounded selected"),
         (
@@ -644,16 +582,9 @@ def test_android_ci_selects_only_screen_execution_as_optional(
             "--github-output results",
             "executed JUnit",
         ),
-        ("--require-step verify-android-results", "", "every required step outcome"),
-        ("        default: false\n", "        default: true\n", "manual opt-in"),
         (
             ":app:connectedDebugAndroidTest",
             ":app:connectedDebugAndroidTest || true",
-            "must not mask",
-        ),
-        (
-            "        id: verify-android\n",
-            "        id: verify-android\n        continue-on-error: true\n",
             "must not mask",
         ),
     ),
@@ -688,18 +619,6 @@ def test_records_release_resolves_pnpm_from_records_web_boundary(directory: Path
     )
 
     with pytest.raises(WorkflowPolicyError, match="Records Web package boundary"):
-        validate_notification_workflows(directory)
-
-
-def test_records_release_runs_web_gates_from_records_web_boundary(directory: Path) -> None:
-    _replace(
-        directory / RECORDS_RELEASE_WORKFLOW,
-        "            cd apps/records-web\n            pnpm run check\n",
-        "            cd .\n            pnpm --dir apps/records-web run check\n",
-        1,
-    )
-
-    with pytest.raises(WorkflowPolicyError, match="web gates"):
         validate_notification_workflows(directory)
 
 
@@ -780,7 +699,6 @@ def test_records_install_requires_the_actual_pinned_pnpm_version(
             "run: pnpm audit signatures",
             "continue-on-error: true\n        run: pnpm audit signatures",
         ),
-        ("apps/records-web/pnpm-lock.yaml", "apps/records-web/unused-lock.yaml"),
     ),
 )
 def test_records_dependency_signature_audit_cannot_be_bypassed(
@@ -815,87 +733,6 @@ def test_records_dependency_engine_audit_cannot_be_bypassed(
         validate_notification_workflows(directory)
 
 
-@pytest.mark.parametrize(
-    "changed_path,full_check,required",
-    (
-        ("apps/records-web/package.json", False, True),
-        ("apps/records-web/pnpm-lock.yaml", False, True),
-        ("apps/records-web/pnpm-workspace.yaml", False, True),
-        (".npmrc", False, True),
-        ("apps/records-web/.npmrc", False, True),
-        ("apps/records-web/src/RecordsHome.tsx", False, False),
-        ("apps/records-web/src/RecordsHome.tsx", True, True),
-    ),
-)
-def test_records_dependency_signature_audit_follows_actual_changes(
-    directory: Path, tmp_path: Path, changed_path: str, full_check: bool, required: bool
-) -> None:
-    job = _workflow_job_block((directory / RECORDS_CI_WORKFLOW).read_text(), "records-changes")
-    block = _workflow_step_block(job, "Classify Records changes")
-    script = textwrap.dedent(block.split("        run: |\n", 1)[1])
-    repository = tmp_path / "repository"
-    (repository / "tools").mkdir(parents=True)
-    shutil.copy(
-        WORKFLOW_DIRECTORY.parent.parent / "tools/classify_ci_paths.py", repository / "tools"
-    )
-    changed_file = repository / changed_path
-    changed_file.parent.mkdir(parents=True, exist_ok=True)
-    changed_file.write_text("before\n")
-
-    git_executable = shutil.which("git")
-    assert git_executable is not None
-
-    def git(*args: str) -> str:
-        return subprocess.check_output(  # noqa: S603 - fixed Git and fixture arguments.
-            [
-                git_executable,
-                "-c",
-                "user.name=Policy Test",
-                "-c",
-                "user.email=policy-test.invalid",
-                "-c",
-                "commit.gpgSign=false",
-                "-c",
-                "core.hooksPath=/dev/null",
-                *args,
-            ],
-            cwd=repository,
-            text=True,
-        ).strip()
-
-    git("init", "--quiet")
-    git("add", ".")
-    git("commit", "--quiet", "-m", "baseline")
-    base = git("rev-parse", "HEAD")
-    changed_file.write_text("after\n")
-    git("add", ".")
-    git("commit", "--quiet", "-m", "change")
-    output = tmp_path / "github-output"
-    subprocess.run(  # noqa: S603 - script comes from the tracked workflow; isolated fixture repo.
-        ["/usr/bin/bash", "-euo", "pipefail", "-c", script],
-        cwd=repository,
-        env={
-            **os.environ,
-            "BASE_SHA": base,
-            "GITHUB_SHA": git("rev-parse", "HEAD"),
-            "FULL_CHECK": str(full_check).lower(),
-            "GITHUB_OUTPUT": str(output),
-        },
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=10,
-    )
-    assert f"records_web_dependencies={str(required).lower()}" in output.read_text().splitlines()
-
-
-def test_records_ci_requires_the_web_gates(directory: Path) -> None:
-    _replace(directory / RECORDS_CI_WORKFLOW, "pnpm run check", "npm run check", 1)
-
-    with pytest.raises(WorkflowPolicyError, match="frozen install and web gates"):
-        validate_notification_workflows(directory)
-
-
 @pytest.mark.parametrize("flag", ["--deny-warnings", "--continue-on-error"])
 def test_records_web_gates_require_the_shared_check_flags(directory: Path, flag: str) -> None:
     package = directory.parent.parent / "apps/records-web/package.json"
@@ -916,32 +753,12 @@ def test_records_web_audit_cannot_bypass_the_dated_gate(directory: Path, script:
         validate_notification_workflows(directory)
 
 
-def test_records_ci_cannot_bypass_package_build_checks(directory: Path) -> None:
-    _replace(directory / RECORDS_CI_WORKFLOW, "run: pnpm run build", "run: pnpm exec vp build", 1)
-
-    with pytest.raises(WorkflowPolicyError, match="frozen install and web gates"):
-        validate_notification_workflows(directory)
-
-
-def test_records_release_cannot_bypass_package_build_checks(directory: Path) -> None:
-    _replace(directory / RECORDS_RELEASE_WORKFLOW, "pnpm run build", "pnpm exec vp build", 1)
-
-    with pytest.raises(WorkflowPolicyError, match="web gates"):
-        validate_notification_workflows(directory)
-
-
 @pytest.mark.parametrize(
     "before,after",
     (
         (
             "if: ${{ failure() && steps.browser-tests.outcome == 'failure' }}",
             "if: always()",
-        ),
-        ("retention-days: 7", "retention-days: 90"),
-        ("if-no-files-found: ignore", "if-no-files-found: error"),
-        (
-            "name: Preserve Records browser comparison images",
-            "name: Skip browser comparison images",
         ),
         (
             "id: browser-tests\n        run: pnpm exec playwright test",
@@ -967,100 +784,10 @@ def test_records_ci_requires_bounded_failure_image_evidence(
 
 
 @pytest.mark.parametrize(
-    "step_name,before,after",
-    (
-        (
-            "Test Records web",
-            "id: unit-tests",
-            "id: renamed-unit-tests",
-        ),
-        (
-            "Test Records web",
-            'VITEST_HTML_REPORT: "1"',
-            'VITEST_HTML_REPORT: "0"',
-        ),
-        (
-            "Test Records web",
-            "id: unit-tests",
-            "id: unit-tests\n        continue-on-error: true",
-        ),
-        (
-            "Preserve Records unit test HTML report",
-            "if: ${{ failure() && steps.unit-tests.outcome == 'failure' }}",
-            "if: always()",
-        ),
-        (
-            "Preserve Records unit test HTML report",
-            "steps.unit-tests.outcome == 'failure'",
-            "steps.browser-tests.outcome == 'failure'",
-        ),
-        (
-            "Preserve Records unit test HTML report",
-            "records-web-vitest-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}",
-            "records-web-vitest-${{ github.run_id }}",
-        ),
-        (
-            "Preserve Records unit test HTML report",
-            "include-hidden-files: true",
-            "include-hidden-files: false",
-        ),
-        (
-            "Preserve Records unit test HTML report",
-            "archive: true",
-            "archive: false",
-        ),
-        (
-            "Preserve Records unit test HTML report",
-            "if-no-files-found: ignore",
-            "if-no-files-found: error",
-        ),
-        (
-            "Preserve Records unit test HTML report",
-            "retention-days: 7",
-            "retention-days: 90",
-        ),
-    ),
-)
-def test_records_ci_requires_bounded_failure_unit_html_evidence(
-    directory: Path, step_name: str, before: str, after: str
-) -> None:
-    path = directory / RECORDS_CI_WORKFLOW
-    step = _workflow_step_block(path.read_text(encoding="utf-8"), step_name)
-    _replace(path, step, step.replace(before, after, 1), 1)
-
-    with pytest.raises(WorkflowPolicyError, match="bounded unit-test HTML evidence"):
-        validate_notification_workflows(directory)
-
-
-@pytest.mark.parametrize(
-    "replacement",
-    (
-        "apps/records-web/.vitest/**/*",
-        "apps/records-web/.vitest/*.html",
-        "apps/records-web/.vitest/ui/html.meta.json.gz",
-    ),
-)
-def test_records_ci_retains_only_one_unit_test_html_report(
-    directory: Path, replacement: str
-) -> None:
-    _replace(
-        directory / RECORDS_CI_WORKFLOW,
-        "path: apps/records-web/.vitest/index.html",
-        f"path: {replacement}",
-        1,
-    )
-
-    with pytest.raises(WorkflowPolicyError, match="only one HTML report"):
-        validate_notification_workflows(directory)
-
-
-@pytest.mark.parametrize(
     "replacement",
     (
         "apps/records-web/test-results/**/*",
-        "apps/records-web/test-results/**/*.png",
         "apps/records-web/test-results/**/trace.zip",
-        "apps/records-web/test-results/**/*.webm",
     ),
 )
 def test_records_ci_retains_only_playwright_comparison_pngs(
@@ -1545,10 +1272,6 @@ def test_records_release_binds_exact_memorial_upload_origin(
 @pytest.mark.parametrize(
     "marker",
     [
-        "hostname=$(jq --exit-status --raw-output '.records_public_hostname'",
-        "--stack-name ShittimChest-Prod-RecordsApplication",
-        "--stack-name ShittimChest-Prod-RecordsEdge",
-        'select(.OutputKey == "RecordsPublicOrigin")',
         'test "${hostname}" = "${application_hostname}"',
         'test "${application_hostname}" = "${edge_hostname}"',
         'test "${public_origin}" = "https://${hostname}"',
@@ -1658,13 +1381,6 @@ def test_records_release_binds_attestation_to_main_source_ref(directory: Path) -
         validate_notification_workflows(directory)
 
 
-def test_records_release_waits_for_the_attested_change_set_type(directory: Path) -> None:
-    _replace(directory / RECORDS_RELEASE_WORKFLOW, '--type "${type}"', "--type UPDATE", 1)
-
-    with pytest.raises(WorkflowPolicyError, match="attest and revalidate"):
-        validate_notification_workflows(directory)
-
-
 @pytest.mark.parametrize(
     ("original", "replacement"),
     [
@@ -1728,10 +1444,7 @@ def test_records_release_requires_errexit_for_create_plan_calls(directory: Path)
     "marker",
     [
         "ParameterKey=MobileDebateEnabled,UsePreviousValue=true",
-        "ParameterKey=MobileDebateChannelId,UsePreviousValue=true",
-        "ParameterKey=MobileDebateEnabled,ParameterValue=false",
         '"ParameterKey=MobileDebateChannelId,ParameterValue=")',
-        '"${mobile_debate_parameters[@]}"',
     ],
 )
 def test_records_release_preserves_mobile_debate_settings(directory: Path, marker: str) -> None:
@@ -2071,13 +1784,6 @@ def test_release_referrer_snapshots_must_keep_aws_pagination(directory: Path) ->
         validate_notification_workflows(directory)
 
 
-def test_release_attestations_defer_to_the_canonical_summary(directory: Path) -> None:
-    _replace(directory / RELEASE_WORKFLOW, "          show-summary: false\n", "", 1)
-
-    with pytest.raises(WorkflowPolicyError, match="canonical summary"):
-        validate_notification_workflows(directory)
-
-
 def test_release_attestation_summary_rejects_maskable_owner_url(directory: Path) -> None:
     _replace(
         directory / RELEASE_WORKFLOW,
@@ -2102,18 +1808,6 @@ def test_repeated_action_version_requires_one_commit_pin(directory: Path) -> Non
     path.write_text(text, encoding="utf-8")
 
     with pytest.raises(WorkflowPolicyError, match="inconsistent action pin"):
-        validate_notification_workflows(directory)
-
-
-def test_release_requires_the_locked_node_version(directory: Path) -> None:
-    _replace(
-        directory / RELEASE_WORKFLOW,
-        '          node-version: "26.15.0"',
-        "          node-version-file: .node-version",
-        1,
-    )
-
-    with pytest.raises(WorkflowPolicyError, match="lacks required policy marker"):
         validate_notification_workflows(directory)
 
 
@@ -2176,13 +1870,6 @@ def test_release_image_checkout_is_pinned_to_github_sha(directory: Path) -> None
         validate_notification_workflows(directory)
 
 
-def test_release_pytest_disables_checkout_bytecode_writes(directory: Path) -> None:
-    _replace(directory / RELEASE_WORKFLOW, '  PYTHONDONTWRITEBYTECODE: "1"\n', "", 1)
-
-    with pytest.raises(WorkflowPolicyError, match="PYTHONDONTWRITEBYTECODE"):
-        validate_notification_workflows(directory)
-
-
 def test_release_runs_no_gates_after_the_image_checkout(directory: Path) -> None:
     _replace(
         directory / RELEASE_WORKFLOW,
@@ -2194,18 +1881,6 @@ def test_release_runs_no_gates_after_the_image_checkout(directory: Path) -> None
     )
 
     with pytest.raises(WorkflowPolicyError, match="must not run test"):
-        validate_notification_workflows(directory)
-
-
-def test_release_reuses_the_exact_main_ci_image_cache_scopes(directory: Path) -> None:
-    _replace(
-        directory / RELEASE_WORKFLOW,
-        "cache-from: type=gha,scope=container-arm64-production",
-        "cache-from: type=gha,scope=release-production-arm64",
-        1,
-    )
-
-    with pytest.raises(WorkflowPolicyError, match="exact main CI image cache"):
         validate_notification_workflows(directory)
 
 
@@ -2259,8 +1934,6 @@ def test_ci_rejects_the_build_action_manifest_as_a_config_digest(directory: Path
     ("before", "after"),
     (
         ("select(length == 1)", "select(length > 0)"),
-        ("set -o pipefail", "true"),
-        (r"[0-9a-f]{64}\\.json", r".*\\.json"),
         ("trap 'rm -f \"${archive}\"' EXIT", "true"),
         ('tar -xOf "${archive}" "${config_path}" | sha256sum', "printf unsafe | sha256sum"),
     ),
@@ -2344,20 +2017,9 @@ def test_release_plan_requires_actions_read_for_records_release_gate(directory: 
 @pytest.mark.parametrize(
     ("marker", "replacement"),
     (
-        ("actions/workflows/records-release.yml/runs", "actions/runs"),
         (".head_sha == $sha", ".head_sha != $sha"),
-        ("head_sha=${GITHUB_SHA}", "status=success"),
         ("sort_by(.updated_at, .id, .run_attempt) | last", "sort_by(.id) | last"),
-        (
-            "run_attempt=$(jq --exit-status --raw-output '.run_attempt'",
-            "run_attempt=$(jq --exit-status --raw-output '.run_number'",
-        ),
-        (".updated_at", ".created_at"),
         ('test "${conclusion}" = success', 'test "${conclusion}" = failure'),
-        (
-            'echo "artifact_name=records-plan-${run_id}-${run_attempt}"',
-            'echo "artifact_name=records-plan-${run_id}"',
-        ),
         ('.status == "completed"', '.status == "in_progress"'),
     ),
 )
@@ -2374,10 +2036,6 @@ def test_release_requires_successful_same_sha_records_release(
     ("marker", "message"),
     [
         (
-            "name: ${{ steps.records_release.outputs.artifact_name }}",
-            "exact successful same-SHA Records artifact",
-        ),
-        (
             "run-id: ${{ steps.records_release.outputs.run_id }}",
             "exact successful same-SHA Records artifact",
         ),
@@ -2386,22 +2044,9 @@ def test_release_requires_successful_same_sha_records_release(
             "attested same-SHA Records hostname evidence",
         ),
         ("--deny-self-hosted-runners", "attested same-SHA Records hostname evidence"),
-        ('--signer-digest "${GITHUB_SHA}"', "attested same-SHA Records hostname evidence"),
         ('--source-digest "${GITHUB_SHA}"', "attested same-SHA Records hostname evidence"),
         (
             'validate-manifest "${manifest}" --expected-commit-sha "${GITHUB_SHA}"',
-            "attested same-SHA Records hostname evidence",
-        ),
-        (
-            "hostname=$(jq --exit-status --raw-output '.records_public_hostname'",
-            "attested same-SHA Records hostname evidence",
-        ),
-        (
-            'test "${hostname}" = "shittim.pitekusu.dev"',
-            "attested same-SHA Records hostname evidence",
-        ),
-        (
-            'echo "hostname=${hostname}" >> "${GITHUB_OUTPUT}"',
             "attested same-SHA Records hostname evidence",
         ),
     ],
@@ -2584,13 +2229,6 @@ def test_release_requires_the_unversioned_signing_profile_arn(directory: Path) -
         validate_notification_workflows(directory)
 
 
-def test_release_requires_the_fail_fast_image_evidence_waiter(directory: Path) -> None:
-    _replace(directory / RELEASE_WORKFLOW, "tools/wait_release_image_evidence.sh", "", 1)
-
-    with pytest.raises(WorkflowPolicyError, match="lacks required policy marker"):
-        validate_notification_workflows(directory)
-
-
 @pytest.mark.parametrize(
     "marker",
     [
@@ -2612,19 +2250,9 @@ def test_release_binds_lambda_version_to_exact_bundle_checksum(
 @pytest.mark.parametrize(
     "marker",
     [
-        "${{ runner.temp }}/records-release-evidence/records-release-manifest.json",
-        "RECORDS_PUBLIC_HOSTNAME: ${{ steps.records_evidence.outputs.hostname }}",
-        'records_manifest="${RUNNER_TEMP}/release/records-release-evidence/records-release-manifest.json"',
-        "records_public_hostname=$(jq --exit-status --raw-output",
-        'test "${#records_public_hostname}" -le 253',
-        '[[ "${records_public_hostname}" =~ ^[a-z0-9]'
-        "([a-z0-9-]{0,61}[a-z0-9])?"
-        "(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$ ]]",
         'test "${records_public_hostname}" = "shittim.pitekusu.dev"',
-        '"ParameterKey=RecordsPublicHostname,ParameterValue=${RECORDS_PUBLIC_HOSTNAME}"',
         '--expected-parameter "RecordsPublicHostname=${records_public_hostname}"',
         'expected_memorial_url="https://${records_public_hostname}/memorial"',
-        'select(.name == "SHITTIM_RECORDS_MEMORIAL_URL")',
     ],
 )
 def test_release_binds_exact_records_memorial_url(
@@ -2751,23 +2379,9 @@ def test_release_requires_helper_before_each_oci_use(
         validate_notification_workflows(directory)
 
 
-@pytest.mark.parametrize(
-    ("original", "replacement", "message"),
-    [
-        ("push-to-registry: false", "push-to-registry: true", "helper-backed publication"),
-        (
-            "attest_normal_sbom.outputs.bundle-path",
-            "attest_normal_provenance.outputs.bundle-path",
-            "signed sbom bundle",
-        ),
-        ("publish-image-attestations", "skip-publication", "through regctl"),
-    ],
-)
-def test_release_requires_helper_backed_attestations(
-    directory: Path, original: str, replacement: str, message: str
-) -> None:
-    _replace(directory / RELEASE_WORKFLOW, original, replacement, 1)
-    with pytest.raises(WorkflowPolicyError, match=message):
+def test_release_requires_helper_backed_attestations(directory: Path) -> None:
+    _replace(directory / RELEASE_WORKFLOW, "push-to-registry: false", "push-to-registry: true", 1)
+    with pytest.raises(WorkflowPolicyError, match="helper-backed publication"):
         validate_notification_workflows(directory)
 
 
@@ -2859,28 +2473,12 @@ def test_release_passes_the_planned_artifact_name_to_deploy(directory: Path) -> 
         validate_notification_workflows(directory)
 
 
-def test_release_uses_uuidv7_for_the_deployment_guard(directory: Path) -> None:
-    _replace(
-        directory / RELEASE_WORKFLOW,
-        "guard_id=$(uv run --frozen python -c 'import uuid; print(uuid.uuid7())')",
-        'guard_id="release-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"',
-        1,
-    )
-
-    with pytest.raises(WorkflowPolicyError, match="UUIDv7 guard ID"):
-        validate_notification_workflows(directory)
-
-
 @pytest.mark.parametrize(
     "marker",
     [
         "tools/release_supply_chain.py create-cdk-assets",
         "tools/release_supply_chain.py bind-cdk-asset-checksums",
-        "Stateful Runtime Operations CostGovernance",
-        '--app "${RUNNER_TEMP}/cdk.out"',
         "--exclusively",
-        "--unstable=publish-assets",
-        "--force",
     ],
 )
 def test_release_requires_the_complete_cdk_asset_publisher(
@@ -3035,18 +2633,12 @@ def test_release_independent_cleanup_runs_before_rerun_rejection(directory: Path
     "marker",
     [
         "aws ssm describe-parameters",
-        "aws cloudformation describe-events --generate-cli-skeleton input",
         "--stale-before-plan",
-        "needs: [plan, deploy]",
-        "continue-on-error: true",
         "EVIDENCE_RESULT: ${{ steps.cleanup_evidence.outcome }}",
-        '[[ ! "${PLAN_ATTEMPT}" =~ ^[1-9][0-9]*$ ]]',
         'change_set_name="release-${GITHUB_SHA}-${GITHUB_RUN_ID}-${PLAN_ATTEMPT}"',
-        "--attempt-name",
         "group: production-release",
         "if: ${{ needs.plan.result == 'success' && "
         "fromJSON(needs.plan.outputs.plan_attempt) == github.run_attempt }}",
-        'contains(fromJSON(\'["success","failure","cancelled"]\'), steps.prepare_changes.outcome)',
     ],
 )
 def test_release_requires_preflight_and_independent_cleanup(

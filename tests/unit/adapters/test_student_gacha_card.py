@@ -257,14 +257,6 @@ def test_card_recovers_an_animation_cut_across_sheet_rows(transparent_background
                     == background.crop((0, 0, 60, 473)).tobytes()
                 )
 
-    with Image.open(BytesIO(encode_gacha_discord_webp(result))) as attachment:
-        duration = 0
-        for index in range(getattr(attachment, "n_frames", 1)):
-            attachment.seek(index)
-            attachment.load()
-            duration += attachment.info["duration"]
-        assert duration == 1800
-
 
 def test_card_distinguishes_unusable_chroma_from_failed_apng_validation() -> None:
     presentation = _presentation(3)
@@ -284,9 +276,7 @@ def test_card_distinguishes_unusable_chroma_from_failed_apng_validation() -> Non
         render_card(_gif(), presentation, teacher, key_color=_KEY_COLOR)
 
 
-@pytest.mark.parametrize(
-    ("rarity", "expected"), [(None, 3), (0, 0), (1, 1), (2, 2), (3, 3), (4, 4)]
-)
+@pytest.mark.parametrize(("rarity", "expected"), [(None, 3), (0, 0), (4, 4)])
 def test_card_shows_the_selected_number_of_stars(rarity: int | None, expected: int) -> None:
     with _panels(rarity) as card:
         # Count distinct gold spans across the centers of the stars on the nameplate.

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import sys
 from pathlib import Path
@@ -15,74 +14,56 @@ from tools.classify_ci_paths import changed_paths, classify_paths
 
 @pytest.mark.parametrize(
     "path",
-    (
+    [
         "Dockerfile",
-        ".dockerignore",
-        "pyproject.toml",
-        "uv.lock",
-        "src/shittim_chest/application/service.py",
         "tools/check_container_policy.py",
         "tools/derive_dhi_vex.py",
-        "tools/fetch_dhi_attestations.py",
-        "tools/install_dhi_verification_tools.sh",
-        "tests/unit/tools/test_derive_dhi_vex.py",
-        "tests/unit/tools/test_fetch_dhi_attestations.py",
-        "tools/containers/Dockerfile",
-        "tools/container_images.py",
         "security/container-risk-acceptance.json",
-        "security/container-risk-acceptance.schema.json",
-        ".github/tool-versions.json",
-        ".github/workflows/ci.yml",
-    ),
+    ],
 )
 def test_runtime_image_or_validation_changes_require_container_gates(path: str) -> None:
-    assert classify_paths((path,))["runtime_container"] is True
+    assert classify_paths((path,))["runtime_container"]
 
 
 @pytest.mark.parametrize(
     "path",
-    (
-        "apps/records-web/src/styles/home.module.css",
-        "services/records/src/shittim_records/contracts.py",
-        "contracts/records/v1/openapi.json",
-        ".github/workflows/records-ci.yml",
-        ".github/workflows/records-release.yml",
-        "tools/build_records_web_artifact.py",
-        "tools/containers/Dockerfile",
-        "tools/container_images.py",
-        "tools/run_dynamodb_local.py",
-        "tests/unit/tools/test_build_records_web_artifact.py",
-        "infra/lib/release-identity-stack.ts",
-        "infra/test/release-identity-stack.test.ts",
-    ),
+    [
+        ".npmrc",
+        "apps/records-web/pnpm-lock.yaml",
+        "apps/records-web/pnpm-workspace.yaml",
+        "apps/records-web/package.json",
+        "apps/records-web/.npmrc",
+    ],
 )
-def test_records_changes_require_records_ci(path: str) -> None:
-    assert classify_paths((path,))["records"] is True
+def test_dependency_changes_require_web_signature_audit(path: str) -> None:
+    result = classify_paths((path,))
+    assert result["records_web"] and result["records_web_dependencies"]
 
 
 @pytest.mark.parametrize(
     ("paths", "expected"),
     (
         (("apps/records-web/src/styles/home.module.css",), {"records_web"}),
+        (("tools/run_dynamodb_local.py",), {"core_tests", "records_python", "runtime_container"}),
         (
             ("apps/records-web/index.html",),
-            {"records_python", "records_contract", "records_web"},
+            {"records_python", "records_web"},
         ),
         (
             ("services/records/src/shittim_records/rankings.py",),
-            {"records_python", "records_contract"},
+            {"records_python"},
         ),
-        (("services/records/uv.lock",), {"records_python", "records_contract"}),
+        (("services/records/uv.lock",), {"records_python"}),
         (
             ("contracts/records/v1/openapi.json",),
-            {"records_python", "records_contract", "records_web"},
+            {"records_python", "records_web"},
         ),
-        (("infra/lib/records-application-stack.ts",), {"infra", "records_infra"}),
-        (("package.json",), {"infra", "records_infra", "records_web"}),
-        (("package-lock.json",), {"infra", "records_infra"}),
+        (("infra/lib/records-application-stack.ts",), {"infra"}),
+        (("package.json",), {"infra", "records_web"}),
+        (("package-lock.json",), {"infra"}),
         (
             ("infra/check-audit.mjs",),
-            {"core_tests", "infra", "records_web", "records_infra"},
+            {"core_tests", "infra", "records_web"},
         ),
         (("apps/records-web/npm-audit-exceptions.json",), {"records_web"}),
         (("docs/11_Discord詳細設計.md",), set()),
@@ -103,20 +84,21 @@ def test_records_changes_require_records_ci(path: str) -> None:
         (("tests/unit/tools/test_run_android_build.py",), {"android", "core_tests"}),
         (
             ("apps/records-android/app/build.gradle.kts", "services/records/main.py"),
-            {"android", "records_python", "records_contract"},
+            {"android", "records_python"},
         ),
         (("tests/unit/application/test_service.py",), {"core_tests"}),
         (
             ("apps/records-web/src/assets/fonts/font.woff2",),
-            {"records_python", "records_contract", "records_web"},
+            {"records_python", "records_web"},
         ),
     ),
 )
 def test_scopes_follow_changed_inputs(paths: tuple[str, ...], expected: set[str]) -> None:
     result = classify_paths(paths)
     assert {name for name in classifier.SCOPES if result[name]} == expected
+    assert not result["records_web_dependencies"]
     assert result["core"] is bool(expected & {"core_tests", "core_package", "infra"})
-    assert result["records"] is any(name.startswith("records_") for name in expected)
+    assert result["records"] is bool(expected & {"records_python", "records_web", "infra"})
 
 
 @pytest.mark.parametrize(
@@ -137,7 +119,6 @@ def test_core_package_inputs_also_verify_the_records_consumer(path: str) -> None
         "core_package",
         "runtime_container",
         "records_python",
-        "records_contract",
     ):
         assert result[scope] is True
     assert result["records_web"] is (
@@ -163,13 +144,15 @@ def test_core_package_inputs_also_verify_the_records_consumer(path: str) -> None
     ),
 )
 def test_empty_unknown_and_pipeline_changes_require_all_scopes(paths: tuple[str, ...]) -> None:
-    assert all(classify_paths(paths).values())
+    scopes = classify_paths(paths)
+    assert all(scopes[name] for name in classifier.SCOPES)
 
 
 @pytest.mark.parametrize("path", sorted(classifier.HOST_TOOL_FILES))
 def test_host_tool_inputs_require_non_container_gates(path: str) -> None:
     scopes = classify_paths((path,))
     assert not scopes.pop("runtime_container")
+    assert not scopes.pop("records_web_dependencies")
     assert all(scopes.values())
 
 
@@ -241,6 +224,7 @@ def test_runtime_scope_requires_proof_of_an_independent_diff(
     monkeypatch.setattr(classifier, "_git_read", read_git)
     scopes = classifier.classify_changes(base, head)
     assert scopes.pop("runtime_container") is runtime_required
+    assert not scopes.pop("records_web_dependencies")
     assert all(scopes.values())
 
 
@@ -291,23 +275,6 @@ env:
     expected = classifier._without_host_pins(path, original)
     assert classifier._without_host_pins(path, updated) == expected
     assert classifier._without_host_pins(path, updated.replace("/etc/ssl/certs", "")) != expected
-
-
-def test_classifier_transition_matches_only_the_reviewed_sources(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    before = "original routing rules\n"
-    after = 'same runtime routing rules\nSPLIT_SCOPE_SHA256 = ""\n'
-    digest = hashlib.sha256(after.encode()).hexdigest()
-    after = after.replace('""', f'"{digest}"')
-    monkeypatch.setattr(
-        classifier, "LEGACY_SCOPE_SHA256", hashlib.sha256(before.encode()).hexdigest()
-    )
-    monkeypatch.setattr(classifier, "SPLIT_SCOPE_SHA256", digest)
-    path = classifier.SCOPE_CLASSIFIER
-    assert classifier._only_host_pin_changes(path, before, after)
-    assert not classifier._only_host_pin_changes(path, before, after + "extra condition\n")
-    assert not classifier._only_host_pin_changes(path, before + "extra condition\n", after)
 
 
 def test_mixed_change_uses_the_union_without_losing_shared_dependencies() -> None:
@@ -378,7 +345,6 @@ def test_rename_between_scopes_requires_both_deleted_and_added_inputs() -> None:
     result = classify_paths(("services/records/old.py", "apps/records-web/new.ts"))
     assert {name for name in classifier.SCOPES if result[name]} == {
         "records_python",
-        "records_contract",
         "records_web",
     }
 

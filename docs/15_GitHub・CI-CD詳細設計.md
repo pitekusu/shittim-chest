@@ -67,12 +67,13 @@ Core配信を行う場合は、変更内容にかかわらず同じSHAのRecords
 | 未知・空差分・分類基盤・手動全検証 | 全対象 |
 
 既存の`core`・`records`・`runtime_container`・`android`出力名は維持し、
-`core_tests`・`core_package`・`infra`とRecordsの4領域を個別出力する。
+`core_tests`・`core_package`・`infra`・`records_python`・`records_web`を個別出力する。
+Webの依存署名監査も同じ差分から判定し、依存定義・ロック・設定の変更時と手動全検証時に実行する。
 分類失敗や出力欠落は対象外にせず不合格とする。改名は旧名と新名の両方、削除は削除前のパスを分類する。
 複数の役割を持つワークフローの差分は、マージベースと試験対象から既知のホスト固定値だけを正規化して比較する。
 `ci.yml`の共有環境、`security`のソースSBOM、`container-arm64`、`grype`、およびCore Releaseのコンテナ処理に差分がある場合は、コンテナ検証を実行する。
 ツール台帳では監視用Pythonの参照先だけを同様に比較し、スキャナーの配布物やSHA-256の変更はコンテナ検証を実行する。
-初回の分類移行は旧・新の実装をハッシュで特定する。以降の分類実装の変更はコンテナ検証も実行する。
+分類実装の変更はコンテナを含む全対象を検証する。
 コンテナ対象外の差分でも、共通の依存監査、CodeQLと必須ステータス判定を実行する。
 
 ## 2. 継続的インテグレーション
@@ -92,7 +93,7 @@ GitHub-hosted runnerはUbuntu 26.04に固定する。x64は`ubuntu-26.04`、
 | tests | Pythonの単体・性質・永続化試験、DynamoDB Local |
 | security | シークレット検査、依存監査、ソースSBOM |
 | package | 再現可能なwheel/sdist |
-| cdk | TypeScript、Vitest、cdk-nag、テンプレート生成、npm audit |
+| cdk | TypeScript、Vitest、cdk-nag、CoreとRecordsのテンプレート生成、npm audit |
 | container-arm64 | 本番イメージ、実行方針、SBOM、設定ダイジェスト |
 | grype | 生スキャン、VEX適用、修正可能/残存リスクの判定 |
 | docs-public-safety | 文書構造、参照、公開情報、ライセンス境界 |
@@ -116,11 +117,10 @@ tyの終了コードは維持し、型エラー時も結果を送信する。`co
 
 ### Pythonの試験実行
 
-Coreの`tests`とCore Releaseの配信前再検証は、開発依存の[pytest-xdist](https://pytest-xdist.readthedocs.io/en/stable/distribution.html)を使う。
+Coreの`tests`は、開発依存の[pytest-xdist](https://pytest-xdist.readthedocs.io/en/stable/distribution.html)を使う。
 3つのworkerが`worksteal`で残りの試験を分け合い、worker異常終了時は再起動しない。
 CIではCoreとRecordsが各ジョブで`tools/run_dynamodb_local.py`を使い、DynamoDB APIの応答を確認してから全試験を実行する。
 Recordsでは添付画像を含む複数のモジュールがDBを使うため、ファイルを限定しない。botocoreのTLS試験はRecordsの環境で別途実行する。
-配信前の再検証では同じSHAのCIで成功したDynamoDB Local試験を繰り返さない。
 
 Coreの非同期試験は`pytest-asyncio`を使い、fixtureに合わせて`asyncio_default_fixture_loop_scope = "function"`を明示する。
 CoreとRecordsは未使用のAnyIO pytest pluginを`-p no:anyio`で自動登録対象から外す。実行時のAnyIOは維持する。
@@ -151,11 +151,9 @@ uv run --project services/records --frozen python -m services.records.tools.prof
 | ジョブ | 確かめるもの |
 |---|---|
 | records-changes | Recordsの変更範囲 |
-| records-python | 固定依存、監査、整形・型・単体・DynamoDB Local |
-| records-contract | OpenAPI、JSON Schema等の生成物一致 |
+| records-python | 固定依存、監査、整形・型・単体・DynamoDB Local、OpenAPI・JSON Schema等の生成物一致 |
 | records-web | 整形・型・単体試験・ビルド・Playwright・依存監査。ブラウザーのセットアップを含め上限15分 |
-| records-infra | Records固有スタックのテンプレート生成 |
-| records-gate | 必須チェックとしてRecords全体の結果を集約 |
+| records-gate | 変更範囲の判定とPython・Webの結果を集約 |
 
 「システム構成」がWebの外から読むCoreのPythonロック、CDKの依存定義、コンテナポリシーとモデル設定の変更もRecords WebのCI対象とする。
 Records WebのビルドはCI・Records Releaseとも、Webプロジェクト内で`pnpm run build`を実行する。
@@ -165,8 +163,7 @@ Records CIは[Chromium Headless Shell](https://playwright.dev/docs/browsers#chro
 CIではtraceの収録を無効にする。Playwrightが失敗した場合だけ、`test-results`内の`*-actual.png`・`*-expected.png`・`*-diff.png`を固定したupload-artifact Actionで7日保持する。
 trace・動画・HTML report・他の添付画像はアップロードしない。比較画像がない失敗では保存を省くが、元のブラウザー試験の失敗は成功に置き換えない。
 
-ルートのロックファイル監査、TypeScript、Recordsを含む全インフラのVitestは同じSHAの`cdk`へ集約する。
-`records-infra`では共通検証を繰り返さない。
+共通の必須ジョブ`cdk`は依存を一度インストールし、明示的な監査、TypeScript、全インフラのVitest、CoreとRecordsのテンプレート生成を実行する。
 対象外PRでも`records-gate`は明示的な対象外の成功結果を返す。
 `tests`・`package`・`cdk`・`android-gate`・`container-arm64`・`grype`は、必須チェックと実処理を同じジョブで実行する。
 分類成功と明示的な対象フラグを先に検証し、対象外だけ重い処理を省く。終了時には必要な試験・成果物の
@@ -309,6 +306,8 @@ DHIカタログで対応する対象版が公開された時点で、ARM64マニ
 ### eMudhra／emSign中間CA侵害への対応（2026年10月21日）
 
 証明書とホスト名の検証を維持し、各経路が実際に使う信頼集合を確認する。
+CI・Records CI・Core／Records Releaseでは、checkout前の検証スクリプトを各ファイル内の
+[YAMLアンカー](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#yaml-anchors-and-aliases)で共有し、各runnerで実行する。
 
 | 経路 | 維持する検証 |
 |---|---|
@@ -484,6 +483,10 @@ Core／Records Releaseは共通スクリプトで、固定したmain SHAに対�
 最新run／attemptを確認する。対象はmainのpush・手動・定期実行であり、PRの同名チェックは採用しない。
 10個の必須チェック名とCodeQLの4言語を全件照合し、未完了・失敗・キャンセル・欠落・重複を不合格とする。
 workflowとjobの一覧は全ページを取得する。既存の承認後の証拠照合と同一SHAのRecords→Core順序は維持する。
+
+整形・型検査とPython、Web、インフラの試験はこのCI結果で判定し、配信時には再実行しない。
+配信ジョブでは本番の入力でCDKを合成し、配信物をビルドする。Records Webのビルド前後の検査と依存監査、
+署名・ダイジェスト・SBOMの照合、変更セットの検証、配信後の確認は引き続き配信ジョブで行う。
 
 開始前にOIDCのリポジトリ識別情報、必須mainチェック、CodeQL、非公開設定のメタデータ、
 スタック、残存変更セット、ロック、Runtimeの稼働状況を確認する。
