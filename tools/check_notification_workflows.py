@@ -1813,7 +1813,7 @@ def _validate_ci_path_isolation(directory: Path) -> None:
     records_web = _workflow_job_block(records_text, "records-web")
     setup = _workflow_step_block(records_web, "Set up the pinned Records Web toolchain")
     required_setup = (
-        "uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0",
+        "uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1",
         "node-version: ${{ env.NODE_VERSION }}",
         "working-directory: apps/records-web",
         "run-install: false",
@@ -2016,7 +2016,7 @@ def _validate_records_workflows(directory: Path) -> None:
 
     setup = _workflow_step_block(release, "Set up the pinned Records Web toolchain")
     required_setup = (
-        "uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0",
+        "uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1",
         "node-version: ${{ env.NODE_VERSION }}",
         "working-directory: apps/records-web",
         "run-install: false",

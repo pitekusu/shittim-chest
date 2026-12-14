@@ -46,6 +46,29 @@ def test_valid_image_inventory_requires_os_and_runtime_packages() -> None:
 
 
 @pytest.mark.parametrize(
+    ("qualifiers", "valid"),
+    [
+        ("arch=arm64&distro=dhi-13", True),
+        ("arch=arm64&distro=dhi-12", False),
+        ("arch=arm64&distro=debian-13", False),
+        ("arch=arm64", False),
+        ("distro=dhi-13&distro=dhi-12", False),
+    ],
+)
+def test_dhi_debian_inventory_requires_the_debian_13_identity(qualifiers: str, valid: bool) -> None:
+    document = _document()
+    packages = cast(list[dict[str, object]], document["packages"])
+    packages[0] = _package(
+        "SPDXRef-os", f"pkg:deb/dhi/libexpat1@2.9.0-1~deb13u1%2Bdhi3?{qualifiers}"
+    )
+    if valid:
+        assert validate_spdx_document(document) == (1, 2)
+    else:
+        with pytest.raises(ImageSbomError, match="no Debian"):
+            validate_spdx_document(document)
+
+
+@pytest.mark.parametrize(
     ("mutation", "message"),
     [
         ("version", "SPDX-2.3"),

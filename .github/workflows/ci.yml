@@ -24,7 +24,8 @@ env:
   SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
   SSL_CERT_DIR: /etc/ssl/certs
   DOCKER_BUILD_RECORD_RETENTION_DAYS: "30"
-  PYTHON_VERSION: "3.15.2"
+  PYTHON_VERSION: "3.15.3"
+  UV_PYTHON_DOWNLOADS_JSON_URL: ${{ github.workspace }}/.github/python-downloads.json
   UV_VERSION: "0.13.13"
   UV_LINUX_X64_SHA256: f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9
   UV_LINUX_ARM64_SHA256: 0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e
@@ -170,7 +171,7 @@ jobs:
           > "${RUNNER_TEMP}/ty-core.sarif"
       - name: Upload ty results to code scanning
         if: ${{ !cancelled() && (steps.ty.outcome == 'success' || steps.ty.outcome == 'failure') }}
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: ${{ runner.temp }}/ty-core.sarif
           checkout_path: ${{ github.workspace }}
@@ -1315,14 +1316,14 @@ jobs:
       - name: Upload the source SBOM SARIF to code scanning
         if: ${{ steps.scope.outputs.required == 'true' && (always()) }}
         id: source-sarif
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: ${{ runner.temp }}/grype-sarif/grype-source.sarif
           category: grype-source-sbom
       - name: Upload the image SBOM SARIF to code scanning
         if: ${{ steps.scope.outputs.required == 'true' && (always()) }}
         id: image-sarif
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: ${{ runner.temp }}/grype-sarif/grype-image-arm64.sarif
           category: grype-image-sbom

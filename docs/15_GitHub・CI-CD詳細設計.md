@@ -143,6 +143,7 @@ uv run --project services/records --frozen python -m services.records.tools.prof
 | records-infra | Records固有スタックのテンプレート生成 |
 | records-gate | 必須チェックとしてRecords全体の結果を集約 |
 
+「システム構成」がWebの外から読むCoreのPythonロック、CDKの依存定義、コンテナポリシーとモデル設定の変更もRecords WebのCI対象とする。
 Records WebのビルドはCI・Records Releaseとも、Webプロジェクト内で`pnpm run build`を実行する。
 フォント原本・分割WOFF2・生成CSSのchecksum、Vite+ build、遅延ルートの所有境界と各HTML入口の初期static import closureのgzip上限、公開2ページの初期HTMLメタデータを一括して検証し、直接`vp build`だけを実行して前後の検証を省かない。
 
@@ -311,9 +312,9 @@ VPCのdefault security groupを制限するCDK補助関数はmanaged `nodejs26.x
 
 Core／Recordsと配布・検証ツールはPython 3.15系を使う。パッチ版は `.python-version` と各ワークフロー、CoreのDHIはDockerfileの固定digestを参照する。対象のLambda Event FunctionsはCDKの `Runtime.PYTHON_3_15` を使い、実配信の適用はLambdaのランタイム情報で確認する。[AWSの正式対応](https://aws.amazon.com/about-aws/whats-new/2026/11/aws-lambda-python-315/)
 
-固定uvの内蔵一覧が3.15.3に未対応の間は、通常のCI・RecordsとAndroidの配信・CodeQLで `.github/python-downloads.json` を指定する。uvはLinuxのx86-64／ARM64配布物を取得し、[Astral公式配布](https://github.com/astral-sh/python-build-standalone/releases/tag/20261208)の `SHA256SUMS` と照合した固定値で検証する。固定uvの更新で両アーキテクチャを取得できることを確認したら、追加の一覧と参照を削除する。
+固定uvの内蔵一覧が3.15.3に未対応の間は、CI・CoreとRecordsとAndroidの配信・Production Deploy Guard・CodeQLで `.github/python-downloads.json` を指定する。uvはLinuxのx86-64／ARM64配布物を取得し、[Astral公式配布](https://github.com/astral-sh/python-build-standalone/releases/tag/20261208)の `SHA256SUMS` と照合した固定値で検証する。固定uvの更新で両アーキテクチャを取得できることを確認したら、追加の一覧と参照を削除する。
 同じLinux環境でローカルのuvが取得できない場合は、リポジトリのルートで `uv python install --python-downloads-json-url .github/python-downloads.json 3.15.3` を先に実行する。
-ソースSBOMの生成、完成ARM64イメージの証跡検証、Core ReleaseとProduction Deploy Guardは独立したPython 3.15.2の固定値を使う。これらの実行環境はコンテナと証跡の検証対象とし、通常の固定ツール監視はホスト用Pythonの参照先を照合する。
+ソースSBOMの生成、完成ARM64イメージの証跡検証、Core ReleaseとProduction Deploy Guardは独立したPython 3.15.3の固定値を使う。これらの実行環境はコンテナと証跡の検証対象とし、通常の固定ツール監視はホスト用Pythonの参照先を照合する。
 
 Python minorの更新では、両lock・ネイティブ依存・Lambda runtime・DHI・コンテナポリシーを揃える。両lockで `jiter` を含むARM64向けビルド済みwheelを解決し、完成イメージ、CDK、同一SHAのCIを検証する。
 当時の配布・互換性調査は[整理前の記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-315への移行評価2026年10月14日)を参照する。
@@ -408,7 +409,7 @@ CIとCore Releaseは、固定したDocker公式公開鍵でDHIのindexとARM64�
 SPDXはScoutでも独立に検証する。検証ツールと配布物のチェックサムは固定する。
 OpenVEXが複数の原本に分かれる場合は、すべての署名と同じARM64イメージへの結合を検証する。
 CI・配信計画・配信前の再計算は検証記録に揃った全原本のハッシュを照合し、判定が矛盾する検出を抑制しない。
-GrypeはDebian 13の検出と既存のリスク判定を適用する。
+ネイティブDHIでは、ベースと完成イメージがともにDebian 13系のDHIであることを確認し、GrypeのDHIフィードで評価する。Debian用の派生VEXでDHIの検出を抑制しない。
 
 提供元の `not_affected` を派生VEXに使う場合は、署名した原本から完全なバイナリPURL・版・実ファイルSHA-256による対応を確認する。
 dpkgのSource名と版がともに省略される場合は、Debian Policyに従ってPURLと整合するバイナリのPackageとVersionを使う。この場合も、署名付きSPDXの同名・同版ノードからpackage verification codeと所有ファイル全体のSHA-256が一致する唯一のノードを選ぶ。[DebianのSource規則](https://www.debian.org/doc/debian-policy/ch-controlfields.html#source)

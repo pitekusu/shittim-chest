@@ -10,10 +10,12 @@ import re
 import sys
 from pathlib import Path
 from typing import Final, cast
+from urllib.parse import parse_qs
 
 MAXIMUM_SBOM_BYTES: Final = 20 * 1024 * 1024
 PYPI_PURL_PREFIX: Final = "pkg:pypi/"
 DEBIAN_PURL_PREFIX: Final = "pkg:deb/debian/"
+DHI_DEBIAN_PURL_PREFIX: Final = "pkg:deb/dhi/"
 PROJECT_VERSION: Final = "1.0.0"
 FORBIDDEN_DEVELOPMENT_PACKAGES: Final = frozenset(
     {"hypothesis", "import-linter", "mypy", "pip-audit", "pytest", "ruff", "ty"}
@@ -63,6 +65,17 @@ def _parse(path: Path) -> dict[str, object]:
     return _object(value, "SPDX document")
 
 
+def _is_debian_package(purl: str) -> bool:
+    if purl.startswith(DEBIAN_PURL_PREFIX):
+        return True
+    if not purl.startswith(DHI_DEBIAN_PURL_PREFIX):
+        return False
+    package, _, qualifiers = purl.removeprefix(DHI_DEBIAN_PURL_PREFIX).partition("?")
+    name, _, version = package.partition("@")
+    distro = parse_qs(qualifiers, keep_blank_values=True).get("distro")
+    return bool(name and version) and distro == ["dhi-13"]
+
+
 def validate_spdx_document(document: dict[str, object]) -> tuple[int, int]:
     """Require SPDX 2.3 with both Debian OS and production Python packages."""
 
@@ -90,7 +103,7 @@ def validate_spdx_document(document: dict[str, object]) -> tuple[int, int]:
                 purls.add(_text(reference.get("referenceLocator"), "purl"))
 
     python_purls = {purl for purl in purls if purl.startswith(PYPI_PURL_PREFIX)}
-    debian_purls = {purl for purl in purls if purl.startswith(DEBIAN_PURL_PREFIX)}
+    debian_purls = {purl for purl in purls if _is_debian_package(purl)}
     if not debian_purls:
         raise ImageSbomError("image SBOM contains no Debian OS packages")
     expected_project_purl = f"pkg:pypi/shittim-chest@{PROJECT_VERSION}"
