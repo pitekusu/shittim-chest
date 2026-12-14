@@ -467,6 +467,14 @@
   min-width: 0;
 }
 
+@container editorial (width > 42rem) {
+  /* Expanding the model rows should leave the total in place. */
+  .costContent:has(.modelCosts) .costSummary {
+    align-self: start;
+    padding-block-start: 13px;
+  }
+}
+
 .totalLabel {
   display: flex;
   flex-wrap: wrap;

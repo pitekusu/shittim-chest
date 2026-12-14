@@ -1720,6 +1720,14 @@ test("shows applied and upcoming ChatGPT credits in the selected period's costs"
   await expect(openaiRow.getByText("（ChatGPT特典で約¥36を充当）")).toBeVisible();
   await expect(dashboard.getByText("¥89", { exact: true })).toBeVisible();
   const details = openaiRow.locator("details");
+  const summaryOffset = () =>
+    dashboard
+      .getByText("¥89", { exact: true })
+      .evaluate(
+        (total) =>
+          total.getBoundingClientRect().top - total.closest("section")!.getBoundingClientRect().top,
+      );
+  const collapsedOffset = await summaryOffset();
   await expect(details.getByText("gpt-6.2-sol")).toBeHidden();
   await details.getByText("モデル別の内訳").click();
   await expect(details.getByText("ChatGPT特典適用前")).toBeVisible();
@@ -1729,6 +1737,7 @@ test("shows applied and upcoming ChatGPT credits in the selected period's costs"
   await expect(model.getByText("キャッシュ読込")).toBeVisible();
   await expect(details.getByText("内訳取得前")).toBeVisible();
   await expect(details.getByText("gpt-image-2.6-sunburst")).toBeVisible();
+  expect(await summaryOffset()).toBeCloseTo(collapsedOffset, 0);
   expect(await details.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await details.locator("summary").press("Enter");
   await expect(model).toBeHidden();
