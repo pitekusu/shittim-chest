@@ -5,8 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { App } from "./App";
 import { DATA_DELETION_MAILTO } from "./legalContact";
 import { LOGIN_TRANSITION_KEY } from "./lib/authTransition";
+import { mockMediaQuery } from "./test/mediaQuery";
 import { authenticatedSession, listResponse, mockApi, response } from "./test/recordsTestUtils";
-import { THEME_STORAGE_KEY } from "./theme";
+import { THEME_MEDIA_QUERY, THEME_STORAGE_KEY } from "./theme";
 
 function installThemeColorMeta(): HTMLMetaElement {
   const themeColor = document.createElement("meta");
@@ -14,22 +15,6 @@ function installThemeColorMeta(): HTMLMetaElement {
   themeColor.content = "#f5fbff";
   document.head.append(themeColor);
   return themeColor;
-}
-
-function mockFixedMedia(matches: boolean): void {
-  vi.spyOn(window, "matchMedia").mockImplementation(
-    (query) =>
-      ({
-        matches,
-        media: query,
-        onchange: null,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-        addListener: () => undefined,
-        removeListener: () => undefined,
-        dispatchEvent: () => false,
-      }) as MediaQueryList,
-  );
 }
 
 afterEach(() => {
@@ -227,33 +212,12 @@ describe("App shell", () => {
   });
 
   it("follows OS changes only until a manual theme is stored", async () => {
-    const listeners = new Set<(event: MediaQueryListEvent) => void>();
-    let matches = false;
-    vi.spyOn(window, "matchMedia").mockImplementation(
-      (query) =>
-        ({
-          get matches() {
-            return matches;
-          },
-          media: query,
-          onchange: null,
-          addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) =>
-            listeners.add(listener),
-          removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) =>
-            listeners.delete(listener),
-          addListener: () => undefined,
-          removeListener: () => undefined,
-          dispatchEvent: () => false,
-        }) as MediaQueryList,
-    );
+    const theme = mockMediaQuery(THEME_MEDIA_QUERY, false);
     mockApi();
     render(<App />);
     await screen.findByRole("heading", { name: "議論の記録" });
 
-    matches = true;
-    act(() => {
-      for (const listener of listeners) listener({ matches: true } as MediaQueryListEvent);
-    });
+    act(() => theme.change(true));
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
 
@@ -261,16 +225,14 @@ describe("App shell", () => {
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
 
-    matches = false;
-    act(() => {
-      for (const listener of listeners) listener({ matches: false } as MediaQueryListEvent);
-    });
+    act(() => theme.change(false));
+    act(() => theme.change(true));
     expect(document.documentElement.dataset.theme).toBe("light");
   });
 
   it("prefers a saved theme over the OS preference", async () => {
     localStorage.setItem(THEME_STORAGE_KEY, "light");
-    mockFixedMedia(true);
+    mockMediaQuery(THEME_MEDIA_QUERY, true);
     mockApi();
     render(<App />);
 
@@ -311,7 +273,6 @@ describe("App shell", () => {
   });
 
   it("fetches the initial archive during the welcome screen and reuses that page", async () => {
-    mockFixedMedia(false);
     sessionStorage.setItem(LOGIN_TRANSITION_KEY, "pending");
     const requests = mockApi();
     const listPath = "/api/v1/records?limit=12&contract=record-followups-v1&sort=newest";
@@ -326,7 +287,7 @@ describe("App shell", () => {
   });
 
   it("shows an initial archive error without making an automatic second request", async () => {
-    mockFixedMedia(true);
+    mockMediaQuery("(prefers-reduced-motion: reduce)", true);
     sessionStorage.setItem(LOGIN_TRANSITION_KEY, "pending");
     let listRequests = 0;
     const requests = mockApi();
@@ -376,7 +337,6 @@ describe("App shell", () => {
   );
 
   it("finishes goodbye cleanup even if the session refreshes during the transition", async () => {
-    mockFixedMedia(false);
     const requests = mockApi();
     render(<App />);
 
@@ -453,7 +413,7 @@ describe("App shell", () => {
   });
 
   it("keeps the archive after a failed logout and retries without duplicate pending writes", async () => {
-    mockFixedMedia(true);
+    mockMediaQuery("(prefers-reduced-motion: reduce)", true);
     mockApi();
     const originalFetch = fetch;
     const logoutRequests: (RequestInit | undefined)[] = [];

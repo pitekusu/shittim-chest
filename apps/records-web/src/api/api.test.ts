@@ -468,9 +468,37 @@ describe("Records API endpoint validation", () => {
 
     await expect(getCosts("week")).resolves.toEqual(costsResponse());
     expect(fetch).toHaveBeenCalledWith(
-      "/api/v1/insights/costs?period=week&contract=subscription-credits-v1",
+      "/api/v1/insights/costs?period=week&contract=openai-breakdown-v1",
       expect.objectContaining({ credentials: "same-origin" }),
     );
+  });
+
+  it("checks model costs against the exact amount before credit and rejects duplicate or private lines", async () => {
+    const line = { model: "gpt-5", tokenType: "input", amount: "50.000001" };
+    const output = { ...line, tokenType: "output" };
+    const payload = {
+      ...costsResponse(),
+      openaiSubscriptionCredit: "0.000002",
+      openaiBreakdown: [line, output],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(response(payload))),
+    );
+    await expect(getCosts("week")).resolves.toEqual(payload);
+    for (const invalid of [
+      line,
+      { ...output, amount: "50.000000" },
+      { ...output, tokenType: "legacy" },
+      { ...output, tokenType: "unknown" },
+      { ...output, lineItem: "private" },
+    ]) {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() => Promise.resolve(response({ ...payload, openaiBreakdown: [line, invalid] }))),
+      );
+      await expect(getCosts("week")).rejects.toMatchObject({ code: "INVALID_API_RESPONSE" });
+    }
   });
 
   it("rejects internal USD ledger fields in a costs response", async () => {

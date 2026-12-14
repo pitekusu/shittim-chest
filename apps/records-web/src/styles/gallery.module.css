@@ -208,6 +208,11 @@
   text-align: center;
 }
 
+/* A previous focus scroll must not interrupt the virtualizer's next Tab command. */
+:global(html):has(.grid:focus-within) {
+  scroll-behavior: auto;
+}
+
 .grid {
   position: relative;
   min-inline-size: 0;

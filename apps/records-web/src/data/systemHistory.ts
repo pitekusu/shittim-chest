@@ -7,6 +7,11 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
+    updatedAt: "2026-12-14T22:43:39+09:00",
+    summary:
+      "WebとAndroidの概算費用で、OpenAIの利用額をモデル別・トークン区分別に確認できます。Webの生徒図鑑では、Tabキーを続けて押したときの移動を改善しました。",
+  },
+  {
     updatedAt: "2026-12-14T21:01:18+09:00",
     summary:
       "討論用のPythonを3.15.3に更新し、Webの一覧表示やAndroidの画像読み込み・通知に使うライブラリも更新しました。",

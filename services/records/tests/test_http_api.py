@@ -28,6 +28,7 @@ from shittim_records.contracts import (
     CostBreakdown,
     CostConversion,
     CostsResponse,
+    OpenAICostLine,
     ParticipantAffectionRanking,
     PlaceholderAvatarRef,
     RankingEntry,
@@ -235,6 +236,15 @@ class FakeRecords:
             status="partial",
             openai_subscription_credit=(
                 "3.000000" if kwargs["include_subscription_credits"] else None
+            ),
+            openai_breakdown=(
+                (
+                    OpenAICostLine.model_validate(
+                        {"model": "gpt-5", "tokenType": "input", "amount": "3.000000"}
+                    ),
+                )
+                if kwargs["include_openai_breakdown"]
+                else None
             ),
         )
 
@@ -878,6 +888,9 @@ def test_costs_route_defaults_to_week_and_rejects_unknown_or_duplicate_period() 
     credits = controller.handle(
         event(route, query="contract=subscription-credits-v1", cookies=cookies), now=NOW
     )
+    breakdown = controller.handle(
+        event(route, query="contract=openai-breakdown-v1", cookies=cookies), now=NOW
+    )
     unknown_contract = controller.handle(
         event(route, query="contract=unknown", cookies=cookies), now=NOW
     )
@@ -889,6 +902,12 @@ def test_costs_route_defaults_to_week_and_rejects_unknown_or_duplicate_period() 
     assert extra["statusCode"] == 400
     assert unknown_contract["statusCode"] == 400
     assert json.loads(credits["body"])["openaiSubscriptionCredit"] == "3.000000"
+    assert "openaiBreakdown" not in json.loads(credits["body"])
+    assert json.loads(breakdown["body"]) == {
+        **json.loads(credits["body"]),
+        "openaiBreakdown": [{"model": "gpt-5", "tokenType": "input", "amount": "3.000000"}],
+    }
+    assert "openaiBreakdown" not in default["body"]
     assert "openaiSubscriptionCredit" not in default["body"]
     assert "amountUsd" not in default["body"]
 

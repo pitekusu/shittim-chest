@@ -1132,7 +1132,12 @@ class RecordsReadService:
         )
 
     def get_costs(
-        self, *, period: CostPeriod, now: datetime, include_subscription_credits: bool = False
+        self,
+        *,
+        period: CostPeriod,
+        now: datetime,
+        include_subscription_credits: bool = False,
+        include_openai_breakdown: bool = False,
     ) -> CostsResponse:
         if now.tzinfo is None or now.utcoffset() is None:
             raise ReadFailure("REQUEST_INVALID", 400)
@@ -1168,6 +1173,7 @@ class RecordsReadService:
                 ),
                 updated_at=view.updated_at,
                 status=view.status,
+                openai_breakdown=view.openai_breakdown if include_openai_breakdown else None,
                 openai_subscription_credit=(
                     view.openai_subscription_credit_jpy if include_subscription_credits else None
                 ),

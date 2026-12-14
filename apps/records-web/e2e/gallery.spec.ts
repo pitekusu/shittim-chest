@@ -460,6 +460,61 @@ test("loads every card page before displaying a virtualized collection", async (
   expect(requests.png).toEqual([]);
 });
 
+test("keeps only the latest Tab destination across unacquired rows and cancels on interruption", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const roster = Array.from({ length: 101 }, (_, index) => ({
+    ...cardFixture(index, 101),
+    rarity: 1 as const,
+  }));
+  const acquired = roster.filter((_, index) => index % 25 === 0);
+  await mockGallery(page, 0, { cards: () => acquired, roster: roster.map(rosterEntry) });
+  await page.goto("/gallery");
+  const collection = page.getByRole("list", { name: "生徒図鑑" });
+  const slot = (position: number) =>
+    collection.locator(`[aria-posinset="${position}"]`).getByRole("link");
+  await slot(1).focus();
+  await expect(slot(26)).toHaveCount(0);
+  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 200));
+
+  // The row can already be rendered before the virtualizer confirms its final position.
+  await page.keyboard.press("Tab");
+  await expect(slot(26)).toBeInViewport();
+  await expect(slot(1)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(slot(51)).toBeInViewport();
+  await page.clock.runFor(200);
+  await expect(slot(51)).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await page.clock.runFor(200);
+  await expect(slot(51)).toBeFocused();
+  await expect(slot(51)).toBeInViewport();
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(slot(26)).toBeInViewport();
+  await page.evaluate(() => window.scrollBy({ top: -window.innerHeight, behavior: "instant" }));
+  await expect(slot(26)).not.toBeInViewport();
+  await page.clock.runFor(200);
+  await expect(slot(51)).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await expect(slot(76)).toBeInViewport();
+  const filter = page.getByRole("combobox", { name: "並べ替え" });
+  await filter.focus();
+  await page.clock.runFor(200);
+  await expect(filter).toBeFocused();
+
+  await slot(51).focus();
+  await expect(slot(26)).toHaveCount(0);
+  await page.keyboard.press("Shift+Tab");
+  await expect(slot(26)).toBeInViewport();
+  await page.clock.runFor(200);
+  await expect(slot(26)).toBeFocused();
+});
+
 test("filters the full roster and sorts by rarity and first acquisition", async ({
   page,
 }, testInfo) => {

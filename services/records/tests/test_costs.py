@@ -333,6 +333,116 @@ def test_openai_credit_uses_earlier_usage_before_the_selected_period() -> None:
     assert today.total_jpy == month.total_jpy == "450.000000"
 
 
+def test_openai_lines_use_daily_rates_and_include_credits_but_skip_unconverted_days() -> None:
+    yesterday = TODAY - date.resolution
+    costs = (
+        stored_cost(yesterday - date.resolution, "OPENAI", "100"),
+        StoredDailyCost(
+            yesterday,
+            "OPENAI",
+            Decimal("3"),
+            False,
+            NOW,
+            {
+                ("gpt-5", "output"): Decimal("1"),
+                ("gpt-5", "input"): Decimal("2"),
+            },
+        ),
+        StoredDailyCost(
+            TODAY,
+            "OPENAI",
+            Decimal("4"),
+            False,
+            NOW,
+            {
+                ("gpt-5", "input"): Decimal("1"),
+                ("gpt-image-2", "input_cache_write_30m"): Decimal("3"),
+            },
+        ),
+    )
+    result = build_cost_view(
+        costs=costs,
+        rates=(
+            StoredDailyRate(yesterday, Decimal("100"), NOW),
+            StoredDailyRate(TODAY, Decimal("125"), NOW),
+        ),
+        period="week",
+        now=NOW,
+        openai_subscription=OpenAISubscription(
+            grants=(
+                OpenAISubscriptionGrant(
+                    start_date=yesterday, end_date=TODAY, amount_usd=Decimal("2")
+                ),
+            )
+        ),
+    )
+    assert result.amounts_jpy["OPENAI"] == "600.000000"
+    assert result.openai_subscription_credit_jpy == "200.000000"
+    assert [(line.model, line.token_type, line.amount) for line in result.openai_breakdown] == [
+        ("gpt-5", "input", "325.000000"),
+        ("gpt-5", "output", "100.000000"),
+        ("gpt-image-2", "input_cache_write_30m", "375.000000"),
+    ]
+
+
+def test_small_openai_charges_reconcile_after_rounding_with_previous_day_rate() -> None:
+    result = build_cost_view(
+        costs=(
+            StoredDailyCost(
+                TODAY,
+                "OPENAI",
+                Decimal("0.03"),
+                False,
+                NOW,
+                {
+                    ("gpt-5", "input"): Decimal("0.01"),
+                    ("gpt-5", "input_cached"): Decimal("0.01"),
+                    ("other", "other"): Decimal("0.01"),
+                },
+            ),
+        ),
+        rates=(StoredDailyRate(TODAY - date.resolution, Decimal("150.00005"), NOW),),
+        period="today",
+        now=NOW,
+        openai_subscription=OpenAISubscription(
+            grants=(
+                OpenAISubscriptionGrant(
+                    start_date=TODAY, end_date=TODAY + date.resolution, amount_usd=Decimal("0.01")
+                ),
+            )
+        ),
+    )
+    assert result.status == "partial"
+    assert result.amounts_jpy["OPENAI"] == "3.000001"
+    assert result.openai_subscription_credit_jpy == "1.500000"
+    assert sum(Decimal(line.amount) for line in result.openai_breakdown) == Decimal("4.500001")
+
+
+def test_zero_cost_legacy_day_cannot_receive_a_rounding_remainder() -> None:
+    yesterday = TODAY - date.resolution
+    result = build_cost_view(
+        costs=(
+            stored_cost(yesterday, "OPENAI", "0"),
+            StoredDailyCost(
+                TODAY, "OPENAI", Decimal("0.02"), False, NOW, {("gpt-5", "input"): Decimal("0.02")}
+            ),
+        ),
+        rates=(StoredDailyRate(TODAY, Decimal("100.00006"), NOW),),
+        period="week",
+        now=NOW,
+        openai_subscription=OpenAISubscription(
+            grants=(
+                OpenAISubscriptionGrant(
+                    start_date=TODAY, end_date=TODAY + date.resolution, amount_usd=Decimal("0.01")
+                ),
+            )
+        ),
+    )
+    assert [(line.model, line.amount) for line in result.openai_breakdown] == [
+        ("gpt-5", "2.000002"),
+    ]
+
+
 def test_openai_renewal_does_not_apply_early_and_uses_the_original_billing_day() -> None:
     renewal = date(2026, 1, 31)
     prior = renewal - timedelta(days=1)

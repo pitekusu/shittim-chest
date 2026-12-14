@@ -365,7 +365,8 @@ async def test_render_uses_costume_image_and_selected_performer_expression(
 
     edit.assert_awaited_once()
     payload = edit.call_args.kwargs
-    assert payload["extra_body"] == {"moderation": "low"}
+    assert payload["moderation"] == "low"
+    assert "extra_body" not in payload
     portrait_type = "png" if is_arona else "webp"
     assert payload["image"] == [
         (f"performer.{portrait_type}", portrait, f"image/{portrait_type}"),

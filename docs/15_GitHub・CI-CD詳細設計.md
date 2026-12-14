@@ -103,6 +103,10 @@ Actionやuvを更新するときは、使うrunnerのOS・アーキテクチャ�
 
 ### tyのコードスキャン連携
 
+CoreとRecordsの両方でtyのプロジェクト管理に`uv`を指定し、`missing-direct-dependency`を警告として有効にする。
+直接importするライブラリは各プロジェクトの依存に宣言し、テスト専用の型スタブは開発用の依存に含める。
+ローカルとCIで同じ設定を使い、未宣言の依存を検出した場合もtyの終了コードをそのまま採用する。
+
 Coreの`quality`とRecordsの`records-python`は、ty標準の`--output-format sarif`を使い、
 結果をrunnerの一時領域へ出力する。既存の完全SHA固定`github/codeql-action/upload-sarif`で
 `ty-core`／`ty-records`を別categoryとして登録し、リポジトリrootからの該当行を表示する。

@@ -8,6 +8,7 @@ import { BrandedRouteStage, routeMotionKind } from "./RouteMotion";
 import { RecordsArchiveProvider, useRecordsArchive } from "./hooks/useRecordsArchive";
 import styles from "./styles/routeMotion.module.css";
 import RecordsHome from "./routes/RecordsHome";
+import { mockMediaQuery } from "./test/mediaQuery";
 import { RECORD_ID, listResponse, response } from "./test/recordsTestUtils";
 
 afterEach(() => {
@@ -269,17 +270,8 @@ describe("BrandedRouteStage", () => {
   });
 
   it("settles active motion immediately when the reduced-motion preference changes", () => {
-    const target = new EventTarget();
-    const preference = {
-      matches: false,
-      addEventListener: vi.fn<(name: string, listener: EventListener) => void>((name, listener) =>
-        target.addEventListener(name, listener),
-      ),
-      removeEventListener: vi.fn<(name: string, listener: EventListener) => void>(
-        (name, listener) => target.removeEventListener(name, listener),
-      ),
-    };
-    vi.spyOn(window, "matchMedia").mockReturnValue(preference as unknown as MediaQueryList);
+    const motion = mockMediaQuery("(prefers-reduced-motion: reduce)", false);
+    const remove = vi.spyOn(motion.preference, "removeEventListener");
     const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
     const { container } = render(
       <MemoryRouter>
@@ -290,17 +282,11 @@ describe("BrandedRouteStage", () => {
     const scene = container.querySelector<HTMLElement>("[data-route-scene]")!;
     expect(scene).toHaveAttribute("data-route-motion", "active");
 
-    act(() => {
-      preference.matches = true;
-      target.dispatchEvent(new Event("change"));
-    });
+    act(() => motion.change(true));
     expect(scene).toHaveAttribute("data-route-motion", "settled");
     expect(disconnect).toHaveBeenCalledOnce();
-    expect(preference.removeEventListener).toHaveBeenCalledWith("change", expect.any(Function));
-    act(() => {
-      preference.matches = false;
-      target.dispatchEvent(new Event("change"));
-    });
+    expect(remove).toHaveBeenCalledWith("change", expect.any(Function));
+    act(() => motion.change(false));
     expect(scene).toHaveAttribute("data-route-motion", "settled");
   });
 
