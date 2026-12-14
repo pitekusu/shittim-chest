@@ -263,7 +263,7 @@
   }
 }
 
-@container gallery (max-width: 17rem) {
+@container gallery (width < 18rem) {
   .fields {
     grid-template-columns: minmax(0, 1fr);
   }
