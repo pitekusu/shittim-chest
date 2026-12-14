@@ -3,7 +3,7 @@ aliases: [シッテムの箱 Android, Records Android]
 tags: [project, shittim-chest, android]
 status: current
 created: 2026-09-16
-updated: 2026-12-07
+updated: 2026-12-15
 ---
 
 # Androidアプリ設計
@@ -1251,6 +1251,7 @@ APK／AABと必要な報告は固定の出力先へ置く。配布後の大き�
 debug APK／テストAPK・LintとAPI 36の非画面instrumentation testを実行する。CIの検証範囲変更だけで、画面・認証・配布機能は追加しない。
 
 - 認証・鍵・暗号化保存・DB・API・同期などの非画面試験は必須として維持する。大量のテストや端末matrixは追加しない。
+- 画面の復元を確認する試験だけでなく、経路のシリアライズや履歴操作も端末で検証する。後者はComposeのRuleから分離してActivityの起動を省く。
 - Composeの画面・操作試験は`@ScreenTest`で区別して残す。通常のPR／mainでは全件実行せず、UI変更時と配布前に影響する画面を選んで確認する。
 - 選択はAndroidJUnitRunnerの標準フィルターに任せる。手動CIの`android_screen_tests`は既定false、trueでは画面を含む全試験を実行する。具体的なコマンドはAndroid READMEに示す。
 - Android専用差分では無関係なCore／Recordsの全試験を実行しない。共通CI・分類器の変更は両側を検証する。
@@ -1260,7 +1261,10 @@ debug APK／テストAPK・LintとAPI 36の非画面instrumentation testを実�
 
 ### Java／KotlinのCodeQL
 
-[CodeQLのワークフロー](https://github.com/pitekusu/shittim-chest/blob/main/.github/workflows/codeql.yml)で初期化後に `:app:assembleDebug` をmanualビルドし、実ソースを抽出する。Gradleのキャッシュ復元・構成キャッシュ・増分コンパイルを無効化し、タスクを再実行する。通常のAndroid CIと役割を分け、解析とuploadの成功をPRとマージ後の対象SHAで確認する。[CI/CD設計](15_GitHub・CI-CD詳細設計.md)
+[CodeQLのワークフロー](https://github.com/pitekusu/shittim-chest/blob/main/.github/workflows/codeql.yml)で初期化後に `:app:assembleDebug` をmanualビルドし、実ソースを抽出する。
+Gradle User Homeのキャッシュは読み取り専用で復元し、取得済みの依存を再利用する。
+ビルドキャッシュ・構成キャッシュ・Kotlinの増分コンパイルを無効化し、`--rerun-tasks`でコンパイルを実行する。
+[CI/CD設計](15_GitHub・CI-CD詳細設計.md)に従い、解析とuploadの成功をPRとマージ後の対象SHAで確認する。
 
 ### 画面と実機の確認
 

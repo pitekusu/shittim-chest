@@ -4,7 +4,7 @@ aliases:
 tags: [project, shittim-chest, github, ci-cd, detailed-design]
 status: current
 created: 2026-07-16
-updated: 2026-11-23
+updated: 2026-12-15
 ---
 
 # GitHub・CI-CD詳細設計
@@ -67,12 +67,13 @@ Core配信を行う場合は、変更内容にかかわらず同じSHAのRecords
 | 未知・空差分・分類基盤・手動全検証 | 全対象 |
 
 既存の`core`・`records`・`runtime_container`・`android`出力名は維持し、
-`core_tests`・`core_package`・`infra`とRecordsの4領域を個別出力する。
+`core_tests`・`core_package`・`infra`・`records_python`・`records_web`を個別出力する。
+Webの依存署名監査も同じ差分から判定し、依存定義・ロック・設定の変更時と手動全検証時に実行する。
 分類失敗や出力欠落は対象外にせず不合格とする。改名は旧名と新名の両方、削除は削除前のパスを分類する。
 複数の役割を持つワークフローの差分は、マージベースと試験対象から既知のホスト固定値だけを正規化して比較する。
 `ci.yml`の共有環境、`security`のソースSBOM、`container-arm64`、`grype`、およびCore Releaseのコンテナ処理に差分がある場合は、コンテナ検証を実行する。
 ツール台帳では監視用Pythonの参照先だけを同様に比較し、スキャナーの配布物やSHA-256の変更はコンテナ検証を実行する。
-初回の分類移行は旧・新の実装をハッシュで特定する。以降の分類実装の変更はコンテナ検証も実行する。
+分類実装の変更はコンテナを含む全対象を検証する。
 コンテナ対象外の差分でも、共通の依存監査、CodeQLと必須ステータス判定を実行する。
 
 ## 2. 継続的インテグレーション
@@ -92,7 +93,7 @@ GitHub-hosted runnerはUbuntu 26.04に固定する。x64は`ubuntu-26.04`、
 | tests | Pythonの単体・性質・永続化試験、DynamoDB Local |
 | security | シークレット検査、依存監査、ソースSBOM |
 | package | 再現可能なwheel/sdist |
-| cdk | TypeScript、Vitest、cdk-nag、テンプレート生成、npm audit |
+| cdk | TypeScript、Vitest、cdk-nag、CoreとRecordsのテンプレート生成、npm audit |
 | container-arm64 | 本番イメージ、実行方針、SBOM、設定ダイジェスト |
 | grype | 生スキャン、VEX適用、修正可能/残存リスクの判定 |
 | docs-public-safety | 文書構造、参照、公開情報、ライセンス境界 |
@@ -114,7 +115,16 @@ tyの終了コードは維持し、型エラー時も結果を送信する。`co
 `security-events: write`はこの2ジョブへ限定し、通常の`pull_request`イベントと標準tokenを使う。
 別workflowへの成果物引継ぎ、`pull_request_target`による昇格、raw SARIFの汎用artifact公開は追加しない。
 
-Coreの非同期試験は`pytest-asyncio`を使い、既存のfunction単位のfixtureに合わせて`asyncio_default_fixture_loop_scope = "function"`を明示する。未使用のAnyIO pytest pluginだけをpytest標準の`-p no:anyio`で自動登録対象から外し、runtimeのAnyIOを試験pluginの互換対応だけで更新しない。pytest 9.2で同pluginの旧`CallSpec2`参照が非推奨警告となっても、Coreの`warnings=error`、strict config／marker、pytest-asyncio・Hypothesis・coverageと既存試験は維持する。AnyIO固有のfixtureやbackendを試験へ導入する場合は、この除外と採用版のplugin互換性を再評価する。
+### Pythonの試験実行
+
+Coreの`tests`は、開発依存の[pytest-xdist](https://pytest-xdist.readthedocs.io/en/stable/distribution.html)を使う。
+3つのworkerが`worksteal`で残りの試験を分け合い、worker異常終了時は再起動しない。
+CIではCoreとRecordsが各ジョブで`tools/run_dynamodb_local.py`を使い、DynamoDB APIの応答を確認してから全試験を実行する。
+Recordsでは添付画像を含む複数のモジュールがDBを使うため、ファイルを限定しない。botocoreのTLS試験はRecordsの環境で別途実行する。
+
+Coreの非同期試験は`pytest-asyncio`を使い、fixtureに合わせて`asyncio_default_fixture_loop_scope = "function"`を明示する。
+CoreとRecordsは未使用のAnyIO pytest pluginを`-p no:anyio`で自動登録対象から外す。実行時のAnyIOは維持する。
+両方のstrict config／markerとCoreの警告のエラー扱いを維持し、AnyIO固有のfixtureやbackendの導入時にpluginの互換性を再評価する。
 
 ### 標準プロファイラによるローカル計測
 
@@ -141,21 +151,19 @@ uv run --project services/records --frozen python -m services.records.tools.prof
 | ジョブ | 確かめるもの |
 |---|---|
 | records-changes | Recordsの変更範囲 |
-| records-python | 固定依存、監査、整形・型・単体・DynamoDB Local |
-| records-contract | OpenAPI、JSON Schema等の生成物一致 |
+| records-python | 固定依存、監査、整形・型・単体・DynamoDB Local、OpenAPI・JSON Schema等の生成物一致 |
 | records-web | 整形・型・単体試験・ビルド・Playwright・依存監査。ブラウザーのセットアップを含め上限15分 |
-| records-infra | Records固有スタックのテンプレート生成 |
-| records-gate | 必須チェックとしてRecords全体の結果を集約 |
+| records-gate | 変更範囲の判定とPython・Webの結果を集約 |
 
 「システム構成」がWebの外から読むCoreのPythonロック、CDKの依存定義、コンテナポリシーとモデル設定の変更もRecords WebのCI対象とする。
 Records WebのビルドはCI・Records Releaseとも、Webプロジェクト内で`pnpm run build`を実行する。
 フォント原本・分割WOFF2・生成CSSのchecksum、Vite+ build、遅延ルートの所有境界と各HTML入口の初期static import closureのgzip上限、公開2ページの初期HTMLメタデータを一括して検証し、直接`vp build`だけを実行して前後の検証を省かない。
 
-Records CIのPlaywrightが失敗した場合だけ、`test-results`内の`*-actual.png`・`*-expected.png`・`*-diff.png`を固定したupload-artifact Actionで7日保持する。
+Records CIは[Chromium Headless Shell](https://playwright.dev/docs/browsers#chromium-headless-shell)を`--only-shell`で導入し、デスクトップとモバイルを合わせて3 workerで試験する。
+CIではtraceの収録を無効にする。Playwrightが失敗した場合だけ、`test-results`内の`*-actual.png`・`*-expected.png`・`*-diff.png`を固定したupload-artifact Actionで7日保持する。
 trace・動画・HTML report・他の添付画像はアップロードしない。比較画像がない失敗では保存を省くが、元のブラウザー試験の失敗は成功に置き換えない。
 
-ルートのロックファイル監査、TypeScript、Recordsを含む全インフラのVitestは同じSHAの`cdk`へ集約する。
-`records-infra`では共通検証を繰り返さない。
+共通の必須ジョブ`cdk`は依存を一度インストールし、明示的な監査、TypeScript、全インフラのVitest、CoreとRecordsのテンプレート生成を実行する。
 対象外PRでも`records-gate`は明示的な対象外の成功結果を返す。
 `tests`・`package`・`cdk`・`android-gate`・`container-arm64`・`grype`は、必須チェックと実処理を同じジョブで実行する。
 分類成功と明示的な対象フラグを先に検証し、対象外だけ重い処理を省く。終了時には必要な試験・成果物の
@@ -201,7 +209,8 @@ pnpm run test:e2e --reporter failures
 [codeql.yml](https://github.com/pitekusu/shittim-chest/blob/main/.github/workflows/codeql.yml)のadvanced setupでPython、JavaScript/TypeScript、GitHub Actions、Java/Kotlinを
 `security-extended`で解析する。Java/Kotlinは `manual` で `:app:assembleDebug` を実行し、実ソースを抽出する。他の3言語は `none` を使う。
 PythonとJavaScript/TypeScriptの抽出は、`.python-version`と`.node-version`が指定するCIと同じ実行環境を使う。
-Android抽出はキャッシュ済み出力や差分コンパイルに頼らず実行し、Kotlin更新時もPRと同じ変更のmainで4言語の解析・送信を確認する。
+Android抽出では[setup-gradleの読み取り専用設定](https://github.com/gradle/actions/blob/main/docs/setup-gradle.md#using-the-cache-read-only)でGradle User Homeを復元する。
+コンパイルは[Android設計](29_Androidアプリ設計.md#javakotlinのcodeql)に従って毎回実行し、Kotlin更新時もPRと同じ変更のmainで4言語の解析・送信を確認する。
 
 PR、mainへのpush、定期実行、手動実行が対象。共通配信判定では `Analyze (java-kotlin)` を含む全4言語の成功が必要。
 default setupからの移行判断と当時の抽出結果は[整理前の記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#codeqlの既存3言語の移行とandroid追加)を参照する。
@@ -221,7 +230,8 @@ Androidは同じ`ci.yml`の`android-gate`で検証し、独立した大規模mat
 
 通常のPRとmainではAndroidJUnitRunnerの `notAnnotation` で `@ScreenTest` を除く。
 UI変更時・配布前には関連する画面試験を選び、手動CIで全件を確認する場合は `android_screen_tests` を使う。
-Gradle、システムイメージ、AVDのキャッシュはmainだけが保存する。cache hitでも試験を実行する。
+Gradleとシステムイメージのキャッシュはmainだけが保存する。AVDは実行ごとに作成し、スナップショットを使わずに起動する。
+同じ一時runner内のdebugビルドと端末試験は[Gradle Daemon](https://docs.gradle.org/current/userguide/gradle_daemon.html)を再利用する。キャッシュがあっても端末試験を実行する。
 
 ### Web・CDKのツール実行
 
@@ -296,6 +306,8 @@ DHIカタログで対応する対象版が公開された時点で、ARM64マニ
 ### eMudhra／emSign中間CA侵害への対応（2026年10月21日）
 
 証明書とホスト名の検証を維持し、各経路が実際に使う信頼集合を確認する。
+CI・Records CI・Core／Records Releaseでは、checkout前の検証スクリプトを各ファイル内の
+[YAMLアンカー](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#yaml-anchors-and-aliases)で共有し、各runnerで実行する。
 
 | 経路 | 維持する検証 |
 |---|---|
@@ -472,6 +484,10 @@ Core／Records Releaseは共通スクリプトで、固定したmain SHAに対�
 10個の必須チェック名とCodeQLの4言語を全件照合し、未完了・失敗・キャンセル・欠落・重複を不合格とする。
 workflowとjobの一覧は全ページを取得する。既存の承認後の証拠照合と同一SHAのRecords→Core順序は維持する。
 
+整形・型検査とPython、Web、インフラの試験はこのCI結果で判定し、配信時には再実行しない。
+配信ジョブでは本番の入力でCDKを合成し、配信物をビルドする。Records Webのビルド前後の検査と依存監査、
+署名・ダイジェスト・SBOMの照合、変更セットの検証、配信後の確認は引き続き配信ジョブで行う。
+
 開始前にOIDCのリポジトリ識別情報、必須mainチェック、CodeQL、非公開設定のメタデータ、
 スタック、残存変更セット、ロック、Runtimeの稼働状況を確認する。
 環境への配信承認は利用者が許可した範囲内で実施する。
@@ -535,9 +551,16 @@ GitHubの完了フィルターは反映が遅れる場合があるため、実�
 配信側でも再検証し、ホスト名は各処理がそのマニフェストから直接読む。
 シークレットマスクで消える可能性があるジョブ間出力や変更可能なリポジトリ変数へ依存させない。
 
+Coreのplanとdeployでは、OIDCで引き受けたロールのアカウントとECRの宛先を照合してから、
+SHA-256と版を固定したAmazon ECR Credential Helperを対象ホストの`credHelpers`に設定する。
+同じホストの古い`auths`は取り除き、`AWS_ECR_DISABLE_CACHE=true`で認証トークンのディスク保存を防ぐ。
+planではDHIへのログイン前に設定し、deployでは署名の再検証前に設定する。Dockerで直接ログインするのは取得元のDHIだけである。
+
 Coreは本番イメージを再ビルドし、同じ実行のダイジェスト・署名・脆弱性判定を確認する。
 参照成果物を追加する前に既存一覧を保存し、差分から今回の来歴・SBOM・脆弱性証明を各1件特定する。
-過去の参照成果物は削除しない。
+固定版の`actions/attest`はOCIへの送信時にDockerの`auths`を読むため、署名とGitHubへの登録を担当する。
+3件すべてのbundleについて対象リポジトリ・ダイジェスト・証明種別を照合し、既存の固定版`regctl`で各原本をOCI参照成果物として登録する。
+planとdeployの両方でNotationによる検証と`gh attestation verify --bundle-from-oci`を行う。過去の参照成果物は削除しない。
 
 承認後、配信ロックを原子的に取得して署名済み変更セットだけを固定順で実行する。
 構造スモークはスタック、ECSタスク数、候補イメージ、Image Admission、メモリアルURLの設定を確認する。
@@ -634,3 +657,5 @@ CoreとRecordsのコード配信には既存の本番承認を適用する。
 | 2026-08-14 | GitHub OIDC for AWS | [AWS向けOIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws) | 短期資格情報 |
 | 2026-08-14 | Artifact attestations | [成果物の証明](https://docs.github.com/en/actions/concepts/security/artifact-attestations) | 来歴・SBOMの証拠 |
 | 2026-09-17 | CodeQL | [コンパイル言語の解析](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/manage-your-configuration/codeql-for-compiled-languages) | Kotlinはmanual buildでの対応確認後に接続 |
+| 2026-12-15 | ECR認証 | [AWS Signer](https://docs.aws.amazon.com/signer/latest/developerguide/image-signing-steps.html)・[Credential Helper](https://github.com/awslabs/amazon-ecr-credential-helper#configuration) | 対象ホストの認証とキャッシュ無効化 |
+| 2026-12-15 | OCI参照成果物 | [actions/attest](https://github.com/actions/attest/blob/1e69f48acb82d1966a394da916b4c1698aa569d6/src/attest.ts)・[regctl artifact put](https://regclient.org/cli/regctl/artifact/put/)・[gh attestation verify](https://cli.github.com/manual/gh_attestation_verify) | 署名したbundleの登録と再検証 |

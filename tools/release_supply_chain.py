@@ -9,8 +9,10 @@ import base64
 import hashlib
 import json
 import re
+import subprocess
 import sys
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import cast
 
@@ -175,6 +177,63 @@ def verify_image_evidence(
         "scan": scan_result,
         "signing_profile_arn": profile_arn,
     }
+
+
+def publish_image_attestations(
+    *, regctl: Path, repository_uri: str, digest: str, bundles: Mapping[str, Path]
+) -> None:
+    """Attach the original actions/attest bundles using Docker's registry helper."""
+
+    if not _REPOSITORY_URI.fullmatch(repository_uri) or bundles.keys() != _PREDICATES.keys():
+        raise ValueError("invalid image repository or attestation set")
+    _require_digest(digest)
+    subject = {"name": repository_uri, "digest": {"sha256": digest.removeprefix("sha256:")}}
+    # Check all three bindings before the first write. The workflow verifies the
+    # signatures from OCI after publication and again on the deploy runner.
+    checked: dict[str, bytes] = {}
+    for name, predicate in _PREDICATES.items():
+        raw = bundles[name].read_bytes()
+        bundle = _object(json.loads(raw), name)
+        envelope = _object(bundle.get("dsseEnvelope"), "DSSE envelope")
+        payload = base64.b64decode(_string(envelope, "payload", "DSSE envelope"), validate=True)
+        statement = _object(json.loads(payload), "in-toto statement")
+        if (
+            bundle.get("mediaType") != _GITHUB_BUNDLE
+            or envelope.get("payloadType") != "application/vnd.in-toto+json"
+            or statement.get("subject") != [subject]
+            or statement.get("predicateType") != predicate
+        ):
+            raise ValueError(f"{name} bundle does not match the release image and predicate")
+        checked[name] = raw
+
+    for name, raw in checked.items():
+        try:
+            subprocess.run(  # noqa: S603 - pinned regctl, validated OCI reference, no shell.
+                [
+                    regctl,
+                    "artifact",
+                    "put",
+                    "--by-digest",
+                    "--subject",
+                    f"{repository_uri}@{digest}",
+                    "--artifact-type",
+                    _GITHUB_BUNDLE,
+                    "--file-media-type",
+                    _GITHUB_BUNDLE,
+                    "--annotation",
+                    "dev.sigstore.bundle.content=dsse-envelope",
+                    "--annotation",
+                    f"{_PREDICATE_KEY}={_PREDICATES[name]}",
+                    "--annotation",
+                    f"org.opencontainers.image.created={datetime.now(UTC).isoformat()}",
+                ],
+                input=raw,
+                capture_output=True,
+                check=True,
+                timeout=120,
+            )
+        except subprocess.SubprocessError as error:
+            raise ValueError(f"failed to publish {name} image attestation") from error
 
 
 def select_release_referrers(
@@ -1248,6 +1307,12 @@ def _parser() -> argparse.ArgumentParser:
     verify.add_argument("--scan", type=Path, required=True)
     verify.add_argument("--risk-gate-passed", action="store_true")
     verify.add_argument("--output", type=Path, required=True)
+    publish = commands.add_parser("publish-image-attestations")
+    publish.add_argument("--regctl", type=Path, required=True)
+    publish.add_argument("--repository-uri", required=True)
+    publish.add_argument("--digest", required=True)
+    for name in _PREDICATES:
+        publish.add_argument(f"--{name}", type=Path, required=True)
     select_referrers = commands.add_parser("select-release-referrers")
     select_referrers.add_argument("--before-referrers", type=Path, required=True)
     select_referrers.add_argument("--after-referrers", type=Path, required=True)
@@ -1319,6 +1384,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 scan=_read(args.scan),
             )
             _write(args.output, result)
+        elif args.command == "publish-image-attestations":
+            publish_image_attestations(
+                regctl=args.regctl,
+                repository_uri=args.repository_uri,
+                digest=args.digest,
+                bundles={name: getattr(args, name) for name in _PREDICATES},
+            )
         elif args.command == "select-release-referrers":
             _write(
                 args.output,

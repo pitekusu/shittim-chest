@@ -44,7 +44,11 @@ class RecordRoutesTest {
       assertEquals(listOf(RecordsList, RecordDetail(first)), stack.toList())
     }
   }
+}
 
+// Route serialization and stack operations do not need to launch MainActivity.
+@RunWith(AndroidJUnit4::class)
+class RecordRoutePayloadTest {
   @Test fun routePayloadContainsOnlyOpaqueIdAndRejectsNoncanonicalIds() {
     val id = "a".repeat(43)
     val payload = Json.encodeToString(RecordDetail(id))

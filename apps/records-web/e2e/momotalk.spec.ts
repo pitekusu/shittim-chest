@@ -139,7 +139,7 @@ async function setup(
 
 test("replays on opening, supports skip and image save, with accessible responsive layout", async ({
   page,
-}, testInfo) => {
+}) => {
   await setup(page);
   const posts = page.getByRole("list", { name: "チャットの発言" }).getByRole("listitem");
   await expect(posts).toHaveCount(0);
@@ -152,7 +152,6 @@ test("replays on opening, supports skip and image save, with accessible responsi
   );
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await posts.first().scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath("momotalk-light.png"), fullPage: true });
   await page.getByRole("button", { name: /タップして拡大・保存/ }).click();
   const imageDialog = page.getByRole("dialog");
   await expect(imageDialog).toBeVisible();
@@ -174,9 +173,7 @@ test("replays on opening, supports skip and image save, with accessible responsi
   await expect(posts).toHaveCount(0);
 });
 
-test("keeps all qualifying people and their expressions in one selfie", async ({
-  page,
-}, testInfo) => {
+test("keeps all qualifying people and their expressions in one selfie", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const image: MomotalkImage = {
     participant: "participant-a",
@@ -217,7 +214,6 @@ test("keeps all qualifying people and their expressions in one selfie", async ({
   await dialog.getByRole("button", { name: "閉じる" }).click();
   await expect(trigger).toBeFocused();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.screenshot({ path: testInfo.outputPath("momotalk-group-selfie.png"), fullPage: true });
 
   for (const state of ["failed", "pending"] as const) {
     await page.route(
@@ -248,7 +244,7 @@ test("keeps all qualifying people and their expressions in one selfie", async ({
 
 test("opens the animated selfie with the motion preference and can start or stop it", async ({
   page,
-}, testInfo) => {
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const image: MomotalkImage = {
     participant: "participant-a",
@@ -292,7 +288,6 @@ test("opens the animated selfie with the motion preference and can start or stop
     "href",
     image.downloadUrl!,
   );
-  await dialog.screenshot({ path: testInfo.outputPath("momotalk-animation-poster.png") });
   await dialog.getByRole("button", { name: "アニメーションを再生" }).click();
   await expect(artwork).toHaveAttribute("src", image.url!);
   await expect(artwork).toHaveJSProperty("naturalWidth", 16);
@@ -307,7 +302,9 @@ test("opens the animated selfie with the motion preference and can start or stop
   await expect(dialog.getByRole("button", { name: "アニメーションを停止" })).toBeVisible();
 });
 
-test("preserves both old single-person photos and their own save targets", async ({ page }) => {
+test("preserves both old single-person photos and their own save targets @desktop", async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const images: MomotalkImage[] = participants.slice(0, 2).map((person, index) => {
     const participant = person.slot as MomotalkImage["participant"];
@@ -404,24 +401,16 @@ test("the portrait follows the frozen leader for the selected week and requester
 
 test("reduced motion reveals all messages immediately and dark mode remains readable", async ({
   page,
-}, testInfo) => {
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
   await setup(page);
   await expect(
     page.getByRole("list", { name: "チャットの発言" }).getByRole("listitem"),
   ).toHaveCount(10);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page
-    .getByRole("list", { name: "チャットの発言" })
-    .getByRole("listitem")
-    .first()
-    .scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath("momotalk-dark.png"), fullPage: true });
 });
 
-test("week menu is readable and switches weeks with keyboard and touch", async ({
-  page,
-}, testInfo) => {
+test("week menu is readable and switches weeks with keyboard and touch", async ({ page }) => {
   await setup(page, [week, previousWeek]);
   const trigger = page.getByRole("button", { name: "今週とこれまでの会話 2026年9月13日の週" });
   await trigger.click();
@@ -431,13 +420,6 @@ test("week menu is readable and switches weeks with keyboard and touch", async (
   await expect(previous).toBeVisible();
   await expect(page.locator("#momotalk-week-menu")).toHaveCSS("opacity", "1");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.locator("#momotalk-week-menu").screenshot({
-    path: testInfo.outputPath("momotalk-week-menu-detail.png"),
-  });
-  await page.screenshot({
-    path: testInfo.outputPath("momotalk-week-menu-light.png"),
-    fullPage: true,
-  });
 
   await page.keyboard.press("ArrowDown");
   await expect(previous).toBeFocused();
@@ -452,10 +434,6 @@ test("week menu is readable and switches weeks with keyboard and touch", async (
   await expect(previous).toHaveAttribute("aria-current", "true");
   await expect(page.locator("#momotalk-week-menu")).toHaveCSS("opacity", "1");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.screenshot({
-    path: testInfo.outputPath("momotalk-week-menu-dark.png"),
-    fullPage: true,
-  });
   await page.setViewportSize({ width: 320, height: 740 });
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
@@ -464,10 +442,6 @@ test("week menu is readable and switches weeks with keyboard and touch", async (
   expect(menuBox).not.toBeNull();
   expect(menuBox!.x).toBeGreaterThanOrEqual(0);
   expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(320);
-  await page.screenshot({
-    path: testInfo.outputPath("momotalk-week-menu-320px-large-text.png"),
-    fullPage: true,
-  });
   await page.keyboard.press("Escape");
   await expect(previous).toBeHidden();
   await page.keyboard.press("ArrowDown");
@@ -475,7 +449,7 @@ test("week menu is readable and switches weeks with keyboard and touch", async (
   await page.keyboard.press("Escape");
 });
 
-test("loads earlier weeks from within the week menu", async ({ page }) => {
+test("loads earlier weeks from within the week menu @desktop", async ({ page }) => {
   await setup(page);
   await page.route("**/api/v1/momotalk/weeks?*", (route) => {
     const cursor = new URL(route.request().url()).searchParams.get("cursor");
@@ -495,7 +469,7 @@ test("loads earlier weeks from within the week menu", async ({ page }) => {
 });
 
 for (const boundary of ["rooms", "room"] as const) {
-  test(`${boundary} retry preserves the open conversation and only retries its own request`, async ({
+  test(`${boundary} retry preserves the open conversation and only retries its own request @desktop`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -533,7 +507,7 @@ for (const boundary of ["rooms", "room"] as const) {
   });
 }
 
-test("earlier-week failure keeps the selected conversation and retries only that page", async ({
+test("earlier-week failure keeps the selected conversation and retries only that page @desktop", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -652,7 +626,7 @@ test("pause, resume and skip keep the same week, speaker and reading controls", 
   await expect(page.getByText(/再生中|一時停止中/)).toHaveCount(0);
 });
 
-test("reading earlier posts suspends automatic scrolling even as the photo arrives", async ({
+test("reading earlier posts suspends automatic scrolling even as the photo arrives @mobile", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 740 });
@@ -680,7 +654,7 @@ test("reading earlier posts suspends automatic scrolling even as the photo arriv
   await expect(page.getByRole("button", { name: /タップして拡大/ })).toBeInViewport();
 });
 
-test("fits the narrow reading area above navigation and returns focus to the selected requester", async ({
+test("fits the narrow reading area above navigation and returns focus to the selected requester @mobile", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -710,7 +684,7 @@ test("fits the narrow reading area above navigation and returns focus to the sel
   await expect(page.getByRole("button", { name: /散歩好きの先生/ })).toBeFocused();
 });
 
-test("wide panes keep the photograph beside the script and reflow at enlarged text", async ({
+test("wide panes keep the photograph beside the script and reflow at enlarged text @desktop", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });

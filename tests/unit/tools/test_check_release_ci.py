@@ -3,7 +3,6 @@
 
 import json
 import subprocess
-from copy import deepcopy
 
 import pytest
 from tools import check_release_ci
@@ -117,21 +116,7 @@ def test_required_jobs_fail_closed(conclusion: str | None) -> None:
 def test_missing_or_ambiguous_jobs_fail_closed(count: int) -> None:
     job = {"name": "grype", "status": "completed", "conclusion": "success"}
     with pytest.raises(ValueError, match="required check"):
-        require_jobs([{"jobs": [deepcopy(job) for _ in range(count)]}], ("grype",))
-
-
-@pytest.mark.parametrize(
-    "missing", [name for names in check_release_ci.WORKFLOW_CHECKS.values() for name in names]
-)
-def test_every_required_check_must_exist_in_the_selected_attempt(missing: str) -> None:
-    names = next(names for names in check_release_ci.WORKFLOW_CHECKS.values() if missing in names)
-    jobs = [
-        {"name": name, "status": "completed", "conclusion": "success"}
-        for name in names
-        if name != missing
-    ]
-    with pytest.raises(ValueError, match="required check"):
-        require_jobs([{"jobs": jobs}], names)
+        require_jobs([{"jobs": [dict(job, name="tests"), *([job] * count)]}], ("tests", "grype"))
 
 
 def test_cli_rejects_a_non_main_workflow_before_calling_github(

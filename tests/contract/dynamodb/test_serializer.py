@@ -800,7 +800,7 @@ def test_memorial_retroactive_provenance_round_trips_and_is_required() -> None:
 @pytest.mark.parametrize(
     ("field", "value", "message"),
     (
-        ("debate_id", str(DebateId.new()), "snapshot debate"),
+        pytest.param("debate_id", str(DebateId.new()), "snapshot debate", id="other-debate"),
         ("requester_display_name", "別の表示名", "snapshot requester"),
     ),
 )
