@@ -549,15 +549,15 @@ GitHubの完了フィルターは反映が遅れる場合があるため、実�
 シークレットマスクで消える可能性があるジョブ間出力や変更可能なリポジトリ変数へ依存させない。
 
 Coreのplanとdeployでは、OIDCで引き受けたロールのアカウントとECRの宛先を照合してから、
-SHA-256と版を固定したAmazon ECR Credential Helperを対象ホストの\`credHelpers\`に設定する。
-同じホストの古い\`auths\`は取り除き、\`AWS_ECR_DISABLE_CACHE=true\`で認証トークンのディスク保存を防ぐ。
+SHA-256と版を固定したAmazon ECR Credential Helperを対象ホストの`credHelpers`に設定する。
+同じホストの古い`auths`は取り除き、`AWS_ECR_DISABLE_CACHE=true`で認証トークンのディスク保存を防ぐ。
 planではDHIへのログイン前に設定し、deployでは署名の再検証前に設定する。Dockerで直接ログインするのは取得元のDHIだけである。
 
 Coreは本番イメージを再ビルドし、同じ実行のダイジェスト・署名・脆弱性判定を確認する。
 参照成果物を追加する前に既存一覧を保存し、差分から今回の来歴・SBOM・脆弱性証明を各1件特定する。
-固定版の\`actions/attest\`はOCIへの送信時にDockerの\`auths\`を読むため、署名とGitHubへの登録を担当する。
-3件すべてのbundleについて対象リポジトリ・ダイジェスト・証明種別を照合し、既存の固定版\`regctl\`で各原本をOCI参照成果物として登録する。
-planとdeployの両方でNotationによる検証と\`gh attestation verify --bundle-from-oci\`を行う。過去の参照成果物は削除しない。
+固定版の`actions/attest`はOCIへの送信時にDockerの`auths`を読むため、署名とGitHubへの登録を担当する。
+3件すべてのbundleについて対象リポジトリ・ダイジェスト・証明種別を照合し、既存の固定版`regctl`で各原本をOCI参照成果物として登録する。
+planとdeployの両方でNotationによる検証と`gh attestation verify --bundle-from-oci`を行う。過去の参照成果物は削除しない。
 
 承認後、配信ロックを原子的に取得して署名済み変更セットだけを固定順で実行する。
 構造スモークはスタック、ECSタスク数、候補イメージ、Image Admission、メモリアルURLの設定を確認する。
