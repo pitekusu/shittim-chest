@@ -1534,6 +1534,7 @@ dev = [
     { name = "pytest", specifier = ">=9.1.1,<10" },
     { name = "pytest-asyncio", specifier = ">=1.4.0,<2" },
     { name = "pytest-cov", specifier = ">=7.1.0,<8" },
+    { name = "pytest-xdist", specifier = ">=3.9.0,<4" },
     { name = "ruff", specifier = ">=0.16.2,<0.18" },
     { name = "ty", specifier = ">=1.4.0,<2" },
 ]

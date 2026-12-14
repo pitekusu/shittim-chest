@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
@@ -31,7 +32,7 @@ AWS_OR_DEPLOY_CAPABILITY = re.compile(
     r"\baws\s+(?:cloudformation|dynamodb|ecr|ecs|ssm|sts)\b|"
     r"\bcdk\s+deploy\b|"
     r"\bgh\s+workflow\s+run\b|/(?:dispatches|repository_dispatch)\b|"
-    r"\bdocker\s+(?:buildx\s+)?push\b|"
+    r"\bdocker\s+(?:buildx\s+)?push\b|\bpublish-image-attestations\b|"
     r"^\s+environment:\s*production\s*(?:#.*)?$",
     re.MULTILINE,
 )
@@ -185,6 +186,7 @@ def _validate_deploy_guard(directory: Path) -> None:
         "AWS CLI operation": re.compile(r"\baws\s+(?:cloudformation|dynamodb|ecr|ecs|ssm|sts)\b"),
         "deployment command": re.compile(
             r"\bcdk\s+deploy\b|\bdocker\s+(?:buildx\s+)?push\b|"
+            r"\bpublish-image-attestations\b|"
             r"aws-actions/(?:amazon-ecr-login|amazon-ecs-deploy-task-definition)@"
         ),
         "self-hosted runner": re.compile(r"runs-on:\s*self-hosted"),
@@ -899,10 +901,7 @@ def _validate_release(directory: Path) -> None:
         raise WorkflowPolicyError("Release contains a forbidden runner or repository mutation")
     if re.search(r"\bnotation\s+login\b", text):
         raise WorkflowPolicyError("Release must use the ECR credential helper for Notation")
-    if text.count("aws ecr get-login-password") != 2:
-        raise WorkflowPolicyError(
-            "Release must authenticate exactly two OCI client contexts to ECR"
-        )
+    _validate_release_ecr_authentication(text)
     _validate_release_referrer_delta(text)
     _validate_release_attestation_summary(text)
     if text.count("${RUNNER_TEMP}/release/cdk.out/${artifact}.template.json") != 2:
@@ -1291,6 +1290,52 @@ def _validate_release(directory: Path) -> None:
     _require_full_action_pins(text, "Release")
 
 
+def _validate_release_ecr_authentication(text: str) -> None:
+    """Each runner installs the registry-scoped helper before its first OCI use."""
+
+    if (
+        re.search(r"\b(?:get-login(?:-password)?|get-authorization-token)\b", text)
+        or "aws-actions/amazon-ecr-login@" in text
+        or re.findall(r"\bdocker\s+login\s+(\S+)", text) != ["dhi.io"]
+        or re.search(r"\bregctl\s+registry\s+login\b", text)
+        or text.count("AWS_ECR_DISABLE_CACHE:") != 1
+    ):
+        raise WorkflowPolicyError("Release must use the ECR helper without direct registry login")
+    install = 'run: bash tools/install_ecr_credential_helper.sh "${ECR_REPOSITORY_URI%%/*}"'
+    for job_id, verb, binding, first_use in (
+        ("plan", "Install", "Bind all public AWS handles", "docker login dhi.io"),
+        (
+            "deploy",
+            "Reinstall",
+            "Bind deploy handles",
+            "Cryptographically reverify the image identity",
+        ),
+    ):
+        job = _workflow_job_block(text, job_id)
+        name = f"{verb} and configure the pinned ECR credential helper"
+        expected = (
+            f"      - name: {name}\n"
+            "        env:\n"
+            "          ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}\n"
+            f"        {install}"
+        )
+        if (
+            job.count("tools/install_ecr_credential_helper.sh") != 1
+            or expected not in job
+            or _workflow_step_block(job, name) != expected
+            or not (
+                0
+                <= job.find(f"Acquire {job_id}-only AWS credentials")
+                < job.find(binding)
+                < job.index(expected)
+                < job.find(first_use)
+            )
+        ):
+            raise WorkflowPolicyError(
+                f"Release {job_id} must configure the ECR helper before OCI use"
+            )
+
+
 def _validate_release_referrer_delta(text: str) -> None:
     if text.count("aws ecr list-image-referrers") != 3:
         raise WorkflowPolicyError(
@@ -1313,6 +1358,7 @@ def _validate_release_referrer_delta(text: str) -> None:
         baseline = _workflow_step_block(
             text, "Capture ACTIVE referrer baselines before attestations"
         )
+        publish = _workflow_step_block(text, "Publish the signed image attestations to ECR")
         plan_verify = _workflow_step_block(
             text, "Strictly verify the Signer identity and four referrers"
         )
@@ -1354,6 +1400,24 @@ def _validate_release_referrer_delta(text: str) -> None:
     )
     if any(marker not in baseline for marker in required_baseline):
         raise WorkflowPolicyError("Release pre-attestation referrer baseline is incomplete")
+    required_publish = (
+        "ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}",
+        "uv run --frozen python tools/release_supply_chain.py publish-image-attestations",
+        '--regctl "${RUNNER_TEMP}/dhi-regctl"',
+        '--repository-uri "${ECR_REPOSITORY_URI}" --digest "${NORMAL_DIGEST}"',
+    )
+    if (
+        any(marker not in publish for marker in required_publish)
+        or text.count("publish-image-attestations") != 1
+        or "if:" in publish
+        or "continue-on-error:" in publish
+    ):
+        raise WorkflowPolicyError("Release must publish all signed image bundles through regctl")
+    for kind in ("provenance", "sbom", "vulnerability"):
+        variable = kind.upper() + "_BUNDLE"
+        source = "${{ steps.attest_normal_" + kind + ".outputs.bundle-path }}"
+        if f"{variable}: {source}" not in publish or f'--{kind} "${{{variable}}}"' not in publish:
+            raise WorkflowPolicyError(f"Release must publish the signed {kind} bundle")
     if any(marker not in plan_verify for marker in required_plan):
         raise WorkflowPolicyError("Release plan referrer delta verification is incomplete")
     if any(marker not in deploy_identity for marker in required_deploy_identity):
@@ -1365,6 +1429,7 @@ def _validate_release_referrer_delta(text: str) -> None:
         wait_index = text.index("name: Wait for managed signing and enhanced ECR scans")
         baseline_index = text.index("name: Capture ACTIVE referrer baselines before attestations")
         first_attestation_index = text.index("name: Attest normal image provenance")
+        sbom_attestation_index = text.index("name: Attest normal image SBOM")
         last_attestation_index = text.index("name: Attest normal image vulnerability assessment")
         verify_index = text.index("name: Strictly verify the Signer identity and four referrers")
     except ValueError as error:
@@ -1373,7 +1438,9 @@ def _validate_release_referrer_delta(text: str) -> None:
         wait_index
         < baseline_index
         < first_attestation_index
+        < sbom_attestation_index
         < last_attestation_index
+        < text.index(publish)
         < verify_index
     ):
         raise WorkflowPolicyError(
@@ -1394,6 +1461,14 @@ def _validate_release_attestation_summary(text: str) -> None:
     try:
         for name, step_id in attestation_steps:
             block = _workflow_step_block(text, name)
+            if step_id.startswith("attest_normal_") and (
+                "subject-name: ${{ vars.ECR_REPOSITORY_URI }}" not in block
+                or "subject-digest: ${{ steps.push-images.outputs.normal_digest }}" not in block
+                or "push-to-registry: false" not in block
+            ):
+                raise WorkflowPolicyError(
+                    "Release image attestations must use helper-backed publication"
+                )
             if f"id: {step_id}" not in block or "show-summary: false" not in block:
                 raise WorkflowPolicyError(
                     "Release attestation actions must defer to the canonical summary"
@@ -1803,12 +1878,18 @@ def _validate_ci_path_isolation(directory: Path) -> None:
     )
     if any(marker not in records_python for marker in required_records_audit):
         raise WorkflowPolicyError("Records CI must audit the frozen Records Python lock")
-    required_records_dynamodb = (
-        "tools/run_dynamodb_local.py",
-        "tests/test_dynamodb_integration.py",
+    # Several modules use the same DynamoDB fixtures. A file argument silently
+    # leaves tests outside that file skipped in an ordinary unit-test invocation.
+    tests_name = "Run all Records tests with DynamoDB Local"
+    tests_step = (
+        f"      - name: {tests_name}\n"
+        "        run: uv run --frozen python ../../tools/run_dynamodb_local.py"
     )
-    if any(marker not in records_python for marker in required_records_dynamodb):
-        raise WorkflowPolicyError("Records CI must run the pinned DynamoDB Local integration test")
+    if (
+        tests_step not in records_python
+        or _workflow_step_block(records_python, tests_name) != tests_step
+    ):
+        raise WorkflowPolicyError("Records CI must run the full suite with DynamoDB Local")
 
     records_web = _workflow_job_block(records_text, "records-web")
     setup = _workflow_step_block(records_web, "Set up the pinned Records Web toolchain")
@@ -2531,6 +2612,8 @@ def _validate_permission_syntax(directory: Path) -> None:
             ) from None
 
 
+# Several checks parse the same workflow. Key by contents so edits are seen immediately.
+@lru_cache(maxsize=32)
 def _permission_blocks(text: str) -> tuple[tuple[tuple[str, str], ...], ...]:
     """Parse canonical GitHub permission mappings and reject YAML indirection."""
 

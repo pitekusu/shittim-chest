@@ -249,6 +249,7 @@ test("keeps the display and sort when clearing filters and returning from a card
   const search = page.getByRole("searchbox", { name: "生徒名" });
   const compact = page.getByRole("button", { name: "リスト表示" });
   const firstSlot = list.getByRole("listitem").first();
+  const popup = page.locator("[data-select-popup]:visible");
   await expect(firstSlot).toHaveAttribute("aria-setsize", "8");
   await expect(compact).toHaveAttribute("aria-pressed", "false");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -268,6 +269,8 @@ test("keeps the display and sort when clearing filters and returning from a card
     /アビドス高等学校 着用者 アロナ 獲得者 春の先生 2026\/11\/14/u,
   );
   await expect(link).toHaveAttribute("aria-haspopup", "dialog");
+  // Measure contrast after the sort popup's exit transition has finished.
+  await expect(popup).toHaveCount(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await link.press("Enter");
   const dialog = page.getByRole("dialog");
@@ -285,6 +288,7 @@ test("keeps the display and sort when clearing filters and returning from a card
   const wearer = page.getByRole("combobox", { name: "着用者" });
   await wearer.press("Enter");
   await expect(page.getByRole("option", { name: "プラナ" })).toBeVisible();
+  await expect(popup).toHaveCSS("opacity", "1");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(wearer).toBeFocused();
@@ -507,11 +511,15 @@ test("keeps only the latest Tab destination across unacquired rows and cancels o
   await page.clock.runFor(200);
   await expect(filter).toBeFocused();
 
+  // The last navigation is uninterrupted. Let native scroll events and the
+  // virtualizer's animation frames settle together after refocusing the grid.
+  await page.clock.resume();
   await slot(51).focus();
+  await expect(slot(51)).toBeFocused();
+  await expect(slot(51)).toBeInViewport();
   await expect(slot(26)).toHaveCount(0);
   await page.keyboard.press("Shift+Tab");
   await expect(slot(26)).toBeInViewport();
-  await page.clock.runFor(200);
   await expect(slot(26)).toBeFocused();
 });
 

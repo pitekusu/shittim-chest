@@ -246,27 +246,12 @@ jobs:
       - name: Synchronize the locked environment
         if: ${{ steps.scope.outputs.required == 'true' }}
         run: uv sync --frozen --all-groups
-      - name: Start pinned DynamoDB Local
-        if: ${{ steps.scope.outputs.required == 'true' }}
-        run: |
-          image=$(python3 tools/container_images.py dynamodb-local)
-          docker run --detach --rm --name dynamodb-local --publish 127.0.0.1:8000:8000 \
-            "${image}" \
-            -jar DynamoDBLocal.jar -inMemory -sharedDb
-          for _ in {1..30}; do
-            if curl --silent --output /dev/null http://127.0.0.1:8000; then
-              exit 0
-            fi
-            sleep 1
-          done
-          docker logs dynamodb-local
-          exit 1
       - name: Run unit, property, and persistence tests
         if: ${{ steps.scope.outputs.required == 'true' }}
         id: verify-tests
-        env:
-          DYNAMODB_ENDPOINT_URL: http://127.0.0.1:8000
-        run: uv run --frozen pytest
+        run: >-
+          uv run --frozen python -m tools.run_dynamodb_local --container-cli docker --
+          uv run --frozen pytest -n 3 --dist=worksteal --max-worker-restart=0
       - name: Verify the required work or report it as not applicable
         if: always()
         env:
@@ -649,33 +634,22 @@ jobs:
         with:
           path: ${{ steps.android-sdk.outputs.home }}/system-images/android-36/google_apis/x86_64
           key: android-image-v1-ubuntu-26.04-${{ runner.arch }}-api36-google_apis-x86_64-emulator-${{ steps.android-sdk.outputs.emulator }}
-      - name: Install the system image and identify its revision
+      - name: Ensure the Android system image is installed
         if: ${{ steps.scope.outputs.required == 'true' }}
-        id: android-image
-        run: |
+        run: >-
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "system-images;android-36;google_apis;x86_64"
-          revision=$(sha256sum "${ANDROID_HOME}/system-images/android-36/google_apis/x86_64/source.properties" | cut -d ' ' -f 1)
-          echo "revision=${revision}" >> "${GITHUB_OUTPUT}"
       - name: Save the main system image
         if: ${{ steps.scope.outputs.required == 'true' && github.ref == 'refs/heads/main' && steps.android-image-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.android-sdk.outputs.home }}/system-images/android-36/google_apis/x86_64
           key: ${{ steps.android-image-cache.outputs.cache-primary-key }}
-      - name: Restore the pristine Android snapshot
-        if: ${{ steps.scope.outputs.required == 'true' }}
-        id: android-avd-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.android/avd/ci-api36.avd
-            ~/.android/avd/ci-api36.ini
-          key: android-avd-v1-ubuntu-26.04-${{ runner.arch }}-api36-google_apis-x86_64-pixel_2-emulator-${{ steps.android-sdk.outputs.emulator }}-${{ steps.android-image.outputs.revision }}
+      # Reuse the Gradle JVM for the device tests on this ephemeral runner.
       - name: Build debug APKs and run Android Lint
         if: ${{ steps.scope.outputs.required == 'true' }}
         id: build-android
         run: >-
-          apps/records-android/gradlew -p apps/records-android --no-daemon
+          apps/records-android/gradlew -p apps/records-android --daemon
           :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
       - name: Select Android instrumentation suite
         if: ${{ steps.scope.outputs.required == 'true' }}
@@ -693,40 +667,6 @@ jobs:
       - name: Allow the ephemeral runner to use KVM
         if: ${{ steps.scope.outputs.required == 'true' }}
         run: sudo chown "$(id -u):$(id -g)" /dev/kvm
-      - name: Boot a pristine snapshot before installing the application
-        if: ${{ steps.scope.outputs.required == 'true' && github.ref == 'refs/heads/main' && steps.android-avd-cache.outputs.cache-hit != 'true' }}
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: 36
-          arch: x86_64
-          target: google_apis
-          profile: pixel_2
-          avd-name: ci-api36
-          force-avd-creation: false
-          disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot-load -gpu swangle -camera-back none -camera-front none
-          script: echo 'Pristine AVD boot completed.'
-      - name: Wait for the pristine snapshot to finish saving
-        if: ${{ steps.scope.outputs.required == 'true' && github.ref == 'refs/heads/main' && steps.android-avd-cache.outputs.cache-hit != 'true' }}
-        run: |
-          # adb emu kill can return before the emulator finishes writing its snapshot.
-          for attempt in {1..60}; do
-            if ! pgrep -f '[e]mulator/.* -avd ci-api36( |$)' >/dev/null; then
-              test -s "${HOME}/.android/avd/ci-api36.avd/snapshots/default_boot/snapshot.pb"
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "The pristine emulator did not finish saving within ${attempt} seconds." >&2
-          exit 1
-      - name: Save the main snapshot before any test changes device state
-        if: ${{ steps.scope.outputs.required == 'true' && github.ref == 'refs/heads/main' && steps.android-avd-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.android/avd/ci-api36.avd
-            ~/.android/avd/ci-api36.ini
-          key: ${{ steps.android-avd-cache.outputs.cache-primary-key }}
       - name: Run the selected instrumentation tests on one emulator
         if: ${{ steps.scope.outputs.required == 'true' }}
         id: verify-android
@@ -743,7 +683,7 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swangle -camera-back none -camera-front none
           script: >-
             timeout 15s adb shell df /data &&
-            timeout 12m apps/records-android/gradlew -p apps/records-android --no-daemon
+            timeout 12m apps/records-android/gradlew -p apps/records-android --daemon
             -Pandroid.testInstrumentationRunnerArguments.timeout_msec=120000
             ${{ steps.android-tests.outputs.runner_args }}
             :app:connectedDebugAndroidTest

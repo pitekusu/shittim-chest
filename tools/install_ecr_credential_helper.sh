@@ -36,8 +36,11 @@ fi
 jq --exit-status 'type == "object"' "${docker_config}" >/dev/null
 temporary_config=$(mktemp "${docker_config}.tmp.XXXXXX")
 trap 'rm -f "${temporary_config}"' EXIT
+# Some OCI clients prefer an existing auth entry over a registry-specific helper.
 jq --arg registry "${registry}" \
-  '.credHelpers = ((.credHelpers // {}) + {($registry): "ecr-login"})' \
+  '.auths = ((.auths // {}) | with_entries(
+     select((.key | sub("^https?://"; "") | split("/")[0]) != $registry)
+   )) | .credHelpers[$registry] = "ecr-login"' \
   "${docker_config}" > "${temporary_config}"
 chmod 600 "${temporary_config}"
 mv "${temporary_config}" "${docker_config}"

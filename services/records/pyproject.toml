@@ -66,4 +66,10 @@ missing-direct-dependency = "warn"
 [tool.pytest]
 minversion = "9.1"
 testpaths = ["tests"]
-addopts = ["--strict-config", "--strict-markers", "--import-mode=importlib"]
+addopts = [
+    # Records has no AnyIO fixtures or markers. Match the Core plugin selection.
+    "-p", "no:anyio",
+    "--strict-config",
+    "--strict-markers",
+    "--import-mode=importlib",
+]

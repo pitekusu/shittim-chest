@@ -746,6 +746,18 @@ def test_records_ci_excludes_local_workspace_paths_from_hashed_audit(directory: 
         validate_notification_workflows(directory)
 
 
+def test_records_ci_cannot_limit_dynamodb_to_one_test_file(directory: Path) -> None:
+    command = "uv run --frozen python ../../tools/run_dynamodb_local.py"
+    _replace(
+        directory / RECORDS_CI_WORKFLOW,
+        command,
+        f"{command} -- uv run --frozen pytest tests/test_dynamodb_integration.py",
+    )
+
+    with pytest.raises(WorkflowPolicyError, match="full suite with DynamoDB Local"):
+        validate_notification_workflows(directory)
+
+
 @pytest.mark.parametrize("workflow", (RECORDS_CI_WORKFLOW, RECORDS_RELEASE_WORKFLOW))
 def test_records_install_requires_the_actual_pinned_pnpm_version(
     directory: Path, workflow: str
@@ -2697,16 +2709,65 @@ def test_release_rejects_notation_login(directory: Path) -> None:
         validate_notification_workflows(directory)
 
 
-def test_release_requires_two_ephemeral_ecr_logins(directory: Path) -> None:
+@pytest.mark.parametrize(
+    "command",
+    [
+        "aws ecr get-login-password",
+        "aws ecr get-authorization-token",
+        'docker login "${ECR_REPOSITORY_URI%%/*}" --username AWS --password-stdin',
+    ],
+)
+def test_release_rejects_direct_ecr_login(directory: Path, command: str) -> None:
     _replace(
         directory / RELEASE_WORKFLOW,
-        '          aws ecr get-login-password --region "${AWS_REGION}" | docker login \\\n'
-        '            --username AWS --password-stdin "${registry}"\n',
-        "",
+        '          test -n "${DHI_USERNAME}"',
+        f'          {command}\n          test -n "${{DHI_USERNAME}}"',
         1,
     )
 
-    with pytest.raises(WorkflowPolicyError, match="exactly two OCI client contexts"):
+    with pytest.raises(WorkflowPolicyError, match="without direct registry login"):
+        validate_notification_workflows(directory)
+
+
+@pytest.mark.parametrize(
+    ("verb", "target"),
+    [
+        ("Install", "Authenticate to the DHI source registry"),
+        ("Reinstall", "Cryptographically reverify the image identity"),
+    ],
+)
+def test_release_requires_helper_before_each_oci_use(
+    directory: Path, verb: str, target: str
+) -> None:
+    path = directory / RELEASE_WORKFLOW
+    workflow = path.read_text(encoding="utf-8")
+    helper = _workflow_step_block(
+        workflow, f"{verb} and configure the pinned ECR credential helper"
+    )
+    next_step = _workflow_step_block(workflow, target)
+    _replace(path, f"{helper}\n{next_step}", f"{next_step}\n{helper}")
+
+    with pytest.raises(WorkflowPolicyError, match="ECR helper before OCI use"):
+        validate_notification_workflows(directory)
+
+
+@pytest.mark.parametrize(
+    ("original", "replacement", "message"),
+    [
+        ("push-to-registry: false", "push-to-registry: true", "helper-backed publication"),
+        (
+            "attest_normal_sbom.outputs.bundle-path",
+            "attest_normal_provenance.outputs.bundle-path",
+            "signed sbom bundle",
+        ),
+        ("publish-image-attestations", "skip-publication", "through regctl"),
+    ],
+)
+def test_release_requires_helper_backed_attestations(
+    directory: Path, original: str, replacement: str, message: str
+) -> None:
+    _replace(directory / RELEASE_WORKFLOW, original, replacement, 1)
+    with pytest.raises(WorkflowPolicyError, match=message):
         validate_notification_workflows(directory)
 
 
@@ -3366,6 +3427,8 @@ def test_permission_like_comments_do_not_widen_capability(directory: Path) -> No
         "0000000000000000000000000000000000000000\n",
         "    steps:\n      - run: aws dynamodb put-item --table-name unsafe\n",
         "    steps:\n      - run: cdk deploy\n",
+        "    steps:\n"
+        "      - run: python tools/release_supply_chain.py publish-image-attestations\n",
         "    environment: production\n",
         "    steps:\n      - env:\n          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET }}\n",
     ],

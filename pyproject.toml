@@ -48,6 +48,7 @@ dev = [
     "pytest>=9.1.1,<10",
     "pytest-asyncio>=1.4.0,<2",
     "pytest-cov>=7.1.0,<8",
+    "pytest-xdist>=3.9.0,<4",
     "ruff>=0.16.2,<0.18",
     "ty>=1.4.0,<2",
 ]
