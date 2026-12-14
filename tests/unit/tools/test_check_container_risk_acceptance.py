@@ -23,6 +23,13 @@ OTHER_DIGEST = "sha256:" + "c" * 64
 ALTERNATE_DIGEST = "sha256:" + "d" * 64
 TODAY = dt.date(2026, 7, 22)
 FINDING = Finding(FindingKey("CVE-2026-12345", "libexample"), "High", "not-fixed")
+DHI_FINDING = Finding(
+    FindingKey("DHI-uwdc-fb7p-bwmn-e4fl", "libc6"),
+    "High",
+    "",
+    package_type="deb",
+    namespace="dhi:distro:dhi:13",
+)
 OPENSSL_APPROVED = dt.date(2026, 12, 7)
 OPENSSL_FINDING = Finding(
     FindingKey("CVE-2026-107493", "openssl"),
@@ -121,6 +128,50 @@ def test_config_digest_preflight_accepts_the_exact_loaded_image(
         )
         == 1
     )
+
+
+def _dhi_policy(tmp_path: Path) -> Path:
+    key = DHI_FINDING.key
+    return _write_policy(
+        tmp_path / "policy.json",
+        [_acceptance(vulnerability_id=key.vulnerability_id, package=key.package)],
+    )
+
+
+def test_native_dhi_requires_exact_advisory_id(tmp_path: Path) -> None:
+    assert validate_acceptances(
+        _dhi_policy(tmp_path),
+        findings=(DHI_FINDING,),
+        vendor_suppressions=frozenset(),
+        image_kind="production",
+        image_config_digest=DIGEST,
+        today=TODAY,
+    ) == (0, 1, 0)
+
+
+@pytest.mark.parametrize(
+    ("finding", "error"),
+    [
+        (replace(DHI_FINDING, namespace="debian:distro:debian:13"), "unsupported DHI"),
+        (replace(DHI_FINDING, package_type="python"), "unsupported DHI"),
+        (replace(DHI_FINDING, severity="Critical"), "unsupported DHI"),
+        (replace(DHI_FINDING, fix_state="fixed"), "unapproved fixable"),
+        (replace(DHI_FINDING, fixed_versions=("1.2.3",)), "unsupported DHI"),
+        (replace(DHI_FINDING, key=FindingKey("CVE-2026-146837", "libc6")), "does not reference"),
+    ],
+)
+def test_dhi_acceptance_cannot_cover_another_scope(
+    tmp_path: Path, finding: Finding, error: str
+) -> None:
+    with pytest.raises(ValueError, match=error):
+        validate_acceptances(
+            _dhi_policy(tmp_path),
+            findings=(finding,),
+            vendor_suppressions=frozenset(),
+            image_kind="production",
+            image_config_digest=DIGEST,
+            today=TODAY,
+        )
 
 
 def test_schema_v6_empty_policy_accepts_any_valid_production_digest(tmp_path: Path) -> None:
@@ -300,6 +351,7 @@ def test_full_validation_with_empty_acceptances_has_no_static_baseline(tmp_path:
 @pytest.mark.parametrize(
     ("overrides", "message"),
     [
+        ({"vulnerability_id": "DHI-uwdc-fb7p-bwmn"}, "vulnerability_id is invalid"),
         ({"image_config_digests": {"production": [OTHER_DIGEST]}}, "does not match"),
         ({"image_config_digests": {"production": DIGEST}}, "non-empty array"),
         ({"image_config_digests": {"production": []}}, "non-empty array"),

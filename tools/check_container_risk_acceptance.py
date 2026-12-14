@@ -17,7 +17,8 @@ MAX_JSON_BYTES: Final = 64 * 1024 * 1024
 MAX_CONFIG_DIGESTS_PER_IMAGE_KIND: Final = 4
 DIGEST_PATTERN: Final = re.compile(r"^sha256:[0-9a-f]{64}$")
 VULNERABILITY_PATTERN: Final = re.compile(
-    r"^(?:CVE-[0-9]{4}-[0-9]{4,}|GHSA-[23456789cfghjmpqrvwx]{4}(?:-[23456789cfghjmpqrvwx]{4}){2})$"
+    r"^(?:CVE-[0-9]{4}-[0-9]{4,}|GHSA-[23456789cfghjmpqrvwx]{4}(?:-[23456789cfghjmpqrvwx]{4}){2}"
+    r"|DHI-[a-z0-9]{4}(?:-[a-z0-9]{4}){3})$"
 )
 TRACKED_SEVERITIES: Final = frozenset({"Critical", "High"})
 GRYPE_SEVERITIES: Final = TRACKED_SEVERITIES | {"Unknown", "Negligible", "Low", "Medium"}
@@ -540,6 +541,21 @@ def validate_acceptances(
         today=today,
     )
     temporary_count = _validate_fixable_findings(findings, openssl_scope, libc6_scope)
+
+    # Native DHI uses its own advisory ID. Never substitute a related CVE or
+    # carry an acceptance over to a different feed, a Critical or a known fix.
+    for finding in findings:
+        if (
+            finding.key.vulnerability_id.startswith("DHI-")
+            and finding.severity in TRACKED_SEVERITIES
+            and (
+                finding.namespace != "dhi:distro:dhi:13"
+                or finding.package_type != "deb"
+                or finding.severity != "High"
+                or finding.fixed_versions
+            )
+        ):
+            raise ValueError(f"unsupported DHI risk scope: {finding.key.vulnerability_id}")
 
     tracked = {
         finding.key
