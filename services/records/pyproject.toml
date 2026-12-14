@@ -5,12 +5,16 @@ description = "Read-model services for Shittim Chest Records"
 requires-python = ">=3.15,<3.16"
 license = "MIT"
 dependencies = [
+    "aiohttp>=3.14.4,<4",
     "authlib>=1.8.0,<2",
     "boto3>=1.43.117,<2",
+    "botocore>=1.43.117,<2",
     "budoux>=0.9.1,<0.11",
+    "cryptography>=50.0.2,<52",
+    "discord.py>=2.7.1,<3",
     "httpx>=0.28.1,<0.29",
     "httpx2>=2.12.0,<3",
-    "openai>=3.8.0,<4",
+    "openai>=3.66.0,<4",
     "pillow>=13.0.0,<14",
     "regex>=2026.7.10,<2027",
     "pydantic>=2.13.4,<3",
@@ -21,10 +25,12 @@ dependencies = [
 [dependency-groups]
 dev = [
     "boto3-stubs[ce,dynamodb,ecr,inspector2,s3,sqs,ssm]>=1.43.66,<2",
+    # The DynamoDB integration tests import the stubs directly.
+    "mypy-boto3-dynamodb",
     "pip-audit>=2.10.1,<3",
     "pytest>=9.1.1,<10",
     "ruff>=0.16.2,<0.18",
-    "ty>=1.0,<2",
+    "ty>=1.4.0,<2",
 ]
 
 [build-system]
@@ -50,6 +56,12 @@ select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "RUF", "S"]
 
 [tool.ty.src]
 include = ["src", "tests"]
+
+[tool.ty.project-manager]
+project = "uv"
+
+[tool.ty.rules]
+missing-direct-dependency = "warn"
 
 [tool.pytest]
 minversion = "9.1"

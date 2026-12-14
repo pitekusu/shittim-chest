@@ -1681,7 +1681,7 @@ test("shows applied and upcoming ChatGPT credits in the selected period's costs"
   await page.route("**/api/v1/insights/costs?*", (route) => {
     const params = new URL(route.request().url()).searchParams;
     const period = params.get("period");
-    expect(params.get("contract")).toBe("subscription-credits-v1");
+    expect(params.get("contract")).toBe("openai-breakdown-v1");
     if (period === "month") {
       return route.fulfill({
         json: {
@@ -1691,6 +1691,13 @@ test("shows applied and upcoming ChatGPT credits in the selected period's costs"
           total: "88.456789",
           breakdown: { ...costs.breakdown, openai: "65.000000" },
           openaiSubscriptionCredit: "35.000001",
+          openaiBreakdown: [
+            { model: "gpt-6.2-sol", tokenType: "input", amount: "45.250000" },
+            { model: "gpt-6.2-sol", tokenType: "output", amount: "10.750000" },
+            { model: "gpt-6.2-sol", tokenType: "input_cached", amount: "2.000000" },
+            { model: "gpt-image-2.6-sunburst", tokenType: "output", amount: "40.000001" },
+            { model: "other", tokenType: "legacy", amount: "2.000000" },
+          ],
           openaiNextSubscriptionCredit: { date: "2026-09-01", amountUsd: "29.00" },
         },
       });
@@ -1712,9 +1719,34 @@ test("shows applied and upcoming ChatGPT credits in the selected period's costs"
   await expect(openaiRow.getByText("¥65")).toBeVisible();
   await expect(openaiRow.getByText("（ChatGPT特典で約¥36を充当）")).toBeVisible();
   await expect(dashboard.getByText("¥89", { exact: true })).toBeVisible();
+  const details = openaiRow.locator("details");
+  const summaryOffset = () =>
+    dashboard
+      .getByText("¥89", { exact: true })
+      .evaluate(
+        (total) =>
+          total.getBoundingClientRect().top - total.closest("section")!.getBoundingClientRect().top,
+      );
+  const collapsedOffset = await summaryOffset();
+  await expect(details.getByText("gpt-6.2-sol")).toBeHidden();
+  await details.getByText("モデル別の内訳").click();
+  await expect(details.getByText("ChatGPT特典適用前")).toBeVisible();
+  await expect(details.getByText("¥101")).toBeVisible();
+  const model = details.locator("dl").filter({ hasText: "gpt-6.2-sol" });
+  await expect(model.getByText("¥58")).toBeVisible();
+  await expect(model.getByText("キャッシュ読込")).toBeVisible();
+  await expect(details.getByText("内訳取得前")).toBeVisible();
+  await expect(details.getByText("gpt-image-2.6-sunburst")).toBeVisible();
+  expect(await summaryOffset()).toBeCloseTo(collapsedOffset, 0);
+  expect(await details.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await details.locator("summary").press("Enter");
+  await expect(model).toBeHidden();
   await expect(
     dashboard.getByText(/次回のChatGPT特典付与予定は2026年9月1日（\$29\.00）/),
   ).toBeVisible();
+  await dashboard.getByText("直近7日", { exact: true }).click();
+  await expect(openaiRow.getByText("¥100")).toBeVisible();
+  await expect(details).toHaveCount(0);
 });
 
 test("expands all affection ranks together, keeps cached pages and leaves lower requests visible", async ({

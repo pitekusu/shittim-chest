@@ -6,12 +6,12 @@ from calendar import monthrange
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
-from typing import Annotated, Literal, Protocol, Self
+from typing import Annotated, Literal, Protocol, Self, get_args
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from shittim_records.contracts import CostPeriod
+from shittim_records.contracts import CostPeriod, OpenAICostLine, OpenAITokenType
 
 CostCategory = Literal["FARGATE", "LAMBDA", "OPENAI", "OTHER_AWS"]
 CostSourceName = Literal["AWS", "OPENAI", "FRANKFURTER"]
@@ -22,6 +22,8 @@ REFRESH_DAYS = 7
 WINDOW_DAYS = 30
 MAX_INITIAL_WINDOWS = 6
 JPY_QUANTUM = Decimal("0.000001")
+TOKEN_TYPES: tuple[OpenAITokenType, ...] = get_args(OpenAITokenType)
+type OpenAIAmounts = dict[tuple[str, OpenAITokenType], Decimal]
 COST_CATEGORIES: tuple[CostCategory, ...] = (
     "FARGATE",
     "LAMBDA",
@@ -50,6 +52,7 @@ class ProviderDailyCost:
     amount_usd: Decimal
     estimated: bool
     components: tuple[tuple[str, Decimal], ...] = ()
+    openai_items: OpenAIAmounts | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -294,6 +297,7 @@ class StoredDailyCost:
     amount_usd: Decimal
     estimated: bool
     collected_at: datetime
+    openai_items: OpenAIAmounts | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -383,6 +387,7 @@ class CostView:
     status: Literal["partial", "final", "unavailable"]
     openai_subscription_credit_jpy: str
     openai_next_subscription_credit: OpenAISubscriptionRenewal | None
+    openai_breakdown: tuple[OpenAICostLine, ...]
 
 
 def build_cost_view(
@@ -427,6 +432,7 @@ def build_cost_view(
     convertible_records = 0
     partial = end_date >= today
     credit_jpy = Decimal(0)
+    openai_jpy: OpenAIAmounts = {}
     for cost in selected:
         key = (cost.cost_date, cost.category)
         if key in seen:
@@ -450,7 +456,15 @@ def build_cost_view(
             _positive_decimal(rate.usd_jpy, field="stored exchange rate")
             used_rate_timestamps.append(_aware_utc(rate.collected_at))
             amount = cost.amount_usd
-            if cost.category == "OPENAI":
+            if cost.category == "OPENAI" and amount > 0:
+                # Historical rows have no attribution. Never apportion credits to models.
+                items: OpenAIAmounts = (
+                    cost.openai_items
+                    if cost.openai_items is not None
+                    else {("other", "legacy"): amount}
+                )
+                for group, usd in items.items():
+                    openai_jpy[group] = openai_jpy.get(group, Decimal(0)) + usd * rate.usd_jpy
                 credit = deductions.get(cost.cost_date, Decimal(0))
                 amount -= credit
                 credit_jpy += credit * rate.usd_jpy
@@ -471,6 +485,7 @@ def build_cost_view(
         status = "partial" if partial else "final"
     rounded = {category: _jpy_string(amount_by_category[category]) for category in COST_CATEGORIES}
     total = sum((Decimal(value) for value in rounded.values()), start=Decimal(0))
+    rounded_credit = _jpy_string(credit_jpy)
     return CostView(
         period=period,
         start_date=start_date,
@@ -484,9 +499,34 @@ def build_cost_view(
             max(used_rate_timestamps).astimezone(JST) if used_rate_timestamps else None
         ),
         status=status,
-        openai_subscription_credit_jpy=_jpy_string(credit_jpy),
+        openai_subscription_credit_jpy=rounded_credit,
         openai_next_subscription_credit=next_credit,
+        openai_breakdown=_openai_lines(
+            openai_jpy, gross=Decimal(rounded["OPENAI"]) + Decimal(rounded_credit)
+        ),
     )
+
+
+def _openai_lines(amounts: OpenAIAmounts, *, gross: Decimal) -> tuple[OpenAICostLine, ...]:
+    """Round cumulative charges so the lines reconcile with the net and credit fields."""
+    subtotals: dict[str, Decimal] = {}
+    for (model, _), amount in amounts.items():
+        subtotals[model] = subtotals.get(model, Decimal(0)) + amount
+    keys = sorted(amounts, key=lambda key: (-subtotals[key[0]], key[0], TOKEN_TYPES.index(key[1])))
+    lines: list[OpenAICostLine] = []
+    running = reported = Decimal(0)
+    for index, (model, token_type) in enumerate(keys):
+        running += amounts[model, token_type]
+        rounded = running.quantize(JPY_QUANTUM, rounding=ROUND_HALF_EVEN)
+        target = gross if index == len(keys) - 1 else min(rounded, gross)
+        if target > reported:
+            lines.append(
+                OpenAICostLine(
+                    model=model, token_type=token_type, amount=_jpy_string(target - reported)
+                )
+            )
+        reported = target
+    return tuple(lines)
 
 
 def _openai_deductions(
@@ -580,6 +620,10 @@ def _validate_cost_window(
             raise CostDataInvalid("provider cost window is incomplete")
         actual.add(key)
         _nonnegative_decimal(cost.amount_usd, field="provider amount")
+        if cost.openai_items is not None and (
+            cost.category != "OPENAI" or sum(cost.openai_items.values()) != cost.amount_usd
+        ):
+            raise CostDataInvalid("provider OpenAI breakdown is invalid")
         component_names: set[str] = set()
         component_total = Decimal(0)
         for name, value in cost.components:

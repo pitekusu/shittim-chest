@@ -148,6 +148,7 @@ function GalleryGridCard({
   onOpen,
   onOpenGroup,
   onFocus,
+  onBlur,
   onTab,
 }: {
   readonly entry: GalleryGridEntry;
@@ -161,6 +162,7 @@ function GalleryGridCard({
   readonly onOpen: (event: MouseEvent<HTMLAnchorElement>) => void;
   readonly onOpenGroup: ((event: MouseEvent<HTMLAnchorElement>, id: string) => void) | undefined;
   readonly onFocus: () => void;
+  readonly onBlur: () => void;
   readonly onTab: (event: KeyboardEvent<HTMLAnchorElement>) => void;
 }) {
   const queryClient = useQueryClient();
@@ -282,6 +284,7 @@ function GalleryGridCard({
         onFocus();
         prefetch();
       }}
+      onBlur={onBlur}
       onKeyDown={onTab}
       onPointerEnter={(event) => {
         if (
@@ -385,7 +388,8 @@ export function GalleryGrid({
   ) => void;
 }) {
   const grid = useRef<HTMLDivElement>(null);
-  const pendingFocus = useRef<{ id: string; scrollY?: number } | undefined>(restoreFocus);
+  const pendingReturn = useRef(restoreFocus);
+  const pendingTab = useRef<{ index: number } | undefined>(undefined);
   const [layout, setLayout] = useState(restoreFocus?.layout ?? { width: 0, top: 0 });
   const [focusedCard, setFocusedCard] = useState(restoreFocus?.id);
   const reducedMotion = useGalleryReducedMotion();
@@ -453,36 +457,52 @@ export function GalleryGrid({
   });
   const rows = virtual.getVirtualItems();
   useLayoutEffect(() => {
-    const target = pendingFocus.current;
+    const target = pendingReturn.current;
     if (!target) return;
     const link = grid.current?.querySelector<HTMLAnchorElement>(
       `[data-gallery-card="${target.id}"]`,
     );
     if (link) {
-      pendingFocus.current = undefined;
-      if (target.scrollY !== undefined) window.scrollTo(0, target.scrollY);
-      link.focus({ preventScroll: target.scrollY !== undefined });
-      if (target.scrollY !== undefined) onRestoreFocus?.();
+      pendingReturn.current = undefined;
+      window.scrollTo(0, target.scrollY);
+      link.focus({ preventScroll: true });
+      onRestoreFocus?.();
     }
   });
   const handleTab = (event: KeyboardEvent<HTMLAnchorElement>, index: number) => {
     if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return;
     const direction = event.shiftKey ? -1 : 1;
-    let target = index + direction;
+    // Keep the focused row mounted. Rapid key presses advance from the last requested card.
+    let target = (pendingTab.current?.index ?? index) + direction;
     let entry = entries[target];
     while (entry && !entryCard(entry)) {
       target += direction;
       entry = entries[target];
     }
-    if (!entry) return;
+    if (!entry) {
+      if (pendingTab.current) event.preventDefault();
+      return;
+    }
     const id = entryId(entry);
-    if (grid.current?.querySelector(`[data-gallery-card="${id}"]`)) return;
+    const selector = `[data-gallery-card="${id}"]`;
+    if (!pendingTab.current && grid.current?.querySelector(selector)) return;
     event.preventDefault();
-    pendingFocus.current = { id };
-    setFocusedCard(id);
+    const request = { index: target };
+    pendingTab.current = request;
     virtual.scrollToIndex(
       layoutRows.findIndex(({ start, end }) => start <= target && target < end),
-      { align: "auto" },
+      {
+        align: "center",
+        onSettled(reached) {
+          if (pendingTab.current !== request) return;
+          pendingTab.current = undefined;
+          if (reached) {
+            grid.current
+              ?.querySelector<HTMLAnchorElement>(selector)
+              ?.focus({ preventScroll: true });
+          }
+        },
+      },
     );
   };
   const batches = useMemo(() => {
@@ -614,6 +634,11 @@ export function GalleryGrid({
                           }))
                       }
                       onFocus={() => setFocusedCard(id)}
+                      onBlur={() => {
+                        if (!pendingTab.current) return;
+                        pendingTab.current = undefined;
+                        virtual.cancelScroll();
+                      }}
                       onTab={(event) => handleTab(event, start + offset)}
                     />
                   </div>

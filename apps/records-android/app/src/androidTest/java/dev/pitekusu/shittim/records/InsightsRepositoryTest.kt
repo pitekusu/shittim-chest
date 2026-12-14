@@ -134,6 +134,24 @@ class InsightsRepositoryTest {
     }
   }
 
+  @Test fun costDetailsSurviveOfflineReopenAndInvalidRefreshWithoutBreakingOldSnapshots() = runBlocking {
+    val old = Json.encodeToString(insightTestCosts())
+    val envelope = """{"schemaVersion":1,"fetchedAt":"2026-10-18T00:00:00Z","payload":${Json.encodeToString(old)}}"""
+    store.save(accountId, "insights-costs-week-v1", CachedRecordPart.INSIGHTS_COSTS, envelope.encodeToByteArray())
+    val costs = requireNotNull(insightsSampleState().costs[InsightsPeriod.Week]?.data)
+    var payload = json.encodeToString(costs)
+    repository(MockEngine { respond(payload, headers = header) }).use { repo ->
+      assertEquals(insightTestCosts(), repo.cachedCosts(accountId, InsightsPeriod.Week)?.value)
+      repo.refreshCosts(token, accountId, InsightsPeriod.Week)
+      payload = json.encodeToString(costs.copy(openaiBreakdown = emptyList()))
+      assertInsightsFailure(InsightsFailure.INVALID_RESPONSE) { repo.refreshCosts(token, accountId, InsightsPeriod.Week) }
+    }
+    openDatabase()
+    repository(MockEngine { error("Offline read must not access HTTP") }).use { repo ->
+      assertEquals(costs, repo.cachedCosts(accountId, InsightsPeriod.Week)?.value)
+    }
+  }
+
   @Test fun isolatesCostPeriodsSameNameRequestersAndRecordSyncParts() = runBlocking {
     repository(MockEngine { request ->
       val payload = if (request.url.encodedPath.endsWith("/costs")) {

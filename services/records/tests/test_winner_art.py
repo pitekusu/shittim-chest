@@ -79,7 +79,8 @@ def test_winner_and_canvas_follow_the_selected_proposal(slot, size, style):
         portrait_filename = "shinzo-abe.png"
     assert references.load_participant_reference.call_args_list == expected_calls
     assert request["image"] == expected_images
-    assert request["extra_body"] == {"moderation": "low"}
+    assert request["moderation"] == "low"
+    assert "extra_body" not in request
     assert request["background"] == "opaque"
     assert request["size"] == f"{size[0]}x{size[1]}"
     assert (request["n"], request["quality"], request["complexity"], request["output_format"]) == (

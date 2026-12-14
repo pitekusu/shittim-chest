@@ -17,6 +17,7 @@ import type {
   RequesterSummary,
   UploadResponse,
 } from "../api/types";
+import { mockMediaQuery } from "../test/mediaQuery";
 import MemorialPage from "./MemorialPage";
 
 vi.mock("../api/memorial", () => ({
@@ -360,10 +361,7 @@ describe("MemorialPage", () => {
   it.each([false, true])(
     "keeps the entry active for exactly three seconds with reduced motion = %s",
     async (reducedMotion) => {
-      const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-      vi.spyOn(window, "matchMedia").mockReturnValue(
-        Object.assign(media, { matches: reducedMotion }),
-      );
+      mockMediaQuery("(prefers-reduced-motion: reduce)", reducedMotion);
       vi.useFakeTimers();
       renderMemorial(unlockedState());
 

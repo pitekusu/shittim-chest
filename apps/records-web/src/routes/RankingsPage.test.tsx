@@ -278,9 +278,7 @@ describe("RankingsPage", () => {
     fireEvent.click(screen.getByRole("radio", { name: "全期間" }));
 
     await waitFor(() =>
-      expect(requests).toContain(
-        "/api/v1/insights/costs?period=all&contract=subscription-credits-v1",
-      ),
+      expect(requests).toContain("/api/v1/insights/costs?period=all&contract=openai-breakdown-v1"),
     );
     expect(requests.filter((request) => request === "/api/v1/insights/rankings")).toHaveLength(1);
   });

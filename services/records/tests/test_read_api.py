@@ -983,6 +983,13 @@ def test_subscription_credits_adjust_both_contracts_and_only_new_contract_report
         period="all", now=NOW, include_subscription_credits=True
     ).model_dump(by_alias=True, mode="json")
 
+    detailed = records.get_costs(
+        period="all", now=NOW, include_subscription_credits=True, include_openai_breakdown=True
+    ).model_dump(by_alias=True, mode="json")
+    assert detailed == {
+        **current,
+        "openaiBreakdown": [{"model": "other", "tokenType": "legacy", "amount": "450.000000"}],
+    }
     assert current.pop("openaiSubscriptionCredit") == "375.000000"
     assert current.pop("openaiNextSubscriptionCredit") == {
         "date": "2026-08-26",

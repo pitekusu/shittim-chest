@@ -467,6 +467,14 @@
   min-width: 0;
 }
 
+@container editorial (width > 42rem) {
+  /* Expanding the model rows should leave the total in place. */
+  .costContent:has(.modelCosts) .costSummary {
+    align-self: start;
+    padding-block-start: 13px;
+  }
+}
+
 .totalLabel {
   display: flex;
   flex-wrap: wrap;
@@ -589,6 +597,52 @@
 .costList small {
   grid-column: 2 / -1;
   margin-inline-start: -0.5em;
+}
+
+.modelCosts {
+  grid-column: 2 / -1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.modelCosts summary {
+  min-block-size: 44px;
+  padding-block: 11px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.modelCosts summary:focus-visible {
+  outline: 2px solid var(--sheet-ink);
+  outline-offset: 2px;
+}
+
+.modelCosts dl {
+  margin: 10px 0 0;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--sheet-row-rule);
+}
+
+.modelCosts div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(45%);
+  column-gap: 12px;
+  font-weight: 600;
+}
+
+.modelCosts dl div + div {
+  margin-block-start: 4px;
+  padding-inline-start: 12px;
+  color: var(--sheet-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.modelCosts dd {
+  margin: 0;
+  text-align: end;
 }
 
 .costNotes {

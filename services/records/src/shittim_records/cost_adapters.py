@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime
@@ -22,13 +23,16 @@ if TYPE_CHECKING:
 from shittim_chest.adapters.dynamodb.codec import marshal_item, unmarshal_item
 from shittim_chest.adapters.dynamodb.serializer import DynamoItem
 
+from shittim_records.contracts import OpenAITokenType
 from shittim_records.costs import (
     COST_CATEGORIES,
+    TOKEN_TYPES,
     CostCategory,
     CostCheckpoint,
     CostDataInvalid,
     CostProviderUnavailable,
     CostSourceName,
+    OpenAIAmounts,
     ProviderDailyCost,
     ProviderDailyRate,
     StoredDailyCost,
@@ -36,6 +40,14 @@ from shittim_records.costs import (
 )
 
 OPENAI_COSTS_URL = "https://api.openai.com/v1/organization/costs"
+# Limit exposed labels to public model families. Custom IDs and bill descriptions stay private.
+_BILLED_MODEL = re.compile(
+    r"(?:(?:gpt-(?:image-)?|chatgpt-|codex-|dall-e-|tts-|whisper-|sora-|o)[0-9]+(?:\.[0-9]+)?o?"
+    r"(?:-(?:sol|astra|luna|terra|sunburst|mini|nano|pro|codex|latest|preview|hd))*"
+    r"|text-embedding-3-(?:large|small)|gpt-(?:realtime|audio)(?:-mini)?)"
+    r"(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?"
+)
+_MAX_DAILY_GROUPS = 256
 FRANKFURTER_RATES_URL = "https://api.frankfurter.dev/v2/rates"
 MAX_PROVIDER_BODY_BYTES = 1_048_576
 MAX_RETRY_AFTER_SECONDS = 5.0
@@ -216,6 +228,14 @@ class AwsCostExplorerSource:
         return tuple(records)
 
 
+def _billing_group(model: object, category: object) -> tuple[str, OpenAITokenType]:
+    if not isinstance(model, str) or len(model) > 80 or not _BILLED_MODEL.fullmatch(model):
+        model = "other"
+    if not isinstance(category, str) or category not in TOKEN_TYPES or category == "legacy":
+        category = "other"
+    return model, cast(OpenAITokenType, category)
+
+
 class OpenAICostSource:
     """Collect complete daily Organization Costs for one exact project."""
 
@@ -233,6 +253,7 @@ class OpenAICostSource:
     def fetch(self, *, start: date, end: date) -> tuple[ProviderDailyCost, ...]:
         admin_key, project_id = self._configuration.load()
         amounts = {day: Decimal(0) for day in _date_range(start, end)}
+        items: dict[date, OpenAIAmounts] = {day: {} for day in amounts}
         seen_buckets: set[date] = set()
         page_token: str | None = None
         seen_tokens: set[str] = set()
@@ -244,6 +265,7 @@ class OpenAICostSource:
                 ("limit", str((end - start).days)),
                 ("project_ids", project_id),
                 ("group_by", "project_id"),
+                ("group_by", "line_item"),
             ]
             if page_token is not None:
                 params.append(("page", page_token))
@@ -272,9 +294,13 @@ class OpenAICostSource:
                         amount = result.get("amount")
                         if not isinstance(amount, dict) or amount.get("currency") != "usd":
                             raise CostDataInvalid("OpenAI amount is invalid")
-                        amounts[day] += _decimal(
-                            amount.get("value"), field="OpenAI amount", allow_zero=True
-                        )
+                        usd = _decimal(amount.get("value"), field="OpenAI amount", allow_zero=True)
+                        amounts[day] += usd
+                        if usd:
+                            group = _billing_group(result.get("model"), result.get("token_type"))
+                            items[day][group] = items[day].get(group, Decimal(0)) + usd
+                            if len(items[day]) > _MAX_DAILY_GROUPS:
+                                raise CostDataInvalid("too many OpenAI groups")
                 has_more = payload.get("has_more")
                 next_page = payload.get("next_page")
                 if not isinstance(has_more, bool):
@@ -297,6 +323,7 @@ class OpenAICostSource:
                 category="OPENAI",
                 amount_usd=amounts[day],
                 estimated=False,
+                openai_items=items[day],
             )
             for day in _date_range(start, end)
         )
@@ -454,6 +481,11 @@ class DynamoCostLedgerStore:
                 item["components"] = {
                     name: _decimal_string(value) for name, value in cost.components
                 }
+            if cost.category == "OPENAI" and cost.openai_items is not None:
+                item["openai_items"] = [
+                    {"model": model, "token_type": token, "amount_usd": _decimal_string(usd)}
+                    for (model, token), usd in sorted(cost.openai_items.items())
+                ]
             items.append(item)
         self._write_window(
             items=tuple(items),
@@ -549,6 +581,22 @@ class DynamoCostLedgerStore:
             raise CostProviderUnavailable(source, "ledger_unavailable") from error
 
 
+def _stored_openai_items(value: object, *, total: Decimal) -> OpenAIAmounts:
+    if not isinstance(value, list) or len(value) > _MAX_DAILY_GROUPS:
+        raise CostDataInvalid("stored OpenAI breakdown is invalid")
+    items: OpenAIAmounts = {}
+    for row in value:
+        if not isinstance(row, dict) or set(row) != {"model", "token_type", "amount_usd"}:
+            raise CostDataInvalid("stored OpenAI item is invalid")
+        key = _billing_group(row["model"], row["token_type"])
+        if key != (row["model"], row["token_type"]) or key in items:
+            raise CostDataInvalid("stored OpenAI group is invalid")
+        items[key] = _decimal(row["amount_usd"], field="stored OpenAI item", allow_zero=False)
+    if sum(items.values()) != total:
+        raise CostDataInvalid("stored OpenAI breakdown does not match daily cost")
+    return items
+
+
 def parse_stored_costs(items: tuple[DynamoItem, ...]) -> tuple[StoredDailyCost, ...]:
     records: list[StoredDailyCost] = []
     for item in items:
@@ -569,6 +617,8 @@ def parse_stored_costs(items: tuple[DynamoItem, ...]) -> tuple[StoredDailyCost, 
         }
         if item.get("category") == "OTHER_AWS":
             expected.add("components")
+        if item.get("category") == "OPENAI" and "openai_items" in item:
+            expected.add("openai_items")
         if set(item) != expected:
             raise CostDataInvalid("stored cost fields are invalid")
         category = item.get("category")
@@ -600,6 +650,11 @@ def parse_stored_costs(items: tuple[DynamoItem, ...]) -> tuple[StoredDailyCost, 
                 amount_usd=amount,
                 estimated=cast(bool, item["estimated"]),
                 collected_at=collected_at,
+                openai_items=(
+                    _stored_openai_items(item["openai_items"], total=amount)
+                    if "openai_items" in item
+                    else None
+                ),
             )
         )
     return tuple(records)

@@ -128,7 +128,7 @@ def test_openai_costs_require_complete_project_scoped_pages_and_retry_503_once()
         nonlocal attempts
         attempts += 1
         assert request.url.params["project_ids"] == "project-example"
-        assert request.url.params["group_by"] == "project_id"
+        assert request.url.params.get_list("group_by") == ["project_id", "line_item"]
         if attempts == 1:
             return httpx.Response(503, headers={"Retry-After": "1"})
         return httpx.Response(
@@ -176,6 +176,82 @@ def test_openai_costs_require_complete_project_scoped_pages_and_retry_503_once()
     assert attempts == 2
     assert sleeps == [1.0]
     assert [record.amount_usd for record in records] == [Decimal("0.125"), Decimal("0")]
+    assert records[0].openai_items == {("other", "other"): Decimal("0.125")}
+    assert records[1].openai_items == {}
+
+
+def test_project_costs_aggregate_only_public_labels_and_validate_the_ledger() -> None:
+    def row(model: str | None, token: str, usd: str) -> dict[str, object]:
+        return {
+            "project_id": "project-example",
+            "line_item": "private description",
+            "model": model,
+            "token_type": token,
+            "amount": {"currency": "usd", "value": usd},
+        }
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "has_more": False,
+                "data": [
+                    {
+                        "start_time": 1787356800,
+                        "end_time": 1787443200,
+                        "results": [
+                            row("gpt-6.2-sol", "input", "0.1"),
+                            row("gpt-6.2-sol", "input", "0.2"),
+                            row("gpt-6.2-sol", "input_cached", "0.04"),
+                            row("gpt-image-2.6-sunburst", "output", "0.5"),
+                            row("ft:private", "new_type", "0.1"),
+                            row("gpt-private-team-123", "new_type", "0.1"),
+                            row(None, "total", "0.1"),
+                        ],
+                    }
+                ],
+            },
+        )
+
+    source = OpenAICostSource(
+        httpx.Client(transport=httpx.MockTransport(handler)),
+        CostConfigurationRepository(
+            cast(Any, FakeSsm()),
+            admin_key_parameter_name="admin",
+            project_id_parameter_name="project",
+        ),
+    )
+    costs = source.fetch(start=START, end=START + date.resolution)
+    assert costs[0].amount_usd == Decimal("1.14")
+    assert costs[0].openai_items == {
+        ("gpt-6.2-sol", "input"): Decimal("0.3"),
+        ("gpt-6.2-sol", "input_cached"): Decimal("0.04"),
+        ("gpt-image-2.6-sunburst", "output"): Decimal("0.5"),
+        ("other", "other"): Decimal("0.2"),
+        ("other", "total"): Decimal("0.1"),
+    }
+    client = FakeDynamo()
+    DynamoCostLedgerStore(cast(Any, client), "statistics").save_cost_window(
+        source="OPENAI",
+        costs=costs,
+        next_date=START + date.resolution,
+        initial_complete=True,
+        collected_at=COLLECTED_AT,
+    )
+    item = unmarshal_item(client.transactions[0]["TransactItems"][0]["Put"]["Item"])
+    assert "private" not in repr(item) and "project-example" not in repr(item)
+    assert parse_stored_costs((item,))[0].openai_items == costs[0].openai_items
+    rows = cast(list[Any], item["openai_items"])
+    for invalid in (
+        [],
+        [*rows, rows[0]],
+        [{**rows[0], "token_type": "legacy"}, *rows[1:]],
+        [{**rows[0], "model": "ft:private"}, *rows[1:]],
+        [{**rows[0], "amount_usd": "-1"}, *rows[1:]],
+        [{**rows[0], "line_item": "private"}, *rows[1:]],
+    ):
+        with pytest.raises(CostDataInvalid):
+            parse_stored_costs(({**item, "openai_items": invalid},))
 
 
 def test_openai_costs_reject_another_project_without_revealing_it() -> None:

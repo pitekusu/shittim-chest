@@ -24,6 +24,7 @@ from shittim_records.auth import (
     require_same_origin,
 )
 from shittim_records.contracts import (
+    COST_CONTRACTS,
     GALLERY_COLLECTION_CONTRACT,
     MOMOTALK_ROOM_CONTRACTS,
     AnonymousSession,
@@ -416,15 +417,15 @@ class ReadHttpController:
             elif request.route_key == "GET /api/v1/insights/costs":
                 query = _query(request.raw_query)
                 contract = _optional_single(query, "contract")
-                if not set(query).issubset({"period", "contract"}) or contract not in {
-                    None,
-                    "subscription-credits-v1",
-                }:
+                if not set(query).issubset({"period", "contract"}) or (
+                    contract is not None and contract not in COST_CONTRACTS
+                ):
                     raise ReadFailure("REQUEST_INVALID", 400)
                 result = self._records.get_costs(
                     period=_cost_period(_optional_single(query, "period")),
                     now=now,
-                    include_subscription_credits=contract == "subscription-credits-v1",
+                    include_subscription_credits=contract is not None,
+                    include_openai_breakdown=contract == "openai-breakdown-v1",
                 )
             else:
                 return error_response(404, "ROUTE_NOT_FOUND", request.request_id)

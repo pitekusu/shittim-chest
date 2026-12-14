@@ -12,6 +12,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,7 +45,7 @@ class InsightsReadClientTest {
     }
     assertEquals(listOf("/api/v1/insights/rankings?", "/api/v1/insights/affection-rankings?limit=50",
       "/api/v1/insights/affection-rankings?view=requesters&limit=10",
-      "/api/v1/insights/costs?period=week&contract=subscription-credits-v1"), paths)
+      "/api/v1/insights/costs?period=week&contract=openai-breakdown-v1"), paths)
   }
 
   @Test fun distinguishesPreparationAuthenticationCursorExpiryAndTransportFailure() = runBlocking {
@@ -67,9 +68,31 @@ class InsightsReadClientTest {
     listOf(legacyPayload to false, payload to true).forEach { (data, hasCredits) ->
       RecordsReadClient(MockEngine { respond(data, headers = header) }).use { client ->
         val costs = client.insightsCosts(token, InsightsPeriod.Week)
+        assertNull(costs.openaiBreakdown)
         assertEquals(BigDecimal("10.000001").takeIf { hasCredits }, costs.openaiSubscriptionCredit)
         assertEquals(InsightsNextSubscriptionCredit("2026-12-04", "80.00").takeIf { hasCredits },
           costs.openaiNextSubscriptionCredit)
+      }
+    }
+  }
+
+  @Test fun costLinesRequireDistinctKnownKeysAndExactGrossYenBeforeCredits() = runBlocking {
+    val fields = """{"model":"demo-1.0","tokenType":"input","amount":"2.000001"},
+      {"model":"demo-1.0","tokenType":"output","amount":"7.000000"},
+      {"model":"other","tokenType":"legacy","amount":"1.000000"}"""
+    fun payload(lines: String) = Json.encodeToString(insightTestCosts()).dropLast(1) +
+      ""","openaiSubscriptionCredit":"1.000000","openaiBreakdown":[$lines]}"""
+    RecordsReadClient(MockEngine { respond(payload(fields), headers = header) }).use { client ->
+      val costs = client.insightsCosts(token, InsightsPeriod.Week)
+      assertEquals(BigDecimal("10.000001"), costs.openaiGross)
+      assertEquals(listOf(InsightsTokenType.Input, InsightsTokenType.Output, InsightsTokenType.Legacy),
+        costs.openaiBreakdown?.map { it.tokenType })
+    }
+    listOf("", fields.replace("demo-1.0", "invalid model"), fields.replace("demo-1.0", "a".repeat(81)),
+      fields.replace("input", "unknown"), fields.replace("output", "input"), fields.replace("other", "demo"),
+      fields.replace("2.000001", "2.000000"), fields.replace("7.000000", "7.0")).forEach { invalid ->
+      RecordsReadClient(MockEngine { respond(payload(invalid), headers = header) }).use { client ->
+        assertInsightsFailure(InsightsFailure.INVALID_RESPONSE) { client.insightsCosts(token, InsightsPeriod.Week) }
       }
     }
   }

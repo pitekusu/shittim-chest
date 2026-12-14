@@ -268,6 +268,20 @@ export type MemorialMemoryResponse = MemoryResponse;
 
 export type CostPeriod = "today" | "week" | "month" | "all";
 
+export interface OpenAICostLine {
+  readonly model: string;
+  readonly tokenType:
+    | "input"
+    | "output"
+    | "input_cached"
+    | "input_cache_write_30m"
+    | "input_cache_write_12h"
+    | "total"
+    | "other"
+    | "legacy";
+  readonly amount: string;
+}
+
 export interface CostsResponse {
   readonly schemaVersion: 1;
   readonly period: CostPeriod;
@@ -277,6 +291,7 @@ export interface CostsResponse {
   readonly currency: "JPY";
   readonly total: string;
   readonly openaiSubscriptionCredit?: string;
+  readonly openaiBreakdown?: readonly OpenAICostLine[] | null;
   readonly openaiNextSubscriptionCredit?: {
     readonly date: string;
     readonly amountUsd: string;

@@ -122,11 +122,12 @@ class InsightsScreenUiTest {
       assertEquals("1", formatInsightsYen(BigDecimal("0.000001")))
       assertEquals("1,001", formatInsightsYen(BigDecimal("1000.000001")))
       state.value = state.value.copy(costs = mapOf(InsightsPeriod.Week to InsightsResource(
-        data = costs.copy(openaiSubscriptionCredit = BigDecimal("1.000001"),
+        data = costs.copy(openaiBreakdown = null, openaiSubscriptionCredit = BigDecimal("1.000001"),
           openaiNextSubscriptionCredit = InsightsNextSubscriptionCredit("2026-12-04", "80.00")))))
     }
     compose.onNodeWithTag("insights-content").performScrollToNode(hasText(creditText))
     compose.onNodeWithText(creditText).assertIsDisplayed()
+    compose.onNodeWithText("モデル別の内訳").assertDoesNotExist()
     compose.onNodeWithTag("insights-content").performScrollToNode(hasText(nextCreditText))
     compose.onNodeWithText(nextCreditText).assertIsDisplayed()
     compose.runOnIdle {
@@ -137,6 +138,32 @@ class InsightsScreenUiTest {
     compose.onNodeWithTag("insights-content").performScrollToNode(hasText(compose.activity.getString(R.string.insights_cost_unavailable)))
     compose.onNodeWithText(compose.activity.getString(R.string.insights_cost_unavailable)).assertIsDisplayed()
     compose.onNodeWithText("0 円").assertDoesNotExist()
+  }
+
+  @Test fun offlineCostsExpandToShowGrossModelAndTokenAmountsWithoutReloading() {
+    val costs = insightTestCosts().copy(openaiSubscriptionCredit = BigDecimal("1.100000"),
+      openaiBreakdown = listOf(
+        InsightsOpenAiCost("demo-model", InsightsTokenType.Input, BigDecimal("2.100000")),
+        InsightsOpenAiCost("demo-model", InsightsTokenType.CacheWrite12h, BigDecimal("6.000001")),
+        InsightsOpenAiCost("other", InsightsTokenType.Legacy, BigDecimal("2.000000"))))
+    val state = mutableStateOf(InsightsUiState(tab = InsightsTab.Costs, online = false, costs = mapOf(
+      InsightsPeriod.Week to InsightsResource(data = costs, saved = true))))
+    show(state, onEvent = { error("Local cost disclosure must not refresh") }, width = 320, fontScale = 2f, dark = true)
+    val list = compose.onNodeWithTag("insights-content")
+    val toggle = compose.onNodeWithText("モデル別の内訳")
+    list.performScrollToNode(hasText("モデル別の内訳"))
+    compose.onNodeWithText("demo-model").assertDoesNotExist()
+    toggle.assertIsDisplayed().performClick()
+    listOf("ChatGPT特典適用前" to "11 円", "demo-model" to "9 円", "入力" to "3 円",
+      "キャッシュ書込（12時間）" to "7 円", "内訳取得前" to "2 円").forEach { (label, amount) ->
+      val row = hasText(label) and hasText(amount)
+      list.performScrollToNode(row)
+      compose.onNode(row).assertIsDisplayed()
+    }
+    capture("insights-openai-320dp-2x")
+    list.performScrollToNode(hasText("モデル別の内訳"))
+    toggle.performClick()
+    compose.onNodeWithText("demo-model").assertDoesNotExist()
   }
 
   @Test fun cursorExpiryRetainsRowsAndOffersExplicitGenerationRefresh() {
@@ -227,6 +254,12 @@ class InsightsScreenUiTest {
           compose.onNodeWithTag("insights-content").performScrollToNode(
             hasText(compose.activity.getString(R.string.insights_cost_breakdown)))
           capture("insights-${layout.name}-cost-breakdown")
+          val models = compose.activity.getString(R.string.insights_cost_openai_models)
+          compose.onNodeWithTag("insights-content").performScrollToNode(hasText(models))
+          compose.onNodeWithText(models).performClick()
+          compose.onNodeWithTag("insights-content").performScrollToNode(
+            hasText(compose.activity.getString(R.string.insights_cost_other)))
+          capture("insights-${layout.name}-openai")
         }
       }
     }
@@ -252,6 +285,10 @@ class InsightsScreenUiTest {
       total = BigDecimal("3036.000000"), breakdown = InsightsCostBreakdown(BigDecimal("1052.000000"),
         BigDecimal("976.000000"), BigDecimal("0.000000"), BigDecimal("1008.000000")),
       openaiSubscriptionCredit = BigDecimal("4850.000000"),
+      openaiBreakdown = listOf(
+        InsightsOpenAiCost("demo-text", InsightsTokenType.Input, BigDecimal("850.000000")),
+        InsightsOpenAiCost("demo-text", InsightsTokenType.Output, BigDecimal("3000.000000")),
+        InsightsOpenAiCost("demo-image", InsightsTokenType.Total, BigDecimal("1000.000000"))),
       openaiNextSubscriptionCredit = InsightsNextSubscriptionCredit("2026-11-01", "50.00"))
     return sample.copy(participants = InsightsResource(listOf(affection)),
       requesters = InsightsResource(listOf(requesters.copy(requesters = requesters.requesters.mapIndexed { i, row ->

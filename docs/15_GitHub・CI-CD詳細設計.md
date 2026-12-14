@@ -103,6 +103,10 @@ Actionやuvを更新するときは、使うrunnerのOS・アーキテクチャ�
 
 ### tyのコードスキャン連携
 
+CoreとRecordsの両方でtyのプロジェクト管理に`uv`を指定し、`missing-direct-dependency`を警告として有効にする。
+直接importするライブラリは各プロジェクトの依存に宣言し、テスト専用の型スタブは開発用の依存に含める。
+ローカルとCIで同じ設定を使い、未宣言の依存を検出した場合もtyの終了コードをそのまま採用する。
+
 Coreの`quality`とRecordsの`records-python`は、ty標準の`--output-format sarif`を使い、
 結果をrunnerの一時領域へ出力する。既存の完全SHA固定`github/codeql-action/upload-sarif`で
 `ty-core`／`ty-records`を別categoryとして登録し、リポジトリrootからの該当行を表示する。
@@ -434,10 +438,11 @@ CIとCore Releaseは `docker image save` 内のconfig実体をSHA-256で測定�
 ネイティブDHIの検出にはGrypeの完全な `DHI-` 識別子とバイナリパッケージ名を使い、対応するCVEを根拠に記載する。
 DHI固有の識別子を使う受容は、Debian 13系DHIフィードのdebで修正版が示されていないHighに限る。別のフィードやCritical、修正可能な検出、未登録の識別子・パッケージ・実測config digestは拒否する。
 
-Python 3.15.3の[完成ARM64のSBOM・署名検証・TLS](https://github.com/pitekusu/shittim-chest/actions/runs/49281683519/artifacts/16749461480)と[Grypeの原本・VEX適用後](https://github.com/pitekusu/shittim-chest/actions/runs/49281683519/artifacts/16749117136)を照合した。
+PR #926のPython 3.15.3の[完成ARM64のSBOM・署名検証・TLS](https://github.com/pitekusu/shittim-chest/actions/runs/49300807086/artifacts/16757073607)と[Grypeの原本・VEX適用後](https://github.com/pitekusu/shittim-chest/actions/runs/49300807086/artifacts/16760206922)を照合した。
 OpenSSL `3.5.10-1~deb13u1+dhi0` とglibc `2.41-12+deb13u6+dhi0` で旧イメージの修正可能なHigh 29組は解消し、[旧イメージの期限付き例外](https://github.com/pitekusu/shittim-chest/blob/c6277710c0c67c8bfc42f32711196ca4924143f8/docs/15_GitHub・CI-CD詳細設計.md#sbomvex期限付きリスク受容)を削除した。
 Criticalと修正可能なHighは0組。Highの11件のCVEに対応する19組は、Dockerの署名付きVEXで影響あり11組、調査中8組。
-実測config `sha256:0118b29eb3deefd4440a32908406d917ce2d4c541e8831bf11d4920f35f930b5` に限り、事前承認に基づき2026年12月21日09:00（日本時間）まで受容する。
+アプリケーション層の変更後も、旧版と検出98組の識別子・パッケージ・版・重大度・修正状態が一致した。
+実測config `sha256:88714583375600502c8897bd03ea24694b5d5f7e6ea2bebbac2f2ef5941c10e8` に限り、事前承認に基づき2026年12月21日09:00（日本時間）まで受容する。
 修正版の公開、VEX判定や検出内容の変更、期限到達で再評価する。
 
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。

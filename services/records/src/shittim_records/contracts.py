@@ -21,6 +21,17 @@ RECORDS_API_SCHEMA_VERSION = 1
 ParticipantSlot = Literal["participant-a", "participant-b", "participant-c"]
 CostStatus = Literal["partial", "final", "unavailable"]
 CostPeriod = Literal["today", "week", "month", "all"]
+COST_CONTRACTS = ("subscription-credits-v1", "openai-breakdown-v1")
+OpenAITokenType = Literal[
+    "input",
+    "output",
+    "input_cached",
+    "input_cache_write_30m",
+    "input_cache_write_12h",
+    "total",
+    "other",
+    "legacy",
+]
 AdminPromptAction = Literal["publish", "rollback"]
 AdminHealthState = Literal["healthy", "warning", "critical", "unknown"]
 MemorialStateName = Literal["locked", "unlocked", "queued", "generating", "ready", "failed"]
@@ -858,6 +869,12 @@ class NextOpenAISubscriptionCredit(PublicModel):
     amount_usd: Annotated[str, Field(pattern=r"^[0-9]+\.[0-9]{2}$")]
 
 
+class OpenAICostLine(PublicModel):
+    model: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9._-]{0,79}$")]
+    token_type: OpenAITokenType
+    amount: CanonicalJpyAmount
+
+
 class CostsResponse(PublicModel):
     schema_version: Literal[1]
     period: CostPeriod
@@ -874,6 +891,9 @@ class CostsResponse(PublicModel):
         default=None, exclude_if=lambda value: value is None
     )
     openai_next_subscription_credit: NextOpenAISubscriptionCredit | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    openai_breakdown: tuple[OpenAICostLine, ...] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
 
