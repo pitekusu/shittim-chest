@@ -111,7 +111,7 @@ class Registry:
         )
         self.index_digest = digest(index)
         self.data[self.index_digest] = index
-        self.reference = "dhi.io/python:3.15.2-debian13@" + self.index_digest
+        self.reference = "dhi.io/python:3.15.3-debian13@" + self.index_digest
         self.commands: list[list[str]] = []
         self.bad_signature = False
         self.bad_signature_for: str | None = None
@@ -271,7 +271,7 @@ def test_duplicate_openvex_referrer_blocks_fetch(tmp_path: Path, key: bytes) -> 
     [
         "file:///private",
         "https://dhi.io/python@sha256:" + "a" * 64,
-        "dhi.io/python:3.15.2-debian13",
+        "dhi.io/python:3.15.3-debian13",
         "dhi.io/python:3.14.10-debian13@sha256:" + "a" * 64,
         "example.com/python@sha256:" + "a" * 64,
     ],

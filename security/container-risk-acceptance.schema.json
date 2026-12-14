@@ -30,7 +30,7 @@
         "properties": {
           "vulnerability_id": {
             "type": "string",
-            "pattern": "^(CVE-[0-9]{4}-[0-9]{4,}|GHSA-[23456789cfghjmpqrvwx]{4}-[23456789cfghjmpqrvwx]{4}-[23456789cfghjmpqrvwx]{4})$"
+            "pattern": "^(CVE-[0-9]{4}-[0-9]{4,}|GHSA-[23456789cfghjmpqrvwx]{4}-[23456789cfghjmpqrvwx]{4}-[23456789cfghjmpqrvwx]{4}|DHI-[a-z0-9]{4}(-[a-z0-9]{4}){3})$"
           },
           "package": { "type": "string", "minLength": 1 },
           "image_config_digests": {

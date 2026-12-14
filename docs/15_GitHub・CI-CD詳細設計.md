@@ -143,6 +143,7 @@ uv run --project services/records --frozen python -m services.records.tools.prof
 | records-infra | Records固有スタックのテンプレート生成 |
 | records-gate | 必須チェックとしてRecords全体の結果を集約 |
 
+「システム構成」がWebの外から読むCoreのPythonロック、CDKの依存定義、コンテナポリシーとモデル設定の変更もRecords WebのCI対象とする。
 Records WebのビルドはCI・Records Releaseとも、Webプロジェクト内で`pnpm run build`を実行する。
 フォント原本・分割WOFF2・生成CSSのchecksum、Vite+ build、遅延ルートの所有境界と各HTML入口の初期static import closureのgzip上限、公開2ページの初期HTMLメタデータを一括して検証し、直接`vp build`だけを実行して前後の検証を省かない。
 
@@ -311,9 +312,9 @@ VPCのdefault security groupを制限するCDK補助関数はmanaged `nodejs26.x
 
 Core／Recordsと配布・検証ツールはPython 3.15系を使う。パッチ版は `.python-version` と各ワークフロー、CoreのDHIはDockerfileの固定digestを参照する。対象のLambda Event FunctionsはCDKの `Runtime.PYTHON_3_15` を使い、実配信の適用はLambdaのランタイム情報で確認する。[AWSの正式対応](https://aws.amazon.com/about-aws/whats-new/2026/11/aws-lambda-python-315/)
 
-固定uvの内蔵一覧が3.15.3に未対応の間は、通常のCI・RecordsとAndroidの配信・CodeQLで `.github/python-downloads.json` を指定する。uvはLinuxのx86-64／ARM64配布物を取得し、[Astral公式配布](https://github.com/astral-sh/python-build-standalone/releases/tag/20261208)の `SHA256SUMS` と照合した固定値で検証する。固定uvの更新で両アーキテクチャを取得できることを確認したら、追加の一覧と参照を削除する。
+固定uvの内蔵一覧が3.15.3に未対応の間は、CI、Core・Records・Androidの配信、Production Deploy Guard、CodeQLで `.github/python-downloads.json` を指定する。uvはLinuxのx86-64／ARM64配布物を取得し、[Astral公式配布](https://github.com/astral-sh/python-build-standalone/releases/tag/20261208)の `SHA256SUMS` と照合した固定値で検証する。固定uvの更新で両アーキテクチャを取得できることを確認したら、追加の一覧と参照を削除する。
 同じLinux環境でローカルのuvが取得できない場合は、リポジトリのルートで `uv python install --python-downloads-json-url .github/python-downloads.json 3.15.3` を先に実行する。
-ソースSBOMの生成、完成ARM64イメージの証跡検証、Core ReleaseとProduction Deploy Guardは独立したPython 3.15.2の固定値を使う。これらの実行環境はコンテナと証跡の検証対象とし、通常の固定ツール監視はホスト用Pythonの参照先を照合する。
+ソースSBOMの生成、完成ARM64イメージの証跡検証、Core ReleaseとProduction Deploy Guardは独立したPython 3.15.3の固定値を使う。これらの実行環境はコンテナと証跡の検証対象とし、通常の固定ツール監視はホスト用Pythonの参照先を照合する。
 
 Python minorの更新では、両lock・ネイティブ依存・Lambda runtime・DHI・コンテナポリシーを揃える。両lockで `jiter` を含むARM64向けビルド済みwheelを解決し、完成イメージ、CDK、同一SHAのCIを検証する。
 当時の配布・互換性調査は[整理前の記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-315への移行評価2026年10月14日)を参照する。
@@ -408,7 +409,7 @@ CIとCore Releaseは、固定したDocker公式公開鍵でDHIのindexとARM64�
 SPDXはScoutでも独立に検証する。検証ツールと配布物のチェックサムは固定する。
 OpenVEXが複数の原本に分かれる場合は、すべての署名と同じARM64イメージへの結合を検証する。
 CI・配信計画・配信前の再計算は検証記録に揃った全原本のハッシュを照合し、判定が矛盾する検出を抑制しない。
-GrypeはDebian 13の検出と既存のリスク判定を適用する。
+ネイティブDHIでは、ベースと完成イメージがともにDebian 13系のDHIであることを確認し、GrypeのDHIフィードで評価する。Debian用の派生VEXでDHIの検出を抑制しない。
 
 提供元の `not_affected` を派生VEXに使う場合は、署名した原本から完全なバイナリPURL・版・実ファイルSHA-256による対応を確認する。
 dpkgのSource名と版がともに省略される場合は、Debian Policyに従ってPURLと整合するバイナリのPackageとVersionを使う。この場合も、署名付きSPDXの同名・同版ノードからpackage verification codeと所有ファイル全体のSHA-256が一致する唯一のノードを選ぶ。[DebianのSource規則](https://www.debian.org/doc/debian-policy/ch-controlfields.html#source)
@@ -430,16 +431,14 @@ CIとCore Releaseは `docker image save` 内のconfig実体をSHA-256で測定�
 正式修正・新しい検出・パッケージやdigestの変更・期限到達で再評価する。
 同じ系統でも別digestや別イメージへ承認は広げない。対象が解消した承認は削除する。
 
-保守者が個別承認した期限付きOpenSSL例外は、実測した完成ARM64イメージ1件のDebian 13向け検出に限る。
-CIとCore Releaseは、原本および署名付きDHI VEXの適用後に、CVE、パッケージ名、導入版、重大度High、修正状態 `fixed`、修正版を照合する。
-承認の有効期間は承認日を含むUTCで最大7日とし、別の修正可能なHighとCriticalは不合格とする。
-今回の27組の有効期限は2026年12月14日09:00（日本時間）。修正版を含むDHIベースの提供、対象の検出内容の変化、期限到達で再評価し、対象の解消後は例外を削除する。
+ネイティブDHIの検出にはGrypeの完全な `DHI-` 識別子とバイナリパッケージ名を使い、対応するCVEを根拠に記載する。
+DHI固有の識別子を使う受容は、Debian 13系DHIフィードのdebで修正版が示されていないHighに限る。別のフィードやCritical、修正可能な検出、未登録の識別子・パッケージ・実測config digestは拒否する。
 
-PR #889の完成ARM64イメージは、本番とmanifest digest・config digestが一致した。
-CIとCore Releaseは、両digestが一致する場合に限り、Debian 13の `libc6 2.41-12+deb13u5+dhi0` の修正可能なHigh 2件（`CVE-2026-136270`、`CVE-2026-84243`）を受容する。
-修正版は `2.41-12+deb13u6`。Core Releaseはpush前にconfig digestと期限を確認し、push後のECR実測値と配信直前の署名済みmanifestで両digestを照合する。
-同じ本番イメージに残る修正版なしの2件（`CVE-2026-146837`、`CVE-2026-146838`）は通常の未修正リスクとして記録する。
-いずれも2026年12月14日09:00（日本時間）に失効する。修正版を含む公式DHIベースの提供時に再検査する。
+Python 3.15.3の[完成ARM64のSBOM・署名検証・TLS](https://github.com/pitekusu/shittim-chest/actions/runs/49281683519/artifacts/16749461480)と[Grypeの原本・VEX適用後](https://github.com/pitekusu/shittim-chest/actions/runs/49281683519/artifacts/16749117136)を照合した。
+OpenSSL `3.5.10-1~deb13u1+dhi0` とglibc `2.41-12+deb13u6+dhi0` で旧イメージの修正可能なHigh 29組は解消し、[旧イメージの期限付き例外](https://github.com/pitekusu/shittim-chest/blob/c6277710c0c67c8bfc42f32711196ca4924143f8/docs/15_GitHub・CI-CD詳細設計.md#sbomvex期限付きリスク受容)を削除した。
+Criticalと修正可能なHighは0組。Highの11件のCVEに対応する19組は、Dockerの署名付きVEXで影響あり11組、調査中8組。
+実測config `sha256:0118b29eb3deefd4440a32908406d917ce2d4c541e8831bf11d4920f35f930b5` に限り、事前承認に基づき2026年12月21日09:00（日本時間）まで受容する。
+修正版の公開、VEX判定や検出内容の変更、期限到達で再評価する。
 
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。

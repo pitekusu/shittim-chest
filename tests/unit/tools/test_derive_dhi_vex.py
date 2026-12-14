@@ -442,6 +442,51 @@ def test_self_source_debian_binary_requires_one_exact_signed_match(
         assert report["mappings"] == []
 
 
+def test_native_dhi_advisory_is_retained_without_debian_suppression(tmp_path: Path) -> None:
+    values = evidence()
+    statement = values[1]["predicate"]["statements"][0]
+    statement["vulnerability"] = {
+        "name": "DHI-ynin-dcbp-wo6z-uoou",
+        "aliases": ["CVE-2026-137992"],
+    }
+    result, report = run(tmp_path, values)
+    assert result["statements"] == []
+    assert report["mappings"] == []
+    assert report["input_sha256"]["vendor_vex"]
+
+
+@pytest.mark.parametrize(
+    ("base_mode", "final_mode", "error"),
+    [
+        ("native", "native", None),
+        ("legacy", "native", "same Debian 13 identity"),
+        ("native", "legacy", "same Debian 13 identity"),
+        ("native", "wrong-version", "native DHI"),
+        ("wrong-lineage", "native", "native DHI"),
+    ],
+)
+def test_native_dhi_requires_matching_debian_13_lineage_without_legacy_suppressions(
+    tmp_path: Path, base_mode: str, final_mode: str, error: str | None
+) -> None:
+    values = evidence()
+    native = {"id": "dhi", "versionID": "13", "idLike": ["debian"]}
+    modes = {
+        "native": native,
+        "legacy": {"id": "debian", "versionID": "13.7"},
+        "wrong-version": dict(native, versionID="12"),
+        "wrong-lineage": dict(native, idLike=["alpine"]),
+    }
+    values[2]["distro"] = modes[final_mode]
+    values[5]["distro"] = modes[base_mode]
+    if error is not None:
+        with pytest.raises(DerivationError, match=error):
+            run(tmp_path, values)
+        return
+    result, report = run(tmp_path, values)
+    assert result["statements"] == []
+    assert report["mappings"] == []
+
+
 @pytest.mark.parametrize("status", ["affected", "fixed", "under_investigation", "unknown"])
 def test_other_vendor_status_is_never_derived(tmp_path: Path, status: str) -> None:
     values = evidence()
