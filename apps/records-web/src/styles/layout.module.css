@@ -823,6 +823,17 @@
   --records-panel-background: var(--records-cyan-100);
 }
 
+/* Match Base UI's scroll lock so opening a filter doesn't resize vw-based columns. */
+:global(html):has(.appShell[data-gallery]) {
+  scrollbar-gutter: stable;
+
+  /* A 320px window can have less than 320px left for the gallery. */
+  &,
+  & :global(body) {
+    min-width: 0;
+  }
+}
+
 .appShell[data-gallery] .mainContent {
   width: min(100%, 1984px);
 }

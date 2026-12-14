@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-14T00:32:18+09:00",
+    updatedAt: "2026-12-14T19:38:20+09:00",
+    summary:
+      "生徒図鑑で絞り込みや並べ替えの候補を開いても、見出しやカードの位置がずれないようにしました。",
+  },
+  {
+    updatedAt: "2026-12-14T19:07:19+09:00",
     summary:
       "生徒図鑑で、イラストを大きく並べるカード表示と、学校や獲得日を見比べるリスト表示を選べます。絞り込みを解除しても、表示形式と並び順はそのままです。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/49259834356",
   },
   {
     updatedAt: "2026-12-13T22:42:23+09:00",

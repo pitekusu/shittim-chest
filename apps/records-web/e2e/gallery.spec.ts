@@ -293,6 +293,51 @@ test("keeps the display and sort when clearing filters and returning from a card
   expect(blocked).toEqual([]);
 });
 
+async function expectGalleryToFit(page: Page, width: number) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const root = document.documentElement;
+        // A reserved gutter can reduce the layout width even when scrollbars are hidden.
+        const available = Math.min(root.offsetWidth, root.clientWidth);
+        return { viewport: window.innerWidth, overflow: root.scrollWidth - available };
+      }),
+    )
+    .toEqual({ viewport: width, overflow: 0 });
+}
+
+test("keeps the gallery in place when opening a filter with a visible scrollbar", async ({
+  playwright,
+  baseURL,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Only desktop scrollbars take up layout space");
+  const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  try {
+    const page = await browser.newPage({ baseURL, viewport: { width: 1920, height: 1080 } });
+    await mockGallery(page, 48);
+    await page.goto("/gallery");
+    const firstCard = page.locator("[data-gallery-card]").first();
+    await expect(firstCard).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const before = await firstCard.boundingBox();
+
+    await page.getByRole("combobox", { name: "学校", exact: true }).click();
+    await expect(page.getByRole("listbox")).toBeVisible();
+    await expect(page.locator("body")).toHaveCSS("overflow-y", "hidden");
+    expect(await firstCard.boundingBox()).toEqual(before);
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("listbox")).toBeHidden();
+    expect(await firstCard.boundingBox()).toEqual(before);
+
+    await page.setViewportSize({ width: 320, height: 1080 });
+    await expectGalleryToFit(page, 320);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("reflows the virtual collection across wide and narrow layouts", async ({ page }) => {
   await mockGallery(page, 18);
   await page.goto("/gallery?sort=unknown&view=unknown");
@@ -319,14 +364,14 @@ test("reflows the virtual collection across wide and narrow layouts", async ({ p
   ] as const) {
     await page.setViewportSize({ width, height: 1080 });
     await expect.poll(firstRow).toBe(columns);
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await expectGalleryToFit(page, width);
   }
   await page.getByRole("button", { name: "リスト表示" }).click();
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
   await expect.poll(firstRow).toBe(1);
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await expectGalleryToFit(page, 320);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await expect.poll(firstRow).toBe(2);
 });
