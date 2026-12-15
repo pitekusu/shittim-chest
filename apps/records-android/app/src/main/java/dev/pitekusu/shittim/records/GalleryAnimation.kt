@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -78,7 +80,7 @@ internal fun GalleryImageLoading() {
 
 @Composable
 internal fun GalleryOriginalImage(bytes: ByteArray, onError: () -> Unit,
-  animationsEnabled: Boolean = ValueAnimator.areAnimatorsEnabled()) {
+  animationsEnabled: Boolean = ValueAnimator.areAnimatorsEnabled(), fullscreen: Boolean = false) {
   val context = LocalContext.current
   val reportError by rememberUpdatedState(onError)
   val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
@@ -118,7 +120,9 @@ internal fun GalleryOriginalImage(bytes: ByteArray, onError: () -> Unit,
   val imageDescription = stringResource(R.string.gallery_card_image)
   val action = stringResource(if (wantsAnimation) R.string.gallery_animation_pause else R.string.gallery_animation_play)
   val playback = stringResource(if (wantsAnimation) R.string.gallery_animation_playing else R.string.gallery_animation_paused)
-  val zoom = rememberZoomableState().apply {
+  // Refit to the new viewport without replacing the drawable or the playback state.
+  val zoom = key(fullscreen) { rememberZoomableState() }.apply {
+    contentScale = ContentScale.Fit
     setContentLocation(ZoomableContentLocation.scaledInsideAndCenterAligned(
       Size(still.drawable.intrinsicWidth.toFloat(), still.drawable.intrinsicHeight.toFloat())))
   }
