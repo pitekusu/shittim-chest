@@ -294,12 +294,10 @@ internal fun AdaptiveRecordsUi(
             })
           }
           entry<StudentGalleryRoute> {
-            val value = currentState.value
-            ShittimBackdrop(Modifier.fillMaxSize()) {
-              value.studentGallery?.let { gallery ->
-                StudentCollectionScreen(gallery, value.debateOnline, Modifier.fillMaxSize())
-              }
-            }
+            StudentCollectionScreen(currentState.value.studentGallery, currentState.value.debateOnline, onBack = {
+              val value = currentState.value
+              if (value.backStack.lastOrNull() == StudentGalleryRoute) value.eventSink(BootstrapScreen.Event.CloseRecord)
+            })
           }
           entry<DebateCompose> { composeContent.value() }
           entry<Momotalk> {

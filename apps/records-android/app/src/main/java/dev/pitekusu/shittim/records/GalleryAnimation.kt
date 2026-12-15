@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.view.View
 import android.widget.ImageView
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -108,7 +110,7 @@ internal fun GalleryOriginalImage(bytes: ByteArray, onError: () -> Unit,
   }
   Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp),
     horizontalAlignment = Alignment.CenterHorizontally) {
-    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+    Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF071724)), contentAlignment = Alignment.Center) {
       val imageDescription = stringResource(R.string.gallery_card_image)
       RecordMediaDrawable(drawable, Modifier.fillMaxSize().zoomable(zoom).testTag("gallery-original-image")
         .semantics { contentDescription = imageDescription })

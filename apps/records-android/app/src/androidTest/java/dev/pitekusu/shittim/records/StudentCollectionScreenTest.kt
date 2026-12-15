@@ -9,11 +9,19 @@ import android.graphics.Shader
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.FontScale
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.WindowSize
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
@@ -29,6 +37,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.then
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
@@ -81,7 +92,65 @@ class StudentCollectionScreenTest {
     compose.onNodeWithTag("gallery-grid").assertIsDisplayed()
   }
 
-  @Test fun retryAndIndependentTabSearchKeepOlderRosterEntriesAccessible() {
+  @Test fun listViewPreservesRosterAndOpensCopies() {
+    val gallery = FixtureGallery()
+    show(gallery)
+    waitFor("gallery-entry-uniform")
+    compose.onNodeWithTag("gallery-collection-tab").assertDoesNotExist()
+    compose.onNodeWithTag("gallery-cards-tab").assertDoesNotExist()
+    compose.onNodeWithText("獲得カード", substring = true).assertDoesNotExist()
+
+    val cards = compose.onNodeWithTag("gallery-view-cards")
+    val list = compose.onNodeWithTag("gallery-view-list")
+    val choice = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+    cards.assert(choice).assertIsSelected()
+    list.assert(choice).assertIsNotSelected().performClick().assertIsSelected()
+    cards.assertIsNotSelected()
+    compose.waitUntil(5_000) { "oldest" in gallery.thumbnailIds }
+    capture("student-collection-list")
+
+    scrollTo("gallery-grid", "gallery-entry-secret")
+    compose.onNodeWithTag("gallery-entry-secret").assertHasNoClickAction()
+    scrollTo("gallery-grid", "gallery-entry-uniform")
+    compose.onNodeWithTag("gallery-entry-uniform").performClick()
+    scrollTo("gallery-group-grid", "gallery-card-newer")
+    compose.onNodeWithTag("gallery-card-newer").performClick()
+    waitFor("gallery-original-image")
+    assertEquals(listOf("newer"), gallery.originalIds.toList())
+    compose.onNodeWithTag("gallery-viewer-back").performClick()
+    compose.onNodeWithTag("gallery-group-back").performClick()
+    scrollTo("gallery-grid", "gallery-view-list")
+    list.assertIsSelected()
+  }
+
+  @Test fun compactFiltersRemainUsableWithLargeText() {
+    val gallery = FixtureGallery()
+    compose.activityRule.scenario.onActivity { activity ->
+      activity.setContent {
+        DeviceConfigurationOverride(DeviceConfigurationOverride.WindowSize(DpSize(320.dp, 800.dp)) then
+          DeviceConfigurationOverride.FontScale(2f)) {
+          BootstrapUi(BootstrapScreen.State(ThemeChoice.Light, canReadRecords = true, debateOnline = true,
+            recordOwner = "gallery-fixture", backStack = listOf(RecordsList, StudentGalleryRoute),
+            studentGallery = gallery, eventSink = {}))
+        }
+      }
+    }
+    waitFor("gallery-filter-toggle")
+    val toggle = compose.onNodeWithTag("gallery-filter-toggle")
+    val acquired = compose.onNodeWithTag("gallery-acquired-only")
+    acquired.assertDoesNotExist()
+    compose.onNodeWithTag("gallery-entry-uniform").assertIsDisplayed()
+    toggle.performClick()
+    acquired.performClick().assertIsOn()
+    toggle.performClick()
+    acquired.assertDoesNotExist()
+    compose.onNodeWithTag("gallery-view-list").performClick()
+    compose.onNodeWithTag("gallery-entry-summer").assertDoesNotExist()
+    toggle.performClick()
+    acquired.assertIsOn()
+  }
+
+  @Test fun retryAndSearchOnlyShowCurrentRosterEntries() {
     val gallery = FixtureGallery(failFirstLoad = true)
     show(gallery)
     waitFor("gallery-retry")
@@ -95,20 +164,21 @@ class StudentCollectionScreenTest {
     compose.onNodeWithTag("gallery-entry-uniform").assertIsDisplayed()
     compose.onNodeWithTag("gallery-entry-summer").assertDoesNotExist()
     compose.onNodeWithTag("gallery-entry-secret").assertDoesNotExist()
-    compose.onNodeWithTag("gallery-cards-tab").performClick()
+    compose.onNodeWithTag("gallery-view-list").performClick()
+    search.assertTextContains("サンプル(制服)")
+    compose.onNodeWithTag("gallery-entry-uniform").assertIsDisplayed()
+    clearSearch.performClick()
     clearSearch.assertDoesNotExist()
     search.performTextInput("旧名簿")
     search.performImeAction()
-    compose.onNodeWithTag("gallery-card-legacy").assertIsDisplayed()
-    compose.onNodeWithTag("gallery-card-newer").assertDoesNotExist()
-    compose.onNodeWithTag("gallery-collection-tab").performClick()
-    search.assertTextContains("サンプル(制服)")
-    compose.onNodeWithTag("gallery-entry-uniform").assertIsDisplayed()
-    compose.onNodeWithTag("gallery-cards-tab").performClick()
+    compose.onNodeWithTag("gallery-card-legacy").assertDoesNotExist()
+    compose.onNodeWithText(compose.activity.getString(R.string.gallery_no_students)).assertIsDisplayed()
+    compose.onNodeWithTag("gallery-view-cards").performClick()
     search.assertTextContains("旧名簿")
+    compose.onNodeWithText(compose.activity.getString(R.string.gallery_no_students)).assertIsDisplayed()
     clearSearch.performClick()
     clearSearch.assertDoesNotExist()
-    compose.onNodeWithTag("gallery-card-newer").assertIsDisplayed()
+    compose.onNodeWithTag("gallery-entry-uniform").assertIsDisplayed()
   }
 
   @Test fun inlineFiltersClearSearchAndConditionsWhileKeepingSort() {
@@ -127,9 +197,15 @@ class StudentCollectionScreenTest {
     compose.onNodeWithTag("gallery-acquired-only").performClick().assertIsOn()
     compose.onNodeWithTag("gallery-search").performTextInput("サンプル(制服)")
     compose.onNodeWithTag("gallery-search").performImeAction()
+    compose.onNodeWithTag("gallery-view-list").performClick()
+    compose.onNodeWithTag("gallery-search").assertTextContains("サンプル(制服)")
+    compose.onNodeWithTag("gallery-school-filter").assert(hasText("架空学園"))
+    compose.onNodeWithTag("gallery-acquired-only").assertIsOn()
+    compose.onNodeWithTag("gallery-entry-uniform").assertIsDisplayed()
     compose.onNodeWithTag("gallery-entry-secret").assertDoesNotExist()
     compose.onNodeWithTag("gallery-clear-filters").performClick()
     compose.onNodeWithTag("gallery-clear-filters").assertDoesNotExist()
+    compose.onNodeWithTag("gallery-view-list").assertIsSelected()
     compose.onNodeWithTag("gallery-sort")
       .assert(hasText(compose.activity.getString(R.string.gallery_first_oldest)))
     scrollTo("gallery-grid", "gallery-entry-secret")
@@ -151,7 +227,9 @@ class StudentCollectionScreenTest {
     compose.onNode(hasText(abe) and menu).assertIsDisplayed()
     capture("student-collection-performer-menu", "gallery-performer-filter-menu")
     compose.onNode(hasText(plana) and menu).performClick()
-    picker.assert(hasText(plana))
+    picker.assert(hasText(plana)).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, plana))
+    picker.performClick()
+    compose.onNode(hasText(plana) and menu).assertIsSelected().performClick()
     compose.onNodeWithText(compose.activity.getString(R.string.gallery_performer_collection_count, 2, 3))
       .assertIsDisplayed()
     compose.onNodeWithTag("gallery-card-oldest").assertDoesNotExist()
@@ -183,16 +261,14 @@ class StudentCollectionScreenTest {
     compose.onNodeWithTag("gallery-entry-uniform").assertIsDisplayed()
     compose.onNodeWithTag("gallery-card-latest").assertDoesNotExist()
 
-    scrollTo("gallery-grid", "gallery-cards-tab")
-    compose.onNodeWithTag("gallery-cards-tab").performClick()
+    scrollTo("gallery-grid", "gallery-performer-filter")
     picker.performClick()
     compose.onNode(hasText(abe) and menu).performClick()
     picker.assert(hasText(abe))
-    compose.onNodeWithText(compose.activity.getString(R.string.gallery_cards_count, 1)).assertIsDisplayed()
+    compose.onNodeWithText(compose.activity.getString(R.string.gallery_no_students)).assertIsDisplayed()
     capture("student-collection-performer-selected")
     compose.onNodeWithTag("gallery-card-newer").assertDoesNotExist()
-    scrollTo("gallery-grid", "gallery-card-legacy")
-    compose.onNodeWithTag("gallery-card-legacy").assertIsDisplayed()
+    compose.onNodeWithTag("gallery-card-legacy").assertDoesNotExist()
     scrollTo("gallery-grid", "gallery-clear-filters")
     compose.onNodeWithTag("gallery-clear-filters").performClick()
     picker.assert(hasText(compose.activity.getString(R.string.record_filter_all)))
@@ -223,10 +299,13 @@ class StudentCollectionScreenTest {
     assertEquals(listOf("oldest", "newer", "newer"), gallery.originalIds.toList())
   }
 
+  private val dark = InstrumentationRegistry.getArguments().getString("shittimStudentCollectionTheme") == "dark"
+
   private fun show(gallery: StudentGallery, isOnline: () -> Boolean = { true }) {
+    val theme = if (dark) ThemeChoice.Dark else ThemeChoice.Light
     compose.activityRule.scenario.onActivity { activity ->
       activity.setContent {
-        BootstrapUi(BootstrapScreen.State(ThemeChoice.Light, canReadRecords = true, debateOnline = isOnline(),
+        BootstrapUi(BootstrapScreen.State(theme, canReadRecords = true, debateOnline = isOnline(),
           recordOwner = "gallery-fixture", backStack = listOf(RecordsList, StudentGalleryRoute),
           studentGallery = gallery, eventSink = {}))
       }
@@ -247,7 +326,8 @@ class StudentCollectionScreenTest {
   private fun capture(fileName: String, tag: String? = null) {
     if (!captureEnabled()) return
     val bitmap = (if (tag == null) compose.onRoot() else compose.onNodeWithTag(tag)).captureToImage().asAndroidBitmap()
-    File(requireNotNull(compose.activity.getExternalFilesDir(null)), "$fileName.png").outputStream().use {
+    val name = if (dark) "$fileName-dark.png" else "$fileName.png"
+    File(requireNotNull(compose.activity.getExternalFilesDir(null)), name).outputStream().use {
       bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
     }
   }
