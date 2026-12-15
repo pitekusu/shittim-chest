@@ -18,12 +18,13 @@ import androidx.compose.ui.test.WindowSize
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -37,6 +38,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.then
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -45,6 +50,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Instant
+import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -80,16 +86,57 @@ class StudentCollectionScreenTest {
     scrollTo("gallery-group-grid", "gallery-card-oldest")
     compose.onNodeWithTag("gallery-card-oldest").performClick()
     waitFor("gallery-original-image")
-    compose.onNodeWithTag("gallery-viewer-previous").assertIsNotEnabled()
+    val pager = compose.onNodeWithTag("gallery-viewer-pager")
+    compose.onNodeWithText(compose.activity.getString(R.string.insights_previous)).assertDoesNotExist()
+    compose.onNodeWithText(compose.activity.getString(R.string.insights_next)).assertDoesNotExist()
+    assertPosition(1, 2)
     capture("student-collection-card", "gallery-viewer")
-    compose.onNodeWithTag("gallery-viewer-next").performClick()
-    compose.waitUntil(5_000) { gallery.originalIds.size == 2 }
+    pager.performTouchInput { swipeRight() }
+    assertPosition(1, 2)
+    assertEquals(listOf("oldest"), gallery.originalIds.toList())
+    pager.performTouchInput { swipeLeft() }
+    assertPosition(2, 2)
+    waitFor("gallery-original-image")
+    pager.performTouchInput { swipeLeft() }
+    assertPosition(2, 2)
     assertEquals(listOf("oldest", "newer"), gallery.originalIds.toList())
-    compose.onNodeWithTag("gallery-viewer-next").assertIsNotEnabled()
+    pager.performTouchInput { swipeRight() }
+    assertPosition(1, 2)
     compose.onNodeWithTag("gallery-viewer-back").performClick()
     compose.onNodeWithTag("gallery-group-grid").assertIsDisplayed()
     compose.onNodeWithTag("gallery-group-back").performClick()
     compose.onNodeWithTag("gallery-grid").assertIsDisplayed()
+  }
+
+  @Test fun animatedImageSeparatesTapZoomAndPageGestures() {
+    val gallery = FixtureGallery(animatedCover = true)
+    show(gallery)
+    waitFor("gallery-entry-uniform")
+    compose.onNodeWithTag("gallery-entry-uniform").performClick()
+    scrollTo("gallery-group-grid", "gallery-card-oldest")
+    compose.onNodeWithTag("gallery-card-oldest").performClick()
+    waitFor("gallery-original-image")
+    val image = compose.onNodeWithTag("gallery-original-image")
+    val initial = image.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+    val originalState = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, initial)
+    image.performTouchInput { swipe(center, center.copy(x = center.x * .75f), durationMillis = 500) }
+    compose.mainClock.advanceTimeBy(500)
+    assertPosition(1, 2)
+    image.assert(originalState)
+    assertEquals(listOf("oldest"), gallery.originalIds.toList())
+
+    image.performTouchInput { doubleClick() }
+    compose.mainClock.advanceTimeBy(700)
+    image.assert(originalState)
+    image.performTouchInput { advanceEventTime(700); doubleClick() }
+    compose.mainClock.advanceTimeBy(700)
+    image.assert(originalState)
+    image.performTouchInput { advanceEventTime(700); click() }
+    compose.waitUntil(5_000) { image.fetchSemanticsNode().config[SemanticsProperties.StateDescription] != initial }
+    image.performTouchInput { advanceEventTime(700); swipeLeft() }
+    assertPosition(2, 2)
+    waitFor("gallery-original-image")
+    assertEquals(listOf("oldest", "newer"), gallery.originalIds.toList())
   }
 
   @Test fun listViewPreservesRosterAndOpensCopies() {
@@ -248,11 +295,11 @@ class StudentCollectionScreenTest {
     waitFor("gallery-original-image")
     assertEquals(listOf("latest"), gallery.originalIds.toList())
     compose.onNodeWithTag("gallery-group-grid").assertDoesNotExist()
-    compose.onNodeWithText(compose.activity.getString(R.string.gallery_card_position, 2, 3)).assertIsDisplayed()
-    compose.onNodeWithTag("gallery-viewer-next").performClick()
+    assertPosition(2, 3)
+    compose.onNodeWithTag("gallery-viewer-pager").performTouchInput { swipeLeft() }
+    assertPosition(3, 3)
     compose.waitUntil(5_000) { gallery.originalIds.size == 2 }
     assertEquals(listOf("latest", "summer-card"), gallery.originalIds.toList())
-    compose.onNodeWithTag("gallery-viewer-next").assertIsNotEnabled()
     compose.onNodeWithTag("gallery-viewer-back").performClick()
 
     scrollTo("gallery-grid", "gallery-clear-filters")
@@ -288,7 +335,8 @@ class StudentCollectionScreenTest {
     waitFor("gallery-original-image")
     assertEquals(listOf("oldest"), gallery.originalIds.toList())
 
-    compose.onNodeWithTag("gallery-viewer-next").performClick()
+    compose.onNodeWithTag("gallery-viewer-pager").performTouchInput { swipeLeft() }
+    assertPosition(2, 2)
     val offlineMessage = hasText(compose.activity.getString(R.string.gallery_offline)) and
       hasAnyAncestor(hasTestTag("gallery-viewer"))
     compose.waitUntil(5_000) { compose.onAllNodes(offlineMessage).fetchSemanticsNodes().isNotEmpty() }
@@ -316,6 +364,10 @@ class StudentCollectionScreenTest {
     compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
   }
 
+  private fun assertPosition(current: Int, total: Int) {
+    compose.onNodeWithText(compose.activity.getString(R.string.gallery_card_position, current, total)).assertIsDisplayed()
+  }
+
   private fun scrollTo(grid: String, tag: String) {
     compose.onNodeWithTag(grid).performScrollToNode(hasTestTag(tag))
   }
@@ -336,6 +388,7 @@ class StudentCollectionScreenTest {
     private var failFirstLoad: Boolean = false,
     private val isOnline: () -> Boolean = { true },
     withPerformerCopies: Boolean = false,
+    private val animatedCover: Boolean = false,
   ) : StudentGallery {
     private val oldest = GalleryCard("oldest", "uniform", "サンプル（制服）", "架空学園", 2,
       Instant.parse("2026-11-11T13:00:00Z"), GalleryPerformer.Arona, "架空の獲得者", false, true)
@@ -374,6 +427,7 @@ class StudentCollectionScreenTest {
     override suspend fun loadOriginal(id: String): ByteArray {
       originalIds.add(id)
       if (!isOnline() && id != oldest.cardId) throw GalleryReadException(GalleryReadFailure.UNAVAILABLE)
+      if (animatedCover && id == oldest.cardId) return Base64.getDecoder().decode(syntheticGif)
       return sampleImage
     }
 

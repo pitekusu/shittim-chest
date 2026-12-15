@@ -21,12 +21,13 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -62,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import dev.pitekusu.shittim.records.ui.ShittimParticipantAvatar
@@ -154,7 +157,8 @@ private fun GalleryCollectionContent(collection: StudentCollection, gallery: Stu
   val schools = remember(collection) { gallerySchoolOptions(collection) }
   val focus = LocalFocusManager.current
 
-  GalleryGrid(tiles, gridState, gallery, isOnline, attempt, listView, Modifier.fillMaxSize().testTag("gallery-grid"),
+  val thumbnails = remember(attempt) { mutableStateMapOf<String, ByteArray?>() }
+  GalleryGrid(tiles, gridState, gallery, isOnline, thumbnails, listView, Modifier.fillMaxSize().testTag("gallery-grid"),
     onClick = { tile ->
       focus.clearFocus()
       if ((tile.count ?: 0) > 1) groupId = tile.id else cardId = tile.cover?.cardId
@@ -195,18 +199,21 @@ private fun GalleryCollectionContent(collection: StudentCollection, gallery: Stu
   val index = viewerCards.indexOfFirst { it.cardId == cardId }
   if (group != null || index >= 0) {
     val groupGrid = rememberLazyGridState()
+    val groupThumbnails = remember(groupId, attempt) { mutableStateMapOf<String, ByteArray?>() }
     val onBack = { if (index >= 0) cardId = null else groupId = null }
     Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false,
       decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
       Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        val viewer = if (index >= 0) Modifier.testTag("gallery-viewer") else Modifier
+        Column(Modifier.fillMaxSize().safeDrawingPadding().then(viewer)) {
           if (index >= 0) {
-            GalleryCardViewer(viewerCards, index, gallery, isOnline, onBack) { cardId = it }
+            GalleryCardViewer(viewerCards, index, gallery, isOnline,
+              if (group == null) thumbnails else groupThumbnails, onBack) { cardId = it }
           } else if (group != null) {
             GalleryDialogBar(group.studentName ?: stringResource(R.string.gallery_secret),
               stringResource(R.string.gallery_back_to_collection), "gallery-group-back", onBack)
             val copies = remember(group) { group.cards.mapIndexed { copyIndex, card -> card.tile(first = copyIndex == 0) } }
-            GalleryGrid(copies, groupGrid, gallery, isOnline, attempt, listView,
+            GalleryGrid(copies, groupGrid, gallery, isOnline, groupThumbnails, listView,
               Modifier.fillMaxSize().testTag("gallery-group-grid"), onClick = { cardId = it.cover?.cardId })
           }
         }
@@ -217,12 +224,12 @@ private fun GalleryCollectionContent(collection: StudentCollection, gallery: Stu
 
 @Composable
 private fun GalleryGrid(tiles: List<GalleryTile>, state: LazyGridState, gallery: StudentGallery, isOnline: Boolean,
-  attempt: Int, listView: Boolean, modifier: Modifier, onClick: (GalleryTile) -> Unit, header: (@Composable () -> Unit)? = null) {
+  thumbnails: MutableMap<String, ByteArray?>, listView: Boolean, modifier: Modifier,
+  onClick: (GalleryTile) -> Unit, header: (@Composable () -> Unit)? = null) {
   val covers = remember(tiles) {
     tiles.mapNotNull { tile -> tile.cover?.takeIf { it.thumbnailReady }?.let { tile.id to it.cardId } }.toMap()
   }
-  val thumbnails = remember(gallery, attempt) { mutableStateMapOf<String, ByteArray?>() }
-  LaunchedEffect(state, gallery, covers, isOnline, attempt) {
+  LaunchedEffect(state, gallery, covers, isOnline, thumbnails) {
     // Runtime reads the encrypted cache first and skips remote requests when offline.
     thumbnails.filterValues { it == null }.keys.forEach(thumbnails::remove)
     snapshotFlow { state.layoutInfo.visibleItemsInfo.mapNotNull { (it.key as? String)?.let(covers::get) }.distinct() }
@@ -273,27 +280,44 @@ internal fun GalleryRarity(rarity: Int?) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GalleryDialogBar(title: String, backLabel: String, testTag: String, onBack: () -> Unit) {
+private fun GalleryDialogBar(title: String, backLabel: String, testTag: String, onBack: () -> Unit,
+  position: String? = null) {
   TopAppBar(title = { Text(title, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 2,
     overflow = TextOverflow.Ellipsis) },
     expandedHeight = if (LocalDensity.current.fontScale >= 1.5f) 112.dp else 64.dp,
     navigationIcon = {
-    IconButton(onClick = onBack, modifier = Modifier.testTag(testTag)) {
-      Icon(painterResource(R.drawable.ic_arrow_back), backLabel)
-    }
-  })
+      IconButton(onClick = onBack, modifier = Modifier.testTag(testTag)) {
+        Icon(painterResource(R.drawable.ic_arrow_back), backLabel)
+      }
+    }, actions = {
+      if (position != null) Text(position, Modifier.padding(end = 16.dp).testTag("gallery-viewer-position")
+        .semantics { liveRegion = LiveRegionMode.Polite },
+        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+    })
 }
 
 @Composable
 private fun GalleryCardViewer(cards: List<GalleryCard>, index: Int, gallery: StudentGallery,
-  isOnline: Boolean, onBack: () -> Unit, onSelect: (String) -> Unit) {
-  val card = cards[index]
-  GalleryDialogBar(card.studentName, stringResource(R.string.gallery_close_card), "gallery-viewer-back", onBack)
-  BoxWithConstraints(Modifier.fillMaxSize().testTag("gallery-viewer")) {
+  isOnline: Boolean, thumbnails: Map<String, ByteArray?>, onBack: () -> Unit, onSelect: (String) -> Unit) {
+  val pager = rememberPagerState(initialPage = index) { cards.size }
+  val selected = pager.settledPage.coerceIn(cards.indices)
+  val card = cards[selected]
+  LaunchedEffect(card.cardId) { onSelect(card.cardId) }
+  val position = if (cards.size > 1) stringResource(R.string.gallery_card_position, selected + 1, cards.size) else null
+  GalleryDialogBar(card.studentName, stringResource(R.string.gallery_close_card), "gallery-viewer-back", onBack, position)
+  BoxWithConstraints(Modifier.fillMaxSize()) {
     val metadataHeight = maxHeight * .42f
     Column(Modifier.fillMaxSize()) {
-      Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-        GalleryOriginal(gallery, card.cardId, isOnline)
+      HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().background(GalleryImageBackground)
+        .testTag("gallery-viewer-pager"),
+        key = { cards[it].cardId }, pageSpacing = 8.dp) { page ->
+        val id = cards[page].cardId
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+          // Keep the grid preview behind the incoming image until the original is decoded.
+          val preview = rememberGalleryThumbnail(thumbnails[id])
+          if (preview != null) AsyncImage(preview, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+          if (page == selected) GalleryOriginal(gallery, id, isOnline)
+        }
       }
       val name = stringResource(card.performer.label)
       val accent = shittimParticipantColor(name, card.performer.slot)
@@ -313,18 +337,6 @@ private fun GalleryCardViewer(cards: List<GalleryCard>, index: Int, gallery: Stu
               style = MaterialTheme.typography.bodyMediumEmphasized)
           }
           Text(stringResource(R.string.gallery_collector, card.collectorLabel()), style = MaterialTheme.typography.bodyMedium)
-        }
-      }
-      if (cards.size > 1) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        FlowRow(Modifier.fillMaxWidth().testTag("gallery-viewer-position").padding(horizontal = 8.dp),
-          horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-          TextButton(onClick = { onSelect(cards[index - 1].cardId) }, enabled = index > 0,
-            modifier = Modifier.testTag("gallery-viewer-previous")) { Text(stringResource(R.string.insights_previous)) }
-          Text(stringResource(R.string.gallery_card_position, index + 1, cards.size),
-            style = MaterialTheme.typography.labelLarge)
-          TextButton(onClick = { onSelect(cards[index + 1].cardId) }, enabled = index < cards.lastIndex,
-            modifier = Modifier.testTag("gallery-viewer-next")) { Text(stringResource(R.string.insights_next)) }
         }
       }
     }
@@ -352,14 +364,17 @@ private fun GalleryOriginal(gallery: StudentGallery, cardId: String, isOnline: B
   if (image != null && !failed) {
     GalleryOriginalImage(image, onError = { failed = true })
   } else if (!failed) {
-    ShittimProgress(stringResource(R.string.gallery_original_loading), Modifier.widthIn(max = 360.dp))
+    GalleryImageLoading()
   } else {
     val message = when {
       !isOnline -> R.string.gallery_offline
       notFound -> R.string.gallery_original_missing
       else -> R.string.gallery_original_failed
     }
-    GalleryStatus(message, onRetry = if (isOnline && !notFound) ({ bytes = null; attempt++ }) else null)
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(24.dp),
+      contentAlignment = Alignment.Center) {
+      GalleryStatus(message, onRetry = if (isOnline && !notFound) ({ bytes = null; attempt++ }) else null)
+    }
   }
 }
 

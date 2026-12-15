@@ -7,6 +7,11 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
+    updatedAt: "2026-12-16T00:18:48+09:00",
+    summary:
+      "Android版の生徒図鑑で、画像を開いたまま左右にスワイプして前後のカードへ移動できます。アニメーションは画像をタップして一時停止・再生できます。",
+  },
+  {
     updatedAt: "2026-12-15T21:39:06+09:00",
     summary:
       "Android版の生徒図鑑で、絞り込みや並び順を保ったままカード表示とリスト表示を切り替えられます。同じ生徒のカードは、その生徒をタップして見比べられます。",
