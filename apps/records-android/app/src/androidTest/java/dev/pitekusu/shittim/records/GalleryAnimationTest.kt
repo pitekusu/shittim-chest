@@ -4,12 +4,17 @@ import android.graphics.Color
 import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pitekusu.shittim.records.ui.ShittimTheme
 import java.util.Base64
@@ -36,11 +41,15 @@ class GalleryAnimationTest {
         }
       }
     }
-    val playLabel = compose.activity.getString(R.string.gallery_animation_play)
-    val play = compose.onNodeWithText(playLabel)
-    val pauseLabel = compose.activity.getString(R.string.gallery_animation_pause)
-    val pause = compose.onNodeWithText(pauseLabel)
     val image = compose.onNodeWithTag("gallery-original-image")
+
+    fun waitForPlayback(playing: Boolean) {
+      val state = compose.activity.getString(if (playing) R.string.gallery_animation_playing
+        else R.string.gallery_animation_paused)
+      val matcher = hasTestTag("gallery-original-image") and
+        SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state)
+      compose.waitUntil(5_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+    }
 
     fun frameColor(): Int {
       val bitmap = image.captureToImage().asAndroidBitmap()
@@ -50,24 +59,31 @@ class GalleryAnimationTest {
 
     fun waitForFrame(color: Int) = compose.waitUntil(7_000) { frameColor() == color }
 
-    val initialLabel = if (autoplay) pauseLabel else playLabel
-    compose.waitUntil(5_000) { compose.onAllNodes(hasText(initialLabel)).fetchSemanticsNodes().isNotEmpty() }
+    waitForPlayback(autoplay)
+    compose.onNodeWithText(compose.activity.getString(R.string.gallery_animation_play)).assertDoesNotExist()
+    compose.onNodeWithText(compose.activity.getString(R.string.gallery_animation_pause)).assertDoesNotExist()
     if (!autoplay) {
       waitForFrame(Color.RED)
-      play.performClick()
+      image.performTouchInput { click() }
+      waitForPlayback(true)
     }
     waitForFrame(Color.BLUE)
-    pause.performClick()
-    waitForFrame(Color.RED)
+    // A screen reader can pause on the second frame, without going back to the red poster.
+    image.performSemanticsAction(SemanticsActions.OnClick)
+    waitForPlayback(false)
     val start = SystemClock.uptimeMillis()
     var stayedStill = true
     compose.waitUntil(3_000) {
-      stayedStill = stayedStill && frameColor() == Color.RED
+      stayedStill = stayedStill && frameColor() == Color.BLUE
       SystemClock.uptimeMillis() - start >= 800
     }
-    assertTrue("Paused animation should stay on its red poster throughout a full loop", stayedStill)
-    play.performClick()
+    assertTrue("Pause must keep the second frame throughout a full loop", stayedStill)
+    image.performTouchInput { advanceEventTime(600); click() }
+    waitForPlayback(true)
+    waitForFrame(Color.RED)
     waitForFrame(Color.BLUE)
+    image.performTouchInput { advanceEventTime(600); click() }
+    waitForPlayback(false)
   }
 }
 
