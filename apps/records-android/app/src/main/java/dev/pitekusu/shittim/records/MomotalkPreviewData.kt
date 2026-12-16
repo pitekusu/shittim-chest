@@ -18,7 +18,8 @@ internal fun momotalkSampleState(openRoom: Boolean = false): MomotalkUiState {
   ).mapIndexed { index, text -> MomotalkMessage(index + 1, MOMOTALK_PARTICIPANTS[index % 3], text) }
   val image = MomotalkImage("participant-a", "happy",
     participants.map { MomotalkImageSubject(it.slot, "happy") }, "ready", bytes = DemoFixtures.sampleImageBytes())
-  val detail = MomotalkRoomDetail(week = week, room = room, participants = participants, messages = messages, images = listOf(image))
+  val detail = MomotalkRoomDetail(week = week, room = room, participants = participants, messages = messages,
+    images = listOf(image), affectionLeader = "participant-b")
   return MomotalkUiState(selectedWeek = if (openRoom) week.weekId else null,
     selectedRoom = if (openRoom) room.roomId else null, online = true,
     weeks = MomotalkResource(listOf(MomotalkWeeksPage(weeks = listOf(week)))),
