@@ -274,7 +274,7 @@ npm標準reportの`via`がパッケージ名を参照する場合は、参照先
 未知ID、パッケージ／重大度の不一致、期限切れ、未使用の例外は拒否する。
 
 受容の追加は承認された対象と期限に限る。親依存が修正版を選べるようになった場合は実際の解決結果を確認して受容を削除し、通常の監査を行う。
-CDK同梱minimatchの受容は、aws-cdk-lib 2.278.0の公式npm配布物で修正版を確認した時点で削除した。
+CDK同梱minimatchのGHSA-3924-r96c-gp9wは、aws-cdk-lib 2.279.0の公式npm配布物で11.0.12への更新を確認して受容を削除した。
 過去の判断は[整理前の記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#cdk依存の期限付きリスク受容)を参照する。
 
 ## 3. 依存と配信ツールの更新
