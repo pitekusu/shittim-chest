@@ -55,6 +55,7 @@ import java.io.File
 import java.time.Instant
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -109,6 +110,51 @@ class StudentCollectionScreenTest {
     compose.onNodeWithTag("gallery-group-grid").assertIsDisplayed()
     compose.onNodeWithTag("gallery-group-back").performClick()
     compose.onNodeWithTag("gallery-grid").assertIsDisplayed()
+  }
+
+  @Test fun swipeRetainsAnInFlightPreviewUntilTheNewOriginalArrives() {
+    val gallery = FixtureGallery(animatedCover = true)
+    val previewStarted = CompletableDeferred<Unit>()
+    val releasePreview = CompletableDeferred<Unit>()
+    val releaseOriginal = CompletableDeferred<Unit>()
+    show(object : StudentGallery by gallery {
+      override suspend fun loadThumbnails(ids: List<String>): Map<String, ByteArray> {
+        // The next card was not available when the grid loaded.
+        if (ids != listOf("newer")) return gallery.loadThumbnails(ids - "newer")
+        previewStarted.complete(Unit)
+        releasePreview.await()
+        return gallery.loadThumbnails(ids)
+      }
+
+      override suspend fun loadOriginal(id: String): ByteArray {
+        val bytes = gallery.loadOriginal(id)
+        if (id == "newer") releaseOriginal.await()
+        return bytes
+      }
+    })
+    waitFor("gallery-entry-uniform")
+    compose.onNodeWithTag("gallery-entry-uniform").performClick()
+    scrollTo("gallery-group-grid", "gallery-card-oldest")
+    compose.onNodeWithTag("gallery-card-oldest").performClick()
+    waitFor("gallery-original-image")
+    compose.waitUntil(5_000) { previewStarted.isCompleted }
+    assertEquals(listOf("oldest"), gallery.originalIds.toList())
+
+    val pager = compose.onNodeWithTag("gallery-viewer-pager")
+    pager.performTouchInput { swipeLeft() }
+    assertPosition(2, 2)
+    compose.waitUntil(5_000) { gallery.originalIds.size == 2 }
+    releasePreview.complete(Unit)
+    // The blue fixture has a green component, unlike the dark backdrop or the first card's red/blue GIF.
+    compose.waitUntil(5_000) {
+      val bitmap = pager.captureToImage().asAndroidBitmap()
+      try { Color.green(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)) > 70 }
+      finally { bitmap.recycle() }
+    }
+    compose.onNodeWithTag("gallery-original-image").assertDoesNotExist()
+    releaseOriginal.complete(Unit)
+    waitFor("gallery-original-image")
+    assertEquals(listOf("oldest", "newer"), gallery.originalIds.toList())
   }
 
   @Test fun animatedImageSeparatesTapZoomAndPageGestures() {

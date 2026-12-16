@@ -73,6 +73,7 @@ import dev.pitekusu.shittim.records.ui.shittimParticipantColor
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -325,13 +326,12 @@ private fun GalleryCardViewer(cards: List<GalleryCard>, index: Int, gallery: Stu
     Column(Modifier.fillMaxSize()) {
       HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().background(GalleryImageBackground)
         .testTag("gallery-viewer-pager"),
-        key = { cards[it].cardId }, pageSpacing = 8.dp) { page ->
-        val id = cards[page].cardId
+        key = { cards[it].cardId }, pageSpacing = 8.dp, beyondViewportPageCount = 1) { page ->
+        val item = cards[page]
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-          // Keep the grid preview behind the incoming image until the original is decoded.
-          val preview = rememberGalleryThumbnail(thumbnails[id])
-          if (preview != null) AsyncImage(preview, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-          if (page == selected) GalleryOriginal(gallery, id, isOnline, fullscreen)
+          // Follow the finger for previews, but load and play only the settled card.
+          if (abs(page - pager.currentPage) <= 1) GalleryPreview(item, gallery, thumbnails[item.cardId], isOnline)
+          if (page == selected) GalleryOriginal(gallery, item.cardId, isOnline, fullscreen)
         }
       }
       if (fullscreen) return@Column
@@ -361,6 +361,21 @@ private fun GalleryCardViewer(cards: List<GalleryCard>, index: Int, gallery: Stu
 }
 
 @Composable
+private fun GalleryPreview(card: GalleryCard, gallery: StudentGallery, thumbnail: ByteArray?, isOnline: Boolean) {
+  // The grid only loads visible tiles. Prepare nearby previews within their pager pages,
+  // so settling on a page does not cancel its in-flight thumbnail or grow the grid cache.
+  val id = card.cardId
+  var nearby by remember(gallery, id) { mutableStateOf(thumbnail) }
+  if (nearby == null && thumbnail == null && card.thumbnailReady) {
+    LaunchedEffect(gallery, id, isOnline) {
+      nearby = try { gallery.loadThumbnails(listOf(id))[id] } catch (_: GalleryReadException) { null }
+    }
+  }
+  val preview = rememberGalleryThumbnail(nearby ?: thumbnail)
+  if (preview != null) AsyncImage(preview, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+}
+
+@Composable
 private fun GalleryOriginal(gallery: StudentGallery, cardId: String, isOnline: Boolean, fullscreen: Boolean) {
   var bytes by remember(cardId) { mutableStateOf<ByteArray?>(null) }
   var failed by remember(cardId) { mutableStateOf(false) }
@@ -377,11 +392,8 @@ private fun GalleryOriginal(gallery: StudentGallery, cardId: String, isOnline: B
       notFound = problem.failure == GalleryReadFailure.NOT_FOUND
     }
   }
-  val image = bytes
-  if (image != null && !failed) {
-    GalleryOriginalImage(image, onError = { failed = true }, fullscreen = fullscreen)
-  } else if (!failed) {
-    GalleryImageLoading()
+  if (!failed) {
+    GalleryOriginalImage(bytes, onError = { failed = true }, fullscreen = fullscreen)
   } else {
     val message = when {
       !isOnline -> R.string.gallery_offline
