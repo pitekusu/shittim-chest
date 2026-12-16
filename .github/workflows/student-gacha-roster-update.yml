@@ -1,0 +1,132 @@
+name: Student Gacha Roster Update
+
+on:
+  schedule:
+    # 09:17 JST. Calendar days in a cron expression restart each month.
+    - cron: "17 0 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: student-gacha-roster-update
+  cancel-in-progress: false
+
+env:
+  NODE_OPTIONS: --use-openssl-ca
+  SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+  SSL_CERT_DIR: /etc/ssl/certs
+  GH_PROMPT_DISABLED: "1"
+
+jobs:
+  calendar:
+    if: github.repository == 'pitekusu/shittim-chest' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
+    outputs:
+      due: ${{ steps.calendar.outputs.due }}
+    steps:
+      - name: Check the 15-day interval in Japan
+        id: calendar
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          from datetime import date, datetime
+          from zoneinfo import ZoneInfo
+          import os
+
+          elapsed = (datetime.now(ZoneInfo("Asia/Tokyo")).date() - date(2026, 12, 16)).days
+          due = os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch" or (elapsed > 0 and elapsed % 15 == 0)
+          print(f"due={str(due).lower()}")
+          PY
+
+  update:
+    needs: calendar
+    if: github.ref == 'refs/heads/main' && needs.calendar.outputs.due == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 55
+    environment: student-gacha-roster-update
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.merge.outputs.digest }}
+    steps:
+      - name: Verify hosted runner trust before checkout
+        working-directory: ${{ runner.temp }}
+        run: &verify-hosted-tls |
+          dpkg-query --show --showformat='Hosted CA package: ${Version}\n' ca-certificates
+          python3 - <<'PY_TLS'
+          import hashlib
+          import pathlib
+          import re
+          import ssl
+          denied = {
+              "86a1ecba089c4a8d3bbe2734c612ba341d813e043cf9e8a862cd5c57a36bbe6b",
+              "d7a7a0fb5d7e2731d771e9484ebcdef71d5f0c3e0a2948782bc83ee0ea699ef4",
+              "7dd78d5f4f13459a83dff9abbba62edbaf6f2d102bf257fd712f4d9f2746ed8d",
+              "f2edaaff3d9b701fb4d14c9f285f8c0bad90fc3bcc1fa07d47f4718edaba34a5",
+          }
+          bundle = "/etc/ssl/certs/ca-certificates.crt"
+          if not ssl.create_default_context(cafile=bundle).get_ca_certs():
+              raise SystemExit("system CA store is empty; refusing checkout")
+          paths = [pathlib.Path(bundle)]
+          paths.extend(path for path in pathlib.Path("/etc/ssl/certs").iterdir() if path.is_file())
+          for path in paths:
+              for pem in re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", path.read_text(), re.S):
+                  if hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest() in denied:
+                      raise SystemExit("system CA update still trusts an incident root; refusing checkout")
+          PY_TLS
+      - name: Check out the trusted main commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Configure the incident TLS trust policy
+        uses: ./.github/actions/configure-tls
+      - name: Compare the Wiki with the checked-out roster
+        id: compare
+        run: python3 -m tools.maintain_student_gacha_roster compare
+      - name: Create a short-lived token for this repository
+        if: steps.compare.outputs.changed == 'true'
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.ROSTER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.ROSTER_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-checks: read
+          permission-statuses: read
+          permission-actions: read
+      - name: Merge only the verified roster after required checks
+        if: steps.compare.outputs.changed == 'true'
+        id: merge
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ROSTER_DIGEST: ${{ steps.compare.outputs.digest }}
+        run: python3 -m tools.maintain_student_gacha_roster merge
+
+  dispatch:
+    needs: update
+    if: github.ref == 'refs/heads/main' && needs.update.outputs.digest != ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 65
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    steps:
+      - name: Verify hosted runner trust before checkout
+        working-directory: ${{ runner.temp }}
+        run: *verify-hosted-tls
+      - name: Check out the trusted main commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Configure the incident TLS trust policy
+        uses: ./.github/actions/configure-tls
+      - name: Wait for main checks and dispatch only the roster release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROSTER_DIGEST: ${{ needs.update.outputs.digest }}
+        run: python3 -m tools.maintain_student_gacha_roster release

@@ -325,7 +325,7 @@ GIF化の配信前に、使用するOpenAIプロジェクトのGIFプレビュ�
 参照画像付き編集、完成までの処理時間を検証環境で確認する。配信は同一SHAのRecordsをCoreより先に行う。
 新規抽選はS3の現行バージョンを読み、完全オブジェクトのSHA-256と行を検証する。
 各行は `name`・`school`・整数の `rarity` を含み、0〜4の各レアリティに候補を1件以上含める。
-月次更新と配信は[GitHub・CI-CD詳細設計](15_GitHub・CI-CD詳細設計.md)を参照する。
+15日ごとの名簿照合と配信は[GitHub・CI-CD詳細設計](15_GitHub・CI-CD詳細設計.md)を参照する。
 アロナBotの公開鍵は `ARONA_PUBLIC_KEY_PARAMETER` が示すSSMパスへ登録する。[AWSの実装](https://github.com/pitekusu/shittim-chest/blob/main/infra/lib/runtime-stack.ts)
 対象チャンネルで、アロナBotが閲覧・投稿・履歴参照・ファイル添付・リンク埋め込みをできることを確認する。
 Core Releaseの `student_gacha_enabled` に `true` を指定して配信し、CloudFormation出力

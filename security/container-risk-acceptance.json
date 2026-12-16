@@ -3,24 +3,6 @@
   "maximum_validity_days": 90,
   "acceptances": [
     {
-      "vulnerability_id": "DHI-5guj-fiy2-k5fo-ewgz",
-      "package": "libsqlite3-0",
-      "image_config_digests": {
-        "production": [
-          "sha256:88714583375600502c8897bd03ea24694b5d5f7e6ea2bebbac2f2ef5941c10e8"
-        ]
-      },
-      "status": "affected",
-      "justification": "PR #926の完成ARM64に限り、CVE-2025-70873 のHighを事前承認の範囲で受容する。Grypeで修正版は未判明。変更前とパッケージの版・検出・署名付きVEXの判定が同じため、従来の失効日を維持する。",
-      "impact": "SQLiteのzipfile拡張でZIP展開時にメモリの内容が漏れる恐れがある。",
-      "exploitability": "討論処理に外部のZIPをSQLite拡張で開く経路は確認されていない。依存を含めて非影響とは断定しない。",
-      "evidence": "libsqlite3-0 3.46.1-7+deb13u2+dhi6（sqlite3 3.46.1-7+deb13u2+dhi6）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/49300807086/artifacts/16757073607 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/49300807086/artifacts/16760206922 。",
-      "approved_on": "2026-12-14",
-      "expires_on": "2026-12-20",
-      "reevaluation_conditions": "上流の修正、VEX判定・検出・バージョン・入力経路・イメージの変更、または期限到達時に再評価し、解消した項目は削除する。",
-      "owner": "pitekusu"
-    },
-    {
       "vulnerability_id": "DHI-5gzl-jozd-36x3-pul7",
       "package": "libuuid1",
       "image_config_digests": {
