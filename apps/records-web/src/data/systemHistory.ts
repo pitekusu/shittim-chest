@@ -7,6 +7,11 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
+    updatedAt: "2026-12-16T19:53:39+09:00",
+    summary:
+      "Android版の生徒図鑑で、画像をスワイプして切り替えたときに画面が一瞬暗くなる問題を修正しました。",
+  },
+  {
     updatedAt: "2026-12-16T01:05:32+09:00",
     summary:
       "Android版の生徒図鑑で、画像の右上から横向きの全画面表示に切り替えられます。画像は端まで切れずに収まり、全画面のまま左右にスワイプして見比べられます。",

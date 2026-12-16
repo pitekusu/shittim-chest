@@ -60,6 +60,7 @@ import com.github.penfeizhou.animation.loader.ByteBufferLoader
 import java.nio.ByteBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import me.saket.telephoto.zoomable.ZoomableContentLocation
 import me.saket.telephoto.zoomable.rememberZoomableState
@@ -71,15 +72,20 @@ private data class GalleryPoster(val drawable: Drawable, val animationFormat: Ga
 internal val GalleryImageBackground = Color(0xFF071724)
 
 @Composable
-internal fun GalleryImageLoading() {
+private fun GalleryImageLoading() {
   val label = stringResource(R.string.gallery_original_loading)
-  Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = label })
+  var showProgress by remember { mutableStateOf(false) }
+  LaunchedEffect(Unit) {
+    delay(350)
+    showProgress = true
+  }
+  Box(Modifier.fillMaxSize().semantics { contentDescription = label }, contentAlignment = Alignment.TopCenter) {
+    if (showProgress) LinearProgressIndicator(Modifier.fillMaxWidth())
   }
 }
 
 @Composable
-internal fun GalleryOriginalImage(bytes: ByteArray, onError: () -> Unit,
+internal fun GalleryOriginalImage(bytes: ByteArray?, onError: () -> Unit,
   animationsEnabled: Boolean = ValueAnimator.areAnimatorsEnabled(), fullscreen: Boolean = false) {
   val context = LocalContext.current
   val reportError by rememberUpdatedState(onError)
@@ -94,6 +100,7 @@ internal fun GalleryOriginalImage(bytes: ByteArray, onError: () -> Unit,
   var animation by remember(bytes) { mutableStateOf<Drawable?>(null) }
   var animationFailed by remember(bytes) { mutableStateOf(false) }
   LaunchedEffect(context, bytes) {
+    if (bytes == null) return@LaunchedEffect
     val image = decodeGalleryDrawable(context, bytes, BitmapFactoryDecoder.Factory())
     if (image == null) {
       reportError()
@@ -105,7 +112,7 @@ internal fun GalleryOriginalImage(bytes: ByteArray, onError: () -> Unit,
   val still = poster
   val format = still?.animationFormat
   LaunchedEffect(context, bytes, format, active, wantsAnimation) {
-    if (format != null && active && wantsAnimation && animation == null && !animationFailed) {
+    if (bytes != null && format != null && active && wantsAnimation && animation == null && !animationFailed) {
       animation = decodeGalleryAnimation(context, bytes, format)
       animationFailed = animation == null
     }
@@ -140,7 +147,12 @@ internal fun GalleryOriginalImage(bytes: ByteArray, onError: () -> Unit,
           }
         }
       }.zoomable(zoom, onClick = if (canToggle) ({ toggle() }) else null)
-      RecordMediaDrawable(animation ?: still.drawable, image, playing = active && wantsAnimation)
+      // APNG can draw nothing until its first decoded frame. Keep the same card's poster
+      // underneath and transform both together, including during a pinch or double tap.
+      Box(image) {
+        RecordMediaDrawable(still.drawable, Modifier.fillMaxSize())
+        animation?.let { RecordMediaDrawable(it, Modifier.fillMaxSize(), playing = active && wantsAnimation) }
+      }
     }
     if (animationFailed) Text(stringResource(R.string.gallery_animation_failed),
       color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
