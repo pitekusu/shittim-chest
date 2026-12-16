@@ -450,11 +450,12 @@ CIとCore Releaseは `docker image save` 内のconfig実体をSHA-256で測定�
 ネイティブDHIの検出にはGrypeの完全な `DHI-` 識別子とバイナリパッケージ名を使い、対応するCVEを根拠に記載する。
 DHI固有の識別子を使う受容は、Debian 13系DHIフィードのdebで修正版が示されていないHighに限る。別のフィードやCritical、修正可能な検出、未登録の識別子・パッケージ・実測config digestは拒否する。
 
-PR #926のPython 3.15.3の[完成ARM64のSBOM・署名検証・TLS](https://github.com/pitekusu/shittim-chest/actions/runs/49300807086/artifacts/16757073607)と[Grypeの原本・VEX適用後](https://github.com/pitekusu/shittim-chest/actions/runs/49300807086/artifacts/16760206922)を照合した。
-OpenSSL `3.5.10-1~deb13u1+dhi0` とglibc `2.41-12+deb13u6+dhi0` で旧イメージの修正可能なHigh 29組は解消し、[旧イメージの期限付き例外](https://github.com/pitekusu/shittim-chest/blob/c6277710c0c67c8bfc42f32711196ca4924143f8/docs/15_GitHub・CI-CD詳細設計.md#sbomvex期限付きリスク受容)を削除した。
-Criticalと修正可能なHighは0組。Highの11件のCVEに対応する19組は、Dockerの署名付きVEXで影響あり11組、調査中8組。
-アプリケーション層の変更後も、旧版と検出98組の識別子・パッケージ・版・重大度・修正状態が一致した。
-実測config `sha256:88714583375600502c8897bd03ea24694b5d5f7e6ea2bebbac2f2ef5941c10e8` に限り、事前承認に基づき2026年12月21日09:00（日本時間）まで受容する。
+PR #936の[完成ARM64のSBOM・署名付きVEXとTLS 60件](https://github.com/pitekusu/shittim-chest/actions/runs/49806815637/artifacts/17005530146)、
+[Grype原本とVEX適用結果](https://github.com/pitekusu/shittim-chest/actions/runs/49806815637/artifacts/17003999347)を
+[変更前の同一ベースの検査](https://github.com/pitekusu/shittim-chest/actions/runs/49798253515)と照合した。
+名簿の入力検証と告知文の生成を追加した。97パッケージの版・87組の検出と修正状態・署名付きVEXの判定は一致した。
+Criticalと修正可能なHighは0組。修正版のないHighは10件のCVEに対応する18組で、影響あり10組、調査中8組。
+事前承認に基づき、実測config `sha256:e6f17fdfd122ab8fcb3da3b3fe8426311d1dcdc82e5d25a5e2bf1c6f55bdf8c1` に限り従来どおり2026年12月21日09:00（日本時間）まで受容する。
 修正版の公開、VEX判定や検出内容の変更、期限到達で再評価する。
 
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
