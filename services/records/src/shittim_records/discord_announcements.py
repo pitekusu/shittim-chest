@@ -9,11 +9,14 @@ from typing import TYPE_CHECKING, Literal
 import httpx
 from botocore.config import Config
 from shittim_chest.adapters.discord.announcements import (
+    RECENT_MESSAGE_LIMIT,
     AnnouncementError,
     AnnouncementTarget,
     announcement_fingerprint,
     find_existing_announcement,
     post_announcement,
+    request_json,
+    require_snowflake,
     verify_posted_announcement,
 )
 from shittim_chest.adapters.dynamodb.codec import marshal_item, unmarshal_item
@@ -104,6 +107,28 @@ class DynamoAnnouncementReceipts:
         )
 
 
+def _recover_by_nonce(discord: httpx.Client, target: AnnouncementTarget, nonce: str) -> str | None:
+    # Public text may recur across roster versions. Only recover this reserved attempt.
+    history = request_json(
+        discord,
+        "GET",
+        f"/channels/{target.channel_id}/messages",
+        params={"limit": str(RECENT_MESSAGE_LIMIT)},
+    )
+    if not isinstance(history, list):
+        raise AnnouncementError("invalid_discord_response")
+    for message in history:
+        if (
+            isinstance(message, dict)
+            and message.get("nonce") == nonce
+            and message.get("channel_id") == target.channel_id
+            and isinstance(message.get("author"), dict)
+            and message["author"].get("id") == target.bot_id
+        ):
+            return require_snowflake(message.get("id"))
+    return None
+
+
 def deliver_once(
     store: DynamoAnnouncementReceipts,
     discord: httpx.Client,
@@ -114,6 +139,7 @@ def deliver_once(
     content: str,
     nonce: str,
     now: datetime,
+    require_nonce: bool = False,
 ) -> str:
     """Recover a verified send from history, but never retry an ambiguous POST."""
 
@@ -122,7 +148,10 @@ def deliver_once(
     fingerprint = announcement_fingerprint(target, content)
     if receipt is not None and receipt.fingerprint != fingerprint:
         raise AnnouncementError("announcement_id_reused_for_different_content_or_target")
-    existing = find_existing_announcement(discord, target, content=content, nonce=nonce)
+    if require_nonce:
+        existing = _recover_by_nonce(discord, target, nonce) if receipt is not None else None
+    else:
+        existing = find_existing_announcement(discord, target, content=content, nonce=nonce)
     if existing is not None:
         verify_posted_announcement(discord, target, existing, content)
         if receipt is None and not store.reserve(key, fingerprint, now):

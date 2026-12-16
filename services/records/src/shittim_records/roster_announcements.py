@@ -138,6 +138,7 @@ def _publish(event: Mapping[str, str]) -> str:
             discord,
             target,
             key=version,
+            require_nonce=True,
             receipt=receipt,
             content=content,
             nonce=announcement_nonce(f"roster-{hashlib.sha256(version.encode()).hexdigest()}"),

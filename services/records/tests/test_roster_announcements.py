@@ -106,7 +106,7 @@ def test_publish_only_verified_differences_and_skip_completed_receipt(services):
         {**read, "VersionId": "previous"},
     ]
     assert resolve.call_args.kwargs == {"channel_name": "tic-disorders"}
-    assert state["calls"] == ["GET", "POST", "GET"]
+    assert state["calls"] == ["POST", "GET"]
     message = state["messages"][0]
     assert "**改名**" in message["content"] and "旧名 → 新名" in message["content"]
     assert message["allowed_mentions"] == {"parse": []}
@@ -124,6 +124,29 @@ def test_publish_only_verified_differences_and_skip_completed_receipt(services):
     config.assert_called_once()
 
 
+def test_same_public_text_from_a_different_version_does_not_suppress_delivery(services):
+    event, _, _, _, _, _, state = services
+    assert notice.handler(event, None) == {"state": "posted_and_verified"}
+    state["messages"][0]["nonce"] = "earlier-version"
+    assert notice.handler(event, None) == {"state": "posted_and_verified"}
+    assert len(state["messages"]) == 2
+    assert state["messages"][0]["content"] == state["messages"][1]["content"]
+
+
+@pytest.mark.parametrize("nonce", ["earlier-version", None])
+def test_ambiguous_attempt_cannot_be_confirmed_by_another_notice(services, nonce):
+    event, _, _, database, _, _, state = services
+    state["timeout"] = True
+    with pytest.raises(RuntimeError, match="ROSTER_ANNOUNCEMENT_FAILED"):
+        notice.handler(event, None)
+    database.get_item.return_value = {"Item": database.put_item.call_args.kwargs["Item"]}
+    state["messages"][0]["nonce"] = nonce
+    with pytest.raises(RuntimeError, match="ROSTER_ANNOUNCEMENT_FAILED"):
+        notice.handler(event, None)
+    assert state["calls"].count("POST") == 1
+    database.update_item.assert_not_called()
+
+
 def test_timeout_recovery_confirms_the_post_without_sending_it_twice(services, caplog):
     event, _, _, database, _, _, state = services
     state["timeout"] = True
@@ -134,7 +157,7 @@ def test_timeout_recovery_confirms_the_post_without_sending_it_twice(services, c
     database.update_item.assert_not_called()
     database.get_item.return_value = {"Item": database.put_item.call_args.kwargs["Item"]}
     assert notice.handler(event, None) == {"state": "already_posted"}
-    assert state["calls"] == ["GET", "POST", "GET", "GET"]
+    assert state["calls"] == ["POST", "GET", "GET"]
     database.update_item.assert_called_once()
 
 
