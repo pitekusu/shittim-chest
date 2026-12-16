@@ -11,6 +11,7 @@ on:
       - Production Deploy Guard
       - Production Release
       - Infrastructure Drift
+      - Student Gacha Roster Update
     types:
       - completed
 
@@ -28,7 +29,14 @@ env:
 jobs:
   notify:
     name: notify
-    if: vars.DISCORD_NOTIFICATIONS_ENABLED == 'true'
+    if: >-
+      vars.DISCORD_NOTIFICATIONS_ENABLED == 'true' &&
+      (github.event.workflow_run.name != 'Student Gacha Roster Update' ||
+       (github.repository == 'pitekusu/shittim-chest' &&
+        github.event.workflow_run.path == '.github/workflows/student-gacha-roster-update.yml' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        contains(fromJSON('["schedule","workflow_dispatch"]'), github.event.workflow_run.event) &&
+        contains(fromJSON('["failure","cancelled","timed_out","action_required","startup_failure","stale"]'), github.event.workflow_run.conclusion)))
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -75,5 +83,6 @@ jobs:
           DISCORD_THREAD_DEPENDABOT: ${{ vars.DISCORD_THREAD_DEPENDABOT }}
           DISCORD_THREAD_SECURITY: ${{ vars.DISCORD_THREAD_SECURITY }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          ROSTER_ALERT_USER_ID: ${{ github.event.workflow_run.name == 'Student Gacha Roster Update' && secrets.ROSTER_ALERT_USER_ID || '' }}
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -m tools.github_discord_notifications workflow-run

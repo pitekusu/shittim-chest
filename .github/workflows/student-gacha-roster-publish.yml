@@ -3,11 +3,18 @@ name: Publish Student Gacha Roster
 on:
   workflow_call:
     inputs:
+      expected_digest:
+        required: true
+        type: string
       expected_sha:
         required: true
         type: string
 
 permissions: {}
+
+concurrency:
+  group: student-gacha-roster-release
+  cancel-in-progress: false
 
 env:
   NODE_OPTIONS: --use-openssl-ca
@@ -34,11 +41,15 @@ jobs:
           RELEASE_ENABLED: ${{ vars.STUDENT_GACHA_ROSTER_RELEASE_ENABLED }}
         run: |
           test "${RELEASE_ENABLED}" = true
-          test "${GITHUB_EVENT_NAME}" = workflow_dispatch
           test "${GITHUB_REPOSITORY}" = pitekusu/shittim-chest
           test "${GITHUB_REPOSITORY_ID}" = 1302516701
           test "${GITHUB_REF}" = refs/heads/main
-          test "${GITHUB_WORKFLOW_REF}" = "${GITHUB_REPOSITORY}/.github/workflows/student-gacha-roster-release.yml@refs/heads/main"
+          case "${GITHUB_WORKFLOW_REF}:${GITHUB_EVENT_NAME}" in
+            "${GITHUB_REPOSITORY}/.github/workflows/student-gacha-roster-update.yml@refs/heads/main:"schedule|\
+            "${GITHUB_REPOSITORY}/.github/workflows/student-gacha-roster-update.yml@refs/heads/main:"workflow_dispatch|\
+            "${GITHUB_REPOSITORY}/.github/workflows/student-gacha-roster-release.yml@refs/heads/main:"workflow_dispatch) ;;
+            *) exit 1 ;;
+          esac
           [[ "${EXPECTED_SHA}" =~ ^[a-f0-9]{40}$ ]]
           test "${GITHUB_SHA}" = "${EXPECTED_SHA}"
           test "${GITHUB_WORKFLOW_SHA}" = "${EXPECTED_SHA}"
@@ -75,12 +86,15 @@ jobs:
       - name: Configure the incident TLS trust policy
         uses: ./.github/actions/configure-tls
       - name: Verify same-SHA main gates and the roster
+        id: source
         env:
+          ROSTER_DIGEST: ${{ inputs.expected_digest }}
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')" = "${GITHUB_SHA}"
           python3 tools/check_release_ci.py
-          python3 -m tools.update_student_gacha_roster --check
+          python3 -m tools.maintain_student_gacha_roster prepare
+          python3 -m tools.update_student_gacha_roster --check --roster "$RUNNER_TEMP/roster-candidate.json"
       - name: Resolve the roster release identity
         id: identity
         env:
@@ -108,5 +122,7 @@ jobs:
       - name: Publish and verify the versioned roster
         env:
           GH_TOKEN: ${{ github.token }}
+          ROSTER_DIGEST: ${{ inputs.expected_digest }}
+          ROSTER_COMMIT: ${{ steps.source.outputs.commit }}
           ROSTER_ACCOUNT: ${{ steps.identity.outputs.account }}
         run: bash tools/publish_student_gacha_roster.sh

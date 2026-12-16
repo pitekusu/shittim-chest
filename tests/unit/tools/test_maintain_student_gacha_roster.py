@@ -14,31 +14,6 @@ import pytest
 from tools import maintain_student_gacha_roster as roster
 
 
-@pytest.mark.parametrize("oid", ("a" * 40, None))
-def test_resume_merged_pr_without_rest_merge_commit_sha(
-    monkeypatch: pytest.MonkeyPatch, oid: str | None
-) -> None:
-    branch = f"{roster.BRANCH_PREFIX}abcdefabcdef-aabbccddeeffabcd"
-
-    def read_pull(endpoint: str) -> dict[str, object]:
-        assert endpoint == "pulls/123"
-        return {
-            "head": {"ref": branch, "repo": {"full_name": roster.REPO}},
-            "base": {"ref": "main", "repo": {"full_name": roster.REPO}},
-            "draft": False,
-            "merged": True,
-        }
-
-    def read_merge_commit(*args: str) -> str:
-        assert args == ("pr", "view", "123", "-R", roster.REPO, "--json", "state,mergeCommit")
-        return json.dumps({"state": "MERGED", "mergeCommit": {"oid": oid} if oid else None})
-
-    monkeypatch.setattr(roster, "api", read_pull)
-    monkeypatch.setattr(roster, "gh", read_merge_commit)
-
-    assert roster.merge_ready(123, {"branch": branch}) == oid
-
-
 @pytest.mark.parametrize(
     ("today", "event", "due"),
     [
@@ -74,71 +49,116 @@ def test_calendar_uses_japan_days_across_months(today: str, event: str, due: boo
     assert result.stdout.strip() == f"due={str(due).lower()}"
 
 
-def test_unchanged_roster_stops_before_token_or_pr(
+def _content(name: str = "生徒") -> bytes:
+    return (
+        json.dumps(
+            [
+                {"name": f"{name if n == 1 else '一般'}{n}", "school": "東校", "rarity": n}
+                for n in range(5)
+            ],
+            ensure_ascii=False,
+            indent=2,
+        ).encode()
+        + b"\n"
+    )
+
+
+def test_no_diff_still_checks_for_unfinished_publication(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     summary = tmp_path / "summary"
     output = tmp_path / "output"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
-    monkeypatch.setattr(roster.subprocess, "run", lambda *a, **kw: None)
-    roster.compare(tmp_path / "candidate")
+    monkeypatch.setattr(roster, "head", lambda _: "1" * 40)
+    monkeypatch.setattr(roster, "read_roster", lambda _: ("2" * 40, _content()))
+    monkeypatch.setattr(roster.roster, "_fetch", lambda _: "")
+    monkeypatch.setattr(roster.roster, "update_roster", lambda rows, *_: rows)
+    candidate = tmp_path / "candidate"
+    roster.compare(candidate)
     assert "変更なし" in summary.read_text()
-    assert output.read_text() == "changed=false\n"
+    digest = hashlib.sha256(_content()).hexdigest()
+    assert "changed=false" in output.read_text() and f"digest={digest}" in output.read_text()
+    assert not candidate.exists()
+    with pytest.raises(ValueError, match="changed after"):
+        roster.prepare(candidate, "b" * 64)
+    roster.prepare(candidate, digest)
+    assert candidate.read_bytes() == _content()
 
 
-def test_changed_candidate_cannot_create_pr(tmp_path: Path) -> None:
-    file = tmp_path / "candidate"
-    file.write_bytes(b"unexpected")
-    with pytest.raises(RuntimeError, match="changed after comparison"):
-        roster.merge(file, "a" * 40, "b" * 64)
+def test_data_branch_must_have_exactly_one_regular_json(monkeypatch: pytest.MonkeyPatch) -> None:
+    import base64
 
+    sha = "1" * 40
+    path = roster.ROSTER
+    entries = [
+        {"path": "data", "mode": "040000", "type": "tree"},
+        {"path": "data/student-gacha", "mode": "040000", "type": "tree"},
+        {"path": path, "mode": "100644", "type": "blob", "size": len(_content()), "sha": sha},
+    ]
 
-def test_release_checks_main_before_dispatch_and_reuses_run(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    sha = "a" * 40
-    state = {"digest": hashlib.sha256(b"verified").hexdigest()}
-    monkeypatch.setattr(roster, "main_sha", lambda: sha)
-    monkeypatch.setattr(roster, "read_roster", lambda _sha: ("b" * 40, b"other"))
-    with pytest.raises(RuntimeError, match="different roster"):
-        roster.release(state)
-    monkeypatch.setattr(roster, "read_roster", lambda _sha: ("b" * 40, b"verified"))
-    monkeypatch.setattr(roster, "main_ci_passed", lambda _sha: False)
-    assert not roster.release(state)
-    monkeypatch.setattr(roster, "main_ci_passed", lambda _sha: True)
-    summaries: list[str] = []
-    monkeypatch.setattr(roster, "summary", summaries.append)
-    writes = []
-    completed = False
-
-    def api(endpoint: str, *, method: str = "GET", body: object = None) -> dict[str, object]:
-        if endpoint.endswith("/dispatches"):
-            assert method == "POST"
-            assert endpoint == "actions/workflows/student-gacha-roster-release.yml/dispatches"
-            assert body == {"ref": "main", "inputs": {"expected_sha": sha}}
-            writes.append(endpoint)
-            return {"workflow_run_id": 40}
-        assert method == "GET"
-        if endpoint.startswith("actions/workflows/"):
-            return {"workflow_runs": [{"id": 40}] if writes else []}
-        assert endpoint == "actions/runs/40"
-        if not completed:
-            return {"status": "in_progress"}
-        return {"status": "completed", "conclusion": "success", "id": 40, "head_sha": sha}
+    def api(endpoint: str) -> dict[str, object]:
+        if endpoint == f"git/trees/{sha}?recursive=1":
+            return {"truncated": False, "tree": entries}
+        assert endpoint == f"git/blobs/{sha}"
+        return {"sha": sha, "content": base64.b64encode(_content()).decode(), "encoding": "base64"}
 
     monkeypatch.setattr(roster, "api", api)
-    assert not roster.release(state)
-    assert not summaries
-    completed = True
-    assert roster.release(state)
-    assert roster.release({"digest": state["digest"]})
-    assert len(writes) == 1
-    assert "actions/runs/40" in summaries[0]
+    assert roster.read_roster(sha) == (sha, _content())
+    entries.append({"path": "other", "mode": "100644", "type": "blob"})
+    with pytest.raises(ValueError, match="only the roster"):
+        roster.read_roster(sha)
+    entries.pop()
+    entries[-1]["mode"] = "120000"
+    with pytest.raises(ValueError, match="only the roster"):
+        roster.read_roster(sha)
+
+
+def test_rename_must_be_confirmed(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValueError, match="unconfirmed"):
+        roster.check_transition(_content(), _content("改名"))
+    monkeypatch.setattr(roster.roster, "confirmed_renames", lambda: {"生徒1": "改名1"})
+    assert roster.check_transition(_content(), _content("改名")) == [("生徒1", "改名1")]
+    with pytest.raises(ValueError, match="secret"):
+        roster.check_transition(_content(), _content().replace("一般4".encode(), "秘密4".encode()))
+
+
+def test_only_write_targets_verified_roster_and_existing_blob(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import base64
+
+    path = tmp_path / "roster"
+    updated = _content().replace("東校".encode(), "西校".encode(), 1)
+    path.write_bytes(updated)
+    digest = hashlib.sha256(updated).hexdigest()
+    main, base, blob, new = (c * 40 for c in "abcd")
+    monkeypatch.setenv("GITHUB_SHA", main)
+    heads = {"main": main, roster.BRANCH: base}
+    monkeypatch.setattr(roster, "head", heads.__getitem__)
+    monkeypatch.setattr(
+        roster, "read_roster", lambda sha: (blob, {base: _content(), new: updated}[sha])
+    )
+    monkeypatch.setattr(roster, "summary", lambda _: None)
+
+    def api(endpoint: str, body: dict[str, str]) -> dict[str, object]:
+        assert endpoint == f"contents/{roster.ROSTER}"
+        assert body["sha"] == blob and body["branch"] == "student-gacha-roster"
+        assert base64.b64decode(body["content"]) == updated
+        heads[roster.BRANCH] = new
+        return {"commit": {"sha": new}}
+
+    monkeypatch.setattr(roster, "api", api)
+    with pytest.raises(ValueError, match="changed after"):
+        roster.commit(path, base, "0" * 64)
+    roster.commit(path, base, digest)
+    with pytest.raises(ValueError, match="advanced"):
+        roster.commit(path, base, digest)
 
 
 def test_untrusted_workflow_cannot_run_any_stage(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "argv", ["roster", "release"])
+    monkeypatch.setattr(sys, "argv", ["roster", "prepare"])
     monkeypatch.setenv("GITHUB_SHA", "a" * 40)
     monkeypatch.setenv("GITHUB_REF", "refs/heads/other")
     with pytest.raises(RuntimeError, match="trusted main"):

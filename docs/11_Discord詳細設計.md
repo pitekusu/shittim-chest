@@ -319,7 +319,7 @@ Discord送信は同じ送信識別子と保存画像で再開し、応答不明�
 従来の学校ロゴとMNCのうさぎロゴを収める。MNCのロゴは獲得カードに使い、図鑑の学校ロゴ一覧からは除外する。
 RecordsとCoreの配信前に、このZIPと `student-gacha/assets/costumes/mnc/` 内の衣装PNG4点を登録し、SHA-256を照合する。
 ZIPと画像の原本は非公開バケットに保持する。
-新規環境では名簿配信で `student-gacha/roster/blue_archive_characters_with_npcs.json` を登録する。
+新規環境では定期更新の開始前に初期名簿として `student-gacha/roster/blue_archive_characters_with_npcs.json` を登録する。
 稼働中の環境に新しい専用素材を使う生徒を追加する場合は、素材と対応済みのRecords・Coreを先に反映してから新しい名簿を配信する。
 GIF化の配信前に、使用するOpenAIプロジェクトのGIFプレビュー利用権限と1024×480・12フレームの
 参照画像付き編集、完成までの処理時間を検証環境で確認する。配信は同一SHAのRecordsをCoreより先に行う。

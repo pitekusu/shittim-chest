@@ -171,6 +171,8 @@ def test_message_mentions_only_the_explicit_role() -> None:
     assert with_role["allowed_mentions"] == {"parse": [], "roles": ["123"]}
     with pytest.raises(ValueError, match="decimal digits"):
         message_payload(embed, alert_role_id="not-a-number")
+    with pytest.raises(ValueError, match="only one"):
+        message_payload(embed, alert_role_id="123", alert_user_id="456")
 
 
 def test_sanitize_text_preserves_no_raw_discord_markdown() -> None:
@@ -257,6 +259,118 @@ def test_notification_workflow_success_is_suppressed_but_failure_is_reported() -
         discord=discord,
     )
     assert [thread for thread, _ in discord.messages] == ["203"]
+
+
+def _roster_event(**changes: str) -> JsonObject:
+    run = workflow_run(
+        name="Student Gacha Roster Update",
+        path=".github/workflows/student-gacha-roster-update.yml",
+        event="schedule",
+        branch="main",
+        conclusion="failure",
+    )
+    run.update(changes)
+    return {"repository": {"full_name": "pitekusu/shittim-chest"}, "workflow_run": run}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"conclusion": "success"},
+        {"conclusion": "neutral"},
+        {"conclusion": "skipped"},
+        {"event": "pull_request"},
+        {"head_branch": "feature"},
+        {"path": ".github/workflows/ci.yml"},
+    ],
+)
+def test_roster_alert_suppresses_non_incidents_and_untrusted_runs(changes: dict[str, str]) -> None:
+    github = FakeGitHub()
+    discord = FakeDiscord()
+    assert not run_notification(
+        event=_roster_event(**changes), environment={}, github=github, discord=discord
+    )
+    assert not github.requests and not discord.messages
+
+
+@pytest.mark.parametrize(
+    "conclusion,job,step,stage",
+    [
+        (
+            "failure",
+            "update",
+            "Compare the Wiki with the protected data branch",
+            "Wikiと名簿の照合",
+        ),
+        (
+            "cancelled",
+            "update",
+            "Create a short-lived token for this repository",
+            "専用ブランチの名簿更新",
+        ),
+        (
+            "timed_out",
+            "update",
+            "Commit the verified JSON to the roster branch",
+            "専用ブランチの名簿更新",
+        ),
+        ("failure", "dispatch", "untrusted", "名簿の配信"),
+        ("action_required", "update", "untrusted", "名簿の照合・保存"),
+        ("startup_failure", "calendar", "untrusted", "照合日の判定"),
+        ("stale", "untrusted", "untrusted", "特定できません"),
+    ],
+)
+def test_roster_incident_mentions_only_the_person_in_ci(
+    conclusion: str, job: str, step: str, stage: str
+) -> None:
+    github = FakeGitHub(
+        jobs=[
+            {"name": "untrusted", "conclusion": "skipped"},
+            {
+                "name": job,
+                "conclusion": conclusion,
+                "steps": [{"name": step, "conclusion": conclusion}],
+            },
+        ]
+    )
+    discord = FakeDiscord()
+    results = run_notification(
+        event=_roster_event(conclusion=conclusion, html_url="https://untrusted.example"),
+        environment={**environment(), "ROSTER_ALERT_USER_ID": "456"},
+        github=github,
+        discord=discord,
+    )
+    assert github.requests == ["actions/runs/321/attempts/2/jobs"]
+    [(thread, payload)] = discord.messages
+    assert thread == "201"
+    assert payload["content"] == "<@456>"
+    assert payload["allowed_mentions"] == {"parse": [], "users": ["456"]}
+    assert stage in str(payload["embeds"])
+    assert "定期実行" in str(payload["embeds"])
+    assert "untrusted" not in str(payload)
+    assert "456" not in str(results)
+    assert results[0].target_url == "https://github.com/pitekusu/shittim-chest/actions/runs/321"
+
+
+@pytest.mark.parametrize("user", ["", "@everyone", "123,456", "9" * 21])
+def test_roster_alert_survives_jobs_api_failure_without_a_valid_recipient(user: str) -> None:
+    class UnavailableGitHub(FakeGitHub):
+        def get_object(self, path: str, *, query: dict[str, str] | None = None) -> JsonObject:
+            raise GitHubApiError("private detail")
+
+    discord = FakeDiscord()
+    run_notification(
+        event=_roster_event(event="workflow_dispatch"),
+        environment={**environment(), "ROSTER_ALERT_USER_ID": user},
+        github=UnavailableGitHub(),
+        discord=discord,
+    )
+    [(_, payload)] = discord.messages
+    assert "content" not in payload
+    assert payload["allowed_mentions"] == {"parse": []}
+    assert "手動実行" in str(payload["embeds"])
+    assert "特定できません" in str(payload["embeds"])
+    assert "private detail" not in str(payload)
 
 
 def test_successful_deploy_guard_is_reported_for_audit_visibility() -> None:

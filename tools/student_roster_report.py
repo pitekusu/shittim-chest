@@ -32,10 +32,27 @@ def roster_report(before: bytes, after: bytes) -> str:
 
     added = new.keys() - old.keys()
     removed = old.keys() - new.keys()
+    renamed = {
+        previous: current
+        for previous, current in roster.confirmed_renames().items()
+        if previous in removed and current in added
+    }
+    added.difference_update(renamed.values())
+    removed.difference_update(renamed)
     changed = {name for name in old.keys() & new.keys() if old[name] != new[name]}
     lines.append(f"追加{len(added)}件、削除{len(removed)}件、変更{len(changed)}件")
+    if renamed:
+        lines.append(f"改名{len(renamed)}件")
     details = []
     hidden = 0
+    for previous, current in sorted(renamed.items()):
+        first, last = old[previous], new[current]
+        if first["rarity"] == 4 or last["rarity"] == 4:
+            hidden += 1
+            continue
+        details.append(
+            f"| 改名 | `{previous}` → `{current}` | {_details(first)} | {_details(last)} |"
+        )
     for action, names in (("追加", added), ("削除", removed), ("変更", changed)):
         for name in sorted(names):
             previous, current = old.get(name), new.get(name)
