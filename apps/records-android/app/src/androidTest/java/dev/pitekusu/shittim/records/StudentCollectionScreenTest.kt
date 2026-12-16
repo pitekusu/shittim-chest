@@ -112,6 +112,58 @@ class StudentCollectionScreenTest {
     compose.onNodeWithTag("gallery-grid").assertIsDisplayed()
   }
 
+  @Test fun defaultSwipesVisitEveryCopyBetweenSingleCardStudents() {
+    val gallery = FixtureGallery(withPerformerCopies = true)
+    show(gallery)
+    waitFor("gallery-entry-spring")
+    compose.onNodeWithTag("gallery-entry-spring").performClick()
+    val pager = compose.onNodeWithTag("gallery-viewer-pager")
+    val order = listOf("spring-card", "oldest", "newer", "latest", "summer-card")
+    for (index in order.indices) {
+      if (index > 0) pager.performTouchInput { swipeLeft() }
+      assertPosition(index + 1, order.size)
+      waitFor("gallery-original-image")
+      assertEquals(order.take(index + 1), gallery.originalIds.toList())
+      capture("student-sequence-${index + 1}", "gallery-viewer")
+    }
+    pager.performTouchInput { swipeRight() }
+    assertPosition(4, 5)
+    waitFor("gallery-original-image")
+    assertEquals("latest", gallery.originalIds.last())
+    compose.onNodeWithTag("gallery-viewer-back").performClick()
+    compose.onNodeWithTag("gallery-group-grid").assertDoesNotExist()
+    compose.onNodeWithTag("gallery-grid").assertIsDisplayed()
+  }
+
+  @Test fun secondCopyOpensAtItsSortedPositionAndFullscreenSwipesReturnToTheOriginalGroup() {
+    val gallery = FixtureGallery(withPerformerCopies = true)
+    show(gallery)
+    waitFor("gallery-sort")
+    compose.onNodeWithTag("gallery-sort").performClick()
+    compose.onNodeWithText(compose.activity.getString(R.string.gallery_rare)).performClick()
+    scrollTo("gallery-grid", "gallery-entry-uniform")
+    compose.onNodeWithTag("gallery-entry-uniform").performClick()
+    scrollTo("gallery-group-grid", "gallery-card-newer")
+    compose.onNodeWithTag("gallery-card-newer").performClick()
+    waitFor("gallery-original-image")
+    assertPosition(3, 5)
+    assertEquals(listOf("newer"), gallery.originalIds.toList())
+    compose.onNodeWithTag("gallery-viewer-pager").performTouchInput { swipeLeft() }
+    assertPosition(4, 5)
+    waitFor("gallery-original-image")
+    compose.onNodeWithTag("gallery-fullscreen").performClick()
+    waitFor("gallery-exit-fullscreen")
+    swipeFullscreenForward()
+    compose.waitUntil(5_000) { gallery.originalIds.size == 3 }
+    waitFor("gallery-original-image")
+    compose.onNodeWithTag("gallery-exit-fullscreen").performClick()
+    assertPosition(5, 5)
+    assertEquals(listOf("newer", "latest", "spring-card"), gallery.originalIds.toList())
+    compose.onNodeWithTag("gallery-viewer-back").performClick()
+    scrollTo("gallery-group-grid", "gallery-card-newer")
+    compose.onNodeWithTag("gallery-card-newer").assertIsDisplayed()
+  }
+
   @Test fun swipeRetainsAnInFlightPreviewUntilTheNewOriginalArrives() {
     val gallery = FixtureGallery(animatedCover = true)
     val previewStarted = CompletableDeferred<Unit>()
@@ -212,12 +264,7 @@ class StudentCollectionScreenTest {
     compose.onNodeWithTag("gallery-viewer-position").assertDoesNotExist()
     compose.onNode(hasText("架空学園") and hasAnyAncestor(hasTestTag("gallery-viewer"))).assertDoesNotExist()
     assertEquals(listOf("oldest"), gallery.originalIds.toList())
-    val viewer = compose.onNodeWithTag("gallery-viewer")
-    compose.waitUntil(5_000) { fitsFixture(viewer.captureToImage().asAndroidBitmap()) }
-    capture("student-fullscreen", "gallery-viewer")
-    // Inject in physical window coordinates even when Android keeps the window portrait.
-    val rotated = viewer.fetchSemanticsNode().boundsInRoot.let { it.height > it.width }
-    compose.onNode(isDialog()).performTouchInput { if (rotated) swipeUp() else swipeLeft() }
+    swipeFullscreenForward(captureBeforeSwipe = true)
     compose.waitUntil(5_000) { gallery.originalIds.size == 2 }
     waitFor("gallery-original-image")
     compose.onNodeWithTag("gallery-exit-fullscreen").performClick()
@@ -480,6 +527,15 @@ class StudentCollectionScreenTest {
     compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
   }
 
+  private fun swipeFullscreenForward(captureBeforeSwipe: Boolean = false) {
+    val viewer = compose.onNodeWithTag("gallery-viewer")
+    compose.waitUntil(5_000) { fitsFixture(viewer.captureToImage().asAndroidBitmap()) }
+    if (captureBeforeSwipe) capture("student-fullscreen", "gallery-viewer")
+    // Inject in physical window coordinates even when Android keeps the window portrait.
+    val rotated = viewer.fetchSemanticsNode().boundsInRoot.let { it.height > it.width }
+    compose.onNode(isDialog()).performTouchInput { if (rotated) swipeUp() else swipeLeft() }
+  }
+
   // The 768 × 355 fixture is blue edge to edge. Check both sides of each letterbox boundary.
   private fun fitsFixture(bitmap: Bitmap): Boolean {
     val width = maxOf(bitmap.width, bitmap.height)
@@ -535,14 +591,19 @@ class StudentCollectionScreenTest {
     private val summerCard = newer.copy(cardId = "summer-card", studentId = summer.studentId,
       studentName = requireNotNull(summer.studentName), rarity = summer.rarity,
       postedAt = Instant.parse("2026-11-13T13:00:00Z"))
+    private val spring = GalleryRosterEntry("spring", "サンプル（春服）", "架空学園", 1)
+    private val springCard = oldest.copy(cardId = "spring-card", studentId = spring.studentId,
+      studentName = requireNotNull(spring.studentName), rarity = spring.rarity,
+      postedAt = Instant.parse("2026-11-15T13:00:00Z"))
     private val collection = combineStudentCollection(
-      listOf(GalleryRosterEntry("uniform", oldest.studentName, oldest.schoolName, 2), summer,
-        GalleryRosterEntry("secret", null, null, 4)),
-      if (withPerformerCopies) listOf(latest, summerCard, newer, oldest, legacy) else listOf(newer, oldest, legacy),
+      listOfNotNull(GalleryRosterEntry("uniform", oldest.studentName, oldest.schoolName, 2), summer,
+        GalleryRosterEntry("secret", null, null, 4), spring.takeIf { withPerformerCopies }),
+      if (withPerformerCopies) listOf(springCard, latest, summerCard, newer, oldest, legacy)
+      else listOf(newer, oldest, legacy),
     )
     val thumbnailIds = CopyOnWriteArrayList<String>()
     val originalIds = CopyOnWriteArrayList<String>()
-    private val sampleImage = fixtureImage()
+    private val sampleImages = collection.cards.associate { it.cardId to fixtureImage(it) }
 
     override suspend fun loadCollection(): StudentCollection {
       if (failFirstLoad) {
@@ -554,21 +615,21 @@ class StudentCollectionScreenTest {
 
     override suspend fun loadThumbnails(ids: List<String>): Map<String, ByteArray> {
       thumbnailIds.addAll(ids)
-      return ids.filter { isOnline() || it == oldest.cardId }.associateWith { sampleImage }
+      return ids.filter { isOnline() || it == oldest.cardId }.associateWith(sampleImages::getValue)
     }
 
     override suspend fun loadOriginal(id: String): ByteArray {
       originalIds.add(id)
       if (!isOnline() && id != oldest.cardId) throw GalleryReadException(GalleryReadFailure.UNAVAILABLE)
       if (animatedCover && id == oldest.cardId) return Base64.getDecoder().decode(syntheticGif)
-      return sampleImage
+      return sampleImages.getValue(id)
     }
 
     override fun close() = Unit
   }
 }
 
-private fun fixtureImage(): ByteArray {
+private fun fixtureImage(card: GalleryCard): ByteArray {
   val bitmap = Bitmap.createBitmap(768, 355, Bitmap.Config.ARGB_8888)
   val canvas = Canvas(bitmap)
   val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -581,9 +642,9 @@ private fun fixtureImage(): ByteArray {
   canvas.drawOval(405f, 230f, 675f, 480f, paint)
   paint.color = Color.WHITE
   paint.textSize = 48f
-  canvas.drawText("SAMPLE", 64f, 156f, paint)
+  canvas.drawText(card.studentName, 64f, 156f, paint)
   paint.textSize = 30f
-  canvas.drawText("サンプル（制服）", 64f, 215f, paint)
+  canvas.drawText(galleryDate.format(card.postedAt), 64f, 215f, paint)
   return ByteArrayOutputStream().use { buffer ->
     bitmap.compress(Bitmap.CompressFormat.PNG, 100, buffer)
     bitmap.recycle()
