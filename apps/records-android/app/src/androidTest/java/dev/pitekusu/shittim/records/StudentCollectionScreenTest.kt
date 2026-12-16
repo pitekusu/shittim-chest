@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -42,6 +44,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.then
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -137,6 +140,73 @@ class StudentCollectionScreenTest {
     assertPosition(2, 2)
     waitFor("gallery-original-image")
     assertEquals(listOf("oldest", "newer"), gallery.originalIds.toList())
+  }
+
+  @Test fun fullscreenFitsTheImageAndKeepsTheSwipedCardOnExit() {
+    val gallery = FixtureGallery()
+    val originalOrientation = compose.activity.requestedOrientation
+    show(gallery)
+    waitFor("gallery-entry-uniform")
+    compose.onNodeWithTag("gallery-entry-uniform").performClick()
+    scrollTo("gallery-group-grid", "gallery-card-oldest")
+    compose.onNodeWithTag("gallery-card-oldest").performClick()
+    waitFor("gallery-original-image")
+    val image = compose.onNodeWithTag("gallery-original-image")
+    val pager = compose.onNodeWithTag("gallery-viewer-pager")
+    val expand = compose.onNodeWithTag("gallery-fullscreen")
+    capture("student-viewer-normal", "gallery-viewer")
+    image.performTouchInput { doubleClick() }
+    compose.mainClock.advanceTimeBy(700)
+    expand.performClick()
+    waitFor("gallery-exit-fullscreen")
+    compose.waitUntil(5_000) {
+      pager.fetchSemanticsNode().size.let { it.width > it.height }
+    }
+    compose.onNodeWithTag("gallery-viewer-back").assertDoesNotExist()
+    compose.onNodeWithTag("gallery-viewer-position").assertDoesNotExist()
+    compose.onNode(hasText("架空学園") and hasAnyAncestor(hasTestTag("gallery-viewer"))).assertDoesNotExist()
+    assertEquals(listOf("oldest"), gallery.originalIds.toList())
+    val viewer = compose.onNodeWithTag("gallery-viewer")
+    compose.waitUntil(5_000) { fitsFixture(viewer.captureToImage().asAndroidBitmap()) }
+    capture("student-fullscreen", "gallery-viewer")
+    // Inject in physical window coordinates even when Android keeps the window portrait.
+    val rotated = viewer.fetchSemanticsNode().boundsInRoot.let { it.height > it.width }
+    compose.onNode(isDialog()).performTouchInput { if (rotated) swipeUp() else swipeLeft() }
+    compose.waitUntil(5_000) { gallery.originalIds.size == 2 }
+    waitFor("gallery-original-image")
+    compose.onNodeWithTag("gallery-exit-fullscreen").performClick()
+    assertPosition(2, 2)
+    assertEquals(originalOrientation, compose.activity.requestedOrientation)
+    assertEquals(listOf("oldest", "newer"), gallery.originalIds.toList())
+    expand.performClick()
+    waitFor("gallery-exit-fullscreen")
+    InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+    waitFor("gallery-fullscreen")
+    assertPosition(2, 2)
+    assertEquals(originalOrientation, compose.activity.requestedOrientation)
+  }
+
+  @Test fun fullscreenTapChangesPlaybackAndExitPreservesIt() {
+    val gallery = FixtureGallery(animatedCover = true)
+    show(gallery)
+    waitFor("gallery-entry-uniform")
+    compose.onNodeWithTag("gallery-entry-uniform").performClick()
+    scrollTo("gallery-group-grid", "gallery-card-oldest")
+    compose.onNodeWithTag("gallery-card-oldest").performClick()
+    waitFor("gallery-original-image")
+    val image = compose.onNodeWithTag("gallery-original-image")
+    fun playback() = image.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+    val before = playback()
+    compose.onNodeWithTag("gallery-fullscreen").performClick()
+    waitFor("gallery-exit-fullscreen")
+    assertEquals(before, playback())
+    compose.onNode(isDialog()).performTouchInput { click() }
+    compose.waitUntil(5_000) { playback() != before }
+    val after = playback()
+    compose.onNodeWithTag("gallery-exit-fullscreen").performClick()
+    assertPosition(1, 2)
+    assertEquals(after, playback())
+    assertEquals(listOf("oldest"), gallery.originalIds.toList())
   }
 
   @Test fun listViewPreservesRosterAndOpensCopies() {
@@ -362,6 +432,23 @@ class StudentCollectionScreenTest {
 
   private fun waitFor(tag: String) {
     compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
+  }
+
+  // The 768 × 355 fixture is blue edge to edge. Check both sides of each letterbox boundary.
+  private fun fitsFixture(bitmap: Bitmap): Boolean {
+    val width = maxOf(bitmap.width, bitmap.height)
+    val height = minOf(bitmap.width, bitmap.height)
+    val scale = minOf(width / 768f, height / 355f)
+    val dx = ((width - 768 * scale) / 2).toInt()
+    val dy = ((height - 355 * scale) / 2).toInt()
+    fun blue(x: Int, y: Int): Boolean {
+      val pixel = if (bitmap.width == width) bitmap.getPixel(x, y) else bitmap.getPixel(height - 1 - y, x)
+      return Color.blue(pixel) > 100
+    }
+    return blue(dx + 4, height / 2) && blue(width - dx - 5, height / 2) &&
+      blue(width / 2, dy + 4) && blue(width / 2, height - dy - 5) &&
+      (dx < 5 || (!blue(dx - 5, height / 2) && !blue(width - dx + 4, height / 2))) &&
+      (dy < 5 || (!blue(width / 2, dy - 5) && !blue(width / 2, height - dy + 4)))
   }
 
   private fun assertPosition(current: Int, total: Int) {
