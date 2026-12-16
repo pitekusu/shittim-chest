@@ -7,6 +7,11 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
+    updatedAt: "2026-12-16T21:19:00+09:00",
+    summary:
+      "Android版のモモトークで質問者と会話を見やすくしました。再生中も文字の位置がずれず、一時停止して読み返せます。右下には集計時に親愛度が最も高かった参加者が表示されます。",
+  },
+  {
     updatedAt: "2026-12-16T21:13:16+09:00",
     summary:
       "生徒募集の名簿を15日ごとにWikiと照合し、追加や所属・レアリティの変更をGitHub Actionsで確認できるようにしました。",

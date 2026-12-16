@@ -40,11 +40,24 @@ class MomotalkReadClientTest {
     }).use { client ->
       assertEquals("2026-10-18", client.momotalkWeeks(token).weeks.single().weekId)
       assertEquals(1, client.momotalkRooms(token, "2026-10-18").rooms.size)
-      assertEquals(3, client.momotalkRoom(token, "2026-10-18", MOMOTALK_DATA_ROOM).images.single().subjects.size)
+      val detail = client.momotalkRoom(token, "2026-10-18", MOMOTALK_DATA_ROOM)
+      assertEquals(3, detail.images.single().subjects.size)
+      assertEquals("participant-c", detail.affectionLeader)
     }
     assertEquals(listOf("/api/v1/momotalk/weeks?limit=20",
       "/api/v1/momotalk/weeks/2026-10-18/rooms?limit=20",
-      "/api/v1/momotalk/weeks/2026-10-18/rooms/$MOMOTALK_DATA_ROOM?contract=momotalk-selfie-v3"), paths)
+      "/api/v1/momotalk/weeks/2026-10-18/rooms/$MOMOTALK_DATA_ROOM?contract=momotalk-room-v4"), paths)
+  }
+
+  @Test fun missingLeaderIsOnlyAllowedInOlderLocalSnapshots() = runBlocking {
+    val detail = momotalkDataDetail()
+    val legacy = json.encodeToString(detail.cached()).replace(",\"affectionLeader\":\"participant-c\"", "")
+    assertEquals(null, json.decodeFromString<MomotalkRoomDetail>(legacy).also { it.validate() }.affectionLeader)
+    RecordsReadClient(MockEngine {
+      respond(json.encodeToString(detail.copy(affectionLeader = null)), headers = header)
+    }).use { client ->
+      assertEquals(null, client.momotalkRoom(token, "2026-10-18", MOMOTALK_DATA_ROOM).affectionLeader)
+    }
   }
 
   @Test fun rejectsWrongIdentityUntrustedMediaDuplicateSpeakersAndUnnegotiatedSubjects() = runBlocking {
@@ -57,6 +70,9 @@ class MomotalkReadClientTest {
       payload.replace("\"id\":1", "\"id\":2"),
       payload.replace("\"schemaVersion\":1,", ""),
       payload.replace(",\"animated\":false", ""),
+      payload.replace(",\"affectionLeader\":\"participant-c\"", ""),
+      json.encodeToString(detail.copy(affectionLeader = "participant-d")),
+      json.encodeToString(detail.copy(room = detail.room.copy(state = "preparing"), messages = emptyList(), images = emptyList())),
       json.encodeToString(detail.copy(images = listOf(detail.images.single().copy(subjects = emptyList())))),
     ).forEach { candidate ->
       RecordsReadClient(MockEngine { respond(candidate, headers = header) }).use { client ->
@@ -91,7 +107,7 @@ class MomotalkReadClientTest {
     }
   }
 
-  @Test fun v3AcceptsNeutralAnimationWithSeparatePosterAndRejectsSwappedMedia() = runBlocking {
+  @Test fun v4AcceptsNeutralAnimationWithSeparatePosterAndRejectsSwappedMedia() = runBlocking {
     val detail = momotalkDataDetail()
     val still = detail.images.single()
     val gif = still.copy(mood = "neutral",
@@ -155,7 +171,7 @@ internal fun momotalkDataDetail() = MomotalkRoomDetail(week = momotalkDataWeek()
   messages = listOf(MomotalkMessage(1, "participant-a", "架空の会話です。")),
   images = listOf(MomotalkImage("participant-a", "happy", MOMOTALK_PARTICIPANTS.map { MomotalkImageSubject(it, "happy") },
     "ready", MOMOTALK_DATA_IMAGE, MOMOTALK_DATA_IMAGE.replace("selfie.webp", "selfie-thumb.webp"), MOMOTALK_DATA_IMAGE,
-    animated = false)))
+    animated = false)), affectionLeader = "participant-c")
 internal fun momotalkDataWebp(): ByteArray {
   val bitmap = Bitmap.createBitmap(12, 18, Bitmap.Config.ARGB_8888)
   return try { ByteArrayOutputStream().use { bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSLESS, 100, it); it.toByteArray() } }

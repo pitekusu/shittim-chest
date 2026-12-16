@@ -1037,7 +1037,8 @@ internal class BootstrapPresenter private constructor(
             is MomotalkEvent.SelectWeek -> {
               if (momotalk.weeks.data.orEmpty().flatMap { it.weeks }.any { it.weekId == action.value }) {
                 momotalkModel?.event(action)
-                if (backStack.lastOrNull() is MomotalkRoom) backStack.removeLastOrNull()
+                if (action.value != momotalk.selectedWeek && backStack.lastOrNull() is MomotalkRoom)
+                  backStack.removeLastOrNull()
               }
             }
             else -> momotalkModel?.event(action)

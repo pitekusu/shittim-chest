@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
@@ -33,7 +34,8 @@ internal fun participantVisualSlot(name: String, slot: String?): String? = when 
 
 @Composable
 internal fun ShittimParticipantAvatar(name: String, slot: String?, size: Dp = 40.dp,
-  crowned: Boolean = false, modifier: Modifier = Modifier) {
+  crowned: Boolean = false, modifier: Modifier = Modifier,
+  ring: Color = Color.Unspecified, background: Color = MaterialTheme.colorScheme.surfaceContainerHigh) {
   val drawable = when (participantVisualSlot(name, slot)) {
     "participant-a" -> R.drawable.participant_a
     "participant-b" -> R.drawable.participant_b
@@ -43,7 +45,7 @@ internal fun ShittimParticipantAvatar(name: String, slot: String?, size: Dp = 40
   val accent = shittimParticipantColor(name, slot)
   Box(modifier.size(size), contentAlignment = Alignment.Center) {
     Surface(Modifier.fillMaxSize(), shape = CircleShape,
-      color = MaterialTheme.colorScheme.surfaceContainerHigh, border = BorderStroke(2.dp, accent)) {
+      color = background, border = BorderStroke(2.dp, if (ring == Color.Unspecified) accent else ring)) {
       Box(contentAlignment = Alignment.Center) {
         if (drawable != null) {
           Image(painterResource(drawable), contentDescription = null,

@@ -11,12 +11,14 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -55,6 +57,50 @@ class MomotalkPlaybackUiTest {
   })
 
   @After fun restoreClock() { compose.mainClock.autoAdvance = true }
+
+  @Test fun pausingPreservesTheVisibleLineAndLaterPunctuationCannotMoveItsInk() {
+    val sample = shortConversation()
+    val detail = requireNotNull(sample.detail.data)
+    val text = "夜の展望台にみんなで「星を見に行こう」と決めました。帰り道が暗くなるので、懐中電灯も忘れずに。"
+    val message = MomotalkMessage(1, "participant-a", text)
+    val room = detail.copy(messages = listOf(message), images = emptyList())
+    show(mutableStateOf(sample.copy(detail = MomotalkResource(room))), width = mutableStateOf(360))
+    fun pauseOrResume() {
+      compose.onNodeWithTag("momotalk-playback-pause").assertIsDisplayed().performClick()
+      frame()
+    }
+    fun bubble() = compose.onNodeWithTag("momotalk-message-1", useUnmergedTree = true)
+      .captureToImage().asAndroidBitmap()
+    compose.mainClock.advanceTimeBy(1_040)
+    pauseOrResume()
+    val first = bubble()
+    compose.mainClock.advanceTimeBy(5_000)
+    assertTrue("Pause freezes the visible text", first.sameAs(bubble()))
+    compose.onNodeWithText(text).assertDoesNotExist()
+    pauseOrResume()
+    compose.mainClock.advanceTimeBy(600)
+    val second = bubble()
+    assertTrue("Only newly revealed lines occupy height", second.height > first.height)
+    skip()
+    compose.onNodeWithText(text).assertIsDisplayed()
+    val finished = bubble()
+    assertTrue(finished.height > second.height)
+    assertEquals(finished.width, first.width)
+    // The portrait and speaker label are outside this patch. Check actual rendered glyphs,
+    // not just the TextLayoutResult, across both the next line and the selectable final text.
+    var ink = 0
+    for (y in first.height * 55 / 100 until first.height * 85 / 100) {
+      for (x in first.width / 4 until first.width / 2) {
+        val pixel = first.getPixel(x, y)
+        if (android.graphics.Color.red(pixel) < 150) {
+          ink++
+          assertEquals(pixel, second.getPixel(x, y))
+          assertEquals(pixel, finished.getPixel(x, y))
+        }
+      }
+    }
+    assertTrue("The visible portion contains text", ink > 0)
+  }
 
   @Test fun skipShowsTheWholeConversationAndPhotosImmediatelyAndReplayStartsAgain() {
     val state = mutableStateOf(shortConversation())
@@ -195,11 +241,11 @@ class MomotalkPlaybackUiTest {
 
   @Test fun restorationRetainsNumericProgressAndTheReadersFollowChoice() {
     val messages = requireNotNull(shortConversation().detail.data).messages
-    val active = mutableStateOf(true)
+    val active = mutableStateOf(false)
     lateinit var playback: MomotalkPlayback
     val restoration = StateRestorationTester(compose)
-    compose.mainClock.autoAdvance = false
     // MainActivity has its own content; the standard restoration helper needs an empty host.
+    compose.waitForIdle()
     compose.activityRule.scenario.onActivity { activity ->
       val host = activity.findViewById<ViewGroup>(android.R.id.content)
       (host.getChildAt(0) as? ComposeView)?.disposeComposition()
@@ -209,9 +255,13 @@ class MomotalkPlaybackUiTest {
       val current = rememberMomotalkPlayback(messages, active.value, motionAllowed = true, replay = 0)
       SideEffect { playback = current }
     }
+    // Let the host attach its saveable registry before taking control of the playback clock.
+    compose.waitForIdle()
+    compose.mainClock.autoAdvance = false
+    compose.runOnIdle { active.value = true }
     frame()
     compose.mainClock.advanceTimeBy(1_150)
-    compose.runOnIdle { active.value = false; playback.state.following = false }
+    compose.runOnIdle { active.value = false; playback.state.following = false; playback.state.paused = true }
     frame()
     lateinit var before: MomotalkPlaybackState
     var progress = 0f
@@ -234,6 +284,8 @@ class MomotalkPlaybackUiTest {
       assertEquals(progress, playback.state.turn.value, .0001f)
       assertFalse(playback.state.skipped)
       assertFalse(playback.state.following)
+      assertTrue(playback.state.paused)
+      playback.state.paused = false
       active.value = true
     }
     frame()
@@ -262,7 +314,7 @@ class MomotalkPlaybackUiTest {
     frame()
     compose.onNodeWithTag("momotalk-playback-follow").assertIsDisplayed()
     val reading = readingPosition()
-    assertTrue("Reading earlier lines must move away from the playback tail", reading < tail)
+    assertTrue("Reading earlier lines must move away from the playback tail ($reading vs $tail)", reading < tail)
     compose.mainClock.advanceTimeBy(2_000)
     frame()
     assertEquals("New letters must not move the reader's position", reading, readingPosition(), .01f)

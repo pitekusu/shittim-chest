@@ -80,7 +80,9 @@ internal data class MomotalkImage(val participant: String, val mood: String, val
 @Serializable
 internal data class MomotalkRoomDetail(@Required val schemaVersion: Int = 1, val week: MomotalkWeek,
   val room: MomotalkRoomSummary, val participants: List<MomotalkParticipant>,
-  val messages: List<MomotalkMessage>, val images: List<MomotalkImage>) {
+  val messages: List<MomotalkMessage>, val images: List<MomotalkImage>,
+  // Encrypted rooms from before v4 have no weekly snapshot. Never infer it from the speakers.
+  val affectionLeader: String? = null) {
   fun validate(requireUrls: Boolean = false) {
     check(schemaVersion == 1); week.validate(); room.validate()
     check(participants.map { it.slot }.toSet() == MOMOTALK_PARTICIPANTS.toSet() && participants.size == 3)
@@ -89,6 +91,7 @@ internal data class MomotalkRoomDetail(@Required val schemaVersion: Int = 1, val
     check(messages.all { it.participant in MOMOTALK_PARTICIPANTS && it.text.isNotBlank() })
     check(images.size <= 2 && images.map { it.key }.distinct().size == images.size)
     check(room.state == "ready" || (messages.isEmpty() && images.isEmpty()))
+    check(affectionLeader == null || (room.state == "ready" && affectionLeader in MOMOTALK_PARTICIPANTS))
     images.forEach { image ->
       check(image.participant in MOMOTALK_PARTICIPANTS && image.mood in momotalkMoods)
       check(!requireUrls || image.animated != null)

@@ -161,6 +161,9 @@ class ReviewDemoUiTest {
     compose.waitUntil(10_000) { compose.onAllNodesWithTag("momotalk-message-1").fetchSemanticsNodes().isNotEmpty() }
     compose.onNodeWithTag("momotalk-content").performScrollToNode(hasText(detail.messages.first().text))
     compose.onNodeWithText(detail.messages.first().text).assertIsDisplayed()
+    compose.onNodeWithTag("momotalk-week-picker").performClick()
+    compose.onNodeWithTag("momotalk-week-choice-${detail.week.weekId}").performClick()
+    compose.onNodeWithTag("momotalk-message-1").assertIsDisplayed()
     compose.activityRule.scenario.recreate()
     compose.waitUntil(10_000) { compose.onAllNodesWithTag("momotalk-message-1").fetchSemanticsNodes().isNotEmpty() }
     compose.onNodeWithTag("momotalk-content").performScrollToNode(hasText(detail.messages.first().text))
