@@ -4,7 +4,7 @@ aliases:
 tags: [project, shittim-chest, github, ci-cd, detailed-design]
 status: current
 created: 2026-07-16
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # GitHub・CI-CD詳細設計
@@ -603,7 +603,8 @@ Gradleの直接依存は更新PRの対象になるが、推移的依存だけの
 
 ### 生徒募集の名簿
 
-名簿の正本は `data/student-gacha/blue_archive_characters_with_npcs.json` とする。
+名簿の正本は [専用ブランチのJSON](https://github.com/pitekusu/shittim-chest/blob/student-gacha-roster/data/student-gacha/blue_archive_characters_with_npcs.json) とする。
+`main` の同じパスには移行時の形式検査用データを残す。定期実行・配信は専用ブランチのデータを使う。
 [キャラクター一覧](https://bluearchive.wikiru.jp/?cmd=read&page=%E3%82%AD%E3%83%A3%E3%83%A9%E3%82%AF%E3%82%BF%E3%83%BC%E4%B8%80%E8%A6%A7)の星1で入手欄に◇がある場合はレアリティ3とする。
 [NPC一覧](https://bluearchive.wikiru.jp/?cmd=read&page=NPC%E4%B8%80%E8%A6%A7)のキャラクターと衣装替えはレアリティ0とし、
 シッテムの箱所属のアロナとプラナをレアリティ0から除外する。既存のレアリティ4は保持する。
@@ -618,30 +619,33 @@ GitHub Actionsは毎日09:17（日本時間）に起動して経過日数を判�
 旧端末の `shittim-student-gacha-roster.timer` は併用しない。
 
 照合結果は実行の Summary に件数と追加・削除・変更した名前、所属、レアリティの前後を表示する。
-★4に関する差分は件数だけを出す。差分がなければトークン発行・PR作成・配信を行わない。
-名簿の登録と抽選対象は別に管理する。画像APIの判定による除外は[生徒募集の抽選時](11_Discord詳細設計.md)に適用し、
-本ワークフローは除外記録を読み書きしない。
+★4に関する差分は件数だけを出す。既存の生徒を一覧で確認できない場合やプレイアブルからNPCへの降格では、
+更新を止めて[運用先のDiscordに通知する](21_GitHub・Discord通知運用設計.md)。
+改名を推測しない。旧名と新名の同一性を確認し、抽選時の除外記録を照合してから、
+`main` の `data/student-gacha/confirmed-renames.json` に旧名をキー、新名を値とする対応をPRで登録する。
+旧名が除外済みなら、新名でも除外を維持できるまで登録しない。名簿更新処理に除外記録の変更権限は与えない。
+画像APIの判定による除外は引き続き[生徒募集の抽選時](11_Discord詳細設計.md)に適用する。
 
-名簿専用の非公開GitHub Appはこのリポジトリだけにインストールする。
-ContentsとPull requestsは読み書き、Actions・Checks・Commit statusesは読み取りに限定する。
-`main` 限定の Environment `student-gacha-roster-update` に変数 `ROSTER_APP_CLIENT_ID` と
-secret `ROSTER_APP_PRIVATE_KEY` を設定する。更新ジョブは照合後に発行する短期トークンで
-名簿JSONだけを変更するPRを作り、内容の一致、必須CIとCodeQLの成功を確認してsquash mergeする。
-配信開始は別ジョブで行い、GitHub Appの鍵を渡さない。最新の `main` とマージした名簿のSHA-256が一致し、
-同一コミットの検査が成功したら名簿専用の配信を起動する。配信の Summary には直前のS3バージョンとの差分を読み戻し成功後に掲載する。
-失敗時は既存PRと配信履歴を確認する。マージ済みなら失敗した配信の原因を解消し、該当する配信と
-`dispatch` ジョブを順に再実行する。同一コミットの配信があればその結果を再利用する。
+`student-gacha-roster` は履歴の強制上書きと削除を禁止し、更新者をこのリポジトリ専用の非公開GitHub Appに限定する。
+環境 `student-gacha-roster-update` は `main` だけに許可し、変数 `ROSTER_APP_CLIENT_ID` と
+secret `ROSTER_APP_PRIVATE_KEY` を設定する。差分がある場合だけContents書き込み用の短期トークンを発行する。
+更新対象は通常ファイルの名簿JSON 1件だけとし、更新前のコミットとblob、更新後の内容を照合する。
+専用ブランチのコードは実行しない。名簿データの更新ではアプリのPRを作成せず、AndroidビルドやCodeQLを起動しない。
 
-Wiki照合だけを実行する場合は `python -m tools.update_student_gacha_roster`、
-ネットワークを使わない形式検証には `--check` を使う。
+更新側から再利用ワークフロー `student-gacha-roster-publish.yml` に、検証済み名簿のSHA-256と実行中の
+`main` のコミットを渡す。配信ジョブではこの `main` に対する既存の必須CIとCodeQLの成功を確認し、
+専用ブランチを読み直して名簿の形式・内容が一致することを検証する。GitHub Appの鍵は渡さない。
+`student-gacha-roster` 環境も `main` に制限し、`STUDENT_GACHA_ROSTER_RELEASE_ENABLED=true` で有効にする。
+ReleaseIdentityの名簿専用ロールで、バージョニング済みの非公開バケット内の既存名簿1件に限り条件付きで更新する。
+新規環境の初期データ登録は定期更新から切り離し、比較元を取得できない場合は停止する。
+直前版と照合し、変更時は前のバージョンと確認済み改名をメタデータに保存する。
+指定版と現行版のチェックサムと内容を読み戻してから、Summaryに本番との差分を出し、Recordsの通知関数を同期呼び出しする。
 
-初回はReleaseIdentityに名簿専用ロールを作成し、GitHub Environment `student-gacha-roster` を
-`main` に限定する。`STUDENT_GACHA_ROSTER_RELEASE_ENABLED=true` を設定したら、同一SHAの必須CI成功後に
-`Student Gacha Roster Release` を `expected_sha` 付きで実行する。
-既存の非公開・バージョニング済みメディアバケットの `student-gacha/roster/` 配下にある名簿1件に限り、
-条件付きで更新し、S3から同一バージョンと現在のバージョンを再取得してチェックサムと内容を照合する。
-この初回配信と読み戻しを済ませてから同じキーを読むCoreを配信する。
-以降の名簿だけの差分は同じActionsで反映する。
+Wikiとの比較に差分がなくても配信状態と通知結果を照合する。配信・通知で失敗した場合は履歴と実際の投稿を確認し、
+原因を解消して `main` から再実行する。同一データの再書き込みと送信済みの通知は省略する。
+配信だけを再開するときは `Student Gacha Roster Release` に現在の `main` のコミット `expected_sha` と
+専用ブランチの名簿のSHA-256 `expected_digest` を指定する。
+ネットワークを使わない形式検証には `python -m tools.update_student_gacha_roster --check --roster FILE` を使う。
 専用素材を読むコードや権限の変更を含む追加では、素材の準備と同一SHAのRecords・Coreの配信を済ませてから名簿を配信する。
 CoreとRecordsのコード配信には既存の本番承認を適用する。
 

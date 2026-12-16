@@ -306,6 +306,7 @@ const adminFunctionKeys = [
   "records_admin_config",
   "records_mobile_debate_api",
   "records_illustration_worker",
+  "records_roster_announcement",
 ] as const;
 
 const nextTaskReleaseTag = "release-b7c975496109a6cf1b343fa1481a8577e999ec41-33177843936-1";
@@ -3673,6 +3674,9 @@ test("service status page presents localized visual status @desktop", async ({ p
   await expect(translationCache).toContainText("未翻訳件数0");
   await expect(translationCache).toContainText("最終翻訳日時2026年8月29日 11:07");
   await expect(page.getByRole("region", { name: "Lambda関数状態" })).toBeVisible();
+  await expect(
+    page.locator("#admin-detail-lambda").getByRole("rowheader", { name: /^生徒名簿の更新通知/ }),
+  ).toContainText("稼働中 · 更新 正常");
   await expect(
     page
       .locator("#admin-detail-lambda")

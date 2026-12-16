@@ -136,3 +136,21 @@ def test_offline_check_rejects_invalid_roster_without_fetching(
     invalid = roster.read_bytes()
     assert updater.main() == 1
     assert roster.read_bytes() == invalid
+
+
+def test_confirmed_rename_preserves_order_without_masking_another_loss(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(updater, "ROSTER_PATH", tmp_path / "fixture.json")
+    mapping = tmp_path / "confirmed-renames.json"
+    mapping.write_text('{"ユメ":"新しい名前"}')
+    changed = _NPC.replace("ユメ", "新しい名前")
+    result = updater.update_roster(_PREVIOUS, _PLAYERS, changed)
+    assert result[1]["name"] == "新しい名前"
+    assert [entry["name"] for entry in result].count("新しい名前") == 1
+    assert updater.update_roster(result, _PLAYERS, changed) == result
+    with pytest.raises(ValueError, match="既存の1件"):
+        updater.update_roster(_PREVIOUS, _PLAYERS.replace("アイリ", "別の名前"), changed)
+    mapping.write_text('{"ユメ":"新しい名前","他の生徒":"新しい名前"}')
+    with pytest.raises(ValueError, match="一対一"):
+        updater.update_roster(_PREVIOUS, _PLAYERS, changed)

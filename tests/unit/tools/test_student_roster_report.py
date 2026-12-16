@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: MIT
 """Test the public student roster summary using synthetic entries."""
 
+import base64
+import hashlib
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -72,44 +75,64 @@ def test_roster_report_rejects_unsafe_wiki_text(unsafe: str) -> None:
 
 _PUBLISH = Path(__file__).resolve().parents[3] / "tools/publish_student_gacha_roster.sh"
 _STUB = r"""
-git() { cat "$roster_path"; }
-gh() { echo "$GITHUB_SHA"; }
+gh() {
+  case "$2" in
+    */heads/main) [[ $SCENARIO == stale-main ]] && echo stale || echo "$GITHUB_SHA" ;;
+    */heads/student-gacha-roster)
+      [[ $SCENARIO == stale-roster ]] && echo stale || echo "$ROSTER_COMMIT" ;;
+    *) return 1 ;;
+  esac
+}
 metadata() {
-  jq -n --arg sha "$GITHUB_SHA" --arg sum "$checksum" --argjson size "$size" '
-    {VersionId:"after", ETag:"\"new\"", ChecksumSHA256:$sum, ChecksumType:"FULL_OBJECT",
+  local file=before.json version='before+/=' md
+  md=$(jq -cn --arg sha "$ORIGINAL_COMMIT" '{"source-commit":$sha}')
+  if [[ -f written || $SCENARIO == current || $SCENARIO == retry ]]; then
+    file=roster-candidate.json
+    version=after
+    if [[ -f written && $SCENARIO != wrong-metadata ]]; then md=$(cat written); fi
+  elif [[ $SCENARIO == wrong-version && $2 == get-object ]]; then
+    version=another
+  fi
+  jq -n --arg v "$version" --argjson metadata "$md" --argjson size "$(wc -c < "$file")" \
+    --arg hash "$(openssl dgst -sha256 -binary "$file" | base64 -w0)" '
+    {VersionId:$v, ETag:"\"etag\"", ChecksumSHA256:$hash, ChecksumType:"FULL_OBJECT",
      ContentLength:$size, ContentType:"application/json", CacheControl:"private, no-store",
-     ServerSideEncryption:"AES256", Metadata:{"source-commit":$sha}}'
+     ServerSideEncryption:"AES256", Metadata:$metadata}'
 }
 aws() {
-  case "$2" in
-    get-bucket-versioning) echo Enabled ;;
-    head-object)
-      if [[ -f written || "$SCENARIO" == current ]]; then
-        metadata
-      elif [[ "$SCENARIO" == initial ]]; then
-        echo '(404) when calling the HeadObject operation' >&2
+  case "$1 $2" in
+    's3api get-bucket-versioning') echo Enabled ;;
+    's3api head-object')
+      [[ $SCENARIO != initial ]] || return 1
+      metadata "$@" ;;
+    's3api get-object')
+      if [[ "$*" == *--version-id=before+/=* && ! -f written ]]; then
+        cp before.json "${!#}"
+      elif [[ "$*" == *--version-id=after* ]]; then
+        cp roster-candidate.json "${!#}"
+        if [[ $SCENARIO == corrupt ]]; then echo invalid > "${!#}"; fi
+      else return 2; fi
+      metadata "$@" ;;
+    's3api put-object')
+      [[ "$*" == *'--if-match "etag"'* && $AWS_MAX_ATTEMPTS == 1 ]] || exit 2
+      [[ "${*: -2:1}" == --metadata ]] || exit 2
+      echo "${!#}" >> written
+      if [[ $SCENARIO == reconciled ]]; then return 1; fi
+      metadata "$@" ;;
+    'lambda invoke')
+      [[ "$*" == *'--function-name shittim-chest-production-records-roster-announcement'* &&
+         "$*" == *'--invocation-type RequestResponse'* && "$*" == *'--cli-read-timeout 210'* &&
+         $AWS_MAX_ATTEMPTS == 1 && "${*: -3:1}" == --payload ]] || exit 2
+      local payload="${*: -2:1}"
+      cat "${payload#fileb://}" >> invoked
+      echo "$RESPONSE" > "${!#}"
+      if [[ $SCENARIO == function-error ]]; then
+        echo '{"StatusCode":200,"FunctionError":"Unhandled"}'
+      elif [[ $SCENARIO == timeout ]]; then
         return 1
       else
-        echo '{"VersionId":"before","ETag":"\"old\""}'
+        echo '{"StatusCode":200}'
       fi ;;
-    get-object)
-      if [[ "$*" == *--version-id=before* && ! -f written ]]; then
-        cp before.json "${!#}"
-        if [[ "$SCENARIO" == wrong-version ]]; then
-          echo '{"VersionId":"another","ETag":"\"old\""}'
-        else
-          echo '{"VersionId":"before","ETag":"\"old\""}'
-        fi
-      elif [[ "$*" == *--version-id=after* ]]; then
-        cp "$roster_path" "${!#}"
-        if [[ "$SCENARIO" == corrupt ]]; then echo invalid > "${!#}"; fi
-        metadata
-      else return 2; fi ;;
-    put-object)
-      [[ ! -s "$GITHUB_STEP_SUMMARY" ]] || exit 2
-      echo "$*" >> written
-      if [[ "$SCENARIO" == reconciled ]]; then return 1; fi
-      metadata ;;
     *) return 2 ;;
   esac
 }
@@ -117,31 +140,19 @@ source "$1"
 """
 
 
-@pytest.mark.parametrize(
-    ("scenario", "expected"),
-    [
-        ("published", "追加1件、削除0件、変更0件"),
-        ("reconciled", "Student Gacha roster: reconciled"),
-        ("current", "変更なし"),
-        ("initial", "初回配信"),
-        ("legacy", "比較できません"),
-        ("wrong-version", None),
-        ("invalid-candidate", None),
-        ("corrupt", None),
-    ],
-)
-def test_publish_reports_only_verified_changes(
-    tmp_path: Path, scenario: str, expected: str | None
-) -> None:
-    candidate = tmp_path / roster.ROSTER_PATH.relative_to(_PUBLISH.parents[1])
-    candidate.parent.mkdir(parents=True)
-    candidate.write_bytes(roster._serialize([*_BASE, _student("追加生徒", "北校", 3)]))
-    if scenario == "invalid-candidate":
-        candidate.write_bytes(b"[]")
-    baseline = b'{"legacy":true}' if scenario == "legacy" else roster._serialize(_BASE)
-    (tmp_path / "before.json").write_bytes(baseline)
-    summary = tmp_path / "summary"
-    result = subprocess.run(  # noqa: S603 - git, gh and aws are local bash fixtures.
+def _publish(
+    tmp_path: Path, scenario: str, response: str = '{"state":"posted_and_verified"}'
+) -> subprocess.CompletedProcess[str]:
+    candidate = roster._serialize([*_BASE, _student("追加生徒", "北校", 3)])
+    (tmp_path / "roster-candidate.json").write_bytes(candidate)
+    before = roster._serialize(_BASE)
+    if scenario == "rejected":
+        before = roster._serialize([*_BASE, _student("無断削除", "北校", 3)])
+    elif scenario == "legacy":
+        before = b'{"legacy":true}'
+    (tmp_path / "before.json").write_bytes(before)
+    digest = hashlib.sha256(candidate).hexdigest()
+    result = subprocess.run(  # noqa: S603 - local fixtures replace AWS and GitHub.
         ["/usr/bin/bash", "-c", _STUB, "test", str(_PUBLISH)],
         cwd=tmp_path,
         env={
@@ -150,10 +161,16 @@ def test_publish_reports_only_verified_changes(
             "GITHUB_REF": "refs/heads/main",
             "GITHUB_REPOSITORY": "pitekusu/shittim-chest",
             "GITHUB_SHA": "a" * 40,
-            "GITHUB_STEP_SUMMARY": str(summary),
+            "ROSTER_COMMIT": "b" * 40,
+            "ORIGINAL_COMMIT": "c" * 40,
+            "ROSTER_DIGEST": digest if scenario != "mismatch" else "0" * 64,
+            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
             "ROSTER_ACCOUNT": "000000000000",
             "RUNNER_TEMP": str(tmp_path),
+            "AWS_REGION": "ap-northeast-1",
+            "AWS_DEFAULT_REGION": "ap-northeast-1",
             "SCENARIO": scenario,
+            "RESPONSE": response,
         },
         timeout=10,
         capture_output=True,
@@ -161,20 +178,88 @@ def test_publish_reports_only_verified_changes(
         check=False,
     )
     assert not list(tmp_path.glob("student-gacha-roster.*"))
-    written = tmp_path / "written"
-    if scenario in {"current", "wrong-version", "invalid-candidate"}:
-        assert not written.exists()
-    else:
-        precondition = "--if-none-match *" if scenario == "initial" else '--if-match "old"'
-        assert written.read_text().count(precondition) == 1
-    if expected is None:
-        assert result.returncode != 0
-        assert not summary.exists()
-        return
+    if (tmp_path / "written").exists():
+        assert json.loads((tmp_path / "written").read_text()) == {
+            "source-commit": "b" * 40,
+            "previous-version": base64.b64encode(b"before+/=").decode(),
+            "renames": "W10=",
+        }
+    if (tmp_path / "invoked").exists():
+        assert json.loads((tmp_path / "invoked").read_text()) == {
+            "version": "after",
+            "commit": ("c" if scenario in {"current", "retry"} else "b") * 40,
+            "sha256": digest,
+        }
+    return result
 
+
+@pytest.mark.parametrize(
+    ("scenario", "state", "expected"),
+    [
+        ("published", "posted_and_verified", "追加生徒"),
+        ("reconciled", "posted_and_verified", "Student Gacha roster: reconciled"),
+        ("current", "unchanged", "変更なし"),
+        ("retry", "already_posted", "変更なし"),
+    ],
+)
+def test_publish_invokes_announcement_for_verified_version(
+    tmp_path: Path, scenario: str, state: str, expected: str
+) -> None:
+    result = _publish(tmp_path, scenario, json.dumps({"state": state}))
     assert result.returncode == 0, result.stderr
-    output = summary.read_text()
-    assert expected in output
-    assert ("追加生徒" in output) == (scenario in {"published", "reconciled"})
-    if scenario in {"legacy", "initial"}:
-        assert "件" not in output
+    assert (tmp_path / "invoked").exists()
+    assert (tmp_path / "written").exists() == (scenario not in {"current", "retry"})
+    summary = (tmp_path / "summary").read_text()
+    assert expected in summary and state in summary
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "mismatch",
+        "stale-main",
+        "stale-roster",
+        "initial",
+        "wrong-version",
+        "rejected",
+        "legacy",
+        "corrupt",
+        "wrong-metadata",
+    ],
+)
+def test_unverified_publication_never_announces(tmp_path: Path, scenario: str) -> None:
+    assert _publish(tmp_path, scenario).returncode != 0
+    assert (tmp_path / "written").exists() == (scenario in {"corrupt", "wrong-metadata"})
+    assert not (tmp_path / "invoked").exists()
+    assert not (tmp_path / "summary").exists()
+
+
+@pytest.mark.parametrize(
+    ("scenario", "response"),
+    [
+        ("function-error", '{"state":"unchanged"}'),
+        ("timeout", '{"state":"unchanged"}'),
+        ("published", '{"state":"unexpected"}'),
+        ("published", '{"state":"posted_and_verified","extra":true}'),
+        ("published", '{"state":"unchanged"} {"state":"unchanged"}'),
+        ("published", "invalid"),
+    ],
+)
+def test_unverified_notification_fails_after_only_one_attempt(
+    tmp_path: Path, scenario: str, response: str
+) -> None:
+    assert _publish(tmp_path, scenario, response).returncode != 0
+    assert (tmp_path / "written").exists()
+    assert (tmp_path / "invoked").exists()
+    assert "通知結果を確認できませんでした" in (tmp_path / "summary").read_text()
+
+
+def test_summary_reports_confirmed_rename_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(roster, "confirmed_renames", lambda: {"旧名": "新名"})
+    summary = roster_report(
+        roster._serialize([*_BASE, _student("旧名", "東校", 0)]),
+        roster._serialize([*_BASE, _student("新名", "西校", 3)]),
+    )
+    assert "追加0件、削除0件、変更0件" in summary
+    assert "改名1件" in summary
+    assert "| 改名 | `旧名` → `新名` | `東校` ★0 | `西校` ★3 |" in summary
