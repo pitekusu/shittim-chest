@@ -57,17 +57,28 @@ version=
 result=published
 if read_head > "${scratch}/head.json" 2> "${scratch}/head.error"; then
   previous_version=$(read_version < "${scratch}/head.json")
-  if verify_metadata "${previous_version}" < "${scratch}/head.json"; then
-    version=${previous_version}
-    result=already-current
-  fi
   etag=$(jq -er '.ETag | select(type == "string" and startswith("\"") and endswith("\""))' \
     "${scratch}/head.json")
   precondition=(--if-match "${etag}")
+  if verify_metadata "${previous_version}" < "${scratch}/head.json"; then
+    version=${previous_version}
+    result=already-current
+    baseline="${scratch}/roster.json"
+  else
+    # Compare the exact S3 version protected by the conditional write, not the last Git diff.
+    baseline="${scratch}/previous.json"
+    aws s3api get-object "${object[@]}" --checksum-mode ENABLED "--version-id=${previous_version}" \
+      "${baseline}" > "${scratch}/previous-meta.json"
+    jq -e --arg version "${previous_version}" --arg etag "${etag}" \
+      '.VersionId == $version and .ETag == $etag' "${scratch}/previous-meta.json" >/dev/null
+  fi
+  python3 -m tools.student_roster_report "${baseline}" "${scratch}/roster.json" \
+    > "${scratch}/report.md"
 elif grep -Eq '\((403|404|AccessDenied|NoSuchKey|NotFound)\) when calling the HeadObject operation' \
   "${scratch}/head.error"; then
   # A missing key can return 403 without permission to enumerate the bucket.
   precondition=(--if-none-match '*')
+  echo '初回配信のため、比較できる以前の名簿がありません。' > "${scratch}/report.md"
 else
   echo "Unable to inspect the existing roster object" >&2
   exit 1
@@ -112,4 +123,6 @@ read_head | verify_metadata "${version}"
   echo "- Main commit: \`${GITHUB_SHA}\`"
   echo "- SHA-256: \`${sha256}\`"
   printf -- '- S3 version: <code>%s</code>\n' "$(jq -nr --arg version "${version}" '$version | @html')"
+  echo
+  cat -- "${scratch}/report.md"
 } >> "${GITHUB_STEP_SUMMARY}"

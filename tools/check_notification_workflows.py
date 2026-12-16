@@ -19,6 +19,7 @@ RECORDS_CI_WORKFLOW = "records-ci.yml"
 RECORDS_RELEASE_WORKFLOW = "records-release.yml"
 RECORDS_BACKFILL_WORKFLOW = "records-backfill.yml"
 ANDROID_RELEASE_WORKFLOW = "android-release.yml"
+ROSTER_UPDATE_WORKFLOW = "student-gacha-roster-update.yml"
 ROSTER_RELEASE_WORKFLOW = "student-gacha-roster-release.yml"
 ROSTER_PUBLISH_WORKFLOW = "student-gacha-roster-publish.yml"
 WORKFLOW_RUN_NOTIFICATION = "discord-workflow-run.yml"
@@ -116,6 +117,7 @@ def validate_notification_workflows(directory: Path = WORKFLOW_DIRECTORY) -> int
     _validate_records_workflows(directory)
     _validate_android_release(directory)
     _validate_drift(directory)
+    _validate_roster_update(directory)
     _validate_aws_capability_boundary(directory)
     _validate_roster_release(directory)
     _validate_workflow_run_allowlist(directory)
@@ -246,14 +248,116 @@ def _validate_aws_capability_boundary(directory: Path) -> None:
         if path.name in approved:
             continue
         text = path.read_text(encoding="utf-8")
-        forbidden_permissions = (
-            path.name != ANDROID_RELEASE_WORKFLOW
-            and _contains_forbidden_non_guard_permissions(text)
-        )
+        # These workflows have separate exact per-job permission checks.
+        forbidden_permissions = path.name not in {
+            ANDROID_RELEASE_WORKFLOW,
+            ROSTER_UPDATE_WORKFLOW,
+        } and _contains_forbidden_non_guard_permissions(text)
         if forbidden_permissions or AWS_OR_DEPLOY_CAPABILITY.search(text):
             raise WorkflowPolicyError(
                 f"workflow {path.name} contains AWS or deployment capability outside Deploy Guard"
             )
+
+
+def _validate_roster_update(directory: Path) -> None:
+    """Keep the roster PR's App token separate from the release dispatch token."""
+    path = directory / ROSTER_UPDATE_WORKFLOW
+    if not path.is_file():
+        raise WorkflowPolicyError("Roster update workflow is required")
+    text = path.read_text(encoding="utf-8")
+    header, _, jobs = text.partition("\njobs:\n")
+    if (
+        _top_level_triggers(header) != ("schedule", "workflow_dispatch")
+        or re.findall(r"(?m)^  (\S.*)$", jobs) != ["calendar:", "update:", "dispatch:"]
+        or "cancel-in-progress: false" not in header
+        or "continue-on-error:" in text
+        or _contains_untrusted_run_expression(text)
+        or _contains_run_expression(text, "${{ inputs.")
+    ):
+        raise WorkflowPolicyError("Roster update requires the scheduled or manual main workflow")
+    calendar = _workflow_job_block(jobs, "calendar")
+    update = _workflow_job_block(jobs, "update")
+    dispatch = _workflow_job_block(jobs, "dispatch")
+    dispatch_permissions = (("actions", "write"), ("checks", "read"), ("contents", "read"))
+    if (
+        "permissions: {}" not in header.splitlines()
+        or _permission_blocks(header) != ((),)
+        or _permission_blocks(calendar)
+        or _permission_blocks(update) != ((("contents", "read"),),)
+        or _permission_blocks(dispatch) != (dispatch_permissions,)
+    ):
+        raise WorkflowPolicyError("Roster update must scope actions: write to dispatch only")
+
+    main = "github.ref == 'refs/heads/main'"
+    if (
+        f"    if: github.repository == 'pitekusu/shittim-chest' && {main}"
+        not in calendar.splitlines()
+        or f"    needs: calendar\n    if: {main} && needs.calendar.outputs.due == 'true'\n"
+        not in update
+        or f"    needs: update\n    if: {main} && needs.update.outputs.digest != ''\n"
+        not in dispatch
+        or "      digest: ${{ steps.merge.outputs.digest }}" not in update.splitlines()
+        or "    environment: student-gacha-roster-update" not in update.splitlines()
+        or text.count("environment:") != 1
+        or re.findall(r"(?m)^    runs-on: (.+)$", jobs) != ["ubuntu-26.04"] * 3
+    ):
+        raise WorkflowPolicyError("Roster update must retain its main and Environment gates")
+
+    _require_full_action_pins(text, "Roster update")
+    checkout = ["actions/checkout", "./.github/actions/configure-tls"]
+    app = "actions/create-github-app-token"
+    command = "python3 -m tools.maintain_student_gacha_roster"
+    update_commands = ["&verify-hosted-tls |", f"{command} compare", f"{command} merge"]
+    for job, actions, commands in (
+        (calendar, [], ["|"]),
+        (update, [*checkout, app], update_commands),
+        (dispatch, checkout, ["*verify-hosted-tls", f"{command} release"]),
+    ):
+        if (
+            re.findall(r"(?m)^\s*(?:-\s*)?uses:\s*([^@\s#]+)", job) != actions
+            or re.findall(r"(?m)^\s*(?:-\s*)?run: (.+)$", job) != commands
+        ):
+            raise WorkflowPolicyError("Roster update must run only trusted roster commands")
+
+    # No owner/repositories override: the installation token must stay in this repository.
+    checkout_inputs = ["ref: ${{ github.sha }}", "persist-credentials: false"]
+    app_inputs = [
+        "client-id: ${{ vars.ROSTER_APP_CLIENT_ID }}",
+        "private-key: ${{ secrets.ROSTER_APP_PRIVATE_KEY }}",
+        "permission-contents: write",
+        "permission-pull-requests: write",
+        "permission-checks: read",
+        "permission-statuses: read",
+        "permission-actions: read",
+    ]
+    changed = "        if: steps.compare.outputs.changed == 'true'"
+    if (
+        len(re.findall(r"(?i)\bsecrets\b", text)) != 1
+        or re.findall(r"(?m)^        if: .+$", update) != [changed, changed]
+        or "        if:" in dispatch
+        or text.count("steps.app.outputs") != 1
+        or text.count("github.token") != 1
+    ):
+        raise WorkflowPolicyError("Roster update must isolate the repository-scoped App token")
+    for job, inputs, token, digest, action in (
+        (
+            update,
+            [checkout_inputs, app_inputs],
+            "steps.app.outputs.token",
+            "steps.compare",
+            "merge",
+        ),
+        (dispatch, [checkout_inputs], "github.token", "needs.update", "release"),
+    ):
+        blocks = re.findall(r"(?m)^        with:\n((?:          .+\n)+)", job)
+        actual_inputs = [block.strip().split("\n          ") for block in blocks]
+        if actual_inputs != inputs or not job.rstrip().endswith(
+            "        env:\n"
+            f"          GH_TOKEN: ${{{{ {token} }}}}\n"
+            f"          ROSTER_DIGEST: ${{{{ {digest}.outputs.digest }}}}\n"
+            f"        run: {command} {action}"
+        ):
+            raise WorkflowPolicyError("Roster update must bind tokens to the trusted roster digest")
 
 
 def _validate_roster_release(directory: Path) -> None:

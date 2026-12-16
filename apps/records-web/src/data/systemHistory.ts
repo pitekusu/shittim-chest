@@ -7,6 +7,11 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
+    updatedAt: "2026-12-16T21:13:16+09:00",
+    summary:
+      "生徒募集の名簿を15日ごとにWikiと照合し、追加や所属・レアリティの変更をGitHub Actionsで確認できるようにしました。",
+  },
+  {
     updatedAt: "2026-12-16T19:53:39+09:00",
     summary:
       "Android版の生徒図鑑で、画像をスワイプして切り替えたときに画面が一瞬暗くなる問題を修正しました。",
