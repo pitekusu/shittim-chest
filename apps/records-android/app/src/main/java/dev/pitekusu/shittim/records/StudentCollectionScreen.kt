@@ -196,8 +196,9 @@ private fun GalleryCollectionContent(collection: StudentCollection, gallery: Stu
     })
 
   val group = entries.firstOrNull { it.studentId == groupId && it.cards.isNotEmpty() }
-  val viewerCards = group?.cards ?: tiles.mapNotNull { it.cover }
-  val index = viewerCards.indexOfFirst { it.cardId == cardId }
+  // Covers and the copy picker are entry points into the same filtered sequence.
+  val viewerCards = remember(entries) { entries.flatMap { it.cards } }
+  val index = cardId?.let { id -> viewerCards.indexOfFirst { it.cardId == id } } ?: -1
   if (group != null || index >= 0) {
     val groupGrid = rememberLazyGridState()
     val groupThumbnails = remember(groupId, attempt) { mutableStateMapOf<String, ByteArray?>() }
@@ -217,8 +218,8 @@ private fun GalleryCollectionContent(collection: StudentCollection, gallery: Stu
         val viewer = if (index >= 0) Modifier.testTag("gallery-viewer") else Modifier
         Column(Modifier.fillMaxSize().then(frame).then(viewer)) {
           if (index >= 0) {
-            GalleryCardViewer(viewerCards, index, gallery, isOnline,
-              if (group == null) thumbnails else groupThumbnails, fullscreen,
+            GalleryCardViewer(viewerCards, index, gallery, isOnline, fullscreen,
+              thumbnailFor = { id -> groupThumbnails[id] ?: thumbnails[id] },
               onFullscreen = { fullscreen = true }, onBack = onBack, onSelect = { cardId = it })
           } else if (group != null) {
             GalleryDialogBar(group.studentName ?: stringResource(R.string.gallery_secret),
@@ -312,7 +313,7 @@ private fun GalleryDialogBar(title: String, backLabel: String, testTag: String, 
 
 @Composable
 private fun GalleryCardViewer(cards: List<GalleryCard>, index: Int, gallery: StudentGallery,
-  isOnline: Boolean, thumbnails: Map<String, ByteArray?>, fullscreen: Boolean, onFullscreen: () -> Unit,
+  isOnline: Boolean, fullscreen: Boolean, thumbnailFor: (String) -> ByteArray?, onFullscreen: () -> Unit,
   onBack: () -> Unit, onSelect: (String) -> Unit) {
   val pager = rememberPagerState(initialPage = index) { cards.size }
   val selected = pager.settledPage.coerceIn(cards.indices)
@@ -330,7 +331,7 @@ private fun GalleryCardViewer(cards: List<GalleryCard>, index: Int, gallery: Stu
         val item = cards[page]
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
           // Follow the finger for previews, but load and play only the settled card.
-          if (abs(page - pager.currentPage) <= 1) GalleryPreview(item, gallery, thumbnails[item.cardId], isOnline)
+          if (abs(page - pager.currentPage) <= 1) GalleryPreview(item, gallery, thumbnailFor(item.cardId), isOnline)
           if (page == selected) GalleryOriginal(gallery, item.cardId, isOnline, fullscreen)
         }
       }
