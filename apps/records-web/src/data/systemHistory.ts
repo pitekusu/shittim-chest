@@ -7,14 +7,21 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-17T18:40:44+09:00",
+    updatedAt: "2026-12-17T21:35:28+09:00",
     summary:
-      "Web版のビルド環境をVite+ 1.11に更新し、依存パッケージやソースコードの検査に使うツールも更新しました。",
+      "Android版の生徒図鑑で、保存済みの一覧と画像をすぐに表示します。アプリを開き直しても、オフラインで閲覧できます。",
   },
   {
-    updatedAt: "2026-12-16T23:17:32+09:00",
+    updatedAt: "2026-12-17T20:18:50+09:00",
+    summary:
+      "Web版のビルド環境をVite+ 1.11に更新し、依存パッケージやソースコードの検査に使うツールも更新しました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50038148553",
+  },
+  {
+    updatedAt: "2026-12-17T20:18:50+09:00",
     summary:
       "Android版の生徒図鑑で、スワイプすると同じ生徒の2枚目以降も順に表示され、そのまま次の生徒の画像へ進めるようになりました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50038148553",
   },
   {
     updatedAt: "2026-12-16T23:02:41+09:00",

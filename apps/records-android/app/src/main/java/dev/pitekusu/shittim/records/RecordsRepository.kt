@@ -458,6 +458,14 @@ internal class RecordsRepository(
     result
   }
 
+  /** Use the same owner/deletion checks as records, even before online session verification. */
+  suspend fun <T> withGalleryStore(accountId: String, block: suspend (EncryptedRecordImageStore) -> T): T =
+    accountLock.withLock {
+      prepareRead(accountId)
+      block(imageStore ?: throw RecordReadException(RecordReadFailure.STORAGE_UNAVAILABLE))
+        .also { requireActive(accountId) }
+    }
+
   override suspend fun cachedRecord(accountId: String, recordId: String): RecordPreview? = accountLock.withLock {
     prepareRead(accountId)
     val result = load(accountId, recordId, CachedRecordPart.DETAIL)?.let { serialized ->

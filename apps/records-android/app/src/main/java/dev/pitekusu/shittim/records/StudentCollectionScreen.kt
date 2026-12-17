@@ -84,16 +84,23 @@ internal val galleryDate = DateTimeFormatter.ofPattern("yyyy/MM/dd", Locale.JAPA
 internal fun StudentCollectionScreen(gallery: StudentGallery?, isOnline: Boolean, onBack: () -> Unit) {
   key(gallery) {
     var collection by remember { mutableStateOf<StudentCollection?>(null) }
+    var restoring by remember { mutableStateOf(gallery != null) }
     var refreshing by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(isOnline, attempt) {
-      if (!isOnline || gallery == null) return@LaunchedEffect
+      if (gallery == null) return@LaunchedEffect
+      if (restoring) {
+        collection = try { gallery.cachedCollection() } catch (_: GalleryReadException) { null }
+        restoring = false
+      }
+      if (!isOnline) return@LaunchedEffect
       refreshing = true
       failed = false
       try {
         collection = gallery.loadCollection()
-      } catch (_: GalleryReadException) {
+      } catch (error: GalleryReadException) {
+        if (error.failure == GalleryReadFailure.AUTH_REQUIRED) collection = null
         failed = true
       } finally {
         refreshing = false
@@ -104,10 +111,10 @@ internal fun StudentCollectionScreen(gallery: StudentGallery?, isOnline: Boolean
       GalleryHeading(data, onBack)
       if (data == null || gallery == null) {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-          if (isOnline && !failed) {
+          if (restoring || (isOnline && !failed)) {
             ShittimProgress(stringResource(R.string.gallery_loading), Modifier.widthIn(max = 360.dp))
           } else {
-            GalleryStatus(if (isOnline) R.string.gallery_load_failed else R.string.gallery_offline,
+            GalleryStatus(if (isOnline) R.string.gallery_load_failed else R.string.gallery_empty_offline,
               onRetry = if (isOnline) ({ attempt++ }) else null)
           }
         }
@@ -158,15 +165,15 @@ private fun GalleryCollectionContent(collection: StudentCollection, gallery: Stu
   val schools = remember(collection) { gallerySchoolOptions(collection) }
   val focus = LocalFocusManager.current
 
-  val thumbnails = remember(attempt) { mutableStateMapOf<String, ByteArray?>() }
-  GalleryGrid(tiles, gridState, gallery, isOnline, thumbnails, listView, Modifier.fillMaxSize().testTag("gallery-grid"),
+  val thumbnails = remember { mutableStateMapOf<String, ByteArray?>() }
+  GalleryGrid(tiles, gridState, gallery, isOnline, attempt, thumbnails, listView, Modifier.fillMaxSize().testTag("gallery-grid"),
     onClick = { tile ->
       focus.clearFocus()
       if ((tile.count ?: 0) > 1) groupId = tile.id else cardId = tile.cover?.cardId
     }, header = {
       Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (!isOnline || failed) Text(stringResource(if (isOnline) R.string.gallery_load_failed else R.string.gallery_offline),
+        if (!isOnline || failed) Text(stringResource(if (isOnline) R.string.gallery_refresh_failed else R.string.gallery_offline),
           color = if (failed && isOnline) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
           style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics {
             liveRegion = LiveRegionMode.Polite
@@ -201,7 +208,7 @@ private fun GalleryCollectionContent(collection: StudentCollection, gallery: Stu
   val index = cardId?.let { id -> viewerCards.indexOfFirst { it.cardId == id } } ?: -1
   if (group != null || index >= 0) {
     val groupGrid = rememberLazyGridState()
-    val groupThumbnails = remember(groupId, attempt) { mutableStateMapOf<String, ByteArray?>() }
+    val groupThumbnails = remember(groupId) { mutableStateMapOf<String, ByteArray?>() }
     var fullscreen by remember(index >= 0) { mutableStateOf(false) }
     val onBack = {
       when {
@@ -225,7 +232,7 @@ private fun GalleryCollectionContent(collection: StudentCollection, gallery: Stu
             GalleryDialogBar(group.studentName ?: stringResource(R.string.gallery_secret),
               stringResource(R.string.gallery_back_to_collection), "gallery-group-back", onBack)
             val copies = remember(group) { group.cards.mapIndexed { copyIndex, card -> card.tile(first = copyIndex == 0) } }
-            GalleryGrid(copies, groupGrid, gallery, isOnline, groupThumbnails, listView,
+            GalleryGrid(copies, groupGrid, gallery, isOnline, attempt, groupThumbnails, listView,
               Modifier.fillMaxSize().testTag("gallery-group-grid"), onClick = { cardId = it.cover?.cardId })
           }
         }
@@ -235,21 +242,22 @@ private fun GalleryCollectionContent(collection: StudentCollection, gallery: Stu
 }
 
 @Composable
-private fun GalleryGrid(tiles: List<GalleryTile>, state: LazyGridState, gallery: StudentGallery, isOnline: Boolean,
+private fun GalleryGrid(tiles: List<GalleryTile>, state: LazyGridState, gallery: StudentGallery, isOnline: Boolean, attempt: Int,
   thumbnails: MutableMap<String, ByteArray?>, listView: Boolean, modifier: Modifier,
   onClick: (GalleryTile) -> Unit, header: (@Composable () -> Unit)? = null) {
   val covers = remember(tiles) {
     tiles.mapNotNull { tile -> tile.cover?.takeIf { it.thumbnailReady }?.let { tile.id to it.cardId } }.toMap()
   }
-  LaunchedEffect(state, gallery, covers, isOnline, thumbnails) {
+  LaunchedEffect(state, gallery, covers, isOnline, attempt, thumbnails) {
     // Runtime reads the encrypted cache first and skips remote requests when offline.
     thumbnails.filterValues { it == null }.keys.forEach(thumbnails::remove)
     snapshotFlow { state.layoutInfo.visibleItemsInfo.mapNotNull { (it.key as? String)?.let(covers::get) }.distinct() }
       .collectLatest { visible ->
-        delay(100)
+        if (state.isScrollInProgress) delay(100)
         for (chunk in visible.filterNot(thumbnails::containsKey).chunked(GALLERY_THUMBNAIL_BATCH_SIZE)) {
-          val result = try { gallery.loadThumbnails(chunk) } catch (_: GalleryReadException) { emptyMap() }
-          for (id in chunk) thumbnails[id] = result[id]
+          val result = try { gallery.loadThumbnails(chunk, thumbnails::putAll) }
+          catch (_: GalleryReadException) { emptyMap() }
+          for (id in chunk) if (id !in thumbnails) thumbnails[id] = result[id]
         }
         // Keep only a small working set of private thumbnails in the current screen.
         thumbnails.keys.filterNot(visible::contains).take((thumbnails.size - THUMBNAIL_MEMORY_LIMIT).coerceAtLeast(0))
@@ -331,8 +339,10 @@ private fun GalleryCardViewer(cards: List<GalleryCard>, index: Int, gallery: Stu
         val item = cards[page]
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
           // Follow the finger for previews, but load and play only the settled card.
-          if (abs(page - pager.currentPage) <= 1) GalleryPreview(item, gallery, thumbnailFor(item.cardId), isOnline)
-          if (page == selected) GalleryOriginal(gallery, item.cardId, isOnline, fullscreen)
+          val preview = if (abs(page - pager.currentPage) <= 1)
+            rememberGalleryPreview(item, gallery, thumbnailFor(item.cardId), isOnline) else null
+          if (preview != null) AsyncImage(preview, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+          if (page == selected) GalleryOriginal(gallery, item.cardId, isOnline, fullscreen, preview != null)
         }
       }
       if (fullscreen) return@Column
@@ -362,7 +372,8 @@ private fun GalleryCardViewer(cards: List<GalleryCard>, index: Int, gallery: Stu
 }
 
 @Composable
-private fun GalleryPreview(card: GalleryCard, gallery: StudentGallery, thumbnail: ByteArray?, isOnline: Boolean) {
+private fun rememberGalleryPreview(card: GalleryCard, gallery: StudentGallery, thumbnail: ByteArray?,
+  isOnline: Boolean): ImageRequest? {
   // The grid only loads visible tiles. Prepare nearby previews within their pager pages,
   // so settling on a page does not cancel its in-flight thumbnail or grow the grid cache.
   val id = card.cardId
@@ -372,12 +383,12 @@ private fun GalleryPreview(card: GalleryCard, gallery: StudentGallery, thumbnail
       nearby = try { gallery.loadThumbnails(listOf(id))[id] } catch (_: GalleryReadException) { null }
     }
   }
-  val preview = rememberGalleryThumbnail(nearby ?: thumbnail)
-  if (preview != null) AsyncImage(preview, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+  return rememberGalleryThumbnail(nearby ?: thumbnail)
 }
 
 @Composable
-private fun GalleryOriginal(gallery: StudentGallery, cardId: String, isOnline: Boolean, fullscreen: Boolean) {
+private fun GalleryOriginal(gallery: StudentGallery, cardId: String, isOnline: Boolean, fullscreen: Boolean,
+  hasPreview: Boolean) {
   var bytes by remember(cardId) { mutableStateOf<ByteArray?>(null) }
   var failed by remember(cardId) { mutableStateOf(false) }
   var notFound by remember(cardId) { mutableStateOf(false) }
@@ -397,13 +408,18 @@ private fun GalleryOriginal(gallery: StudentGallery, cardId: String, isOnline: B
     GalleryOriginalImage(bytes, onError = { failed = true }, fullscreen = fullscreen)
   } else {
     val message = when {
-      !isOnline -> R.string.gallery_offline
+      !isOnline && hasPreview -> R.string.gallery_thumbnail_offline
+      !isOnline -> R.string.gallery_image_offline
       notFound -> R.string.gallery_original_missing
       else -> R.string.gallery_original_failed
     }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(24.dp),
-      contentAlignment = Alignment.Center) {
-      GalleryStatus(message, onRetry = if (isOnline && !notFound) ({ bytes = null; attempt++ }) else null)
+    Box(Modifier.fillMaxSize().padding(12.dp),
+      contentAlignment = if (hasPreview) Alignment.BottomCenter else Alignment.Center) {
+      Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
+        Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+          GalleryStatus(message, onRetry = if (isOnline && !notFound) ({ bytes = null; attempt++ }) else null)
+        }
+      }
     }
   }
 }

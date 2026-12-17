@@ -1,9 +1,7 @@
 package dev.pitekusu.shittim.records
 
-import android.content.Context
 import dev.pitekusu.shittim.records.auth.CacheAuthorization
 import dev.pitekusu.shittim.records.storage.EncryptedRecordImageStore
-import dev.pitekusu.shittim.records.storage.RecordCacheAccount
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -11,17 +9,17 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal fun createStudentGallery(
-  context: Context,
   runtime: RecordsRuntime,
   owner: String,
   permit: CacheAuthorization?,
+  records: RecordsRepository?,
+  networkAvailable: () -> Boolean,
+  openClient: () -> RecordsReadClient = { RecordsReadClient() },
 ): StudentGallery? {
   val session = runtime.session ?: return null
   if (runtime.demo != null || permit == null) return null
-  val appContext = context.applicationContext
   return object : StudentGallery {
-    private val client = lazy { RecordsReadClient() }
-    private val images by lazy { EncryptedRecordImageStore(appContext) }
+    private val client = lazy(openClient)
     // The collection and duplicate grids can ask for the same image concurrently.
     private val thumbnailLoads = Mutex()
     @Volatile private var closed = false
@@ -35,7 +33,7 @@ internal fun createStudentGallery(
 
     private suspend fun <T> authorized(read: suspend (RecordsReadClient, String) -> T): T {
       requireActive()
-      if (!hasValidatedDebateNetwork(appContext)) throw GalleryReadException(GalleryReadFailure.UNAVAILABLE)
+      if (!networkAvailable()) throw GalleryReadException(GalleryReadFailure.UNAVAILABLE)
       val result = try {
         session.withAuthorizedToken { token ->
           requireActive()
@@ -49,46 +47,67 @@ internal fun createStudentGallery(
       return result ?: throw GalleryReadException(GalleryReadFailure.UNAVAILABLE)
     }
 
-    override suspend fun loadCollection(): StudentCollection = authorized { api, token ->
-      api.galleryCollection(token, ::requireActive)
+    private suspend fun <T> withStore(block: suspend (EncryptedRecordImageStore) -> T): T? {
+      requireActive()
+      val result = try {
+        records?.withGalleryStore(owner) { store ->
+          requireActive()
+          block(store)
+        }
+      } catch (error: RecordReadException) {
+        if (error.failure == RecordReadFailure.AUTH_REQUIRED) throw GalleryReadException(GalleryReadFailure.AUTH_REQUIRED)
+        null
+      } catch (_: RecordImageException) {
+        // A missing or unreadable cache must not suppress a valid online response.
+        null
+      }
+      requireActive()
+      return result
     }
 
-    override suspend fun loadThumbnails(ids: List<String>): Map<String, ByteArray> = thumbnailLoads.withLock {
+    override suspend fun cachedCollection(): StudentCollection? = withStore { it.readGalleryIndex(owner) }
+
+    override suspend fun loadCollection(): StudentCollection {
+      val collection = authorized { api, token -> api.galleryCollection(token, ::requireActive) }
+      withStore { it.saveGalleryIndex(owner, collection) }
+      return collection
+    }
+
+    override suspend fun loadThumbnails(ids: List<String>, onCached: (Map<String, ByteArray>) -> Unit):
+      Map<String, ByteArray> = thumbnailLoads.withLock {
       if (ids.size !in 1..GALLERY_THUMBNAIL_BATCH_SIZE || ids.toSet().size != ids.size ||
         ids.any { galleryDrawId(it) == null }) {
         throw GalleryReadException(GalleryReadFailure.INVALID_RESPONSE)
       }
       val cached = cachedImages(ids, thumbnail = true)
+      val missing = ids.filterNot(cached::containsKey)
+      if (missing.isEmpty() || !networkAvailable()) return@withLock cached
+      if (cached.isNotEmpty()) onCached(cached)
+      val result = cached.toMutableMap()
       try {
-        val missing = ids.filterNot(cached::containsKey)
-        if (missing.isEmpty() || !hasValidatedDebateNetwork(appContext)) return@withLock cached
-
-        val downloaded = try {
-          authorized { api, token ->
-            // Limit concurrent image downloads and preserve successes when a signed URL fails.
-            api.galleryThumbnails(token, missing).chunked(4).flatMap { batch ->
-              coroutineScope {
-                batch.map { ticket ->
-                  async {
-                    requireActive()
-                    try {
-                      ticket.cardId to api.galleryImage(ticket.url, ticket.expiresAt, ticket.cardId, thumbnail = true)
-                    } catch (_: GalleryReadException) { null }
-                  }
-                }.awaitAll().filterNotNull()
-              }
-            }.toMap()
+        authorized { api, token ->
+          // Commit successful downloads before a scroll can cancel the next batch.
+          for (batch in api.galleryThumbnails(token, missing).chunked(4)) {
+            val downloaded = coroutineScope {
+              batch.map { ticket ->
+                async {
+                  requireActive()
+                  try {
+                    ticket.cardId to api.galleryImage(ticket.url, ticket.expiresAt, ticket.cardId, thumbnail = true)
+                  } catch (_: GalleryReadException) { null }
+                }
+              }.awaitAll().filterNotNull().toMap()
+            }
+            saveImages(downloaded, thumbnail = true)
+            result.putAll(downloaded)
           }
-        } catch (error: GalleryReadException) {
-          if (error.failure != GalleryReadFailure.UNAVAILABLE || cached.isEmpty()) throw error
-          emptyMap()
         }
-        saveImages(downloaded, thumbnail = true)
-        cached + downloaded
-      } catch (error: Exception) {
-        cached.values.forEach { it.fill(0) }
-        throw error
+      } catch (error: GalleryReadException) {
+        if (error.failure != GalleryReadFailure.UNAVAILABLE || cached.isEmpty()) throw error
+        requireActive()
+        return@withLock cached
       }
+      result
     }
 
     override suspend fun loadOriginal(id: String): ByteArray {
@@ -103,27 +122,27 @@ internal fun createStudentGallery(
       return bytes
     }
 
-    private suspend fun cachedImages(ids: List<String>, thumbnail: Boolean): Map<String, ByteArray> =
-      RecordCacheAccount.lock.withLock {
-        val cached = mutableMapOf<String, ByteArray>()
-        try {
+    private suspend fun cachedImages(ids: List<String>, thumbnail: Boolean): Map<String, ByteArray> {
+      val cached = mutableMapOf<String, ByteArray>()
+      try {
+        withStore { images ->
           ids.forEach { id ->
             requireActive()
             val bytes = try { images.readGallery(owner, id, thumbnail) }
             catch (_: RecordImageException) { null }
             if (bytes != null) cached[id] = bytes
           }
-          requireActive()
-          cached
-        } catch (error: Exception) {
-          cached.values.forEach { it.fill(0) }
-          throw error
         }
+        return cached
+      } catch (error: Exception) {
+        cached.values.forEach { it.fill(0) }
+        throw error
       }
+    }
 
     private suspend fun saveImages(downloaded: Map<String, ByteArray>, thumbnail: Boolean) {
       try {
-        if (downloaded.isNotEmpty()) RecordCacheAccount.lock.withLock {
+        if (downloaded.isNotEmpty()) withStore { images ->
           downloaded.forEach { (id, bytes) ->
             requireActive()
             try { images.saveGallery(owner, id, thumbnail, bytes) }
