@@ -157,7 +157,7 @@ uv run --project services/records --frozen python -m services.records.tools.prof
 
 「システム構成」がWebの外から読むCoreのPythonロック、CDKの依存定義、コンテナポリシーとモデル設定の変更もRecords WebのCI対象とする。
 Records WebのビルドはCI・Records Releaseとも、Webプロジェクト内で`pnpm run build`を実行する。
-3つのHTMLが共通で読み込む `src/main.tsx` とその静的依存をRolldownの `codeSplitting.groups` でまとめる。各画面の動的importは分離したまま、初回のJavaScript転送量とファイル数を抑える。
+3つのHTMLが共通で読み込む初期モジュールをRolldownの [`$initial` タグ](https://rolldown.rs/reference/TypeAlias.CodeSplittingGroup) でまとめる。各画面の動的importは分離したまま、初回のJavaScript転送量とファイル数を抑える。
 フォント原本・分割WOFF2・生成CSSのchecksum、Vite+ build、遅延ルートの所有境界と各HTML入口の初期static import closureのgzip上限、公開2ページの初期HTMLメタデータを一括して検証し、直接`vp build`だけを実行して前後の検証を省かない。
 
 Records CIは[Chromium Headless Shell](https://playwright.dev/docs/browsers#chromium-headless-shell)を`--only-shell`で導入し、デスクトップとモバイルを合わせて3 workerで試験する。

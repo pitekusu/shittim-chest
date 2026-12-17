@@ -16,13 +16,9 @@ export default defineConfig({
     // The gallery uses native Map upsert methods.
     target: ["chrome145", "edge145", "firefox144", "safari26.2", "ios26.2"],
     rolldownOptions: {
-      // All three HTML entries load the same shell. Keep its static imports together.
+      // All three HTML entries share a shell. Keep lazy routes out of the initial bundle.
       output: {
-        codeSplitting: {
-          groups: [
-            { name: "shell", test: /\/src\/main\.tsx$/, includeDependenciesRecursively: true },
-          ],
-        },
+        codeSplitting: { groups: [{ name: "shell", tags: ["$initial"] }] },
       },
       input: {
         main: resolve(import.meta.dirname, "index.html"),
