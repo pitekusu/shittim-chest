@@ -47,7 +47,8 @@ internal fun insightsSampleState(): InsightsUiState {
         InsightsPeriod.Month -> "2026-10-01"; InsightsPeriod.All -> "2026-09-01"
       }, endDate = "2026-10-18", total = BigDecimal("130.000002") * multiple,
       breakdown = InsightsCostBreakdown(BigDecimal("18.000001") * multiple, BigDecimal("7.100000") * multiple,
-        BigDecimal("100.000001") * multiple, BigDecimal("4.900000") * multiple),
+        BigDecimal("100.000001") * multiple, otherAws = BigDecimal("0.900000") * multiple,
+        dynamodb = BigDecimal("2.400000") * multiple, s3 = BigDecimal("1.600000") * multiple),
       openaiBreakdown = listOf(
         InsightsOpenAiCost("demo-text", InsightsTokenType.Input, BigDecimal("24.000000") * multiple),
         InsightsOpenAiCost("demo-text", InsightsTokenType.Output, BigDecimal("45.000001") * multiple),

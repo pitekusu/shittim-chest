@@ -1569,6 +1569,51 @@
       "title": "CostBreakdown",
       "type": "object"
     },
+    "CostBreakdownWithAws": {
+      "additionalProperties": false,
+      "properties": {
+        "dynamodb": {
+          "pattern": "^[0-9]+\\.[0-9]{6}$",
+          "title": "Dynamodb",
+          "type": "string"
+        },
+        "fargate": {
+          "pattern": "^[0-9]+\\.[0-9]{6}$",
+          "title": "Fargate",
+          "type": "string"
+        },
+        "lambda": {
+          "pattern": "^[0-9]+\\.[0-9]{6}$",
+          "title": "Lambda",
+          "type": "string"
+        },
+        "openai": {
+          "pattern": "^[0-9]+\\.[0-9]{6}$",
+          "title": "Openai",
+          "type": "string"
+        },
+        "otherAws": {
+          "pattern": "^[0-9]+\\.[0-9]{6}$",
+          "title": "Otheraws",
+          "type": "string"
+        },
+        "s3": {
+          "pattern": "^[0-9]+\\.[0-9]{6}$",
+          "title": "S3",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fargate",
+        "lambda",
+        "openai",
+        "otherAws",
+        "dynamodb",
+        "s3"
+      ],
+      "title": "CostBreakdownWithAws",
+      "type": "object"
+    },
     "CostConversion": {
       "additionalProperties": false,
       "properties": {
@@ -1613,7 +1658,15 @@
       "additionalProperties": false,
       "properties": {
         "breakdown": {
-          "$ref": "#/$defs/CostBreakdown"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostBreakdownWithAws"
+            },
+            {
+              "$ref": "#/$defs/CostBreakdown"
+            }
+          ],
+          "title": "Breakdown"
         },
         "conversion": {
           "$ref": "#/$defs/CostConversion"

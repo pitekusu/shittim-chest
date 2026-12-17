@@ -21,7 +21,7 @@ RECORDS_API_SCHEMA_VERSION = 1
 ParticipantSlot = Literal["participant-a", "participant-b", "participant-c"]
 CostStatus = Literal["partial", "final", "unavailable"]
 CostPeriod = Literal["today", "week", "month", "all"]
-COST_CONTRACTS = ("subscription-credits-v1", "openai-breakdown-v1")
+COST_CONTRACTS = ("subscription-credits-v1", "openai-breakdown-v1", "aws-breakdown-v1")
 OpenAITokenType = Literal[
     "input",
     "output",
@@ -857,6 +857,11 @@ class CostBreakdown(PublicModel):
     other_aws: CanonicalJpyAmount
 
 
+class CostBreakdownWithAws(CostBreakdown):
+    dynamodb: CanonicalJpyAmount
+    s3: CanonicalJpyAmount
+
+
 class CostConversion(PublicModel):
     source: Literal["frankfurter-v2"]
     method: Literal["daily-reference-rate"]
@@ -883,7 +888,7 @@ class CostsResponse(PublicModel):
     end_date: date
     currency: Literal["JPY"]
     total: CanonicalJpyAmount
-    breakdown: CostBreakdown
+    breakdown: CostBreakdownWithAws | CostBreakdown
     conversion: CostConversion
     updated_at: AwareDatetime | None
     status: CostStatus

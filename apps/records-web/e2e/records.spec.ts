@@ -271,7 +271,9 @@ const costs = {
     fargate: "10.000000",
     lambda: "2.000000",
     openai: "100.000000",
-    otherAws: "11.456789",
+    dynamodb: "6.000001",
+    s3: "3.450000",
+    otherAws: "2.006788",
   },
   conversion: {
     source: "frankfurter-v2",
@@ -1584,6 +1586,14 @@ test("authenticated member can review responsive rankings", async ({ page }, tes
   const costDashboard = page.getByRole("region", { name: "概算費用" });
   await expect(costDashboard).toContainText("¥124");
   await expect(costDashboard).toContainText("一部集計中");
+  await expect(costDashboard.getByRole("listitem")).toHaveText([
+    "Fargate8%¥10",
+    "Lambda2%¥2",
+    "DynamoDB5%¥7",
+    "S33%¥4",
+    "その他AWS2%¥3",
+    "OpenAI81%¥100",
+  ]);
   await expect(winTable).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     await page.evaluate(() => document.documentElement.clientWidth),
@@ -1686,7 +1696,7 @@ test("shows applied and upcoming ChatGPT credits in the selected period's costs 
   await page.route("**/api/v1/insights/costs?*", (route) => {
     const params = new URL(route.request().url()).searchParams;
     const period = params.get("period");
-    expect(params.get("contract")).toBe("openai-breakdown-v1");
+    expect(params.get("contract")).toBe("aws-breakdown-v1");
     if (period === "month") {
       return route.fulfill({
         json: {

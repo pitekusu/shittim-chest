@@ -64,6 +64,8 @@ class FakeReader:
                 amount_usd=Decimal(str(index)),
                 estimated=False,
                 collected_at=NOW,
+                dynamodb_usd=Decimal("1.25") if category == "OTHER_AWS" else Decimal(0),
+                s3_usd=Decimal("0.5") if category == "OTHER_AWS" else Decimal(0),
             )
             for index, category in enumerate(
                 ("FARGATE", "LAMBDA", "OPENAI", "OTHER_AWS"),
@@ -989,6 +991,22 @@ def test_subscription_credits_adjust_both_contracts_and_only_new_contract_report
     assert detailed == {
         **current,
         "openaiBreakdown": [{"model": "other", "tokenType": "legacy", "amount": "450.000000"}],
+    }
+    split = records.get_costs(
+        period="all",
+        now=NOW,
+        include_subscription_credits=True,
+        include_openai_breakdown=True,
+        include_aws_breakdown=True,
+    ).model_dump(by_alias=True, mode="json")
+    assert split == {
+        **detailed,
+        "breakdown": {
+            **detailed["breakdown"],
+            "dynamodb": "187.500000",
+            "s3": "75.000000",
+            "otherAws": "337.500000",
+        },
     }
     assert current.pop("openaiSubscriptionCredit") == "375.000000"
     assert current.pop("openaiNextSubscriptionCredit") == {

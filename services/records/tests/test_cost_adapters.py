@@ -429,13 +429,13 @@ def test_dynamo_ledger_preserves_integer_decimals_and_roundtrips_exact_records()
             ProviderDailyCost(
                 START,
                 "OTHER_AWS",
-                Decimal("0"),
+                Decimal("1.25"),
                 False,
                 components=(
                     ("cloudwatch", Decimal("0")),
                     ("public_ipv4", Decimal("0")),
-                    ("dynamodb", Decimal("0")),
-                    ("s3", Decimal("0")),
+                    ("dynamodb", Decimal("1")),
+                    ("s3", Decimal("0.25")),
                     ("cloudfront", Decimal("0")),
                     ("api_gateway", Decimal("0")),
                     ("ecr", Decimal("0")),
@@ -465,7 +465,11 @@ def test_dynamo_ledger_preserves_integer_decimals_and_roundtrips_exact_records()
     )
     assert cost_items[0]["amount_usd"] == "10"
     assert cost_items[1]["amount_usd"] == "0.01"
-    assert parse_stored_costs(cost_items)[0].amount_usd == Decimal("10")
+    stored = parse_stored_costs(cost_items)
+    assert stored[0].amount_usd == Decimal("10")
+    assert (stored[2].dynamodb_usd, stored[2].s3_usd) == (Decimal("1"), Decimal("0.25"))
+    with pytest.raises(CostDataInvalid, match="components"):
+        parse_stored_costs(({**cost_items[2], "amount_usd": "0.25"},))
     assert parse_stored_rates(rate_items)[0].usd_jpy == Decimal("150.25")
 
     store.save_failure(

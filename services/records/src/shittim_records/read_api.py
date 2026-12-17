@@ -20,7 +20,6 @@ from shittim_chest.domain.attachments import DebateImage, validate_images
 from shittim_records.contracts import (
     AffectionRankingEntry,
     AffectionRankingsResponse,
-    CostBreakdown,
     CostConversion,
     CostPeriod,
     CostsResponse,
@@ -1138,6 +1137,7 @@ class RecordsReadService:
         now: datetime,
         include_subscription_credits: bool = False,
         include_openai_breakdown: bool = False,
+        include_aws_breakdown: bool = False,
     ) -> CostsResponse:
         if now.tzinfo is None or now.utcoffset() is None:
             raise ReadFailure("REQUEST_INVALID", 400)
@@ -1159,12 +1159,7 @@ class RecordsReadService:
                 end_date=view.end_date,
                 currency="JPY",
                 total=view.total_jpy,
-                breakdown=CostBreakdown(
-                    fargate=view.amounts_jpy["FARGATE"],
-                    lambda_=view.amounts_jpy["LAMBDA"],
-                    openai=view.amounts_jpy["OPENAI"],
-                    other_aws=view.amounts_jpy["OTHER_AWS"],
-                ),
+                breakdown=view.breakdown(split_aws=include_aws_breakdown),
                 conversion=CostConversion(
                     source="frankfurter-v2",
                     method="daily-reference-rate",

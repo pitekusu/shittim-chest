@@ -41,7 +41,7 @@ function renderRankings(result: ReturnType<typeof rankingsResponse>) {
 }
 
 describe("RankingsPage", () => {
-  it("renders rankings and the exact four-part JPY cost dashboard", async () => {
+  it("keeps the four cost rows when the response predates the AWS split", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((input: RequestInfo | URL) => {
@@ -80,8 +80,11 @@ describe("RankingsPage", () => {
     expect(within(costs).getByText("¥22")).toBeVisible();
     expect(within(costs).getByText("1%未満")).toBeVisible();
     expect(within(costs).getByText("81%")).toBeVisible();
-    for (const category of ["Fargate", "Lambda", "OpenAI", "その他AWS"]) {
-      expect(within(costs).getByText(category)).toBeVisible();
+    const costRows = within(costs).getAllByRole("listitem");
+    const categories = ["Fargate", "Lambda", "その他AWS", "OpenAI"];
+    expect(costRows).toHaveLength(categories.length);
+    for (const [index, category] of categories.entries()) {
+      expect(within(costRows[index]!).getByText(category)).toBeVisible();
     }
     expect(within(costs).getByText("一部集計中")).toBeVisible();
     expect(within(costs).getByText(/Route 53は含みません/)).toBeVisible();
@@ -278,7 +281,7 @@ describe("RankingsPage", () => {
     fireEvent.click(screen.getByRole("radio", { name: "全期間" }));
 
     await waitFor(() =>
-      expect(requests).toContain("/api/v1/insights/costs?period=all&contract=openai-breakdown-v1"),
+      expect(requests).toContain("/api/v1/insights/costs?period=all&contract=aws-breakdown-v1"),
     );
     expect(requests.filter((request) => request === "/api/v1/insights/rankings")).toHaveLength(1);
   });

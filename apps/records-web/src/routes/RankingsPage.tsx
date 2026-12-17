@@ -50,8 +50,10 @@ const COST_CATEGORIES: readonly {
 }[] = [
   { key: "fargate", label: "Fargate", className: rankingStyles.costFargate },
   { key: "lambda", label: "Lambda", className: rankingStyles.costLambda },
-  { key: "openai", label: "OpenAI", className: rankingStyles.costOpenai },
+  { key: "dynamodb", label: "DynamoDB", className: rankingStyles.costDynamoDb },
+  { key: "s3", label: "S3", className: rankingStyles.costS3 },
   { key: "otherAws", label: "その他AWS", className: rankingStyles.costOtherAws },
+  { key: "openai", label: "OpenAI", className: rankingStyles.costOpenai },
 ];
 
 const AFFECTION_HEART_COUNT = 10;
@@ -569,10 +571,11 @@ function CostDashboard({
   const openaiLines = costs.data?.openaiBreakdown;
   const nextOpenaiCredit = costs.data?.openaiNextSubscriptionCredit;
   const total = Number(costs.data?.total);
-  const breakdown = COST_CATEGORIES.map((category) => {
-    const amount = Number(values?.[category.key]);
-    const share = total > 0 && amount > 0 ? (amount / total) * 100 : 0;
-    return { ...category, share };
+  const breakdown = COST_CATEGORIES.flatMap((category) => {
+    const amount = values?.[category.key];
+    if (amount === undefined) return [];
+    const share = total > 0 ? (Number(amount) / total) * 100 : 0;
+    return [{ ...category, amount: formatJpy(amount), share }];
   });
 
   return (
@@ -650,12 +653,12 @@ function CostDashboard({
             </small>
             <div className={rankingStyles.costStack} aria-hidden="true">
               {breakdown.map(
-                ({ key, label, className, share }) =>
+                ({ key, label, className, amount, share }) =>
                   share > 0 && (
                     <span
                       className={[rankingStyles.costStackPart, className].join(" ")}
                       style={{ inlineSize: String(share) + "%" }}
-                      title={label + ": " + formatJpy(values[key])}
+                      title={label + ": " + amount}
                       key={key}
                     />
                   ),
@@ -663,7 +666,7 @@ function CostDashboard({
             </div>
           </div>
           <ul className={rankingStyles.costList}>
-            {breakdown.map(({ key, label, className, share }) => (
+            {breakdown.map(({ key, label, className, amount, share }) => (
               <li key={key}>
                 <span
                   className={[rankingStyles.costSwatch, className].join(" ")}
@@ -673,7 +676,7 @@ function CostDashboard({
                 <span className={rankingStyles.costShare}>
                   {share > 0 && share < 1 ? "1%未満" : `${Math.round(share)}%`}
                 </span>
-                <span className={rankingStyles.costAmount}>{formatJpy(values[key])}</span>
+                <span className={rankingStyles.costAmount}>{amount}</span>
                 {key === "openai" && openaiCredit && /[1-9]/u.test(openaiCredit) && (
                   <small>（ChatGPT特典で約{formatJpy(openaiCredit)}を充当）</small>
                 )}

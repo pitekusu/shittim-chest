@@ -110,6 +110,8 @@ internal data class InsightsCostBreakdown(
   @Serializable(with = InsightsJpySerializer::class) val lambda: BigDecimal,
   @Serializable(with = InsightsJpySerializer::class) val openai: BigDecimal,
   @Serializable(with = InsightsJpySerializer::class) val otherAws: BigDecimal,
+  @Serializable(with = InsightsJpySerializer::class) val dynamodb: BigDecimal? = null,
+  @Serializable(with = InsightsJpySerializer::class) val s3: BigDecimal? = null,
 )
 
 @Serializable
@@ -162,10 +164,13 @@ internal data class InsightsCosts(
     check(status in setOf("partial", "final", "unavailable"))
     check(conversion.source == "frankfurter-v2" && conversion.method == "daily-reference-rate" && conversion.baseCurrency == "USD")
     conversion.updatedAt?.let(::insightTimestamp); updatedAt?.let(::insightTimestamp)
-    listOfNotNull(total, breakdown.fargate, breakdown.lambda, breakdown.openai,
-      breakdown.otherAws, openaiSubscriptionCredit).forEach {
+    check((breakdown.dynamodb == null) == (breakdown.s3 == null))
+    val amounts = listOfNotNull(breakdown.fargate, breakdown.lambda, breakdown.openai,
+      breakdown.dynamodb, breakdown.s3, breakdown.otherAws)
+    (amounts + listOfNotNull(total, openaiSubscriptionCredit)).forEach {
       check(it.signum() >= 0 && it.scale() == 6)
     }
+    check(amounts.sumOf { it } == total)
     openaiNextSubscriptionCredit?.validate()
     openaiBreakdown?.let { entries ->
       val seen = mutableSetOf<Pair<String, InsightsTokenType>>()

@@ -538,7 +538,7 @@ def _check_openai_spend() -> dict[str, object]:
 @cache
 def _openai_cost_source() -> OpenAICostSource:
     return OpenAICostSource(
-        httpx.Client(timeout=httpx.Timeout(5.0, connect=2.0), follow_redirects=False),
+        httpx.Client(timeout=httpx.Timeout(5.0, connect=2.0, read=15.0), follow_redirects=False),
         CostConfigurationRepository(
             boto3.client("ssm", config=SDK_CONFIG),
             admin_key_parameter_name=_environment("OPENAI_ADMIN_KEY_PARAMETER_NAME"),

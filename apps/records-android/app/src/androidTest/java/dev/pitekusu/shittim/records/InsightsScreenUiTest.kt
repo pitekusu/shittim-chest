@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -38,6 +39,7 @@ import dev.pitekusu.shittim.records.ui.ShittimTheme
 import java.io.File
 import java.math.BigDecimal
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -114,6 +116,12 @@ class InsightsScreenUiTest {
     compose.onNodeWithText("911 円").assertIsDisplayed()
     compose.onNodeWithText(compose.activity.getString(R.string.insights_cost_partial)).assertIsDisplayed()
     capture("insights-costs-light")
+    for ((label, amount) in listOf("DynamoDB" to "17 円", "S3" to "12 円", "その他AWS" to "7 円")) {
+      compose.onNodeWithTag("insights-content").performScrollToNode(hasText(label))
+      compose.onNodeWithText(label).assertIsDisplayed()
+      compose.onNodeWithText(amount).assertIsDisplayed()
+    }
+    assertOpenAiAfterAws()
     val creditText = compose.activity.getString(R.string.insights_cost_openai_subscription_credit, "2")
     val nextCreditText = compose.activity.getString(R.string.insights_cost_openai_next_subscription_credit,
       "2026/12/04", "80.00")
@@ -152,6 +160,9 @@ class InsightsScreenUiTest {
     val list = compose.onNodeWithTag("insights-content")
     val toggle = compose.onNodeWithText("モデル別の内訳")
     list.performScrollToNode(hasText("モデル別の内訳"))
+    compose.onNodeWithText("DynamoDB").assertDoesNotExist()
+    compose.onNodeWithText("S3").assertDoesNotExist()
+    assertOpenAiAfterAws()
     compose.onNodeWithText("demo-model").assertDoesNotExist()
     toggle.assertIsDisplayed().performClick()
     listOf("ChatGPT特典適用前" to "11 円", "demo-model" to "9 円", "入力" to "3 円",
@@ -164,6 +175,12 @@ class InsightsScreenUiTest {
     list.performScrollToNode(hasText("モデル別の内訳"))
     toggle.performClick()
     compose.onNodeWithText("demo-model").assertDoesNotExist()
+  }
+
+  private fun assertOpenAiAfterAws() {
+    val other = compose.onNodeWithText("その他AWS").getUnclippedBoundsInRoot()
+    val openai = compose.onNodeWithText("OpenAI").getUnclippedBoundsInRoot()
+    assertTrue(openai.top >= other.bottom)
   }
 
   @Test fun cursorExpiryRetainsRowsAndOffersExplicitGenerationRefresh() {
@@ -257,9 +274,10 @@ class InsightsScreenUiTest {
           val models = compose.activity.getString(R.string.insights_cost_openai_models)
           compose.onNodeWithTag("insights-content").performScrollToNode(hasText(models))
           compose.onNodeWithText(models).performClick()
-          compose.onNodeWithTag("insights-content").performScrollToNode(
-            hasText(compose.activity.getString(R.string.insights_cost_other)))
+          compose.onNodeWithTag("insights-content").performScrollToNode(hasText("demo-image"))
           capture("insights-${layout.name}-openai")
+          compose.onNodeWithTag("insights-content").performScrollToNode(hasText(models))
+          compose.onNodeWithText(models).performClick()
         }
       }
     }
@@ -283,7 +301,8 @@ class InsightsScreenUiTest {
     val counts = listOf(209L, 133L, 26L, 18L, 3L, 1L, 1L)
     val week = requireNotNull(sample.costs[InsightsPeriod.Week]?.data).copy(status = "partial",
       total = BigDecimal("3036.000000"), breakdown = InsightsCostBreakdown(BigDecimal("1052.000000"),
-        BigDecimal("976.000000"), BigDecimal("0.000000"), BigDecimal("1008.000000")),
+        BigDecimal("976.000000"), BigDecimal("0.000000"), otherAws = BigDecimal("198.000000"),
+        dynamodb = BigDecimal("503.000000"), s3 = BigDecimal("307.000000")),
       openaiSubscriptionCredit = BigDecimal("4850.000000"),
       openaiBreakdown = listOf(
         InsightsOpenAiCost("demo-text", InsightsTokenType.Input, BigDecimal("850.000000")),

@@ -544,6 +544,14 @@
   --cost-color: #e589a9;
 }
 
+.costDynamoDb {
+  --cost-color: #f1aa5e;
+}
+
+.costS3 {
+  --cost-color: #80c88f;
+}
+
 .costOtherAws {
   --cost-color: #a797db;
 }

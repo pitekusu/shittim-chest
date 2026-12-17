@@ -10,6 +10,11 @@ export function jpyMicros(amount: string): bigint {
 function isCostsResponse(value: unknown): value is CostsResponse {
   if (!costsResponseValidator(value)) return false;
   const costs = value as CostsResponse;
+  const breakdownTotal = Object.values(costs.breakdown).reduce(
+    (sum, amount) => sum + jpyMicros(amount),
+    0n,
+  );
+  if (breakdownTotal !== jpyMicros(costs.total)) return false;
   if (!costs.openaiBreakdown) return true;
   const seen = new Set<string>();
   let total = 0n;
@@ -26,6 +31,6 @@ function isCostsResponse(value: unknown): value is CostsResponse {
 }
 
 export async function getCosts(period: CostPeriod, signal?: AbortSignal): Promise<CostsResponse> {
-  const query = new URLSearchParams({ period, contract: "openai-breakdown-v1" });
+  const query = new URLSearchParams({ period, contract: "aws-breakdown-v1" });
   return requestJson(`/api/v1/insights/costs?${query.toString()}`, isCostsResponse, { signal });
 }
