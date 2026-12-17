@@ -4,10 +4,12 @@ import base64
 import hashlib
 import json
 import re
+import subprocess
 from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
 from typing import cast
+from unittest.mock import Mock
 
 import pytest
 from tools.release_supply_chain import (
@@ -15,6 +17,7 @@ from tools.release_supply_chain import (
     create_cdk_asset_evidence,
     create_manifest,
     create_vulnerability_predicate,
+    publish_image_attestations,
     select_release_referrers,
     validate_cdk_asset_evidence,
     validate_cdk_asset_evidence_against_assembly,
@@ -568,50 +571,108 @@ def artifact(kind: str, suffix: str, predicate: str | None = None) -> dict[str, 
     return value
 
 
+BUNDLE_TYPE = "application/vnd.dev.sigstore.bundle.v0.3+json"
+PREDICATES = {
+    "provenance": "https://slsa.dev/provenance/v1",
+    "sbom": "https://spdx.dev/Document/v2.3",
+    "vulnerability": "https://github.com/pitekusu/shittim-chest/attestations/vulnerability-assessment/v1",
+}
+
+
 def referrer_snapshots() -> tuple[dict[str, object], dict[str, object]]:
-    before = {
-        "referrers": [
-            artifact("application/vnd.cncf.notary.signature", "1"),
-            artifact(
-                "application/vnd.dev.sigstore.bundle.v0.3+json",
-                "2",
-                "https://slsa.dev/provenance/v1",
-            ),
-            artifact(
-                "application/vnd.dev.sigstore.bundle.v0.3+json",
-                "3",
-                "https://spdx.dev/Document/v2.3",
-            ),
-            artifact(
-                "application/vnd.dev.sigstore.bundle.v0.3+json",
-                "4",
-                "https://github.com/pitekusu/shittim-chest/attestations/"
-                "vulnerability-assessment/v1",
-            ),
+    def bundles(start: int) -> list[dict[str, object]]:
+        return [
+            artifact(BUNDLE_TYPE, str(index), predicate)
+            for index, predicate in enumerate(PREDICATES.values(), start)
         ]
-    }
-    after = deepcopy(before)
-    cast(list[dict[str, object]], after["referrers"]).extend(
-        (
-            artifact(
-                "application/vnd.dev.sigstore.bundle.v0.3+json",
-                "5",
-                "https://slsa.dev/provenance/v1",
-            ),
-            artifact(
-                "application/vnd.dev.sigstore.bundle.v0.3+json",
-                "6",
-                "https://spdx.dev/Document/v2.3",
-            ),
-            artifact(
-                "application/vnd.dev.sigstore.bundle.v0.3+json",
-                "7",
-                "https://github.com/pitekusu/shittim-chest/attestations/"
-                "vulnerability-assessment/v1",
-            ),
+
+    before = [artifact("application/vnd.cncf.notary.signature", "1"), *bundles(2)]
+    return {"referrers": before}, {"referrers": [*deepcopy(before), *bundles(5)]}
+
+
+@pytest.fixture
+def image_bundles(tmp_path: Path) -> dict[str, Path]:
+    paths = {}
+    for name, predicate in PREDICATES.items():
+        statement = {
+            "predicateType": predicate,
+            "subject": [{"name": REPOSITORY, "digest": {"sha256": DIGEST[7:]}}],
+        }
+        bundle = {
+            "mediaType": BUNDLE_TYPE,
+            "dsseEnvelope": {
+                "payloadType": "application/vnd.in-toto+json",
+                "payload": base64.b64encode(json.dumps(statement).encode()).decode(),
+            },
+        }
+        paths[name] = tmp_path / f"{name}.json"
+        paths[name].write_text(json.dumps(bundle) + "\n", encoding="utf-8")
+    return paths
+
+
+def test_publishes_original_bundles_as_oci_referrers(
+    image_bundles: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = Mock()
+    monkeypatch.setattr(subprocess, "run", run)
+    args = [
+        "publish-image-attestations",
+        "--regctl",
+        "regctl",
+        "--digest",
+        DIGEST,
+        "--repository-uri",
+        REPOSITORY,
+    ]
+    for name, path in image_bundles.items():
+        args.extend([f"--{name}", str(path)])
+    assert release_supply_chain_main(args) == 0
+
+    for (name, path), call in zip(image_bundles.items(), run.call_args_list, strict=True):
+        command = call.args[0]
+        assert command[1:3] == ["artifact", "put"]
+        assert command[command.index("--subject") + 1] == f"{REPOSITORY}@{DIGEST}"
+        assert command[command.index("--artifact-type") + 1] == BUNDLE_TYPE
+        assert command[command.index("--file-media-type") + 1] == BUNDLE_TYPE
+        assert "dev.sigstore.bundle.content=dsse-envelope" in command
+        assert f"dev.sigstore.bundle.predicateType={PREDICATES[name]}" in command
+        assert call.kwargs["input"] == path.read_bytes()
+        assert call.kwargs["check"] is True
+
+
+@pytest.mark.parametrize("problem", ["mismatched digest", "swapped bundle", "missing bundle"])
+def test_invalid_attestation_stops_before_any_registry_write(
+    image_bundles: dict[str, Path], monkeypatch: pytest.MonkeyPatch, problem: str
+) -> None:
+    run = Mock()
+    monkeypatch.setattr(subprocess, "run", run)
+    if problem == "swapped bundle":
+        image_bundles["vulnerability"] = image_bundles["sbom"]
+    if problem == "missing bundle":
+        del image_bundles["vulnerability"]
+    with pytest.raises(ValueError):
+        publish_image_attestations(
+            regctl=Path("regctl"),
+            repository_uri=REPOSITORY,
+            bundles=image_bundles,
+            digest=OTHER_DIGEST if problem == "mismatched digest" else DIGEST,
         )
-    )
-    return before, after
+    run.assert_not_called()
+
+
+def test_failed_publication_stops_without_retrying_writes(
+    image_bundles: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = Mock(side_effect=[None, subprocess.CalledProcessError(1, "regctl")])
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(ValueError, match="failed to publish sbom"):
+        publish_image_attestations(
+            regctl=Path("regctl"),
+            repository_uri=REPOSITORY,
+            bundles=image_bundles,
+            digest=DIGEST,
+        )
+    assert run.call_count == 2
 
 
 def notation_inspection(

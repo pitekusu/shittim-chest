@@ -10,6 +10,7 @@ from typing import Protocol
 
 from tools.github_discord_notifications.formatting import (
     GREEN,
+    RED,
     DiscordEmbed,
     DiscordField,
     conclusion_presentation,
@@ -30,7 +31,23 @@ class WorkflowTarget:
     notify_success: bool = True
 
 
+_ROSTER_UPDATE = WorkflowTarget(
+    ".github/workflows/student-gacha-roster-update.yml",
+    "DISCORD_THREAD_CI",
+    "CI・定期実行",
+    notify_success=False,
+)
+_ROSTER_FAILURES = {
+    "failure": "失敗",
+    "cancelled": "キャンセル",
+    "timed_out": "タイムアウト",
+    "action_required": "対応が必要",
+    "startup_failure": "起動失敗",
+    "stale": "期限切れ",
+}
+
 WORKFLOW_TARGETS = {
+    "Student Gacha Roster Update": _ROSTER_UPDATE,
     "CI": WorkflowTarget(".github/workflows/ci.yml", "DISCORD_THREAD_CI", "CI・定期実行"),
     "Dependency Graph": WorkflowTarget(
         ".github/workflows/dependency-graph.yml",
@@ -130,6 +147,24 @@ def run_notification(
     conclusion = string_value(run.get("conclusion"), default="unknown")
     if conclusion == "success" and not target.notify_success:
         return ()
+
+    if target is _ROSTER_UPDATE:
+        if (
+            _repository_name(event, run) != "pitekusu/shittim-chest"
+            or run.get("head_branch") != "main"
+            or run.get("event") not in ("schedule", "workflow_dispatch")
+            or conclusion not in _ROSTER_FAILURES
+        ):
+            return ()
+        embed = _roster_failure_embed(github, run, conclusion)
+        discord.send(
+            webhook_url=_required(environment, "DISCORD_WEBHOOK_URL"),
+            thread_id=_required(environment, target.thread_environment),
+            payload=message_payload(
+                embed, alert_user_id=environment.get("ROSTER_ALERT_USER_ID", "").strip() or None
+            ),
+        )
+        return (NotificationResult("workflow-run", target.logical_thread, embed.url),)
 
     webhook_url = _required(environment, "DISCORD_WEBHOOK_URL")
     thread_id = _required(environment, target.thread_environment)
@@ -259,7 +294,7 @@ def _jst_timestamp(value: str) -> str:
     return parsed.astimezone(jst).strftime("%Y-%m-%d %H:%M:%S JST")
 
 
-def _failed_job_names(github: GitHubReader, run: JsonObject) -> tuple[str, ...]:
+def _workflow_jobs(github: GitHubReader, run: JsonObject) -> list[JsonValue]:
     run_id = string_value(run.get("id"), default="")
     attempt = string_value(run.get("run_attempt"), default="1")
     if not run_id.isdecimal() or not attempt.isdecimal():
@@ -271,8 +306,67 @@ def _failed_job_names(github: GitHubReader, run: JsonObject) -> tuple[str, ...]:
     jobs = response.get("jobs")
     if not isinstance(jobs, list):
         raise GitHubApiError("GitHub workflow jobs response did not contain an array")
+    return jobs
+
+
+def _roster_failure_stage(github: GitHubReader, run: JsonObject) -> str:
+    """Use job metadata only to select fixed text, never post logs or arbitrary step names."""
+    unknown = "停止した処理を特定できませんでした。"
+    try:
+        jobs = _workflow_jobs(github, run)
+    except (GitHubApiError, OSError) as _error:
+        return unknown
+    for job in jobs:
+        if not isinstance(job, dict) or string_value(job.get("conclusion")) not in _ROSTER_FAILURES:
+            continue
+        if job.get("name") == "calendar":
+            return "照合日の判定"
+        if job.get("name") in ("dispatch", "dispatch / publish"):
+            return "mainの検査・名簿の配信・結果通知"
+        if job.get("name") != "update":
+            continue
+        steps = job.get("steps")
+        if isinstance(steps, list):
+            for step in steps:
+                if not isinstance(step, dict):
+                    continue
+                if string_value(step.get("conclusion")) not in _ROSTER_FAILURES:
+                    continue
+                if step.get("name") == "Compare the Wiki with the protected data branch":
+                    return "Wikiと名簿の照合"
+                if step.get("name") in (
+                    "Create a short-lived token for this repository",
+                    "Commit the verified JSON to the roster branch",
+                ):
+                    return "専用ブランチの名簿更新"
+        return "名簿の照合・保存"
+    return unknown
+
+
+def _roster_failure_embed(github: GitHubReader, run: JsonObject, conclusion: str) -> DiscordEmbed:
+    run_id = string_value(run.get("id"), default="")
+    actions = "https://github.com/pitekusu/shittim-chest/actions"
+    url = (
+        f"{actions}/runs/{run_id}"
+        if run_id.isascii() and run_id.isdecimal()
+        else f"{actions}/workflows/student-gacha-roster-update.yml"
+    )
+    return DiscordEmbed(
+        title=f"生徒募集の名簿更新　{_ROSTER_FAILURES[conclusion]}",
+        description="タイトルからGitHub Actionsを開き、実行結果を確認してください。",
+        color=RED,
+        url=url,
+        fields=(
+            DiscordField("停止した処理", _roster_failure_stage(github, run)),
+            DiscordField("実行方法", "定期実行" if run.get("event") == "schedule" else "手動実行"),
+        ),
+        timestamp=utc_now(),
+    )
+
+
+def _failed_job_names(github: GitHubReader, run: JsonObject) -> tuple[str, ...]:
     failed: list[str] = []
-    for item in jobs:
+    for item in _workflow_jobs(github, run):
         if not isinstance(item, dict):
             continue
         job = item

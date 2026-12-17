@@ -20,6 +20,7 @@ from tests.test_momotalk import ROOM_ID, WEEK
 
 from shittim_records import momotalk_announcements as notice
 from shittim_records import momotalk_handlers as handlers
+from shittim_records.discord_announcements import Receipt
 from shittim_records.momotalk import PARTICIPANTS, ConversationPlan, Room, SavedMessage, Turn
 from shittim_records.momotalk_adapters import DynamoMomotalkStore
 
@@ -61,11 +62,11 @@ class Receipts:
     def reserve(self, week, fingerprint, now):
         if self.claimed_elsewhere or week in self.receipts:
             return False
-        self.receipts[week] = notice.Receipt(fingerprint, "attempted")
+        self.receipts[week] = Receipt(fingerprint, "attempted")
         return True
 
     def mark_sent(self, week, fingerprint, now):
-        self.receipts[week] = notice.Receipt(fingerprint, "sent")
+        self.receipts[week] = Receipt(fingerprint, "sent")
 
 
 @pytest.fixture

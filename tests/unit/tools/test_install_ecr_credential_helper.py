@@ -50,13 +50,35 @@ def _environment(tmp_path: Path) -> dict[str, str]:
 
 def test_installer_verifies_version_and_preserves_other_registry_config(tmp_path: Path) -> None:
     environment = _environment(tmp_path)
+    path = Path(environment["DOCKER_CONFIG"]) / "config.json"
+    path.write_text(
+        json.dumps(
+            {
+                "auths": {REGISTRY: {}, f"https://{REGISTRY}/v1/": {}, "dhi.io": {}},
+                "credHelpers": {"example.invalid": "other"},
+            }
+        ),
+        encoding="utf-8",
+    )
 
     subprocess.run(  # noqa: S603 - both executable and script are trusted fixed paths.
         [str(BASH), str(SCRIPT), REGISTRY], check=True, env=environment
     )
 
-    config = json.loads((Path(environment["DOCKER_CONFIG"]) / "config.json").read_text())
-    assert config["auths"] == {"example.invalid": {}}
+    config = json.loads(path.read_text(encoding="utf-8"))
+    assert config["auths"] == {"dhi.io": {}}
+    assert config["credHelpers"] == {"example.invalid": "other", REGISTRY: "ecr-login"}
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_installer_supports_fresh_runner_before_any_login(tmp_path: Path) -> None:
+    environment = _environment(tmp_path)
+    environment["DOCKER_CONFIG"] = str(tmp_path / "fresh")
+    subprocess.run(  # noqa: S603 - fixed executables and fixture environment.
+        [str(BASH), str(SCRIPT), REGISTRY], check=True, env=environment
+    )
+    config = json.loads((tmp_path / "fresh/config.json").read_text())
+    assert config["auths"] == {}
     assert config["credHelpers"] == {REGISTRY: "ecr-login"}
 
 

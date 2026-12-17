@@ -1628,6 +1628,21 @@
           "title": "Enddate",
           "type": "string"
         },
+        "openaiBreakdown": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/OpenAICostLine"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Openaibreakdown"
+        },
         "openaiNextSubscriptionCredit": {
           "anyOf": [
             {
@@ -4254,6 +4269,42 @@
         "amountUsd"
       ],
       "title": "NextOpenAISubscriptionCredit",
+      "type": "object"
+    },
+    "OpenAICostLine": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "pattern": "^[0-9]+\\.[0-9]{6}$",
+          "title": "Amount",
+          "type": "string"
+        },
+        "model": {
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,79}$",
+          "title": "Model",
+          "type": "string"
+        },
+        "tokenType": {
+          "enum": [
+            "input",
+            "output",
+            "input_cached",
+            "input_cache_write_30m",
+            "input_cache_write_12h",
+            "total",
+            "other",
+            "legacy"
+          ],
+          "title": "Tokentype",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model",
+        "tokenType",
+        "amount"
+      ],
+      "title": "OpenAICostLine",
       "type": "object"
     },
     "ParticipantAffectionRanking": {

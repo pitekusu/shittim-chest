@@ -249,6 +249,7 @@ test("keeps the display and sort when clearing filters and returning from a card
   const search = page.getByRole("searchbox", { name: "生徒名" });
   const compact = page.getByRole("button", { name: "リスト表示" });
   const firstSlot = list.getByRole("listitem").first();
+  const popup = page.locator("[data-select-popup]:visible");
   await expect(firstSlot).toHaveAttribute("aria-setsize", "8");
   await expect(compact).toHaveAttribute("aria-pressed", "false");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -268,6 +269,8 @@ test("keeps the display and sort when clearing filters and returning from a card
     /アビドス高等学校 着用者 アロナ 獲得者 春の先生 2026\/11\/14/u,
   );
   await expect(link).toHaveAttribute("aria-haspopup", "dialog");
+  // Measure contrast after the sort popup's exit transition has finished.
+  await expect(popup).toHaveCount(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await link.press("Enter");
   const dialog = page.getByRole("dialog");
@@ -285,6 +288,7 @@ test("keeps the display and sort when clearing filters and returning from a card
   const wearer = page.getByRole("combobox", { name: "着用者" });
   await wearer.press("Enter");
   await expect(page.getByRole("option", { name: "プラナ" })).toBeVisible();
+  await expect(popup).toHaveCSS("opacity", "1");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(wearer).toBeFocused();
@@ -306,12 +310,10 @@ async function expectGalleryToFit(page: Page, width: number) {
     .toEqual({ viewport: width, overflow: 0 });
 }
 
-test("keeps the gallery in place when opening a filter with a visible scrollbar", async ({
+test("keeps the gallery in place when opening a filter with a visible scrollbar @desktop", async ({
   playwright,
   baseURL,
-  isMobile,
 }) => {
-  test.skip(isMobile, "Only desktop scrollbars take up layout space");
   const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
   try {
     const page = await browser.newPage({ baseURL, viewport: { width: 1920, height: 1080 } });
@@ -338,7 +340,7 @@ test("keeps the gallery in place when opening a filter with a visible scrollbar"
   }
 });
 
-test("reflows the virtual collection across wide and narrow layouts", async ({ page }) => {
+test("reflows the virtual collection across wide and narrow layouts @desktop", async ({ page }) => {
   await mockGallery(page, 18);
   await page.goto("/gallery?sort=unknown&view=unknown");
   const list = page.getByRole("list", { name: "生徒図鑑" });
@@ -411,10 +413,9 @@ test("opens a student at the top and wraps long names with 200% text", async ({ 
   await expect(dialog.getByRole("button", { name: "拡大表示を閉じる" })).toBeInViewport();
 });
 
-test("loads every card page before displaying a virtualized collection", async ({
+test("loads every card page before displaying a virtualized collection @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   const remainingPages = Promise.withResolvers<void>();
   const { cards, requests } = await mockGallery(page, 1_000, {
     waitForSecondPage: remainingPages.promise,
@@ -460,10 +461,68 @@ test("loads every card page before displaying a virtualized collection", async (
   expect(requests.png).toEqual([]);
 });
 
-test("filters the full roster and sorts by rarity and first acquisition", async ({
+test("keeps only the latest Tab destination across unacquired rows and cancels on interruption @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
+  await page.clock.install();
+  const roster = Array.from({ length: 101 }, (_, index) => ({
+    ...cardFixture(index, 101),
+    rarity: 1 as const,
+  }));
+  const acquired = roster.filter((_, index) => index % 25 === 0);
+  await mockGallery(page, 0, { cards: () => acquired, roster: roster.map(rosterEntry) });
+  await page.goto("/gallery");
+  const collection = page.getByRole("list", { name: "生徒図鑑" });
+  const slot = (position: number) =>
+    collection.locator(`[aria-posinset="${position}"]`).getByRole("link");
+  await slot(1).focus();
+  await expect(slot(26)).toHaveCount(0);
+  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 200));
+
+  // The row can already be rendered before the virtualizer confirms its final position.
+  await page.keyboard.press("Tab");
+  await expect(slot(26)).toBeInViewport();
+  await expect(slot(1)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(slot(51)).toBeInViewport();
+  await page.clock.runFor(200);
+  await expect(slot(51)).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await page.clock.runFor(200);
+  await expect(slot(51)).toBeFocused();
+  await expect(slot(51)).toBeInViewport();
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(slot(26)).toBeInViewport();
+  await page.evaluate(() => window.scrollBy({ top: -window.innerHeight, behavior: "instant" }));
+  await expect(slot(26)).not.toBeInViewport();
+  await page.clock.runFor(200);
+  await expect(slot(51)).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await expect(slot(76)).toBeInViewport();
+  const filter = page.getByRole("combobox", { name: "並べ替え" });
+  await filter.focus();
+  await page.clock.runFor(200);
+  await expect(filter).toBeFocused();
+
+  // The last navigation is uninterrupted. Let native scroll events and the
+  // virtualizer's animation frames settle together after refocusing the grid.
+  await page.clock.resume();
+  await slot(51).focus();
+  await expect(slot(51)).toBeFocused();
+  await expect(slot(51)).toBeInViewport();
+  await expect(slot(26)).toHaveCount(0);
+  await page.keyboard.press("Shift+Tab");
+  await expect(slot(26)).toBeInViewport();
+  await expect(slot(26)).toBeFocused();
+});
+
+test("filters the full roster and sorts by rarity and first acquisition @desktop", async ({
+  page,
+}) => {
   const first = {
     ...cardFixture(4, 10),
     studentName: "獲得済み二つ星",
@@ -571,7 +630,7 @@ test("filters the full roster and sorts by rarity and first acquisition", async 
   await expect(progress).toHaveText("獲得済み 2 / 5体");
 });
 
-test("lists every duplicate card and counts copies within the chosen requester", async ({
+test("lists every duplicate card and counts copies within the chosen requester @desktop", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -836,8 +895,7 @@ test("filters grouped cards by the selected performer and requester", async ({ p
   await expect(status).toHaveText("獲得済み 3 / 4体");
 });
 
-test("commits a Japanese IME search after composition ends", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+test("commits a Japanese IME search after composition ends @desktop", async ({ page }) => {
   await mockGallery(page, 0, {
     roster: [
       { studentId: studentId(0), studentName: "プラナ", schoolName: "シッテムの箱", rarity: 1 },
@@ -870,10 +928,9 @@ test("commits a Japanese IME search after composition ends", async ({ page }, te
   await expect(entries.first()).toContainText("プラナ");
 });
 
-test("leaves PNG media unloaded on hover and restores focus and scroll after viewing", async ({
+test("leaves PNG media unloaded on hover and restores focus and scroll after viewing @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   const { cards, requests } = await mockGallery(page, 48);
   await page.goto("/gallery?sort=newest");
   await expect(page.getByRole("status")).toHaveText("獲得済み 48 / 48体");
@@ -919,10 +976,9 @@ test("leaves PNG media unloaded on hover and restores focus and scroll after vie
 });
 
 for (const animationFormat of ["gif", "apng"] as const) {
-  test(`previews only the hovered ${animationFormat} and keeps its thumbnail until the animation loads`, async ({
+  test(`previews only the hovered ${animationFormat} and keeps its thumbnail until the animation loads @desktop`, async ({
     page,
-  }, testInfo) => {
-    test.skip(testInfo.project.name !== "desktop-chromium");
+  }) => {
     const first = cardFixture(0, 3);
     const waitingAnimation = Promise.withResolvers<void>();
     const { requests } = await mockGallery(page, 3, {
@@ -964,10 +1020,9 @@ for (const animationFormat of ["gif", "apng"] as const) {
   });
 }
 
-test("drops a late GIF ticket when the pointer leaves its collection cover", async ({
+test("drops a late GIF ticket when the pointer leaves its collection cover @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   const newer = cardFixture(0, 2);
   const cover = { ...newer, cardId: cardFixture(1, 2).cardId, postedAt: "2026-11-13T00:00:00Z" };
   const waitingTicket = Promise.withResolvers<void>();
@@ -991,10 +1046,9 @@ test("drops a late GIF ticket when the pointer leaves its collection cover", asy
   expect(requests.animations).toEqual([]);
 });
 
-test("keeps the thumbnail after GIF failure and skips previews with Save Data", async ({
+test("keeps the thumbnail after GIF failure and skips previews with Save Data @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   const first = cardFixture(0, 3);
   const second = cardFixture(1, 3);
   const { requests } = await mockGallery(page, 3, { animatedCards: [first.cardId, second.cardId] });
@@ -1021,7 +1075,7 @@ test("keeps the thumbnail after GIF failure and skips previews with Save Data", 
 });
 
 for (const animationFormat of ["gif", "apng"] as const) {
-  test(`starts a ${animationFormat} paused with reduced motion and plays only on request`, async ({
+  test(`starts a ${animationFormat} paused with reduced motion and plays only on request @desktop`, async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1053,10 +1107,9 @@ for (const animationFormat of ["gif", "apng"] as const) {
   });
 }
 
-test("supports dark reduced-motion mobile viewing and refreshes an expired PNG URL", async ({
+test("supports dark reduced-motion mobile viewing and refreshes an expired PNG URL @mobile", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "mobile-chromium");
+}) => {
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   const { cards, requests } = await mockGallery(page, 3, { expireFirstOriginal: true });
   await page.goto("/gallery?sort=newest");
@@ -1096,10 +1149,9 @@ test("supports dark reduced-motion mobile viewing and refreshes an expired PNG U
   await expect(firstCard).toBeFocused();
 });
 
-test("reveals each viewer arrow only at its image edge on a desktop pointer", async ({
+test("reveals each viewer arrow only at its image edge on a desktop pointer @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   await mockGallery(page, 3);
   await page.goto("/gallery?sort=newest");
   await page.getByRole("link", { name: "生徒2、星1つを拡大" }).click();
@@ -1131,7 +1183,7 @@ test("reveals each viewer arrow only at its image edge on a desktop pointer", as
   await expect(next).toBeDisabled();
 });
 
-test("reveals regular and secret roster slots after acquisition", async ({ page }) => {
+test("reveals regular and secret roster slots after acquisition @desktop", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const regular = {
     ...cardFixture(1, 42),
@@ -1179,10 +1231,9 @@ test("reveals regular and secret roster slots after acquisition", async ({ page 
   await expect(revealed).toBeFocused();
 });
 
-test("uses the first acquisition across pages and restores position after browsing duplicates", async ({
+test("uses the first acquisition across pages and restores position after browsing duplicates @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const totalCards = 102;
   const cards = Array.from({ length: totalCards }, (_, index) => cardFixture(index, totalCards));
@@ -1284,10 +1335,9 @@ test("uses the first acquisition across pages and restores position after browsi
   await expect(acquiredOnly).toBeChecked();
 });
 
-test("restores the deep collection scroll and focus after reflow and browser Back", async ({
+test("restores the deep collection scroll and focus after reflow and browser Back @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1280, height: 800 });
   const studentCount = 360;
@@ -1334,10 +1384,9 @@ test("restores the deep collection scroll and focus after reflow and browser Bac
   await expect(collection.getByRole("link", { name: "生徒360、星4つを拡大" })).toBeFocused();
 });
 
-test("opens a legacy card deep link and returns to the filtered collection", async ({
+test("opens a legacy card deep link and returns to the filtered collection @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const { cards } = await mockGallery(page, 3);
   await page.goto(`/gallery/${cards[2]!.cardId}?rarity=4`);
@@ -1352,8 +1401,7 @@ test("opens a legacy card deep link and returns to the filtered collection", asy
   await expect(cardsInCollection.first()).toHaveAccessibleName("生徒3、星4つを拡大");
 });
 
-test("retries the roster after a temporary error", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+test("retries the roster after a temporary error @desktop", async ({ page }) => {
   await mockGallery(page, 1);
   await page.route(
     `**${endpoint}/roster`,

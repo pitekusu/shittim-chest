@@ -48,6 +48,11 @@ internal fun insightsSampleState(): InsightsUiState {
       }, endDate = "2026-10-18", total = BigDecimal("130.000002") * multiple,
       breakdown = InsightsCostBreakdown(BigDecimal("18.000001") * multiple, BigDecimal("7.100000") * multiple,
         BigDecimal("100.000001") * multiple, BigDecimal("4.900000") * multiple),
+      openaiBreakdown = listOf(
+        InsightsOpenAiCost("demo-text", InsightsTokenType.Input, BigDecimal("24.000000") * multiple),
+        InsightsOpenAiCost("demo-text", InsightsTokenType.Output, BigDecimal("45.000001") * multiple),
+        InsightsOpenAiCost("demo-text", InsightsTokenType.Cached, BigDecimal("6.000000") * multiple),
+        InsightsOpenAiCost("demo-image", InsightsTokenType.Total, BigDecimal("25.000000") * multiple)),
       conversion = InsightsCostConversion("frankfurter-v2", "daily-reference-rate", "USD", date),
       updatedAt = date, status = if (period == InsightsPeriod.Today) "partial" else "final"))
   }

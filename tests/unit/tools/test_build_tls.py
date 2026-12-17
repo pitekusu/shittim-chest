@@ -275,6 +275,9 @@ def test_every_checked_out_job_configures_tls_before_later_actions() -> None:
     for workflow in directory.glob("*.yml"):
         text = workflow.read_text()
         assert "  NODE_OPTIONS: --use-openssl-ca\n" in text, workflow.name
+        if "run: *verify-hosted-tls" in text:
+            body = text.split("run: &verify-hosted-tls |\n", 1)[1].split("          PY_TLS\n", 1)[0]
+            text = text.replace("run: *verify-hosted-tls", f"run: |\n{body}          PY_TLS")
         for block in re.split(r"(?m)^  [a-zA-Z][\w-]*:\s*$", text.split("\njobs:\n", 1)[1]):
             if "uses: actions/checkout@" not in block:
                 continue

@@ -375,7 +375,7 @@ class OpenAIStudentGacha:
                     frame_count=GACHA_APNG_FRAME_COUNT,
                     frame_duration_ms=_IMAGE_FRAME_DURATION_MS,
                     n=1,
-                    extra_body={"moderation": "low"},
+                    moderation="low",
                     timeout=_IMAGE_TIMEOUT,
                 )
         except APIStatusError as error:

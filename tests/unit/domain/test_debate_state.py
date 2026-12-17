@@ -156,7 +156,7 @@ def test_terminal_and_non_terminal_sets_are_complete_and_disjoint() -> None:
     assert EXPECTED_NON_TERMINAL_PHASES.isdisjoint(EXPECTED_TERMINAL_PHASES)
 
 
-@pytest.mark.parametrize("phase", tuple(EXPECTED_NON_TERMINAL_PHASES))
+@pytest.mark.parametrize("phase", sorted(EXPECTED_NON_TERMINAL_PHASES))
 def test_checkpoint_and_resume_preserve_phase_and_identity(phase: DebatePhase) -> None:
     state = make_state(phase, schema_version=4)
 
@@ -184,7 +184,7 @@ def test_phase_transition_is_blocked_while_checkpointed() -> None:
     assert raised.value.recovery_state is RecoveryState.CHECKPOINTED
 
 
-@pytest.mark.parametrize("phase", tuple(EXPECTED_TERMINAL_PHASES))
+@pytest.mark.parametrize("phase", sorted(EXPECTED_TERMINAL_PHASES))
 def test_terminal_phase_cannot_be_checkpointed(phase: DebatePhase) -> None:
     state = make_state(phase)
 
@@ -291,7 +291,7 @@ def test_all_legal_transitions_preserve_domain_identity_and_schema(
     assert transitioned.updated_at >= state.updated_at
 
 
-@pytest.mark.parametrize("source_phase", tuple(EXPECTED_NON_TERMINAL_PHASES))
+@pytest.mark.parametrize("source_phase", sorted(EXPECTED_NON_TERMINAL_PHASES))
 def test_failed_transition_records_its_source_phase(source_phase: DebatePhase) -> None:
     state = make_state(source_phase)
 
@@ -302,7 +302,7 @@ def test_failed_transition_records_its_source_phase(source_phase: DebatePhase) -
     assert state.failed_from_phase is None
 
 
-@pytest.mark.parametrize("source_phase", tuple(EXPECTED_NON_TERMINAL_PHASES))
+@pytest.mark.parametrize("source_phase", sorted(EXPECTED_NON_TERMINAL_PHASES))
 def test_retry_creates_a_new_attempt_from_immutable_failure(source_phase: DebatePhase) -> None:
     initial = make_state(source_phase, schema_version=4)
     failed = initial.transition_to(DebatePhase.FAILED, at=STARTED_AT)

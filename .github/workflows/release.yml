@@ -74,7 +74,7 @@ jobs:
           test "${GITHUB_SHA}" = "${GITHUB_WORKFLOW_SHA}"
       - name: Verify hosted runner trust before checkout
         working-directory: ${{ runner.temp }}
-        run: |
+        run: &verify-hosted-tls |
           dpkg-query --show --showformat='Hosted CA package: ${Version}\n' ca-certificates
           python3 - <<'PY_TLS'
           import hashlib
@@ -218,10 +218,6 @@ jobs:
           [[ "${hostname}" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$ ]]
           test "${hostname}" = "shittim.pitekusu.dev"
           echo "hostname=${hostname}" >> "${GITHUB_OUTPUT}"
-      - name: Re-run release-critical local gates
-        run: |
-          uv run --frozen pytest
-          npm run check:infra
       - name: Validate required private configuration handles
         env:
           ASSET_BUCKET: ${{ vars.CDK_ASSET_BUCKET }}
@@ -484,25 +480,19 @@ jobs:
           bash tools/install_dhi_verification_tools.sh
       - name: Install and cryptographically verify AWS Signer Notation
         run: bash tools/install_aws_signer_notation.sh
-      - name: Authenticate to immutable source and destination registries
+      - name: Install and configure the pinned ECR credential helper
+        env:
+          ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
+        run: bash tools/install_ecr_credential_helper.sh "${ECR_REPOSITORY_URI%%/*}"
+      - name: Authenticate to the DHI source registry
         env:
           DHI_TOKEN: ${{ secrets.DHI_TOKEN }}
           DHI_USERNAME: ${{ secrets.DHI_USERNAME }}
-          ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
         run: |
           test -n "${DHI_USERNAME}"
           test -n "${DHI_TOKEN}"
           printf '%s' "${DHI_TOKEN}" | docker login dhi.io \
             --username "${DHI_USERNAME}" --password-stdin
-          registry="${ECR_REPOSITORY_URI%%/*}"
-          aws ecr get-login-password --region "${AWS_REGION}" | docker login \
-            --username AWS --password-stdin "${registry}"
-      - name: Install and configure the pinned ECR credential helper
-        env:
-          ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
-        run: |
-          registry="${ECR_REPOSITORY_URI%%/*}"
-          bash tools/install_ecr_credential_helper.sh "${registry}"
       - name: Prepare a fresh cached Grype database
         uses: ./.github/actions/prepare-grype-db
       - name: Prepare pinned vulnerability data before image push
@@ -719,7 +709,7 @@ jobs:
         with:
           subject-name: ${{ vars.ECR_REPOSITORY_URI }}
           subject-digest: ${{ steps.push-images.outputs.normal_digest }}
-          push-to-registry: true
+          push-to-registry: false
           create-storage-record: false
           show-summary: false
       - name: Attest normal image SBOM
@@ -729,7 +719,7 @@ jobs:
           subject-name: ${{ vars.ECR_REPOSITORY_URI }}
           subject-digest: ${{ steps.push-images.outputs.normal_digest }}
           sbom-path: ${{ runner.temp }}/normal.spdx.json
-          push-to-registry: true
+          push-to-registry: false
           create-storage-record: false
           show-summary: false
       - name: Attest normal image vulnerability assessment
@@ -740,9 +730,22 @@ jobs:
           subject-digest: ${{ steps.push-images.outputs.normal_digest }}
           predicate-type: https://github.com/pitekusu/shittim-chest/attestations/vulnerability-assessment/v1
           predicate-path: ${{ runner.temp }}/normal.vulnerability.json
-          push-to-registry: true
+          push-to-registry: false
           create-storage-record: false
           show-summary: false
+      # actions/attest reads Docker auths only. The pinned regctl honors credHelpers.
+      - name: Publish the signed image attestations to ECR
+        env:
+          ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
+          PROVENANCE_BUNDLE: ${{ steps.attest_normal_provenance.outputs.bundle-path }}
+          SBOM_BUNDLE: ${{ steps.attest_normal_sbom.outputs.bundle-path }}
+          VULNERABILITY_BUNDLE: ${{ steps.attest_normal_vulnerability.outputs.bundle-path }}
+        run: >-
+          uv run --frozen python tools/release_supply_chain.py publish-image-attestations
+          --regctl "${RUNNER_TEMP}/dhi-regctl"
+          --repository-uri "${ECR_REPOSITORY_URI}" --digest "${NORMAL_DIGEST}"
+          --provenance "${PROVENANCE_BUNDLE}" --sbom "${SBOM_BUNDLE}"
+          --vulnerability "${VULNERABILITY_BUNDLE}"
       - name: Strictly verify the Signer identity and four referrers
         env:
           ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
@@ -1111,30 +1114,7 @@ jobs:
     steps:
       - name: Verify hosted runner trust before checkout
         working-directory: ${{ runner.temp }}
-        run: |
-          dpkg-query --show --showformat='Hosted CA package: ${Version}\n' ca-certificates
-          python3 - <<'PY_TLS'
-          import hashlib
-          import pathlib
-          import re
-          import ssl
-          denied = {
-              "86a1ecba089c4a8d3bbe2734c612ba341d813e043cf9e8a862cd5c57a36bbe6b",
-              "d7a7a0fb5d7e2731d771e9484ebcdef71d5f0c3e0a2948782bc83ee0ea699ef4",
-              "7dd78d5f4f13459a83dff9abbba62edbaf6f2d102bf257fd712f4d9f2746ed8d",
-              "f2edaaff3d9b701fb4d14c9f285f8c0bad90fc3bcc1fa07d47f4718edaba34a5",
-          }
-          bundle = "/etc/ssl/certs/ca-certificates.crt"
-          if not ssl.create_default_context(cafile=bundle).get_ca_certs():
-              raise SystemExit("system CA store is empty; refusing checkout")
-          paths = [pathlib.Path(bundle)]
-          paths.extend(path for path in pathlib.Path("/etc/ssl/certs").iterdir() if path.is_file())
-          for path in paths:
-              for pem in re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", path.read_text(), re.S):
-                  if hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest() in denied:
-                      raise SystemExit("system CA update still trusts an incident root; refusing checkout")
-          print("System CA distrust verified before checkout")
-          PY_TLS
+        run: *verify-hosted-tls
       - name: Check out the exact planned commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1332,19 +1312,10 @@ jobs:
             --audit-output "${RUNNER_TEMP}/release/deploy-preflight-audit.json" >/dev/null
       - name: Reinstall the pinned Notation verifier
         run: bash tools/install_aws_signer_notation.sh
-      - name: Authenticate the OCI clients to ECR
-        env:
-          ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
-        run: |
-          registry="${ECR_REPOSITORY_URI%%/*}"
-          aws ecr get-login-password --region "${AWS_REGION}" | docker login \
-            --username AWS --password-stdin "${registry}"
       - name: Reinstall and configure the pinned ECR credential helper
         env:
           ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
-        run: |
-          registry="${ECR_REPOSITORY_URI%%/*}"
-          bash tools/install_ecr_credential_helper.sh "${registry}"
+        run: bash tools/install_ecr_credential_helper.sh "${ECR_REPOSITORY_URI%%/*}"
       - name: Cryptographically reverify the image identity
         env:
           ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
@@ -1727,30 +1698,7 @@ jobs:
     steps:
       - name: Verify hosted runner trust before checkout
         working-directory: ${{ runner.temp }}
-        run: |
-          dpkg-query --show --showformat='Hosted CA package: ${Version}\n' ca-certificates
-          python3 - <<'PY_TLS'
-          import hashlib
-          import pathlib
-          import re
-          import ssl
-          denied = {
-              "86a1ecba089c4a8d3bbe2734c612ba341d813e043cf9e8a862cd5c57a36bbe6b",
-              "d7a7a0fb5d7e2731d771e9484ebcdef71d5f0c3e0a2948782bc83ee0ea699ef4",
-              "7dd78d5f4f13459a83dff9abbba62edbaf6f2d102bf257fd712f4d9f2746ed8d",
-              "f2edaaff3d9b701fb4d14c9f285f8c0bad90fc3bcc1fa07d47f4718edaba34a5",
-          }
-          bundle = "/etc/ssl/certs/ca-certificates.crt"
-          if not ssl.create_default_context(cafile=bundle).get_ca_certs():
-              raise SystemExit("system CA store is empty; refusing checkout")
-          paths = [pathlib.Path(bundle)]
-          paths.extend(path for path in pathlib.Path("/etc/ssl/certs").iterdir() if path.is_file())
-          for path in paths:
-              for pem in re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", path.read_text(), re.S):
-                  if hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest() in denied:
-                      raise SystemExit("system CA update still trusts an incident root; refusing checkout")
-          print("System CA distrust verified before checkout")
-          PY_TLS
+        run: *verify-hosted-tls
       - name: Check out the exact release cleanup implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

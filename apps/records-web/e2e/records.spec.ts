@@ -306,6 +306,7 @@ const adminFunctionKeys = [
   "records_admin_config",
   "records_mobile_debate_api",
   "records_illustration_worker",
+  "records_roster_announcement",
 ] as const;
 
 const nextTaskReleaseTag = "release-b7c975496109a6cf1b343fa1481a8577e999ec41-33177843936-1";
@@ -1056,7 +1057,6 @@ test("composite voting exposes both scores accessibly", async ({ page }, testInf
   );
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.locator("#votes-title").scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath("composite-voting.png"), fullPage: true });
 });
 
 test("authenticated member can browse the completed archive", async ({ page }) => {
@@ -1144,9 +1144,9 @@ test("authenticated member can browse the completed archive", async ({ page }) =
   expect(accessibility.violations).toEqual([]);
 });
 
-test("individual OGP follows detail navigation and returns to common preview", async ({
+test("individual OGP follows detail navigation and returns to common preview @desktop", async ({
   page,
-}, testInfo) => {
+}) => {
   const ogImageUrl = `https://shittim.pitekusu.dev/og/records/${RECORD_ID}/${"a".repeat(32)}.png`;
   await mockAuthenticatedApi(page, { ...detail, ogImageUrl });
   await page.goto("/");
@@ -1156,7 +1156,6 @@ test("individual OGP follows detail navigation and returns to common preview", a
   await page.reload();
   await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toBeVisible();
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", ogImageUrl);
-  await page.screenshot({ path: testInfo.outputPath("ogp-detail.png"), fullPage: true });
   await page.getByRole("link", { name: "← 記録一覧へ", exact: true }).click();
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
     "content",
@@ -1251,7 +1250,7 @@ test("affection reactions remain readable with large text and dark theme", async
   expect(accessibility.violations).toEqual([]);
 });
 
-test("record card opens from its native keyboard link", async ({ page }) => {
+test("record card opens from its native keyboard link @desktop", async ({ page }) => {
   await mockAuthenticatedApi(page);
   await page.goto("/");
 
@@ -1266,10 +1265,9 @@ test("record card opens from its native keyboard link", async ({ page }) => {
   await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toBeVisible();
 });
 
-test("internal navigation keeps focus and distinguishes the archive from a record", async ({
+test("internal navigation keeps focus and distinguishes the archive from a record @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   await mockAuthenticatedApi(page);
   await page.goto("/");
 
@@ -1294,7 +1292,7 @@ test("internal navigation keeps focus and distinguishes the archive from a recor
   await expect(archive).toHaveAttribute("aria-current", "page");
 });
 
-test("archive controls remain usable across responsive breakpoints", async ({ page }) => {
+test("archive controls remain usable across responsive breakpoints @desktop", async ({ page }) => {
   await mockAuthenticatedApi(page);
   await page.goto("/");
 
@@ -1322,8 +1320,7 @@ test("archive controls remain usable across responsive breakpoints", async ({ pa
   }
 });
 
-test("dark theme covers login, archive, detail, and rankings", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+test("dark theme covers login, archive, detail, and rankings @desktop", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.route("**/api/v1/session?*", (route) =>
     route.fulfill({
@@ -1384,10 +1381,9 @@ test("dark theme covers login, archive, detail, and rankings", async ({ page }, 
   });
 });
 
-test("manual theme survives reload and logoff while the mobile switch stays usable", async ({
+test("manual theme survives reload and logoff while the mobile switch stays usable @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await mockAuthenticatedApi(page);
   await page.goto("/");
@@ -1453,7 +1449,9 @@ test("logoff shows the goodbye transition before returning to login", async ({ p
   await expect(transition).toHaveCount(0);
 });
 
-test("affection crowns count resets only for the selected participant", async ({ page }) => {
+test("affection crowns count resets only for the selected participant @desktop", async ({
+  page,
+}) => {
   await mockAuthenticatedApi(page);
   let selectedSlot = "participant-a";
   await page.route("**/api/v1/insights/affection-rankings?*", (route) =>
@@ -1610,7 +1608,9 @@ test("authenticated member can review responsive rankings", async ({ page }, tes
   }
 });
 
-test("ranking tables fit without internal scrolling under the production CSP", async ({ page }) => {
+test("ranking tables fit without internal scrolling under the production CSP @desktop", async ({
+  page,
+}) => {
   await mockAuthenticatedApi(page);
   await page.route("**/insights", async (route) => {
     const response = await route.fetch();
@@ -1674,14 +1674,14 @@ test("ranking tables fit without internal scrolling under the production CSP", a
   }
 });
 
-test("shows applied and upcoming ChatGPT credits in the selected period's costs", async ({
+test("shows applied and upcoming ChatGPT credits in the selected period's costs @desktop", async ({
   page,
 }) => {
   await mockAuthenticatedApi(page);
   await page.route("**/api/v1/insights/costs?*", (route) => {
     const params = new URL(route.request().url()).searchParams;
     const period = params.get("period");
-    expect(params.get("contract")).toBe("subscription-credits-v1");
+    expect(params.get("contract")).toBe("openai-breakdown-v1");
     if (period === "month") {
       return route.fulfill({
         json: {
@@ -1691,6 +1691,13 @@ test("shows applied and upcoming ChatGPT credits in the selected period's costs"
           total: "88.456789",
           breakdown: { ...costs.breakdown, openai: "65.000000" },
           openaiSubscriptionCredit: "35.000001",
+          openaiBreakdown: [
+            { model: "gpt-6.2-sol", tokenType: "input", amount: "45.250000" },
+            { model: "gpt-6.2-sol", tokenType: "output", amount: "10.750000" },
+            { model: "gpt-6.2-sol", tokenType: "input_cached", amount: "2.000000" },
+            { model: "gpt-image-2.6-sunburst", tokenType: "output", amount: "40.000001" },
+            { model: "other", tokenType: "legacy", amount: "2.000000" },
+          ],
           openaiNextSubscriptionCredit: { date: "2026-09-01", amountUsd: "29.00" },
         },
       });
@@ -1712,15 +1719,39 @@ test("shows applied and upcoming ChatGPT credits in the selected period's costs"
   await expect(openaiRow.getByText("¥65")).toBeVisible();
   await expect(openaiRow.getByText("（ChatGPT特典で約¥36を充当）")).toBeVisible();
   await expect(dashboard.getByText("¥89", { exact: true })).toBeVisible();
+  const details = openaiRow.locator("details");
+  const summaryOffset = () =>
+    dashboard
+      .getByText("¥89", { exact: true })
+      .evaluate(
+        (total) =>
+          total.getBoundingClientRect().top - total.closest("section")!.getBoundingClientRect().top,
+      );
+  const collapsedOffset = await summaryOffset();
+  await expect(details.getByText("gpt-6.2-sol")).toBeHidden();
+  await details.getByText("モデル別の内訳").click();
+  await expect(details.getByText("ChatGPT特典適用前")).toBeVisible();
+  await expect(details.getByText("¥101")).toBeVisible();
+  const model = details.locator("dl").filter({ hasText: "gpt-6.2-sol" });
+  await expect(model.getByText("¥58")).toBeVisible();
+  await expect(model.getByText("キャッシュ読込")).toBeVisible();
+  await expect(details.getByText("内訳取得前")).toBeVisible();
+  await expect(details.getByText("gpt-image-2.6-sunburst")).toBeVisible();
+  expect(await summaryOffset()).toBeCloseTo(collapsedOffset, 0);
+  expect(await details.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await details.locator("summary").press("Enter");
+  await expect(model).toBeHidden();
   await expect(
     dashboard.getByText(/次回のChatGPT特典付与予定は2026年9月1日（\$29\.00）/),
   ).toBeVisible();
+  await dashboard.getByText("直近7日", { exact: true }).click();
+  await expect(openaiRow.getByText("¥100")).toBeVisible();
+  await expect(details).toHaveCount(0);
 });
 
-test("expands all affection ranks together, keeps cached pages and leaves lower requests visible", async ({
+test("expands all affection ranks together, keeps cached pages and leaves lower requests visible @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   await mockAuthenticatedApi(page);
   const cursors: (string | null)[] = [];
   await page.route("**/api/v1/insights/affection-rankings?*", (route) => {
@@ -1809,13 +1840,6 @@ test("expands all affection ranks together, keeps cached pages and leaves lower 
   await affection.getByRole("button", { name: "4位以下を表示" }).click();
   await expect(affection.getByRole("listitem")).toHaveCount(15);
   expect(cursors).toEqual([null, affectionRankings.nextCursor, "beyond-top-three"]);
-  await page.mouse.move(0, 0);
-  await page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: "instant" }));
-  await page.screenshot({
-    path: testInfo.outputPath("rankings-top-three.png"),
-    fullPage: true,
-    animations: "disabled",
-  });
   await page.reload();
   await expect(affection.getByRole("button", { name: "4位以下を表示" })).toHaveAttribute(
     "aria-expanded",
@@ -1827,7 +1851,7 @@ test("expands all affection ranks together, keeps cached pages and leaves lower 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
-test("switches affection grouping explicitly and pages ten requesters without prefetching", async ({
+test("switches affection grouping explicitly and pages ten requesters without prefetching @desktop", async ({
   page,
 }) => {
   await mockAuthenticatedApi(page);
@@ -1912,9 +1936,9 @@ test("switches affection grouping explicitly and pages ten requesters without pr
   expect(requesterRequests).toHaveLength(2);
 });
 
-test("requester affection cards remain readable with long names, narrow widths and large text", async ({
+test("requester affection cards remain readable with long names, narrow widths and large text @desktop", async ({
   page,
-}, testInfo) => {
+}) => {
   await mockAuthenticatedApi(page);
   const longName = "長い依頼者名でも三人の親愛度を確認できる架空の先生".repeat(3);
   const requesterPage = requesterAffectionPage([longName, "別の架空の先生"]);
@@ -1938,11 +1962,6 @@ test("requester affection cards remain readable with long names, narrow widths a
   await expect(requester.getByRole("listitem")).toHaveCount(3);
   await expect(requester.getByRole("figure")).toHaveCount(3);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.screenshot({
-    path: testInfo.outputPath("requester-affection.png"),
-    fullPage: true,
-    animations: "disabled",
-  });
 
   await page.setViewportSize({ width: 320, height: 900 });
   await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
@@ -1959,17 +1978,11 @@ test("requester affection cards remain readable with long names, narrow widths a
   await expect(affection.getByRole("button", { name: "前の10人", exact: true })).toBeDisabled();
   await expect(affection.getByRole("button", { name: "次の10人", exact: true })).toBeDisabled();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.screenshot({
-    path: testInfo.outputPath("requester-affection-320-large-text.png"),
-    fullPage: true,
-    animations: "disabled",
-  });
 });
 
-test("English login product name keeps the approved two-line break at narrow widths", async ({
+test("English login product name keeps the approved two-line break at narrow widths @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   await page.route("**/api/v1/session?*", (route) =>
     route.fulfill({
       json: {
@@ -2086,10 +2099,9 @@ test("loads the next archive page automatically near the end of the loaded cards
   await expect(page.getByRole("button", { name: "さらに読み込む" })).toHaveCount(0);
 });
 
-test("record detail stays inside the mobile viewport with long Japanese content", async ({
+test("record detail stays inside the mobile viewport with long Japanese content @mobile", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "mobile-chromium");
+}) => {
   const longText =
     "最初に必要な道具と時間を整理してから小さく試し、途中で休憩を入れながら、参加する全員が無理なく楽しめる進め方を選びます。最後に感想を共有して次回の工夫へつなげます。";
   const longDetail = {
@@ -2178,7 +2190,9 @@ test("record detail keeps ASCII art aligned and scrolls wide blocks within the p
   );
 });
 
-test("a record whose question is an ASCII art block still has a page heading", async ({ page }) => {
+test("a record whose question is an ASCII art block still has a page heading @desktop", async ({
+  page,
+}) => {
   const art = "  /\\_/\\\n ( o.o )";
   await mockAuthenticatedApi(page, { ...detail, question: ["```", art, "```"].join("\n") });
   await page.goto(`/records/${RECORD_ID}`);
@@ -2186,10 +2200,9 @@ test("a record whose question is an ASCII art block still has a page heading", a
   expect(await page.locator("pre code").textContent()).toBe(`${art}\n`);
 });
 
-test("vote graph keeps distinct routes, interactions, and responsive layouts", async ({
+test("vote graph keeps distinct routes, interactions, and responsive layouts @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await mockAuthenticatedApi(page);
   await page.goto(`/records/${RECORD_ID}`);
@@ -2247,10 +2260,9 @@ test("vote graph keeps distinct routes, interactions, and responsive layouts", a
   });
 });
 
-test("touch activation keeps a vote selection until the same target is tapped again", async ({
+test("touch activation keeps a vote selection until the same target is tapped again @mobile", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "mobile-chromium");
+}) => {
   await mockAuthenticatedApi(page);
   await page.goto(`/records/${RECORD_ID}`);
 
@@ -2318,10 +2330,9 @@ test("reduced motion skips the long login and logoff transitions", async ({ page
   });
 });
 
-test("publishes complete Open Graph metadata and a 1200 by 630 preview image", async ({
+test("publishes complete Open Graph metadata and a 1200 by 630 preview image @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   await page.route("**/api/v1/session?*", (route) =>
     route.fulfill({
       json: {
@@ -2388,7 +2399,7 @@ test("publishes complete Open Graph metadata and a 1200 by 630 preview image", a
   expect(image).toEqual({ height: 630, width: 1200 });
 });
 
-test("anonymous login page boots under the production CSP without dynamic evaluation", async ({
+test("anonymous login page boots under the production CSP without dynamic evaluation @desktop", async ({
   page,
 }) => {
   const pageErrors: string[] = [];
@@ -2422,8 +2433,7 @@ test("anonymous login page boots under the production CSP without dynamic evalua
   expect(pageErrors).toEqual([]);
 });
 
-test("anonymous login does not request authenticated route assets", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+test("anonymous login does not request authenticated route assets @desktop", async ({ page }) => {
   const requestedAssets = observeAssetRequests(page);
   await page.route("**/api/v1/session?*", (route) =>
     route.fulfill({
@@ -2755,10 +2765,9 @@ test("navigation keeps its surface, selected style and link positions across pag
   }
 });
 
-test("sidebar keeps long names readable and logout reachable at large text sizes", async ({
+test("sidebar keeps long names readable and logout reachable at large text sizes @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   const displayName = "放課後の図書室で本を読む先生ArchiveReadingClub";
   await mockAuthenticatedApi(page, detail, false, displayName);
   await page.goto("/");
@@ -2789,10 +2798,9 @@ test("sidebar keeps long names readable and logout reachable at large text sizes
   }
 });
 
-test("Gallery, Memorial and system actions stay usable in narrow mobile navigation", async ({
+test("Gallery, Memorial and system actions stay usable in narrow mobile navigation @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.addInitScript(() => localStorage.setItem("shittim-records-theme-v1", "dark"));
   await mockAuthenticatedApi(page);
@@ -2835,10 +2843,7 @@ test("Gallery, Memorial and system actions stay usable in narrow mobile navigati
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
-test("locked Memorial stays private, responsive, and visually clear", async ({
-  page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+test("locked Memorial stays private, responsive, and visually clear @desktop", async ({ page }) => {
   await mockAuthenticatedApi(page);
 
   await page.goto("/memorial");
@@ -2879,10 +2884,9 @@ async function expectMemorialEntry(page: Page) {
   await expect(transition).toHaveCount(0, { timeout: 5_000 });
 }
 
-test("unlocked Memorial plays the three-second entry before opening creation", async ({
+test("unlocked Memorial plays the three-second entry before opening creation @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   await mockAuthenticatedApi(page);
   await page.route("**/api/v1/memorial", (route) => route.fulfill({ json: memorialUnlocked }));
 
@@ -2931,10 +2935,9 @@ test("Memorial keeps the envelope sealed through a slow lookup and only plays th
   await expect(page.getByRole("heading", { name: "メモリアルロビー", exact: true })).toBeFocused();
 });
 
-test("Memorial opens the seal even with reduced motion and fits enlarged names", async ({
+test("Memorial opens the seal even with reduced motion and fits enlarged names @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
@@ -2972,10 +2975,9 @@ test("Memorial opens the seal even with reduced motion and fits enlarged names",
   }
 });
 
-test("Memorial retains its decorated unlock panel across themes and viewports", async ({
+test("Memorial retains its decorated unlock panel across themes and viewports @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   test.setTimeout(90_000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mockAuthenticatedApi(page);
@@ -3003,11 +3005,6 @@ test("Memorial retains its decorated unlock panel across themes and viewports", 
         await expect(panel).toHaveScreenshot(`memorial-unlock-${theme}-${width}.png`, {
           animations: "disabled",
           maxDiffPixels: 20,
-        });
-        await page.screenshot({
-          path: testInfo.outputPath(`memorial-lobby-${theme}-${width}.png`),
-          fullPage: true,
-          animations: "disabled",
         });
       }
     }
@@ -3162,10 +3159,9 @@ test("Memorial previews an image under production CSP and queues generation once
   expect(operations).toEqual(["prepare", "upload", "generate"]);
 });
 
-test("failed Memorial keeps reset disabled while allowing generation recovery", async ({
+test("failed Memorial keeps reset disabled while allowing generation recovery @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mockAuthenticatedApi(page);
   await page.route("**/api/v1/memorial", (route) =>
@@ -3314,10 +3310,9 @@ test("Memorial image failure reloads only the signed image and keeps the story",
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("ready Memorial opens on the artwork and reflows long stories across history tabs", async ({
+test("ready Memorial opens on the artwork and reflows long stories across history tabs @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await mockAuthenticatedApi(page);
   const memories = participants.map(({ slot }, index) => ({
@@ -3532,8 +3527,7 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
   await expect(page.getByRole("img", { name: "アロナとのメモリアルロビー" })).toBeVisible();
 });
 
-test("prompt management is read-only for a non-admin member", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+test("prompt management is read-only for a non-admin member @desktop", async ({ page }) => {
   await mockAuthenticatedApi(page);
 
   await page.goto("/admin/prompts");
@@ -3559,8 +3553,7 @@ async function expandServiceDetails(page: Page, services: readonly string[]) {
   }
 }
 
-test("service status page presents localized visual status", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+test("service status page presents localized visual status @desktop", async ({ page }) => {
   // Allow the long page and its service sections to finish rendering on shared CI runners.
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1440, height: 960 });
@@ -3682,6 +3675,9 @@ test("service status page presents localized visual status", async ({ page }, te
   await expect(translationCache).toContainText("最終翻訳日時2026年8月29日 11:07");
   await expect(page.getByRole("region", { name: "Lambda関数状態" })).toBeVisible();
   await expect(
+    page.locator("#admin-detail-lambda").getByRole("rowheader", { name: /^生徒名簿の更新通知/ }),
+  ).toContainText("稼働中 · 更新 正常");
+  await expect(
     page
       .locator("#admin-detail-lambda")
       .getByRole("rowheader", { name: /^Android議論受付・進捗API/ }),
@@ -3756,12 +3752,6 @@ test("service status page presents localized visual status", async ({ page }, te
     maxDiffPixels: 20,
     timeout: 15_000,
   });
-  for (const service of ["s3", "dynamodb", "lambda", "apigateway", "sqs", "eventbridge"]) {
-    await page.locator(`#admin-detail-${service}`).screenshot({
-      path: testInfo.outputPath(`${service}-desktop.png`),
-      animations: "disabled",
-    });
-  }
 });
 
 test("service status deep links and selected periods survive regrouping on refresh", async ({
@@ -3860,7 +3850,7 @@ test("service status deep links and selected periods survive regrouping on refre
   expect(requests).toEqual(["GET /api/v1/admin/status", "POST /api/v1/admin/status/refresh"]);
 });
 
-test("service status shows student gacha readiness and unfinished jobs to members", async ({
+test("service status shows student gacha readiness and unfinished jobs to members @desktop", async ({
   page,
 }) => {
   const studentGachaMetrics: Readonly<
@@ -3916,8 +3906,7 @@ test("service status shows student gacha readiness and unfinished jobs to member
   );
 });
 
-test("service status page contains wide status tables on mobile", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== "mobile-chromium");
+test("service status page contains wide status tables on mobile @mobile", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await page.addInitScript(() => localStorage.setItem("shittim-records-theme-v1", "dark"));
   await mockAuthenticatedApi(page, detail, true);
@@ -3938,11 +3927,6 @@ test("service status page contains wide status tables on mobile", async ({ page 
   expect(await lastWarning.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
     await navigation.evaluate((el) => el.getBoundingClientRect().top),
   );
-  await page.screenshot({
-    path: testInfo.outputPath("admin-mobile-dark.png"),
-    fullPage: true,
-    animations: "disabled",
-  });
   await expandServiceDetails(
     page,
     adminStatus.sections.map(({ service }) => service),
@@ -3974,18 +3958,6 @@ test("service status page contains wide status tables on mobile", async ({ page 
   expect(
     await queues.evaluate((element) => element.scrollWidth - element.clientWidth),
   ).toBeLessThanOrEqual(1);
-  // Isolate the details from mobile navigation in component screenshots.
-  const hideMobileNavigation = 'nav[aria-label="モバイルナビゲーション"] { visibility: hidden; }';
-  await page.locator("#admin-detail-sqs").screenshot({
-    path: testInfo.outputPath("sqs-mobile-dark.png"),
-    animations: "disabled",
-    style: hideMobileNavigation,
-  });
-  await page.locator("#admin-detail-lambda").screenshot({
-    path: testInfo.outputPath("lambda-mobile-dark.png"),
-    animations: "disabled",
-    style: hideMobileNavigation,
-  });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = "light";
     document.documentElement.style.colorScheme = "light";
@@ -4005,22 +3977,11 @@ test("service status page contains wide status tables on mobile", async ({ page 
     )
     .toBe(false);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.locator("#admin-detail-sqs").screenshot({
-    path: testInfo.outputPath("sqs-mobile-light.png"),
-    animations: "disabled",
-    style: hideMobileNavigation,
-  });
-  await page.locator("#admin-detail-s3").screenshot({
-    path: testInfo.outputPath("s3-mobile-light.png"),
-    animations: "disabled",
-    style: hideMobileNavigation,
-  });
 });
 
-test("prompt management keeps the selected draft visible from wide screens to enlarged text", async ({
+test("prompt management keeps the selected draft visible from wide screens to enlarged text @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1920, height: 1080 });
   await mockAuthenticatedApi(page, detail, true);
@@ -4209,10 +4170,7 @@ for (const directRoute of [
   { path: "/admin", chunkName: "AdminPage", heading: "サービス状態確認" },
   { path: "/admin/prompts", chunkName: "AdminPromptsPage", heading: "プロンプト管理" },
 ] as const) {
-  test(`direct ${directRoute.path} navigation loads its route chunk`, async ({
-    page,
-  }, testInfo) => {
-    test.skip(testInfo.project.name !== "desktop-chromium");
+  test(`direct ${directRoute.path} navigation loads its route chunk @desktop`, async ({ page }) => {
     const requestedAssets = observeAssetRequests(page);
     await mockAuthenticatedApi(page);
     await page.route(
@@ -4451,10 +4409,9 @@ test("follow-up links open related records and restore their originating archive
   await expect(followUpsAction).toBeFocused();
 });
 
-test("refreshed workspaces fit PC and narrow viewports with the whole shell accessible", async ({
+test("refreshed workspaces fit PC and narrow viewports with the whole shell accessible @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   test.setTimeout(120_000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mockAuthenticatedApi(page, detailWithAffection, true);
@@ -4559,10 +4516,9 @@ test("logout preserves the current page on failure and suppresses duplicate retr
 });
 
 for (const conflict of [false, true]) {
-  test(`prompt ${conflict ? "conflict" : "saved write"} retains editing when synchronization fails`, async ({
+  test(`prompt ${conflict ? "conflict" : "saved write"} retains editing when synchronization fails @desktop`, async ({
     page,
-  }, testInfo) => {
-    test.skip(testInfo.project.name !== "desktop-chromium");
+  }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await mockAuthenticatedApi(page, detail, true);
     let reads = 0;
@@ -4633,10 +4589,9 @@ for (const conflict of [false, true]) {
   });
 }
 
-test("accessibility preferences keep account surfaces opaque and keyboard actions still", async ({
+test("accessibility preferences keep account surfaces opaque and keyboard actions still @desktop", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setEmulatedMedia", {
@@ -4681,7 +4636,7 @@ test("accessibility preferences keep account surfaces opaque and keyboard action
 
 test("record attachments are visible in cards and the question and recover expired image URLs", async ({
   page,
-}, testInfo) => {
+}) => {
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWooAAAAASUVORK5CYII=",
     "base64",
@@ -4737,7 +4692,6 @@ test("record attachments are visible in cards and the question and recover expir
     const themeColor = await page.locator("body").evaluate((body) => getComputedStyle(body).color);
     await expect(page.getByRole("main")).toHaveCSS("color", themeColor);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-    await page.screenshot({ path: testInfo.outputPath(`attachments-${theme}.png`) });
   }
   await trigger.focus();
   await page.keyboard.press("Enter");
@@ -4776,7 +4730,7 @@ test("record attachments are visible in cards and the question and recover expir
   expect(accessibility.violations).toEqual([]);
 });
 
-test("archive search reaches a full-question match after empty server segments without loading all cards", async ({
+test("archive search reaches a full-question match after empty server segments without loading all cards @desktop", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -4829,7 +4783,7 @@ test("archive search reaches a full-question match after empty server segments w
   ).not.toContain("質問全文の後半の検索語");
 });
 
-test("archive requester options cover unloaded records and preserve selection through sort and empty matches", async ({
+test("archive requester options cover unloaded records and preserve selection through sort and empty matches @desktop", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });

@@ -9,7 +9,7 @@ import {
 } from "@tanstack/react-query";
 
 import { getAffectionRankings, mergeAffectionRankingPages } from "../api/affectionRankings";
-import { getCosts } from "../api/costs";
+import { getCosts, jpyMicros } from "../api/costs";
 import { RecordsApiError } from "../api/http";
 import { getRankings } from "../api/rankings";
 import {
@@ -20,6 +20,7 @@ import type {
   AffectionRankingsResponse,
   CostPeriod,
   CostsResponse,
+  OpenAICostLine,
   ParticipantAffectionRanking,
   RequesterAffectionRanking,
 } from "../api/types";
@@ -565,6 +566,7 @@ function CostDashboard({
   const apiError = costs.error instanceof RecordsApiError ? costs.error : undefined;
   const values = costs.data?.breakdown;
   const openaiCredit = costs.data?.openaiSubscriptionCredit;
+  const openaiLines = costs.data?.openaiBreakdown;
   const nextOpenaiCredit = costs.data?.openaiNextSubscriptionCredit;
   const total = Number(costs.data?.total);
   const breakdown = COST_CATEGORIES.map((category) => {
@@ -675,6 +677,9 @@ function CostDashboard({
                 {key === "openai" && openaiCredit && /[1-9]/u.test(openaiCredit) && (
                   <small>（ChatGPT特典で約{formatJpy(openaiCredit)}を充当）</small>
                 )}
+                {key === "openai" && openaiLines && openaiLines.length > 0 && (
+                  <OpenAICostDetails key={period} lines={openaiLines} />
+                )}
               </li>
             ))}
           </ul>
@@ -696,11 +701,49 @@ function CostDashboard({
   );
 }
 
-function formatJpy(value: string): string {
-  const match = /^(\d+)(?:\.(\d+))?$/.exec(value);
-  if (match === null) return `¥${value}`;
-  const [, integer = "0", fraction = ""] = match;
-  const rounded = BigInt(integer) + (/[^0]/u.test(fraction) ? 1n : 0n);
+const TOKEN_LABELS = {
+  input: "入力",
+  output: "出力",
+  input_cached: "キャッシュ読込",
+  input_cache_write_30m: "キャッシュ書込（30分）",
+  input_cache_write_12h: "キャッシュ書込（12時間）",
+  total: "一括",
+  other: "その他",
+  legacy: "内訳取得前",
+} satisfies Record<OpenAICostLine["tokenType"], string>;
+
+function OpenAICostDetails({ lines }: { readonly lines: readonly OpenAICostLine[] }) {
+  const groups = Map.groupBy(lines, (line) => line.model);
+  const sum = (rows: readonly OpenAICostLine[]) =>
+    rows.reduce((total, line) => total + jpyMicros(line.amount), 0n);
+  return (
+    <details className={rankingStyles.modelCosts}>
+      <summary>モデル別の内訳</summary>
+      <div>
+        <span>ChatGPT特典適用前</span>
+        <span>{formatJpy(sum(lines))}</span>
+      </div>
+      {Array.from(groups, ([model, rows]) => (
+        <dl key={model}>
+          <div>
+            <dt>{model === "other" ? "その他" : model}</dt>
+            <dd>{formatJpy(sum(rows))}</dd>
+          </div>
+          {rows.map((row) => (
+            <div key={row.tokenType}>
+              <dt>{TOKEN_LABELS[row.tokenType]}</dt>
+              <dd>{formatJpy(row.amount)}</dd>
+            </div>
+          ))}
+        </dl>
+      ))}
+    </details>
+  );
+}
+
+function formatJpy(value: string | bigint): string {
+  const micros = typeof value === "bigint" ? value : jpyMicros(value);
+  const rounded = (micros + 999_999n) / 1_000_000n;
   return `¥${rounded.toLocaleString("ja-JP")}`;
 }
 

@@ -11,6 +11,7 @@ from typing import Any, get_args
 from pydantic import TypeAdapter
 
 from shittim_records.contracts import (
+    COST_CONTRACTS,
     DEBATE_CONTRACT_HEADER,
     DEBATE_FOLLOW_UP_IMAGES_CONTRACT,
     GALLERY_CARD_ID_PATTERN,
@@ -990,7 +991,7 @@ def build_openapi() -> dict[str, Any]:
                         _parameter(
                             "contract",
                             "query",
-                            {"type": "string", "enum": ["subscription-credits-v1"]},
+                            {"type": "string", "enum": list(COST_CONTRACTS)},
                         ),
                     ],
                     "responses": {

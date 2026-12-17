@@ -33,6 +33,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import io.ktor.utils.io.readBuffer
 import kotlinx.io.readByteArray
@@ -633,7 +634,7 @@ internal class RecordsReadClient(private val engine: HttpClientEngine = OkHttp.c
 
   suspend fun insightsCosts(accessToken: String, period: InsightsPeriod): InsightsCosts =
     insightRead("/api/v1/insights/costs?period=${period.wireValue}", accessToken,
-      contract = "subscription-credits-v1") {
+      contract = "openai-breakdown-v1") {
       it.validate(); check(it.period == period)
     }
 
@@ -720,17 +721,20 @@ internal class RecordsReadClient(private val engine: HttpClientEngine = OkHttp.c
 
   suspend fun momotalkWeeks(accessToken: String, cursor: String? = null): MomotalkWeeksPage =
     momotalkRead("/api/v1/momotalk/weeks?limit=20", accessToken, cursor,
-      validCursor = ::validMomotalkWeekId) {
-      it.validate(); check(cursor == null || it.nextCursor != cursor)
-      check(cursor == null || it.weeks.all { week -> week.weekId < cursor })
+      validCursor = ::validMomotalkWeekId) { page: MomotalkWeeksPage ->
+      page.validate()
+      check(cursor == null || (page.nextCursor != cursor && page.weeks.all { it.weekId < cursor }))
+      page
     }
 
   suspend fun momotalkRooms(accessToken: String, weekId: String, cursor: String? = null): MomotalkRoomsPage {
     if (!validMomotalkWeekId(weekId)) throw MomotalkException(MomotalkFailure.INVALID_RESPONSE)
     return momotalkRead("/api/v1/momotalk/weeks/$weekId/rooms?limit=20", accessToken, cursor,
-      validCursor = ::validMomotalkRoomId) {
-      it.validate(); check(it.week.weekId == weekId && (cursor == null || it.nextCursor != cursor))
-      check(cursor == null || it.rooms.all { room -> room.roomId > cursor })
+      validCursor = ::validMomotalkRoomId) { page: MomotalkRoomsPage ->
+      page.validate()
+      check(page.week.weekId == weekId)
+      check(cursor == null || (page.nextCursor != cursor && page.rooms.all { it.roomId > cursor }))
+      page
     }
   }
 
@@ -738,16 +742,20 @@ internal class RecordsReadClient(private val engine: HttpClientEngine = OkHttp.c
     if (!validMomotalkWeekId(weekId) || !validMomotalkRoomId(roomId))
       throw MomotalkException(MomotalkFailure.INVALID_RESPONSE)
     return momotalkRead("/api/v1/momotalk/weeks/$weekId/rooms/$roomId", accessToken,
-      contract = "momotalk-selfie-v3") {
-      it.validate(requireUrls = true); check(it.week.weekId == weekId && it.room.roomId == roomId)
+      contract = "momotalk-room-v4") { body: JsonObject ->
+      // Only old local snapshots may omit the field. A v4 response must explicitly say null.
+      check("affectionLeader" in body)
+      wireJson.decodeFromJsonElement<MomotalkRoomDetail>(body).also {
+        it.validate(requireUrls = true); check(it.week.weekId == weekId && it.room.roomId == roomId)
+      }
     }
   }
 
-  private suspend inline fun <reified T> momotalkRead(path: String, token: String, cursor: String? = null,
-    contract: String? = null, validCursor: (String) -> Boolean = { false }, validate: (T) -> Unit): T {
+  private suspend inline fun <reified T, R> momotalkRead(path: String, token: String, cursor: String? = null,
+    contract: String? = null, validCursor: (String) -> Boolean = { false }, decode: (T) -> R): R {
     if (!mobileOpaqueValue.matches(token)) throw MomotalkException(MomotalkFailure.AUTH_REQUIRED)
     if (cursor != null && !validCursor(cursor)) throw MomotalkException(MomotalkFailure.INVALID_RESPONSE)
-    try { return read<T>(path, token, cursor, contract).also(validate) }
+    try { return decode(read<T>(path, token, cursor, contract)) }
     catch (error: CancellationException) { throw error }
     catch (error: RecordReadException) {
       throw MomotalkException(when (error.failure) {

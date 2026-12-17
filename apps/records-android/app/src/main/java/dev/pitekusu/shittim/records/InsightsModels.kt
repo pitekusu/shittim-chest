@@ -1,5 +1,6 @@
 package dev.pitekusu.shittim.records
 
+import androidx.annotation.StringRes
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -110,6 +111,27 @@ internal data class InsightsCostBreakdown(
   @Serializable(with = InsightsJpySerializer::class) val openai: BigDecimal,
   @Serializable(with = InsightsJpySerializer::class) val otherAws: BigDecimal,
 )
+
+@Serializable
+internal enum class InsightsTokenType(@StringRes val label: Int) {
+  @SerialName("input") Input(R.string.insights_cost_input),
+  @SerialName("output") Output(R.string.insights_cost_output),
+  @SerialName("input_cached") Cached(R.string.insights_cost_cached),
+  @SerialName("input_cache_write_30m") CacheWrite30m(R.string.insights_cost_cache_write_30m),
+  @SerialName("input_cache_write_12h") CacheWrite12h(R.string.insights_cost_cache_write_12h),
+  @SerialName("total") Total(R.string.insights_cost_combined),
+  @SerialName("other") Other(R.string.insights_cost_unclassified),
+  @SerialName("legacy") Legacy(R.string.insights_cost_legacy),
+}
+
+@Serializable
+internal data class InsightsOpenAiCost(
+  val model: String, val tokenType: InsightsTokenType,
+  @Serializable(with = InsightsJpySerializer::class) val amount: BigDecimal,
+)
+
+private val costModel = Regex("[a-z0-9][a-z0-9._-]{0,79}")
+
 @Serializable
 internal data class InsightsCostConversion(
   val source: String, val method: String, val baseCurrency: String, val updatedAt: String?,
@@ -130,7 +152,10 @@ internal data class InsightsCosts(
   val updatedAt: String?, val status: String,
   @Serializable(with = InsightsJpySerializer::class) val openaiSubscriptionCredit: BigDecimal? = null,
   val openaiNextSubscriptionCredit: InsightsNextSubscriptionCredit? = null,
+  val openaiBreakdown: List<InsightsOpenAiCost>? = null,
 ) {
+  val openaiGross: BigDecimal get() = breakdown.openai + (openaiSubscriptionCredit ?: BigDecimal.ZERO)
+
   fun validate() {
     check(schemaVersion == 1 && timeZone == "Asia/Tokyo" && currency == "JPY")
     check(LocalDate.parse(startDate) <= LocalDate.parse(endDate))
@@ -142,6 +167,15 @@ internal data class InsightsCosts(
       check(it.signum() >= 0 && it.scale() == 6)
     }
     openaiNextSubscriptionCredit?.validate()
+    openaiBreakdown?.let { entries ->
+      val seen = mutableSetOf<Pair<String, InsightsTokenType>>()
+      entries.forEach { entry ->
+        check(costModel.matches(entry.model) && seen.add(entry.model to entry.tokenType))
+        check(entry.tokenType != InsightsTokenType.Legacy || entry.model == "other")
+        check(entry.amount.signum() >= 0 && entry.amount.scale() == 6)
+      }
+      check(entries.sumOf { it.amount }.compareTo(openaiGross) == 0)
+    }
   }
 }
 
@@ -175,11 +209,12 @@ internal object InsightsAvatarSerializer : KSerializer<RecordAvatar> {
 private data class InsightsAvatarRef(val kind: String, val url: String? = null, val alt: String, val fallbackVariant: String)
 internal object InsightsJpySerializer : KSerializer<BigDecimal> {
   override val descriptor = PrimitiveSerialDescriptor("InsightsJpy", PrimitiveKind.STRING)
+  private val amount = Regex("[0-9]+\\.[0-9]{6}")
   override fun serialize(encoder: Encoder, value: BigDecimal) {
     check(value.signum() >= 0 && value.scale() == 6); encoder.encodeString(value.toPlainString())
   }
   override fun deserialize(decoder: Decoder): BigDecimal {
-    val raw = decoder.decodeString(); check(Regex("[0-9]+\\.[0-9]{6}").matches(raw))
+    val raw = decoder.decodeString(); check(amount.matches(raw))
     return BigDecimal(raw)
   }
 }

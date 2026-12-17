@@ -101,7 +101,7 @@ def render_winner_art(
             complexity="high",
             output_format="webp",
             n=1,
-            extra_body={"moderation": "low"},
+            moderation="low",
             timeout=240,
         )
         stage = "response_validation"

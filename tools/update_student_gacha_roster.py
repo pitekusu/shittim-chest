@@ -6,96 +6,35 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import unicodedata
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from http.client import HTTPException
 from pathlib import Path
-from typing import Literal, TypedDict, override
+from typing import Literal, override
+
+# The roster workflow runs with system Python before installing the application.
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from src.shittim_chest.student_roster import (
+    MAX_ROSTER_BYTES,
+    NPC_EXCLUSIONS,
+    SCHOOL_NAMES,
+    StudentRow,
+)
+from src.shittim_chest.student_roster import check_roster_text as _check_text
+from src.shittim_chest.student_roster import unique_roster_object as _unique_object
+from src.shittim_chest.student_roster import validate_roster as _validate_roster
 
 ROSTER_PATH = (
     Path(__file__).resolve().parents[1]
     / "data/student-gacha/blue_archive_characters_with_npcs.json"
 )
 WIKI_URL = "https://bluearchive.wikiru.jp/"
-NAME_PUNCTUATION = " （）()・＊.＆&'’‐-"  # noqa: RUF001 - preserve Wiki spelling.
 MAX_HTML_BYTES = 4 * 1024 * 1024
-MAX_ROSTER_BYTES = 256 * 1024
-MAX_ROSTER_ROWS = 2_000
-RARITIES = frozenset(range(5))
-NPC_EXCLUSIONS = frozenset({("アロナ", "シッテムの箱"), ("プラナ", "シッテムの箱")})
 PLAYABLE_RARITY = {"★1": 1, "★2": 2, "★3": 3}
-SCHOOL_NAMES = {
-    "SRT": "SRT特殊学園",
-    "その他": "その他生徒",
-    "アビドス": "アビドス高等学校",
-    "アリウス": "アリウス分校",
-    "オデュッセイア": "オデュッセイア海洋高等学校",
-    "ゲヘナ": "ゲヘナ学園",
-    "トリニティ": "トリニティ総合学園",
-    "ハイランダー": "ハイランダー鉄道学園",
-    "ミレニアム": "ミレニアムサイエンススクール",
-    "レッドウィンター": "レッドウィンター連邦学園",
-    "ワイルドハント": "ワイルドハント芸術学院",
-    "ヴァルキューレ": "ヴァルキューレ警察学校",
-    "山海経": "山海経高級中学校",
-    "百鬼夜行": "百鬼夜行連合学院",
-}
-
-
-class StudentRow(TypedDict):
-    name: str
-    school: str
-    rarity: int
-
-
-def _check_text(text: str, maximum: int) -> None:
-    if (
-        not 1 <= len(text) <= maximum
-        or text != text.strip()
-        or not unicodedata.is_normalized("NFC", text)
-        or not any(unicodedata.category(char).startswith("L") for char in text)
-        or any(
-            not (unicodedata.category(char)[0] in "LMN" or char in NAME_PUNCTUATION)
-            for char in text
-        )
-    ):
-        raise ValueError("名簿に使用できない名前または所属があります")
-
-
-def _validate_roster(value: object) -> list[StudentRow]:
-    if not isinstance(value, list) or not 1 <= len(value) <= MAX_ROSTER_ROWS:
-        raise ValueError("名簿の件数が範囲外です")
-    rows: list[StudentRow] = []
-    names: set[str] = set()
-    for row in value:
-        if not isinstance(row, dict) or row.keys() != {"name", "school", "rarity"}:
-            raise ValueError("名簿の行は name、school、rarity の3項目が必要です")
-        name, school, rarity = row["name"], row["school"], row["rarity"]
-        if not isinstance(name, str) or not isinstance(school, str):
-            raise ValueError("名簿の名前と所属は文字列が必要です")
-        _check_text(name, maximum=60)
-        _check_text(school, maximum=40)
-        if type(rarity) is not int or rarity not in RARITIES:
-            raise ValueError("名簿のレアリティは0〜4の整数が必要です")
-        if name in names:
-            raise ValueError("名簿に重複した名前があります")
-        if rarity == 0 and (name, school) in NPC_EXCLUSIONS:
-            raise ValueError("シッテムの箱のアロナとプラナはレアリティ0の対象外です")
-        names.add(name)
-        rows.append({"name": name, "school": school, "rarity": rarity})
-    if {row["rarity"] for row in rows} != RARITIES:
-        raise ValueError("名簿はすべてのレアリティに候補が必要です")
-    return rows
-
-
-def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    result = dict(pairs)
-    if len(result) != len(pairs):
-        raise ValueError("名簿の行に重複したキーがあります")
-    return result
 
 
 def _read_limited(path: Path, maximum: int) -> bytes:
@@ -312,6 +251,22 @@ def _costume_school(name: str, affiliations: dict[str, set[str]]) -> str:
     return next(iter(schools))
 
 
+def confirmed_renames() -> dict[str, str]:
+    """Only mappings reviewed on main after checking the live exclusion list are trusted."""
+    path = ROSTER_PATH.with_name("confirmed-renames.json")
+    pairs = json.loads(_read_limited(path, MAX_ROSTER_BYTES), object_pairs_hook=_unique_object)
+    if not isinstance(pairs, dict):
+        raise ValueError("改名対応表の形式が不正です")
+    for name, target in pairs.items():
+        if not isinstance(target, str):
+            raise ValueError("改名先が不正です")
+        _check_text(name, 60)
+        _check_text(target, 60)
+    if set(pairs) & set(pairs.values()) or len(set(pairs.values())) != len(pairs):
+        raise ValueError("改名は重複のない一対一の対応が必要です")
+    return pairs
+
+
 def update_roster(previous: list[StudentRow], players_html: str, npc_html: str) -> list[StudentRow]:
     players = _parse_players(players_html)
     npcs, costumes = _parse_npcs(npc_html)
@@ -331,16 +286,27 @@ def update_roster(previous: list[StudentRow], players_html: str, npc_html: str) 
     current = {name: row for name, row in (npcs | players | custom).items() if "水着" not in name}
     eligible_previous = [row for row in previous if "水着" not in row["name"]]
     previous_names = {row["name"] for row in eligible_previous}
-    missing_names = sorted(previous_names - current.keys())
+    approved = confirmed_renames()
+    replaced = {
+        name: target
+        for name, target in approved.items()
+        if name in previous_names - current.keys() and target in current.keys() - previous_names
+    }
+    missing_names = sorted(previous_names - current.keys() - replaced.keys())
     if missing_names:
         raise ValueError(
             f"Wikiの一覧から既存の{len(missing_names)}件を確認できません: "
             + "、".join(missing_names[:5])
         )
-    if any(row["rarity"] > 0 and current[row["name"]]["rarity"] == 0 for row in eligible_previous):
+    updated = [current[replaced.get(row["name"], row["name"])] for row in eligible_previous]
+    if any(
+        row["rarity"] > 0 and next_row["rarity"] == 0
+        for row, next_row in zip(eligible_previous, updated, strict=True)
+    ):
         raise ValueError("Wikiで既存のプレイアブルキャラクターがNPCとしてのみ見つかりました")
-    updated = [current[row["name"]] for row in eligible_previous]
-    updated.extend(current[name] for name in sorted(current.keys() - previous_names))
+    updated.extend(
+        current[name] for name in sorted(current.keys() - previous_names - set(replaced.values()))
+    )
     return _validate_roster(updated)
 
 

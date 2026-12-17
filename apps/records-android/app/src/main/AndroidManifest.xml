@@ -39,8 +39,10 @@
                     android:path="/auth/mobile/callback" />
             </intent-filter>
         </activity>
+        <!-- Recompose on window size changes without closing the active image or saving private content. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="screenSize|smallestScreenSize|orientation|screenLayout"
             android:enableOnBackInvokedCallback="true"
             android:exported="true"
             android:launchMode="singleTask"

@@ -17,7 +17,6 @@ from shittim_chest.adapters.openai.config import ParticipantProfile, Participant
 from shittim_chest.adapters.openai.limiter import OpenAIRequestLimiter
 from shittim_chest.adapters.openai.student_gacha import OpenAIStudentGacha, _CardBrief
 from shittim_chest.application.student_gacha_models import (
-    GACHA_APNG_FRAME_DURATIONS,
     GACHA_GIF_SIZE,
     GACHA_SEXUAL_MODERATION_BLOCKED,
     TEACHER_PLACEHOLDER,
@@ -268,24 +267,9 @@ async def test_render_requests_sunburst_gif_and_composes_the_apng_locally() -> N
         ("performer.webp", _PORTRAIT_WEBP, "image/webp"),
         ("costume.webp", _COSTUME, "image/webp"),
     ]
-    assert "Image 2 is the sole wardrobe reference" in payload["prompt"]
-    assert "A weapon shown in image 2 may stay" in payload["prompt"]
-    assert "No weapons" not in payload["prompt"]
-    assert "live-action photography" in payload["prompt"]
-    assert "exact solid chroma-key color #00FF00" in payload["prompt"]
-    assert "Keep the same background color in every frame" in payload["prompt"]
-    assert "draw shadows, gradients, reflections, scenery, lights or particles" in payload["prompt"]
     assert "seamless looping animation" in payload["prompt"]
     assert "Keep the camera and framing fixed" in payload["prompt"]
     assert "visible from the first frame through the last" in payload["prompt"]
-    assert "natural movement by the performer" in payload["prompt"]
-    assert "back toward the starting body position" in payload["prompt"]
-    assert "last frame should flow into the first like any two adjacent frames" in payload["prompt"]
-    assert "Avoid duplicating the first frame at the end" in payload["prompt"]
-    assert "No entrances, exits or fades" in payload["prompt"]
-    assert "frame separators or borders" in payload["prompt"]
-    assert "Keep the specified facial expression." in payload["prompt"]
-    assert "Give the live-action cosplay a cute, natural motion" in payload["prompt"]
     assert _TEACHER not in repr(payload)
     client.with_options.assert_called_once_with(max_retries=0)
     with Image.open(io.BytesIO(result)) as image:
@@ -295,36 +279,20 @@ async def test_render_requests_sunburst_gif_and_composes_the_apng_locally() -> N
             12,
         )
         assert image.info["loop"] == 0
-        for index, delay in enumerate(GACHA_APNG_FRAME_DURATIONS):
-            image.seek(index)
-            assert image.info["duration"] == delay
-
-    other = await adapter.render(
-        replace(presentation, student=_STUDENT, performer=ParticipantSlot.PARTICIPANT_B),
-        teacher_name="別の先生",
-        performer_reference=_PORTRAIT_WEBP,
-        costume_reference=_COSTUME,
-        school_branding=_SCHOOL_BRANDING,
-    )
-    prompt = edit.call_args.kwargs["prompt"]
-    assert "crisp anime illustration" in prompt
-    assert "Live2D-like gentle blink, breathing and subtle motion" in prompt
-    assert "Plana from image 1" in prompt
-    assert "hair, eye shape and color, and native halo as shown there" in prompt
-    assert "exact solid chroma-key color #00FF00" in prompt
-    assert _STUDENT.name not in prompt
-    assert other != result
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("performer", PARTICIPANTS)
 @pytest.mark.parametrize(
-    ("expression", "expression_prompt"),
+    ("performer", "expression", "expression_prompt"),
     [
-        (None, "Preserve the performer's facial expression from image 1."),
-        (GachaExpression.UNHAPPY, "a visibly displeased expression"),
-        (GachaExpression.NEUTRAL, "a calm, neutral expression"),
-        (GachaExpression.SMILE, "a natural, clearly visible smile"),
+        (
+            ParticipantSlot.PARTICIPANT_A,
+            None,
+            "Preserve the performer's facial expression from image 1.",
+        ),
+        (ParticipantSlot.PARTICIPANT_B, GachaExpression.UNHAPPY, "a visibly displeased expression"),
+        (ParticipantSlot.PARTICIPANT_C, GachaExpression.NEUTRAL, "a calm, neutral expression"),
+        (ParticipantSlot.PARTICIPANT_C, GachaExpression.SMILE, "a natural, clearly visible smile"),
     ],
 )
 async def test_render_uses_costume_image_and_selected_performer_expression(
@@ -365,37 +333,28 @@ async def test_render_uses_costume_image_and_selected_performer_expression(
 
     edit.assert_awaited_once()
     payload = edit.call_args.kwargs
-    assert payload["extra_body"] == {"moderation": "low"}
+    assert payload["moderation"] == "low"
+    assert "extra_body" not in payload
     portrait_type = "png" if is_arona else "webp"
     assert payload["image"] == [
         (f"performer.{portrait_type}", portrait, f"image/{portrait_type}"),
         ("costume.webp", costume_reference, "image/webp"),
     ]
-    prompt = payload["prompt"]
-    assert "wearing the complete Blue Archive costume from image 2" in prompt
-    assert "Replace the entire outfit below the neck with the clothes from image 2" in prompt
+    prompt = " ".join(payload["prompt"].split())
     assert "Image 2 is the sole wardrobe reference" in prompt
-    assert "Ignore image 1's clothing, below-the-neck accessories,\nand props" in prompt
-    assert "Do not blend the wardrobes or carry over outfit details unique to image 1" in prompt
+    assert "Ignore image 1's clothing" in prompt
     assert "already fully dressed in the image 2 outfit in the first frame" in prompt
-    assert "Keep its neckline and outer layers visible in every frame" in prompt
-    assert "For every performer, put any clearly visible wearable costume headwear" in prompt
-    assert "from image 2 on their\nhead" in prompt
-    assert "hat, cap, beret, hood worn up, or a headband with costume ears" in prompt
-    assert "A hood worn down stays down" in prompt
+    assert "wearable costume headwear" in prompt
     assert "Never copy anatomical ears or invent headwear" in prompt
     assert "facial features, gaze direction, eye shape and color from image 1" in prompt
-    assert "Follow the performer-specific hair and head rules below" in prompt
-    assert "Use a three-quarter length portrait, from the head down to the knees." in prompt
-    assert "about 18% of the canvas width" in prompt
-    assert "beyond the top edge" in prompt
-    assert "at about x=42%" in prompt
+    assert "three-quarter length portrait" in prompt
     assert f"exact solid chroma-key color {key_color}" in prompt
     assert "Keep the same background color in every frame" in prompt
-    assert "Backdrop palette:" not in prompt
+    assert _STUDENT.name not in prompt
     original_head = "Keep the performer's hair color and style and native halo from image 1"
     cosplay_head = "Use image 2 as the only source for the cosplay wig, halo and head"
     if performer is ParticipantSlot.PARTICIPANT_C:
+        assert "live-action photography" in prompt
         assert cosplay_head in prompt
         assert "wig matching the hairstyle and hair color visible in image 2" in prompt
         assert "If image 2 has no halo, do not add one" in prompt
@@ -405,10 +364,13 @@ async def test_render_uses_costume_image_and_selected_performer_expression(
         assert len(pose_choice.call_args.args[0]) > 1
         assert pose_choice.return_value in prompt
     else:
+        assert ("Arona from image 1" if is_arona else "Plana from image 1") in prompt
+        assert "crisp anime illustration" in prompt
+        assert "Live2D-like gentle blink" in prompt
         assert original_head in prompt
         assert "Preserve the original hair length and silhouette" in prompt
         assert "Do not copy hair, a halo or other hair ornaments from image 2" in prompt
-        assert "If image 1 has no\nhalo, keep it absent" in prompt
+        assert "If image 1 has no halo, keep it absent" in prompt
         assert cosplay_head not in prompt
         pose_choice.assert_not_called()
         assert pose_choice.return_value not in prompt

@@ -79,6 +79,7 @@ ADMIN_STATUS_FUNCTION_NAMES: Mapping[str, str] = MappingProxyType(
         "records_momotalk_collector": "shittim-chest-production-records-momotalk-collector",
         "records_momotalk_worker": "shittim-chest-production-records-momotalk-worker",
         "records_momotalk_announcement": "shittim-chest-production-records-momotalk-announcement",
+        "records_roster_announcement": "shittim-chest-production-records-roster-announcement",
         "records_mobile_push_worker": "shittim-chest-production-records-mobile-push-worker",
         "records_mobile_debate_api": "shittim-chest-production-records-mobile-debate-api",
         "records_debate_attachment_cleanup": (

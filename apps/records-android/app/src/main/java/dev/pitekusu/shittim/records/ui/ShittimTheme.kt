@@ -70,7 +70,7 @@ private val LightColors =
     onTertiaryFixedVariant = Color(0xFF53427C),
   )
 
-private val DarkColors =
+internal val ShittimDarkColors =
   darkColorScheme(
     primary = Color(0xFF80E5F0),
     onPrimary = Color(0xFF092D45),
@@ -185,7 +185,7 @@ fun ShittimTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composabl
     }
   }
   MaterialExpressiveTheme(
-    colorScheme = if (darkTheme) DarkColors else LightColors,
+    colorScheme = if (darkTheme) ShittimDarkColors else LightColors,
     typography = ShittimTypography,
     shapes = ShittimShapes,
     motionScheme = MotionScheme.expressive(),

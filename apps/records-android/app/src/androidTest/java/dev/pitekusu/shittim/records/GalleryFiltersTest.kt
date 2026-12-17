@@ -19,22 +19,19 @@ class GalleryFiltersTest {
   @Test fun normalizesNameSearchAndCombinesFiltersWithoutRevealingLockedEntries() {
     val filters = GalleryFilters(query = "　（冬）　ＡＢＣ ", rarity = 1, school = "ア学園", acquiredOnly = true)
     assertEquals(listOf(initial), filters.entries(collection))
-    assertEquals(listOf(first), filters.cards(collection))
+    assertEquals(listOf(first), filters.entries(collection).single().cards)
     assertEquals(emptyList<StudentCollectionEntry>(), filters.copy(school = "イ学園").entries(collection))
     assertEquals(listOf(hidden), GalleryFilters(rarity = 0).entries(collection))
     assertEquals(emptyList<StudentCollectionEntry>(), GalleryFilters(query = "隠し", rarity = 0).entries(collection))
   }
 
-  @Test fun stableRarityAndAcquisitionOrdersMatchTheCollectionAndRetainLegacyCards() {
+  @Test fun stableRarityAndAcquisitionOrdersOnlyIncludeCurrentRosterEntries() {
     assertEquals(listOf(latest, initial, unacquired, hidden), GalleryFilters().entries(collection))
     assertEquals(listOf(unacquired, latest, initial, hidden), GalleryFilters(sort = GallerySort.Rare).entries(collection))
     assertEquals(listOf(initial, latest, hidden, unacquired), GalleryFilters(sort = GallerySort.Oldest).entries(collection))
     assertEquals(listOf(latest, initial, hidden, unacquired), GalleryFilters(sort = GallerySort.Newest).entries(collection))
-    assertEquals(listOf(recent, legacy, first), GalleryFilters(sort = GallerySort.Newest).cards(collection))
-    assertEquals(listOf(first, legacy, recent), GalleryFilters(sort = GallerySort.Oldest).cards(collection))
-    assertEquals(listOf(recent, first, legacy), GalleryFilters().cards(collection))
-    assertEquals(listOf("ア学園", "イ学園"), gallerySchoolOptions(collection, cardsView = false))
-    assertEquals(listOf("ア学園", "イ学園", "ウ学園"), gallerySchoolOptions(collection, cardsView = true))
+    assertEquals(listOf("ア学園", "イ学園"), gallerySchoolOptions(collection))
+    assertTrue(GalleryFilters(query = legacy.studentName).entries(collection).isEmpty())
   }
 
   @Test fun performerFiltersCoversCopiesAndAcquisitionOrder() {
@@ -52,9 +49,9 @@ class GalleryFiltersTest {
     val entries = filters.entries(mixed)
     assertEquals(listOf(recent.studentId, first.studentId), entries.map { it.studentId })
     assertEquals(listOf(firstPlana, newerPlana), entries.last().cards)
-    assertEquals(listOf(firstPlana, newerPlana), filters.copy(school = first.schoolName).cards(mixed))
-    assertEquals(listOf(legacyAbe), filters.copy(performer = GalleryPerformer.Abe).cards(mixed))
+    assertEquals(listOf(firstPlana, newerPlana), filters.copy(school = first.schoolName).entries(mixed).single().cards)
     assertTrue(filters.copy(performer = GalleryPerformer.Abe).entries(mixed).isEmpty())
+    assertEquals(listOf(newerPlana, firstPlana, recentPlana, first, legacyAbe), mixed.cards)
   }
 
   @Test fun clearingConditionsPreservesTheSelectedSort() {

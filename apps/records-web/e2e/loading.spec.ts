@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 test("session loading animates until ready and respects reduced motion", async ({
   page,
   isMobile,
-}, testInfo) => {
+}) => {
   if (isMobile) await page.setViewportSize({ width: 320, height: 740 });
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
   const { promise: sessionReady, resolve: releaseSession } = Promise.withResolvers<void>();
@@ -48,13 +48,6 @@ test("session loading animates until ready and respects reduced motion", async (
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       ).toBe(true);
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-      await page.evaluate(() => document.fonts.ready);
-      const screenshot = testInfo.outputPath(`loading-${colorScheme}.png`);
-      await page.screenshot({ path: screenshot });
-      await testInfo.attach(`loading-${colorScheme}`, {
-        path: screenshot,
-        contentType: "image/png",
-      });
     }
 
     await page.emulateMedia({ reducedMotion: "reduce" });

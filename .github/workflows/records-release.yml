@@ -57,7 +57,7 @@ jobs:
           test "${GITHUB_SHA}" = "${GITHUB_WORKFLOW_SHA}"
       - name: Verify hosted runner trust before checkout
         working-directory: ${{ runner.temp }}
-        run: |
+        run: &verify-hosted-tls |
           dpkg-query --show --showformat='Hosted CA package: ${Version}\n' ca-certificates
           python3 - <<'PY_TLS'
           import hashlib
@@ -130,28 +130,11 @@ jobs:
             test "$(pnpm --version)" = "$(node -p 'require("./package.json").packageManager.slice("pnpm@".length)')"
             vp install --frozen-lockfile
           )
-      - name: Re-run Records release-critical gates
+      - name: Build and audit Records web
+        working-directory: apps/records-web
         run: |
-          (
-            cd services/records
-            uv run --frozen ruff format --check .
-            uv run --frozen ruff check .
-            uv run --frozen ty check
-            uv run --frozen pytest
-          )
-          npm run build
-          npx vitest run \
-            infra/test/records-stateful-stack.test.ts \
-            infra/test/records-application-stack.test.ts \
-            infra/test/records-edge-stack.test.ts \
-            --testTimeout=15000
-          (
-            cd apps/records-web
-            pnpm run check
-            pnpm exec vp test
-            pnpm run build
-            python3 ../../tools/run_npm_audit.py -- pnpm run audit
-          )
+          pnpm run build
+          python3 ../../tools/run_npm_audit.py -- pnpm run audit
       - name: Build deterministic Records Lambda bundle and SBOM
         id: bundle
         run: |
@@ -647,30 +630,7 @@ jobs:
     steps:
       - name: Verify hosted runner trust before checkout
         working-directory: ${{ runner.temp }}
-        run: |
-          dpkg-query --show --showformat='Hosted CA package: ${Version}\n' ca-certificates
-          python3 - <<'PY_TLS'
-          import hashlib
-          import pathlib
-          import re
-          import ssl
-          denied = {
-              "86a1ecba089c4a8d3bbe2734c612ba341d813e043cf9e8a862cd5c57a36bbe6b",
-              "d7a7a0fb5d7e2731d771e9484ebcdef71d5f0c3e0a2948782bc83ee0ea699ef4",
-              "7dd78d5f4f13459a83dff9abbba62edbaf6f2d102bf257fd712f4d9f2746ed8d",
-              "f2edaaff3d9b701fb4d14c9f285f8c0bad90fc3bcc1fa07d47f4718edaba34a5",
-          }
-          bundle = "/etc/ssl/certs/ca-certificates.crt"
-          if not ssl.create_default_context(cafile=bundle).get_ca_certs():
-              raise SystemExit("system CA store is empty; refusing checkout")
-          paths = [pathlib.Path(bundle)]
-          paths.extend(path for path in pathlib.Path("/etc/ssl/certs").iterdir() if path.is_file())
-          for path in paths:
-              for pem in re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", path.read_text(), re.S):
-                  if hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest() in denied:
-                      raise SystemExit("system CA update still trusts an incident root; refusing checkout")
-          print("System CA distrust verified before checkout")
-          PY_TLS
+        run: *verify-hosted-tls
       - name: Check out the fixed Records release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

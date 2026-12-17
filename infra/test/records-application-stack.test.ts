@@ -23,6 +23,7 @@ const recordsFunctionNames = [
   "momotalk-collector",
   "momotalk-worker",
   "momotalk-announcement",
+  "roster-announcement",
   "mobile-push-worker",
   "mobile-debate-api",
   "debate-attachment-cleanup",
@@ -514,6 +515,45 @@ describe("RecordsApplicationStack", () => {
     expect(invocations).toHaveLength(1);
     expect(JSON.stringify(invocations[0].Resource)).toContain("MomotalkAnnouncementFunction");
     expect(JSON.stringify(invocations[0].Resource)).not.toContain("*");
+  });
+
+  test("lets only the roster publisher request a verified Discord announcement", () => {
+    const { template } = fixture;
+    template.hasResourceProperties("AWS::Lambda::Function", {
+      FunctionName: "shittim-chest-production-records-roster-announcement",
+      Handler: "shittim_records.roster_announcements.handler",
+      Timeout: 180, ReservedConcurrentExecutions: 1,
+    });
+    const grants = Object.values(template.findResources("AWS::Lambda::Permission"))
+      .filter(grant => JSON.stringify(grant.Properties.FunctionName).includes("RosterAnnouncementFunction"));
+    expect(grants).toHaveLength(1);
+    expect(grants[0]?.Properties).toMatchObject({
+      Action: "lambda:InvokeFunction",
+      Principal: { "Fn::Join": ["", [
+        "arn:", { Ref: "AWS::Partition" },
+        ":iam::000000000000:role/ShittimChest-Prod-GitHub-StudentGachaRosterRelease",
+      ]] },
+    });
+    const policies = Object.values(template.findResources("AWS::IAM::Policy"))
+      .filter(policy => JSON.stringify(policy.Properties.Roles).includes("RosterAnnouncementFunctionRole"));
+    const statements = policies.flatMap(policy => policy.Properties.PolicyDocument.Statement) as PolicyStatement[];
+    const storage = statements.filter(s => actionsOf(s).some(a => a.startsWith("s3:")));
+    expect(storage).toHaveLength(1);
+    expect(storage[0]?.Action).toEqual(["s3:GetObject", "s3:GetObjectVersion"]);
+    expect(JSON.stringify(storage[0]?.Resource)).toContain("/student-gacha/roster/blue_archive_characters_with_npcs.json");
+    expect(JSON.stringify(storage[0]?.Resource)).not.toContain("*");
+    const database = statements.filter(s => actionsOf(s).some(a => a.startsWith("dynamodb:")));
+    expect(database).toHaveLength(1);
+    expect(database[0]?.Condition).toEqual({
+      "ForAllValues:StringEquals": { "dynamodb:LeadingKeys": ["GACHA#ROSTER#ANNOUNCEMENTS"] },
+      Null: { "dynamodb:LeadingKeys": "false" },
+    });
+    const parameters = statements.filter(s => actionsOf(s).some(a => a.startsWith("ssm:")));
+    expect(parameters).toHaveLength(1);
+    expect(parameters[0]?.Action).toBe("ssm:GetParameter");
+    expect(parameters[0]?.Resource).toHaveLength(2);
+    expect(JSON.stringify(parameters)).toContain("production/discord/moderator/token");
+    expect(JSON.stringify(parameters)).toContain("production/runtime/");
   });
 
   test("synthesizes when the deployment account is unresolved", () => {

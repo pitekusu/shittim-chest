@@ -42,18 +42,6 @@ internal data class GalleryFilters(
     }
   }
 
-  fun cards(collection: StudentCollection): List<GalleryCard> {
-    val terms = searchTerms()
-    val matching = collection.cards.filter {
-      (performer == null || it.performer == performer) && matches(it.studentName, it.schoolName, it.rarity, terms)
-    }
-    return when (sort) {
-      GallerySort.Newest -> matching
-      GallerySort.Oldest -> matching.asReversed()
-      GallerySort.Common, GallerySort.Rare -> matching.sortedBy { rarityOrder(it.rarity) }
-    }
-  }
-
   private fun searchTerms(): List<String> =
     normalizeGalleryName(query).split(galleryWhitespace).filter(String::isNotEmpty)
 
@@ -67,11 +55,8 @@ internal data class GalleryFilters(
   }
 }
 
-internal fun gallerySchoolOptions(collection: StudentCollection, cardsView: Boolean): List<String> {
-  val names = if (cardsView) collection.cards.map { it.schoolName }
-    else collection.entries.mapNotNull { it.schoolName }
-  return names.distinct().sortedWith(Collator.getInstance(Locale.JAPAN))
-}
+internal fun gallerySchoolOptions(collection: StudentCollection): List<String> =
+  collection.entries.mapNotNull { it.schoolName }.distinct().sortedWith(Collator.getInstance(Locale.JAPAN))
 
 private val galleryWhitespace = Regex("[\\s\\p{Z}\\uFEFF]+")
 private fun normalizeGalleryName(value: String): String =

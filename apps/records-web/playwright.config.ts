@@ -13,8 +13,8 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "desktop-chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile-chromium", use: { ...devices["Pixel 7"] } },
+    { name: "desktop-chromium", grepInvert: /@mobile\b/, use: { ...devices["Desktop Chrome"] } },
+    { name: "mobile-chromium", grepInvert: /@desktop\b/, use: { ...devices["Pixel 7"] } },
   ],
   webServer: {
     command: "pnpm exec vp preview --host 127.0.0.1 --port 4173",

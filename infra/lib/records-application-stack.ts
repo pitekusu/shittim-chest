@@ -32,6 +32,7 @@ const ADMIN_STATUS_FUNCTION_NAME = "shittim-chest-production-records-admin-statu
 const MOMOTALK_COLLECTOR_FUNCTION_NAME = "shittim-chest-production-records-momotalk-collector";
 const MOMOTALK_WORKER_FUNCTION_NAME = "shittim-chest-production-records-momotalk-worker";
 const MOMOTALK_ANNOUNCEMENT_FUNCTION_NAME = "shittim-chest-production-records-momotalk-announcement";
+const ROSTER_ANNOUNCEMENT_FUNCTION_NAME = "shittim-chest-production-records-roster-announcement";
 const AUTH_FUNCTION_NAME = "shittim-chest-production-records-auth";
 const COST_FUNCTION_NAME = "shittim-chest-production-records-cost";
 const INSPECTOR_TRANSLATION_FUNCTION_NAME =
@@ -1557,6 +1558,48 @@ export class RecordsApplicationStack extends Stack {
         }),
       ],
     });
+    const announcementParameters = [
+      MODERATOR_TOKEN_PARAMETER_NAME,
+      `/shittim-chest/production/runtime/${legacyRuntimeConfigVersion.valueAsString}`,
+    ].map((name) => this.formatArn({
+      service: "ssm", resource: "parameter", resourceName: name.slice(1),
+    }));
+    const rosterAnnouncement = this.httpFunctionWithRole({
+      id: "RosterAnnouncementFunction", functionName: ROSTER_ANNOUNCEMENT_FUNCTION_NAME,
+      handler: "shittim_records.roster_announcements.handler", code,
+      timeout: Duration.minutes(3), reservedConcurrentExecutions: 1,
+      environment: {
+        STATISTICS_TABLE_NAME: statisticsTable.tableName,
+        MEDIA_BUCKET_NAME: mediaBucket.bucketName,
+        SHITTIM_RUNTIME_CONFIG_PARAMETER: `/shittim-chest/production/runtime/${legacyRuntimeConfigVersion.valueAsString}`,
+      },
+      policyStatements: [
+        new iam.PolicyStatement({
+          actions: ["s3:GetObject", "s3:GetObjectVersion"],
+          resources: [`${mediaBucket.bucketArn}/${GALLERY_ROSTER_KEY}`],
+        }),
+        new iam.PolicyStatement({
+          actions: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"],
+          resources: [statisticsTable.tableArn],
+          conditions: {
+            "ForAllValues:StringEquals": { "dynamodb:LeadingKeys": ["GACHA#ROSTER#ANNOUNCEMENTS"] },
+            Null: { "dynamodb:LeadingKeys": "false" },
+          },
+        }),
+        new iam.PolicyStatement({
+          actions: ["ssm:GetParameter"], resources: announcementParameters,
+        }),
+      ],
+    });
+    // The release role can request verification and delivery without reading the Bot token.
+    rosterAnnouncement.addPermission("RosterRelease", {
+      action: "lambda:InvokeFunction",
+      principal: new iam.ArnPrincipal(this.formatArn({
+        service: "iam", region: "", resource: "role",
+        resourceName: "ShittimChest-Prod-GitHub-StudentGachaRosterRelease",
+        arnFormat: ArnFormat.SLASH_RESOURCE_NAME,
+      })),
+    });
     const momotalkAnnouncement = this.httpFunctionWithRole({
       id: "MomotalkAnnouncementFunction", functionName: MOMOTALK_ANNOUNCEMENT_FUNCTION_NAME,
       handler: "shittim_records.momotalk_announcements.handler", code,
@@ -1589,12 +1632,7 @@ export class RecordsApplicationStack extends Stack {
           },
         }),
         new iam.PolicyStatement({
-          actions: ["ssm:GetParameter"], resources: [
-            MODERATOR_TOKEN_PARAMETER_NAME,
-            `/shittim-chest/production/runtime/${legacyRuntimeConfigVersion.valueAsString}`,
-          ].map((name) => this.formatArn({
-            service: "ssm", resource: "parameter", resourceName: name.slice(1),
-          })),
+          actions: ["ssm:GetParameter"], resources: announcementParameters,
         }),
       ],
     });
@@ -1725,6 +1763,7 @@ export class RecordsApplicationStack extends Stack {
       records_momotalk_collector: MOMOTALK_COLLECTOR_FUNCTION_NAME,
       records_momotalk_worker: MOMOTALK_WORKER_FUNCTION_NAME,
       records_momotalk_announcement: MOMOTALK_ANNOUNCEMENT_FUNCTION_NAME,
+      records_roster_announcement: ROSTER_ANNOUNCEMENT_FUNCTION_NAME,
       image_admission: "shittim-chest-production-image-admission",
       discord_status: "shittim-chest-production-discord-status-publisher",
       runtime_reconciler: "shittim-chest-production-runtime-reconciler",
@@ -1751,6 +1790,7 @@ export class RecordsApplicationStack extends Stack {
       MOMOTALK_COLLECTOR_FUNCTION_NAME,
       MOMOTALK_WORKER_FUNCTION_NAME,
       MOMOTALK_ANNOUNCEMENT_FUNCTION_NAME,
+      ROSTER_ANNOUNCEMENT_FUNCTION_NAME,
       MOBILE_PUSH_FUNCTION_NAME,
     ] as const;
     const memorialStatusFunctionArns = memorialStatusFunctionNames.map((functionName) =>
