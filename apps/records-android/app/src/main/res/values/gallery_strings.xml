@@ -33,6 +33,8 @@
   <string name="gallery_first_card">初回獲得</string>
   <string name="gallery_back_to_collection">生徒図鑑へ戻る</string>
   <string name="gallery_close_card">カードを閉じる</string>
+  <string name="gallery_fullscreen">横向きで全画面表示</string>
+  <string name="gallery_exit_fullscreen">全画面表示を終了</string>
   <string name="gallery_card_position">%1$d / %2$d枚</string>
   <string name="gallery_card_image">生徒カードの画像</string>
   <string name="gallery_original_loading">カードを読み込んでいます…</string>

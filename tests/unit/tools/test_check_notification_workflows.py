@@ -24,6 +24,7 @@ from tools.check_notification_workflows import (
     RELEASE_WORKFLOW,
     ROSTER_PUBLISH_WORKFLOW,
     ROSTER_RELEASE_WORKFLOW,
+    ROSTER_UPDATE_WORKFLOW,
     WORKFLOW_DIRECTORY,
     WORKFLOW_RUN_NOTIFICATION,
     WorkflowPolicyError,
@@ -51,6 +52,7 @@ def directory(tmp_path: Path) -> Path:
         ANDROID_RELEASE_WORKFLOW,
         ROSTER_RELEASE_WORKFLOW,
         ROSTER_PUBLISH_WORKFLOW,
+        ROSTER_UPDATE_WORKFLOW,
     ):
         (directory / name).write_bytes((WORKFLOW_DIRECTORY / name).read_bytes())
     shutil.copytree(WORKFLOW_DIRECTORY.parent / "actions", directory.parent / "actions")
@@ -72,15 +74,112 @@ def test_repository_target_workflow_is_accepted(directory: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    "before,after",
+    (
+        ("  schedule:", "  push:"),
+        ("  workflow_dispatch:", "  pull_request:"),
+        ("  calendar:", "  extra:\n    runs-on: ubuntu-26.04\n  calendar:"),
+        ("    needs: calendar", "    needs: another-job"),
+        ("github.ref == 'refs/heads/main'", "true"),
+        ("needs.update.outputs.digest != ''", "always()"),
+        ("environment: student-gacha-roster-update", "environment: other"),
+        ("permissions: {}", "permissions:\n  actions: write"),
+        ("      contents: read", "      contents: read\n      actions: write"),
+        ("      actions: read", "      actions: write"),
+        ("      id-token: write", "      id-token: write\n      pull-requests: write"),
+        ("      checks: read", "      checks: write"),
+        ("ref: ${{ github.sha }}", "ref: ${{ github.head_ref }}"),
+        ("persist-credentials: false", "persist-credentials: true"),
+        ("permission-contents: write", "permission-contents: read"),
+        ("permission-contents: write", "owner: pitekusu\n          permission-contents: write"),
+        (
+            "permission-contents: write",
+            "permission-contents: write\n          permission-pull-requests: write",
+        ),
+        (
+            "permission-contents: write",
+            "permission-contents: write\n          permission-actions: write",
+        ),
+        ("steps.compare.outputs.changed == 'true'", "always()"),
+        ("steps.compare.outputs.digest", "steps.app.outputs.token"),
+        ("steps.app.outputs.token", "github.token"),
+        ("GH_TOKEN: ${{ github.token }}", "GH_TOKEN: ${{ secrets.ROSTER_APP_PRIVATE_KEY }}"),
+        ("ROSTER_BASE: ${{ steps.compare.outputs.base }}", "ROSTER_BASE: untrusted"),
+        ("ROSTER_DIGEST: ${{ steps.compare.outputs.digest }}", "ROSTER_DIGEST: untrusted"),
+        ("tools.maintain_student_gacha_roster commit", "tools.maintain_student_gacha_roster merge"),
+        ("expected_sha: ${{ github.sha }}", "expected_sha: ${{ github.head_ref }}"),
+        ("expected_digest: ${{ needs.update.outputs.digest }}", "expected_digest: untrusted"),
+        ("student-gacha-roster-publish.yml", "release.yml"),
+        ("    with:\n      expected_sha:", "    secrets: inherit\n    with:\n      expected_sha:"),
+        ("    needs: update", "    needs: update\n    runs-on: ubuntu-26.04"),
+        ("  cancel-in-progress: false", "  cancel-in-progress: true"),
+    ),
+)
+def test_roster_update_rejects_wider_triggers_credentials_or_dispatch(
+    directory: Path, before: str, after: str
+) -> None:
+    _replace(directory / ROSTER_UPDATE_WORKFLOW, before, after, 1)
+    with pytest.raises(WorkflowPolicyError, match="Roster update"):
+        validate_notification_workflows(directory)
+
+
+def test_roster_update_must_pin_the_app_action(directory: Path) -> None:
+    path = directory / ROSTER_UPDATE_WORKFLOW
+    pin = re.search(r"actions/create-github-app-token@[a-f0-9]{40}", path.read_text())
+    assert pin is not None
+    _replace(path, pin.group(), "actions/create-github-app-token@main")
+    with pytest.raises(WorkflowPolicyError, match="not pinned"):
+        validate_notification_workflows(directory)
+
+
+def test_roster_dispatch_permission_does_not_apply_to_another_workflow(directory: Path) -> None:
+    path = directory / ROSTER_UPDATE_WORKFLOW
+    shutil.copyfile(path, directory / "another-workflow.yml")
+    with pytest.raises(WorkflowPolicyError, match=r"another-workflow\.yml contains AWS"):
+        validate_notification_workflows(directory)
+
+
+def test_roster_dispatch_permission_does_not_authorize_aws(directory: Path) -> None:
+    path = directory / ROSTER_UPDATE_WORKFLOW
+    _replace(path, "          PY\n", "          PY\n          aws sts get-caller-identity\n")
+    with pytest.raises(WorkflowPolicyError, match="AWS or deployment capability"):
+        validate_notification_workflows(directory)
+
+
+@pytest.mark.parametrize(
     "workflow,before,after",
     (
         (ROSTER_RELEASE_WORKFLOW, "workflow_dispatch:", "pull_request:"),
+        (ROSTER_RELEASE_WORKFLOW, "expected_digest: ${{ inputs.expected_digest }}", "extra: true"),
+        (ROSTER_RELEASE_WORKFLOW, "required: true", "required: false"),
+        (ROSTER_RELEASE_WORKFLOW, "actions: read", "actions: write"),
         (
             ROSTER_RELEASE_WORKFLOW,
             "./.github/workflows/student-gacha-roster-publish.yml",
             "./.github/workflows/other-publisher.yml",
         ),
         (ROSTER_PUBLISH_WORKFLOW, "checks: read", "checks: write"),
+        (ROSTER_PUBLISH_WORKFLOW, "workflow_call:", "workflow_dispatch:"),
+        (ROSTER_PUBLISH_WORKFLOW, "cancel-in-progress: false", "cancel-in-progress: true"),
+        (ROSTER_PUBLISH_WORKFLOW, "group: student-gacha-roster-release", "group: other"),
+        (ROSTER_PUBLISH_WORKFLOW, 'main:"schedule', 'main:"push'),
+        (ROSTER_PUBLISH_WORKFLOW, "*) exit 1 ;;", "*) exit 0 ;;"),
+        (ROSTER_PUBLISH_WORKFLOW, 'test "${GITHUB_WORKFLOW_SHA}"', 'test "${GITHUB_SHA}"'),
+        (ROSTER_PUBLISH_WORKFLOW, "git/ref/heads/main", "git/ref/heads/untrusted"),
+        (ROSTER_PUBLISH_WORKFLOW, "tools.maintain_student_gacha_roster prepare", "tools.other"),
+        (ROSTER_PUBLISH_WORKFLOW, "ROSTER_DIGEST: ${{ inputs.expected_digest }}", "EXTRA: 1"),
+        (ROSTER_PUBLISH_WORKFLOW, "steps.source.outputs.commit", "github.sha"),
+        (ROSTER_PUBLISH_WORKFLOW, "steps.identity.outputs.role", "vars.AWS_RELEASE_PLAN_ROLE_ARN"),
+        (ROSTER_PUBLISH_WORKFLOW, "role-duration-seconds: 900", "role-duration-seconds: 3600"),
+        (ROSTER_PUBLISH_WORKFLOW, "mask-aws-account-id: true", "mask-aws-account-id: false"),
+        (ROSTER_PUBLISH_WORKFLOW, "account=${BASH_REMATCH[1]}", "account=000000000000"),
+        (ROSTER_PUBLISH_WORKFLOW, "          PY_TLS", "          PY_TLS\n          echo extra"),
+        (
+            ROSTER_PUBLISH_WORKFLOW,
+            "role/ShittimChest-Prod-GitHub-StudentGachaRosterRelease",
+            "other",
+        ),
+        (ROSTER_PUBLISH_WORKFLOW, 'roster-candidate.json"', 'roster-candidate.json" || true'),
         (
             ROSTER_PUBLISH_WORKFLOW,
             "environment: student-gacha-roster",
@@ -3099,7 +3198,10 @@ def test_deploy_guard_requires_break_glass_policy_and_audit_artifact(
         validate_notification_workflows(directory)
 
 
-def test_notification_allowlist_must_include_deploy_guard(directory: Path) -> None:
-    _replace(directory / WORKFLOW_RUN_NOTIFICATION, "      - Production Deploy Guard\n", "")
+@pytest.mark.parametrize("name", ["Production Deploy Guard", "Student Gacha Roster Update"])
+def test_notification_allowlist_must_include_operational_workflows(
+    directory: Path, name: str
+) -> None:
+    _replace(directory / WORKFLOW_RUN_NOTIFICATION, f"      - {name}\n", "")
     with pytest.raises(WorkflowPolicyError, match="notification allowlist"):
         validate_notification_workflows(directory)

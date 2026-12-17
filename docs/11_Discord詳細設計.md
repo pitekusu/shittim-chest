@@ -319,13 +319,13 @@ Discord送信は同じ送信識別子と保存画像で再開し、応答不明�
 従来の学校ロゴとMNCのうさぎロゴを収める。MNCのロゴは獲得カードに使い、図鑑の学校ロゴ一覧からは除外する。
 RecordsとCoreの配信前に、このZIPと `student-gacha/assets/costumes/mnc/` 内の衣装PNG4点を登録し、SHA-256を照合する。
 ZIPと画像の原本は非公開バケットに保持する。
-新規環境では名簿配信で `student-gacha/roster/blue_archive_characters_with_npcs.json` を登録する。
+新規環境では定期更新の開始前に初期名簿として `student-gacha/roster/blue_archive_characters_with_npcs.json` を登録する。
 稼働中の環境に新しい専用素材を使う生徒を追加する場合は、素材と対応済みのRecords・Coreを先に反映してから新しい名簿を配信する。
 GIF化の配信前に、使用するOpenAIプロジェクトのGIFプレビュー利用権限と1024×480・12フレームの
 参照画像付き編集、完成までの処理時間を検証環境で確認する。配信は同一SHAのRecordsをCoreより先に行う。
 新規抽選はS3の現行バージョンを読み、完全オブジェクトのSHA-256と行を検証する。
 各行は `name`・`school`・整数の `rarity` を含み、0〜4の各レアリティに候補を1件以上含める。
-月次更新と配信は[GitHub・CI-CD詳細設計](15_GitHub・CI-CD詳細設計.md)を参照する。
+15日ごとの名簿照合と配信は[GitHub・CI-CD詳細設計](15_GitHub・CI-CD詳細設計.md)を参照する。
 アロナBotの公開鍵は `ARONA_PUBLIC_KEY_PARAMETER` が示すSSMパスへ登録する。[AWSの実装](https://github.com/pitekusu/shittim-chest/blob/main/infra/lib/runtime-stack.ts)
 対象チャンネルで、アロナBotが閲覧・投稿・履歴参照・ファイル添付・リンク埋め込みをできることを確認する。
 Core Releaseの `student_gacha_enabled` に `true` を指定して配信し、CloudFormation出力

@@ -1,6 +1,5 @@
-#!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Advance a monthly student roster PR and release using the host's gh login."""
+"""Treat the roster branch as a single data file. Only main supplies executable code."""
 
 from __future__ import annotations
 
@@ -11,329 +10,213 @@ import json
 import os
 import re
 import subprocess
-import sys
-import tempfile
-import time
 from pathlib import Path
 from shutil import which
 from typing import Any
 
-from tools.check_release_ci import WORKFLOW_CHECKS, latest_main_run, require_jobs
-from tools.update_student_gacha_roster import ROSTER_PATH
+from tools import update_student_gacha_roster as roster
+from tools.student_roster_report import roster_report
 
 REPO = "pitekusu/shittim-chest"
+BRANCH = "student-gacha-roster"
+ROSTER_PATH = roster.ROSTER_PATH
 ROSTER = ROSTER_PATH.relative_to(ROSTER_PATH.parents[2]).as_posix()
-BRANCH_PREFIX = "codex/student-gacha-roster/"
+UPDATE = "student-gacha-roster-update.yml"
 RELEASE = "student-gacha-roster-release.yml"
-PR_WORKFLOWS = {
-    "ci.yml": "CI",
-    "records-ci.yml": "Records CI",
-    "codeql.yml": "CodeQL",
-}
-REQUIRED_CHECKS = frozenset(
-    (PR_WORKFLOWS[workflow], job) for workflow, jobs in WORKFLOW_CHECKS.items() for job in jobs
-)
-TITLE = "生徒募集の名簿を更新する"
-WAIT_SECONDS = 60
 
 
-def gh(*args: str, request: dict[str, Any] | None = None, pending: bool = False) -> str:
-    executable = which("gh")
-    if executable is None:
+def api(endpoint: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    gh = which("gh")
+    if gh is None:
         raise RuntimeError("GitHub CLI is unavailable")
-    result = subprocess.run(  # noqa: S603 - fixed CLI; API values are arguments or JSON
-        [executable, *args],
-        input=None if request is None else json.dumps(request),
+    result = subprocess.run(  # noqa: S603 - fixed repository and validated paths
+        [
+            gh,
+            "api",
+            f"repos/{REPO}/{endpoint}",
+            "-H",
+            "X-GitHub-Api-Version: 2026-03-10",
+            *(("--method", "PUT", "--input", "-") if body is not None else ()),
+        ],
+        input=json.dumps(body) if body is not None else None,
         capture_output=True,
         text=True,
-        check=False,
-        timeout=90,
-        env={**os.environ, "GH_PROMPT_DISABLED": "1", "NO_COLOR": "1"},
+        timeout=45,
+        check=True,
     )
-    if pending and "no checks reported" in result.stderr.lower():
-        return "[]"
-    if result.returncode and not (pending and result.returncode in {1, 8} and result.stdout):
-        raise RuntimeError(f"GitHub CLI failed ({args[0]}): {result.stderr.strip()}")
-    return result.stdout
-
-
-def api(endpoint: str, *, method: str = "GET", body: dict[str, Any] | None = None) -> Any:
-    result = gh(
-        "api",
-        f"repos/{REPO}/{endpoint}",
-        "-H",
-        "X-GitHub-Api-Version: 2026-03-10",
-        "--method",
-        method,
-        *(() if body is None else ("--input", "-")),
-        request=body,
-    )
-    return json.loads(result) if result else None
+    return json.loads(result.stdout)
 
 
 def commit_sha(value: str) -> str:
-    if re.fullmatch(r"[0-9a-f]{40}", value) is None:
-        raise ValueError("invalid GitHub commit SHA")
+    if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{40}", value):
+        raise ValueError("invalid GitHub object SHA")
     return value
 
 
-def main_sha() -> str:
-    return commit_sha(api("git/ref/heads/main")["object"]["sha"])
+def head(branch: str) -> str:
+    return commit_sha(api(f"git/ref/heads/{branch}")["object"]["sha"])
+
+
+def decode(content: bytes) -> list[roster.StudentRow]:
+    if len(content) > roster.MAX_ROSTER_BYTES:
+        raise ValueError("roster too large")
+    rows = roster._validate_roster(json.loads(content, object_pairs_hook=roster._unique_object))
+    if roster._serialize(rows) != content:
+        raise ValueError("noncanonical roster")
+    return rows
 
 
 def read_roster(sha: str) -> tuple[str, bytes]:
-    entry = api(f"contents/{ROSTER}?ref={commit_sha(sha)}")
-    if entry["type"] != "file" or entry["encoding"] != "base64":
-        raise RuntimeError("GitHub returned an unexpected roster entry")
-    return commit_sha(entry["sha"]), base64.b64decode(entry["content"])
+    tree = api(f"git/trees/{commit_sha(sha)}?recursive=1")
+    # The entire branch is data. Reject symlinks, submodules and unrelated files.
+    expected = {
+        ("data", "040000", "tree"),
+        ("data/student-gacha", "040000", "tree"),
+        (ROSTER, "100644", "blob"),
+    }
+    entries = tree["tree"]
+    if (
+        tree["truncated"] is not False
+        or len(entries) != len(expected)
+        or {(e["path"], e["mode"], e["type"]) for e in entries} != expected
+    ):
+        raise ValueError("the protected branch must contain only the roster JSON")
+    entry = next(e for e in entries if e["path"] == ROSTER)
+    if not 0 < entry["size"] <= roster.MAX_ROSTER_BYTES:
+        raise ValueError("invalid roster size")
+    blob = commit_sha(entry["sha"])
+    source = api(f"git/blobs/{blob}")
+    if source["encoding"] != "base64" or source["sha"] != blob:
+        raise ValueError("unexpected GitHub blob")
+    content = base64.b64decode(source["content"])
+    decode(content)
+    return blob, content
 
 
-def candidate(state_directory: Path, base: str) -> tuple[str, bytes, bytes]:
+def check_transition(before: bytes, after: bytes) -> list[tuple[str, str]]:
+    """Repeat deletion and downgrade checks against the actual S3 baseline, even on recovery."""
+    old = {row["name"]: row for row in decode(before)}
+    new = {row["name"]: row for row in decode(after)}
+    approved = roster.confirmed_renames()
+    pairs: list[tuple[str, str]] = []
+    if any("水着" in key for key in new):
+        raise ValueError("excluded name in roster")
+    if {k: v for k, v in old.items() if v["rarity"] == 4} != {
+        k: v for k, v in new.items() if v["rarity"] == 4
+    }:
+        raise ValueError("the automated update cannot modify secret entries")
+    for name, row in old.items():
+        if "水着" in name:
+            continue
+        target = name
+        if name not in new:
+            target = approved.get(name, "")
+            if target not in new or target in old:
+                raise ValueError("unconfirmed deletion or rename")
+            pairs.append((name, target))
+        if row["rarity"] > 0 and new[target]["rarity"] == 0:
+            raise ValueError("unexpected playable student downgrade")
+    return pairs
+
+
+def summary(markdown: str) -> None:
+    with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as stream:
+        print(markdown, file=stream)
+
+
+def output(name: str, value: str) -> None:
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as stream:
+        print(f"{name}={value}", file=stream)
+
+
+def compare(candidate: Path) -> None:
+    base = head(BRANCH)
+    _, original = read_roster(base)
+    previous = decode(original)
+    updated = roster._serialize(
+        roster.update_roster(previous, roster._fetch("キャラクター一覧"), roster._fetch("NPC一覧"))
+    )
+    check_transition(original, updated)
+    summary(roster_report(original, updated))
+    if original != updated:
+        candidate.write_bytes(updated)
+        summary("更新候補です。配信ジョブで本番反映と通知結果を確認してください。")
+    # No diff in Git does not prove a previous publish or notification succeeded.
+    output("base", base)
+    output("digest", hashlib.sha256(updated).hexdigest())
+    output("changed", str(original != updated).lower())
+
+
+def verified(content: bytes, digest: str) -> None:
+    if hashlib.sha256(content).hexdigest() != digest:
+        raise ValueError("candidate changed after comparison")
+
+
+def commit(candidate: Path, base: str, digest: str) -> None:
+    updated = candidate.read_bytes()
+    verified(updated, digest)
+    if head("main") != os.environ["GITHUB_SHA"] or head(BRANCH) != commit_sha(base):
+        raise ValueError("main or the roster advanced after comparison")
     blob, original = read_roster(base)
-    with tempfile.TemporaryDirectory(dir=state_directory) as temporary:
-        path = Path(temporary) / ROSTER_PATH.name
-        path.write_bytes(original)
-        subprocess.run(  # noqa: S603 - local trusted updater and private temporary input path
-            [sys.executable, "-m", "tools.update_student_gacha_roster", "--roster", str(path)],
-            check=True,
-            timeout=150,
-        )
-        return blob, original, path.read_bytes()
-
-
-def store(path: Path, state: dict[str, Any]) -> None:
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(state) + "\n", encoding="utf-8")
-    temporary.replace(path)
-
-
-def find_pr(branch: str) -> int | None:
-    matches = api(f"pulls?state=all&base=main&head=pitekusu:{branch}")
-    if len(matches) > 1:
-        raise RuntimeError("more than one PR matches the roster branch")
-    return matches[0]["number"] if matches else None
-
-
-def prepare(path: Path, state: dict[str, Any], updated: bytes) -> int:
-    branch, base = state["branch"], commit_sha(state["base"])
-    if not re.fullmatch(r"codex/student-gacha-roster/[0-9a-f]{12}-[0-9a-f]{16}", branch):
-        raise ValueError("invalid roster branch")
-    existing = find_pr(branch)
-    if existing is not None:
-        return existing
-    refs = api(f"git/matching-refs/heads/{branch}")
-    ref = f"refs/heads/{branch}"
-    matching = [item for item in refs if item["ref"] == ref]
-    head = commit_sha(matching[0]["object"]["sha"]) if matching else None
-    if head is None:
-        api("git/refs", method="POST", body={"ref": ref, "sha": base})
-        head = base
-    if head == base:
-        api(
-            f"contents/{ROSTER}",
-            method="PUT",
-            body={
-                "message": TITLE,
-                "content": base64.b64encode(updated).decode("ascii"),
-                "branch": branch,
-                "sha": state["original_blob"],
-            },
-        )
-    elif read_roster(head)[1] != updated:
-        raise RuntimeError("unrecognized content already exists on the roster branch")
-    created = api(
-        "pulls",
-        method="POST",
-        body={
-            "title": f"[codex] {TITLE}",
-            "head": branch,
-            "base": "main",
-            "body": (
-                "キャラクター一覧とNPC一覧を月次照合し、生徒募集の名簿を更新します。\n\n"
-                "- 星1かつ入手欄に◇があるキャラクターはレアリティ3とします。\n"
-                "- レアリティ0のアロナとプラナは対象外です。\n"
-                "- 名前に水着を含むキャラクターは対象外です。\n"
-                "- 必須CIとCodeQLの成功後にsquash mergeし、名簿を配信します。\n"
-            ),
+    if original == updated:
+        raise ValueError("empty roster update")
+    check_transition(original, updated)
+    # The Contents API checks the previous blob. Never retry a write after an ambiguous result.
+    result = api(
+        f"contents/{ROSTER}",
+        {
+            "branch": BRANCH,
+            "sha": blob,
+            "message": "生徒募集の名簿を更新する",
+            "content": base64.b64encode(updated).decode("ascii"),
         },
     )
-    state["pr"] = created["number"]
-    store(path, state)
-    return created["number"]
+    sha = commit_sha(result["commit"]["sha"])
+    if head(BRANCH) != sha or read_roster(sha)[1] != updated:
+        raise ValueError("roster commit verification failed")
+    summary(f"[名簿の更新を確認しました](https://github.com/{REPO}/commit/{sha})")
 
 
-def merge_ready(number: int, state: dict[str, Any]) -> str | None:
-    pr = api(f"pulls/{number}")
-    if (
-        pr["head"]["ref"] != state["branch"]
-        or pr["head"]["repo"]["full_name"] != REPO
-        or pr["base"]["ref"] != "main"
-        or pr["base"]["repo"]["full_name"] != REPO
-        or pr["draft"]
-    ):
-        raise RuntimeError("the PR no longer matches the roster update")
-    if pr["merged"]:
-        # GitHub's 2026-03-10 REST response removed merge_commit_sha.
-        merged_pr = json.loads(
-            gh("pr", "view", str(number), "-R", REPO, "--json", "state,mergeCommit")
-        )
-        merge_commit = merged_pr["mergeCommit"]
-        if merged_pr["state"] != "MERGED" or merge_commit is None:
-            return None
-        return commit_sha(merge_commit["oid"])
-    if pr["state"] != "open":
-        raise RuntimeError(f"roster PR #{number} was closed before merge")
-    files = api(f"pulls/{number}/files?per_page=2")
-    if pr["changed_files"] != 1 or [item["filename"] for item in files] != [ROSTER]:
-        raise RuntimeError(f"roster PR #{number} must change exactly the roster")
-    head = commit_sha(pr["head"]["sha"])
-    _, data = read_roster(head)
-    if hashlib.sha256(data).hexdigest() != state["digest"]:
-        raise RuntimeError(f"roster PR #{number} content changed after validation")
-    if pr["mergeable_state"] == "dirty":
-        raise RuntimeError(f"roster PR #{number} has a merge conflict")
-    if pr["mergeable_state"] == "behind":
-        api(f"pulls/{number}/update-branch", method="PUT", body={"expected_head_sha": head})
-        return None
-    checks = json.loads(
-        gh("pr", "checks", str(number), "-R", REPO, "--json", "name,bucket,workflow", pending=True)
-    )
-    statuses = {(check["workflow"], check["name"]): check["bucket"] for check in checks}
-    passed = {check for check, status in statuses.items() if status == "pass"}
-    failed = {
-        f"{workflow}/{job}"
-        for workflow, job in REQUIRED_CHECKS
-        if statuses.get((workflow, job)) in {"fail", "cancel"}
-    }
-    if failed:
-        raise RuntimeError(f"roster PR #{number} failed checks: {', '.join(sorted(failed))}")
-    if passed >= REQUIRED_CHECKS and pr["mergeable_state"] in {"clean", "has_hooks"}:
-        gh("pr", "merge", str(number), "-R", REPO, "--squash", "--match-head-commit", head)
-    return None
-
-
-def main_ci_passed(sha: str) -> bool:
-    for workflow, checks in WORKFLOW_CHECKS.items():
-        page = api(f"actions/workflows/{workflow}/runs?branch=main&head_sha={sha}&per_page=100")
-        if not page["workflow_runs"] or any(
-            run["status"] != "completed" for run in page["workflow_runs"]
-        ):
-            return False
-        run = latest_main_run([page], sha)
-        jobs = api(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")
-        require_jobs([jobs], checks)
-    return True
-
-
-def release(path: Path, state: dict[str, Any]) -> bool:
-    sha = state.get("dispatch_sha") or main_sha()
-    if "run_id" not in state and state.get("dispatch_requested") != sha:
-        sha = main_sha()
-        if hashlib.sha256(read_roster(sha)[1]).hexdigest() != state["digest"]:
-            raise RuntimeError("main contains a different roster than the merged PR")
-        if not main_ci_passed(sha):
-            return False
-        state["dispatch_sha"] = sha
-        store(path, state)
-
-    if "run_id" not in state:
-        runs = api(
-            f"actions/workflows/{RELEASE}/runs?branch=main&head_sha={sha}"
-            "&event=workflow_dispatch&per_page=1"
-        )["workflow_runs"]
-        run_id = runs[0]["id"] if runs else None
-        if run_id is None:
-            requested = state.get("dispatch_requested")
-            if requested == sha and time.time() - state.get("requested_at", 0) < 600:
-                return False
-            # Reconcile an uncertain dispatch before making another request.
-            state["dispatch_requested"] = sha
-            state["requested_at"] = time.time()
-            store(path, state)
-            run = api(
-                f"actions/workflows/{RELEASE}/dispatches",
-                method="POST",
-                body={"ref": "main", "inputs": {"expected_sha": sha}},
-            )
-            run_id = run["workflow_run_id"]
-        state["run_id"] = run_id
-        store(path, state)
-    run = api(f"actions/runs/{state['run_id']}")
-    if run["status"] != "completed":
-        return False
-    if run["conclusion"] != "success":
-        if run["head_sha"] != sha or main_sha() != sha:
-            # Recheck the current main and the merged roster on the next poll.
-            for key in ("dispatch_sha", "dispatch_requested", "requested_at", "run_id"):
-                state.pop(key, None)
-            store(path, state)
-            return False
-        raise RuntimeError(
-            f"roster release failed: {run['html_url']}. "
-            "Resolve the failure, rerun that workflow, and restart this service."
-        )
-    if run["head_sha"] != sha:
-        raise RuntimeError("release workflow reported success for an unexpected commit")
-    print(f"Roster release verified by workflow: {run['html_url']}", flush=True)
-    return True
+def prepare(candidate: Path, digest: str) -> None:
+    sha = head(BRANCH)
+    _, content = read_roster(sha)
+    verified(content, digest)
+    candidate.write_bytes(content)
+    output("commit", sha)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--state-directory", type=Path, required=True)
-    parser.add_argument(
-        "--check", action="store_true", help="Compare sources without GitHub writes"
-    )
+    parser.add_argument("stage", choices=("compare", "commit", "prepare", "validate-publication"))
+    parser.add_argument("files", nargs="*", type=Path)
     args = parser.parse_args()
-    directory = args.state_directory
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / "pending.json"
-    state: dict[str, Any]
-    if args.check or not path.exists():
-        base = main_sha()
-        original_blob, original, updated = candidate(directory, base)
-        if original == updated:
-            print("Roster matches both Wiki pages")
-            return
-        digest = hashlib.sha256(updated).hexdigest()
-        if args.check:
-            print(f"Roster changes found (SHA-256 {digest})")
-            return
-        if main_sha() != base:
-            raise RuntimeError("main moved during source verification; run the service again")
-        state = {
-            "base": base,
-            "branch": f"{BRANCH_PREFIX}{base[:12]}-{digest[:16]}",
-            "original_blob": original_blob,
-            "digest": digest,
-            "content": base64.b64encode(updated).decode("ascii"),
-        }
-        store(path, state)
+    if args.stage == "validate-publication":
+        if len(args.files) != 2:
+            parser.error("previous and current roster are required")
+        pairs = check_transition(
+            *(roster._read_limited(p, roster.MAX_ROSTER_BYTES) for p in args.files)
+        )
+        print(base64.b64encode(json.dumps(pairs, ensure_ascii=False).encode()).decode())
+        return
+    sha = commit_sha(os.environ["GITHUB_SHA"])
+    allowed = {f"{REPO}/.github/workflows/{UPDATE}@refs/heads/main"}
+    if args.stage == "prepare" and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        allowed.add(f"{REPO}/.github/workflows/{RELEASE}@refs/heads/main")
+    if (
+        os.environ.get("GITHUB_REPOSITORY") != REPO
+        or os.environ.get("GITHUB_REF") != "refs/heads/main"
+        or os.environ.get("GITHUB_WORKFLOW_SHA") != sha
+        or os.environ.get("GITHUB_WORKFLOW_REF") not in allowed
+        or os.environ.get("GITHUB_EVENT_NAME") not in {"schedule", "workflow_dispatch"}
+    ):
+        raise RuntimeError("roster maintenance must run from the trusted main workflow")
+    candidate = Path(os.environ["RUNNER_TEMP"]) / "roster-candidate.json"
+    if args.stage == "compare":
+        compare(candidate)
+    elif args.stage == "commit":
+        commit(candidate, os.environ["ROSTER_BASE"], os.environ["ROSTER_DIGEST"])
     else:
-        state = json.loads(path.read_text(encoding="utf-8"))
-
-    gh("auth", "status", "--hostname", "github.com")
-    if gh("api", "user", "--jq", ".login").strip() != "pitekusu":
-        raise RuntimeError("GitHub CLI must authenticate as the repository owner")
-    if "pr" not in state:
-        updated = base64.b64decode(state["content"])
-        if hashlib.sha256(updated).hexdigest() != state["digest"]:
-            raise RuntimeError("saved roster bytes failed checksum verification")
-        state["pr"] = prepare(path, state, updated)
-        store(path, state)
-    print(f"Roster PR: https://github.com/{REPO}/pull/{state['pr']}", flush=True)
-    deadline = time.monotonic() + 95 * WAIT_SECONDS
-    while time.monotonic() < deadline:
-        if "merged" not in state:
-            merged = merge_ready(state["pr"], state)
-            if merged is not None:
-                state["merged"] = merged
-                store(path, state)
-        if "merged" in state and release(path, state):
-            path.unlink()
-            return
-        time.sleep(WAIT_SECONDS)
-    raise RuntimeError("roster work is pending; restart this service to resume")
+        prepare(candidate, os.environ["ROSTER_DIGEST"])
 
 
 if __name__ == "__main__":

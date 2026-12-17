@@ -3,16 +3,15 @@ name: Student Gacha Roster Release
 on:
   workflow_dispatch:
     inputs:
+      expected_digest:
+        required: true
+        type: string
       expected_sha:
         description: "選定済みの main の完全なコミット SHA"
         required: true
         type: string
 
 permissions: {}
-
-concurrency:
-  group: student-gacha-roster-release
-  cancel-in-progress: false
 
 env:
   NODE_OPTIONS: --use-openssl-ca
@@ -28,4 +27,5 @@ jobs:
       id-token: write
     uses: ./.github/workflows/student-gacha-roster-publish.yml
     with:
+      expected_digest: ${{ inputs.expected_digest }}
       expected_sha: ${{ inputs.expected_sha }}

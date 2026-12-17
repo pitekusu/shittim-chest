@@ -73,6 +73,7 @@ import dev.pitekusu.shittim.records.ui.shittimParticipantColor
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -195,20 +196,31 @@ private fun GalleryCollectionContent(collection: StudentCollection, gallery: Stu
     })
 
   val group = entries.firstOrNull { it.studentId == groupId && it.cards.isNotEmpty() }
-  val viewerCards = group?.cards ?: tiles.mapNotNull { it.cover }
-  val index = viewerCards.indexOfFirst { it.cardId == cardId }
+  // Covers and the copy picker are entry points into the same filtered sequence.
+  val viewerCards = remember(entries) { entries.flatMap { it.cards } }
+  val index = cardId?.let { id -> viewerCards.indexOfFirst { it.cardId == id } } ?: -1
   if (group != null || index >= 0) {
     val groupGrid = rememberLazyGridState()
     val groupThumbnails = remember(groupId, attempt) { mutableStateMapOf<String, ByteArray?>() }
-    val onBack = { if (index >= 0) cardId = null else groupId = null }
+    var fullscreen by remember(index >= 0) { mutableStateOf(false) }
+    val onBack = {
+      when {
+        fullscreen -> fullscreen = false
+        index >= 0 -> cardId = null
+        else -> groupId = null
+      }
+    }
     Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false,
       decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
-      Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+      if (fullscreen) GalleryFullscreenEffect()
+      Surface(Modifier.fillMaxSize(), color = if (fullscreen) GalleryImageBackground else MaterialTheme.colorScheme.surface) {
+        val frame = if (fullscreen) Modifier.galleryLandscape() else Modifier.safeDrawingPadding()
         val viewer = if (index >= 0) Modifier.testTag("gallery-viewer") else Modifier
-        Column(Modifier.fillMaxSize().safeDrawingPadding().then(viewer)) {
+        Column(Modifier.fillMaxSize().then(frame).then(viewer)) {
           if (index >= 0) {
-            GalleryCardViewer(viewerCards, index, gallery, isOnline,
-              if (group == null) thumbnails else groupThumbnails, onBack) { cardId = it }
+            GalleryCardViewer(viewerCards, index, gallery, isOnline, fullscreen,
+              thumbnailFor = { id -> groupThumbnails[id] ?: thumbnails[id] },
+              onFullscreen = { fullscreen = true }, onBack = onBack, onSelect = { cardId = it })
           } else if (group != null) {
             GalleryDialogBar(group.studentName ?: stringResource(R.string.gallery_secret),
               stringResource(R.string.gallery_back_to_collection), "gallery-group-back", onBack)
@@ -281,7 +293,7 @@ internal fun GalleryRarity(rarity: Int?) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GalleryDialogBar(title: String, backLabel: String, testTag: String, onBack: () -> Unit,
-  position: String? = null) {
+  position: String? = null, onFullscreen: (() -> Unit)? = null) {
   TopAppBar(title = { Text(title, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 2,
     overflow = TextOverflow.Ellipsis) },
     expandedHeight = if (LocalDensity.current.fontScale >= 1.5f) 112.dp else 64.dp,
@@ -290,35 +302,40 @@ private fun GalleryDialogBar(title: String, backLabel: String, testTag: String, 
         Icon(painterResource(R.drawable.ic_arrow_back), backLabel)
       }
     }, actions = {
-      if (position != null) Text(position, Modifier.padding(end = 16.dp).testTag("gallery-viewer-position")
+      if (position != null) Text(position, Modifier.padding(end = 6.dp).testTag("gallery-viewer-position")
         .semantics { liveRegion = LiveRegionMode.Polite },
         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+      if (onFullscreen != null) IconButton(onClick = onFullscreen, modifier = Modifier.testTag("gallery-fullscreen")) {
+        Icon(painterResource(R.drawable.ic_gallery_fullscreen), stringResource(R.string.gallery_fullscreen))
+      }
     })
 }
 
 @Composable
 private fun GalleryCardViewer(cards: List<GalleryCard>, index: Int, gallery: StudentGallery,
-  isOnline: Boolean, thumbnails: Map<String, ByteArray?>, onBack: () -> Unit, onSelect: (String) -> Unit) {
+  isOnline: Boolean, fullscreen: Boolean, thumbnailFor: (String) -> ByteArray?, onFullscreen: () -> Unit,
+  onBack: () -> Unit, onSelect: (String) -> Unit) {
   val pager = rememberPagerState(initialPage = index) { cards.size }
   val selected = pager.settledPage.coerceIn(cards.indices)
   val card = cards[selected]
   LaunchedEffect(card.cardId) { onSelect(card.cardId) }
   val position = if (cards.size > 1) stringResource(R.string.gallery_card_position, selected + 1, cards.size) else null
-  GalleryDialogBar(card.studentName, stringResource(R.string.gallery_close_card), "gallery-viewer-back", onBack, position)
+  if (!fullscreen) GalleryDialogBar(card.studentName, stringResource(R.string.gallery_close_card),
+    "gallery-viewer-back", onBack, position, onFullscreen)
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val metadataHeight = maxHeight * .42f
     Column(Modifier.fillMaxSize()) {
       HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().background(GalleryImageBackground)
         .testTag("gallery-viewer-pager"),
-        key = { cards[it].cardId }, pageSpacing = 8.dp) { page ->
-        val id = cards[page].cardId
+        key = { cards[it].cardId }, pageSpacing = 8.dp, beyondViewportPageCount = 1) { page ->
+        val item = cards[page]
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-          // Keep the grid preview behind the incoming image until the original is decoded.
-          val preview = rememberGalleryThumbnail(thumbnails[id])
-          if (preview != null) AsyncImage(preview, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-          if (page == selected) GalleryOriginal(gallery, id, isOnline)
+          // Follow the finger for previews, but load and play only the settled card.
+          if (abs(page - pager.currentPage) <= 1) GalleryPreview(item, gallery, thumbnailFor(item.cardId), isOnline)
+          if (page == selected) GalleryOriginal(gallery, item.cardId, isOnline, fullscreen)
         }
       }
+      if (fullscreen) return@Column
       val name = stringResource(card.performer.label)
       val accent = shittimParticipantColor(name, card.performer.slot)
       Column(Modifier.fillMaxWidth().heightIn(max = metadataHeight).verticalScroll(rememberScrollState())
@@ -340,11 +357,27 @@ private fun GalleryCardViewer(cards: List<GalleryCard>, index: Int, gallery: Stu
         }
       }
     }
+    if (fullscreen) GalleryExitFullscreen(onBack)
   }
 }
 
 @Composable
-private fun GalleryOriginal(gallery: StudentGallery, cardId: String, isOnline: Boolean) {
+private fun GalleryPreview(card: GalleryCard, gallery: StudentGallery, thumbnail: ByteArray?, isOnline: Boolean) {
+  // The grid only loads visible tiles. Prepare nearby previews within their pager pages,
+  // so settling on a page does not cancel its in-flight thumbnail or grow the grid cache.
+  val id = card.cardId
+  var nearby by remember(gallery, id) { mutableStateOf(thumbnail) }
+  if (nearby == null && thumbnail == null && card.thumbnailReady) {
+    LaunchedEffect(gallery, id, isOnline) {
+      nearby = try { gallery.loadThumbnails(listOf(id))[id] } catch (_: GalleryReadException) { null }
+    }
+  }
+  val preview = rememberGalleryThumbnail(nearby ?: thumbnail)
+  if (preview != null) AsyncImage(preview, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+}
+
+@Composable
+private fun GalleryOriginal(gallery: StudentGallery, cardId: String, isOnline: Boolean, fullscreen: Boolean) {
   var bytes by remember(cardId) { mutableStateOf<ByteArray?>(null) }
   var failed by remember(cardId) { mutableStateOf(false) }
   var notFound by remember(cardId) { mutableStateOf(false) }
@@ -360,11 +393,8 @@ private fun GalleryOriginal(gallery: StudentGallery, cardId: String, isOnline: B
       notFound = problem.failure == GalleryReadFailure.NOT_FOUND
     }
   }
-  val image = bytes
-  if (image != null && !failed) {
-    GalleryOriginalImage(image, onError = { failed = true })
-  } else if (!failed) {
-    GalleryImageLoading()
+  if (!failed) {
+    GalleryOriginalImage(bytes, onError = { failed = true }, fullscreen = fullscreen)
   } else {
     val message = when {
       !isOnline -> R.string.gallery_offline

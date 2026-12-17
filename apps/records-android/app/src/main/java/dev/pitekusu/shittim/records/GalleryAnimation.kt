@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -58,6 +60,7 @@ import com.github.penfeizhou.animation.loader.ByteBufferLoader
 import java.nio.ByteBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import me.saket.telephoto.zoomable.ZoomableContentLocation
 import me.saket.telephoto.zoomable.rememberZoomableState
@@ -69,16 +72,21 @@ private data class GalleryPoster(val drawable: Drawable, val animationFormat: Ga
 internal val GalleryImageBackground = Color(0xFF071724)
 
 @Composable
-internal fun GalleryImageLoading() {
+private fun GalleryImageLoading() {
   val label = stringResource(R.string.gallery_original_loading)
-  Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = label })
+  var showProgress by remember { mutableStateOf(false) }
+  LaunchedEffect(Unit) {
+    delay(350)
+    showProgress = true
+  }
+  Box(Modifier.fillMaxSize().semantics { contentDescription = label }, contentAlignment = Alignment.TopCenter) {
+    if (showProgress) LinearProgressIndicator(Modifier.fillMaxWidth())
   }
 }
 
 @Composable
-internal fun GalleryOriginalImage(bytes: ByteArray, onError: () -> Unit,
-  animationsEnabled: Boolean = ValueAnimator.areAnimatorsEnabled()) {
+internal fun GalleryOriginalImage(bytes: ByteArray?, onError: () -> Unit,
+  animationsEnabled: Boolean = ValueAnimator.areAnimatorsEnabled(), fullscreen: Boolean = false) {
   val context = LocalContext.current
   val reportError by rememberUpdatedState(onError)
   val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
@@ -92,6 +100,7 @@ internal fun GalleryOriginalImage(bytes: ByteArray, onError: () -> Unit,
   var animation by remember(bytes) { mutableStateOf<Drawable?>(null) }
   var animationFailed by remember(bytes) { mutableStateOf(false) }
   LaunchedEffect(context, bytes) {
+    if (bytes == null) return@LaunchedEffect
     val image = decodeGalleryDrawable(context, bytes, BitmapFactoryDecoder.Factory())
     if (image == null) {
       reportError()
@@ -103,7 +112,7 @@ internal fun GalleryOriginalImage(bytes: ByteArray, onError: () -> Unit,
   val still = poster
   val format = still?.animationFormat
   LaunchedEffect(context, bytes, format, active, wantsAnimation) {
-    if (format != null && active && wantsAnimation && animation == null && !animationFailed) {
+    if (bytes != null && format != null && active && wantsAnimation && animation == null && !animationFailed) {
       animation = decodeGalleryAnimation(context, bytes, format)
       animationFailed = animation == null
     }
@@ -118,7 +127,9 @@ internal fun GalleryOriginalImage(bytes: ByteArray, onError: () -> Unit,
   val imageDescription = stringResource(R.string.gallery_card_image)
   val action = stringResource(if (wantsAnimation) R.string.gallery_animation_pause else R.string.gallery_animation_play)
   val playback = stringResource(if (wantsAnimation) R.string.gallery_animation_playing else R.string.gallery_animation_paused)
-  val zoom = rememberZoomableState().apply {
+  // Refit to the new viewport without replacing the drawable or the playback state.
+  val zoom = key(fullscreen) { rememberZoomableState() }.apply {
+    contentScale = ContentScale.Fit
     setContentLocation(ZoomableContentLocation.scaledInsideAndCenterAligned(
       Size(still.drawable.intrinsicWidth.toFloat(), still.drawable.intrinsicHeight.toFloat())))
   }
@@ -136,7 +147,12 @@ internal fun GalleryOriginalImage(bytes: ByteArray, onError: () -> Unit,
           }
         }
       }.zoomable(zoom, onClick = if (canToggle) ({ toggle() }) else null)
-      RecordMediaDrawable(animation ?: still.drawable, image, playing = active && wantsAnimation)
+      // APNG can draw nothing until its first decoded frame. Keep the same card's poster
+      // underneath and transform both together, including during a pinch or double tap.
+      Box(image) {
+        RecordMediaDrawable(still.drawable, Modifier.fillMaxSize())
+        animation?.let { RecordMediaDrawable(it, Modifier.fillMaxSize(), playing = active && wantsAnimation) }
+      }
     }
     if (animationFailed) Text(stringResource(R.string.gallery_animation_failed),
       color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

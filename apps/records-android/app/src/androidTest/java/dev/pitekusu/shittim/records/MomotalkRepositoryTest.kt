@@ -111,6 +111,7 @@ class MomotalkRepositoryTest {
       try { assertFalse(plain.decodeToString().contains("signature")); assertFalse(plain.decodeToString().contains("amazonaws.com")) }
       finally { plain.fill(0) }
       repository.warmRoomImages(owner, "2026-10-18", MOMOTALK_DATA_ROOM)
+      assertEquals("participant-c", repository.cachedRoom(owner, "2026-10-18", MOMOTALK_DATA_ROOM)!!.value.affectionLeader)
       assertTrue(repository.cachedRoom(owner, "2026-10-18", MOMOTALK_DATA_ROOM)!!.value.images.single().bytes!!.contentEquals(imageBytes))
       assertEquals(1, imageCalls)
       repository.warmRoomImages(owner, "2026-10-18", MOMOTALK_DATA_ROOM)

@@ -159,7 +159,12 @@ def embed_payload(embed: DiscordEmbed) -> JsonObject:
     }
 
 
-def message_payload(embed: DiscordEmbed, *, alert_role_id: str | None = None) -> JsonObject:
+def message_payload(
+    embed: DiscordEmbed,
+    *,
+    alert_role_id: str | None = None,
+    alert_user_id: str | None = None,
+) -> JsonObject:
     """Build a mention-safe Discord webhook message."""
 
     payload: JsonObject = {
@@ -167,7 +172,14 @@ def message_payload(embed: DiscordEmbed, *, alert_role_id: str | None = None) ->
         "embeds": [embed_payload(embed)],
         "allowed_mentions": {"parse": []},
     }
-    if alert_role_id is not None:
+    if alert_user_id is not None:
+        if alert_role_id is not None:
+            raise ValueError("only one alert recipient is allowed")
+        # A missing or malformed personal destination must not suppress the incident.
+        if re.fullmatch(r"[1-9][0-9]{0,19}", alert_user_id) and int(alert_user_id) < 2**64:
+            payload["content"] = f"<@{alert_user_id}>"
+            payload["allowed_mentions"] = {"parse": [], "users": [alert_user_id]}
+    elif alert_role_id is not None:
         validate_snowflake(alert_role_id, label="alert role ID")
         payload["content"] = f"<@&{alert_role_id}>"
         payload["allowed_mentions"] = {"parse": [], "roles": [alert_role_id]}

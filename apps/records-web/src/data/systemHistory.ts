@@ -7,14 +7,51 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-16T00:18:48+09:00",
+    updatedAt: "2026-12-16T23:17:32+09:00",
     summary:
-      "Android版の生徒図鑑で、画像を開いたまま左右にスワイプして前後のカードへ移動できます。アニメーションは画像をタップして一時停止・再生できます。",
+      "Android版の生徒図鑑で、スワイプすると同じ生徒の2枚目以降も順に表示され、そのまま次の生徒の画像へ進めるようになりました。",
   },
   {
-    updatedAt: "2026-12-15T21:39:06+09:00",
+    updatedAt: "2026-12-16T23:02:41+09:00",
+    summary:
+      "生徒募集の名簿を更新すると、シッテムの箱BotがDiscordのメインチャットで、新しい生徒や改名、レアリティと所属の変更をお知らせします。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/49812623458",
+  },
+  {
+    updatedAt: "2026-12-16T23:02:41+09:00",
+    summary:
+      "Android版のモモトークで質問者と会話を見やすくしました。再生中も文字の位置がずれず、一時停止して読み返せます。右下には集計時に親愛度が最も高かった参加者が表示されます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/49812623458",
+  },
+  {
+    updatedAt: "2026-12-16T23:02:41+09:00",
+    summary:
+      "生徒募集の名簿を15日ごとにWikiと照合し、追加や所属・レアリティの変更をGitHub Actionsで確認できるようにしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/49812623458",
+  },
+  {
+    updatedAt: "2026-12-16T23:02:41+09:00",
+    summary:
+      "Android版の生徒図鑑で、画像をスワイプして切り替えたときに画面が一瞬暗くなる問題を修正しました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/49812623458",
+  },
+  {
+    updatedAt: "2026-12-16T23:02:41+09:00",
+    summary:
+      "Android版の生徒図鑑で、画像の右上から横向きの全画面表示に切り替えられます。画像は端まで切れずに収まり、全画面のまま左右にスワイプして見比べられます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/49812623458",
+  },
+  {
+    updatedAt: "2026-12-16T23:02:41+09:00",
+    summary:
+      "Android版の生徒図鑑で、画像を開いたまま左右にスワイプして前後のカードへ移動できます。アニメーションは画像をタップして一時停止・再生できます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/49812623458",
+  },
+  {
+    updatedAt: "2026-12-16T23:02:41+09:00",
     summary:
       "Android版の生徒図鑑で、絞り込みや並び順を保ったままカード表示とリスト表示を切り替えられます。同じ生徒のカードは、その生徒をタップして見比べられます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/49812623458",
   },
   {
     updatedAt: "2026-12-14T23:38:42+09:00",

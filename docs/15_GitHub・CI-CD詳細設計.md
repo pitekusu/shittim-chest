@@ -4,7 +4,7 @@ aliases:
 tags: [project, shittim-chest, github, ci-cd, detailed-design]
 status: current
 created: 2026-07-16
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # GitHub・CI-CD詳細設計
@@ -274,7 +274,7 @@ npm標準reportの`via`がパッケージ名を参照する場合は、参照先
 未知ID、パッケージ／重大度の不一致、期限切れ、未使用の例外は拒否する。
 
 受容の追加は承認された対象と期限に限る。親依存が修正版を選べるようになった場合は実際の解決結果を確認して受容を削除し、通常の監査を行う。
-CDK同梱minimatchの受容は、aws-cdk-lib 2.278.0の公式npm配布物で修正版を確認した時点で削除した。
+CDK同梱minimatchのGHSA-3924-r96c-gp9wは、aws-cdk-lib 2.279.0の公式npm配布物で11.0.12への更新を確認して受容を削除した。
 過去の判断は[整理前の記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#cdk依存の期限付きリスク受容)を参照する。
 
 ## 3. 依存と配信ツールの更新
@@ -450,11 +450,12 @@ CIとCore Releaseは `docker image save` 内のconfig実体をSHA-256で測定�
 ネイティブDHIの検出にはGrypeの完全な `DHI-` 識別子とバイナリパッケージ名を使い、対応するCVEを根拠に記載する。
 DHI固有の識別子を使う受容は、Debian 13系DHIフィードのdebで修正版が示されていないHighに限る。別のフィードやCritical、修正可能な検出、未登録の識別子・パッケージ・実測config digestは拒否する。
 
-PR #926のPython 3.15.3の[完成ARM64のSBOM・署名検証・TLS](https://github.com/pitekusu/shittim-chest/actions/runs/49300807086/artifacts/16757073607)と[Grypeの原本・VEX適用後](https://github.com/pitekusu/shittim-chest/actions/runs/49300807086/artifacts/16760206922)を照合した。
-OpenSSL `3.5.10-1~deb13u1+dhi0` とglibc `2.41-12+deb13u6+dhi0` で旧イメージの修正可能なHigh 29組は解消し、[旧イメージの期限付き例外](https://github.com/pitekusu/shittim-chest/blob/c6277710c0c67c8bfc42f32711196ca4924143f8/docs/15_GitHub・CI-CD詳細設計.md#sbomvex期限付きリスク受容)を削除した。
-Criticalと修正可能なHighは0組。Highの11件のCVEに対応する19組は、Dockerの署名付きVEXで影響あり11組、調査中8組。
-アプリケーション層の変更後も、旧版と検出98組の識別子・パッケージ・版・重大度・修正状態が一致した。
-実測config `sha256:88714583375600502c8897bd03ea24694b5d5f7e6ea2bebbac2f2ef5941c10e8` に限り、事前承認に基づき2026年12月21日09:00（日本時間）まで受容する。
+PR #936の[完成ARM64のSBOM・署名付きVEXとTLS 60件](https://github.com/pitekusu/shittim-chest/actions/runs/49806815637/artifacts/17005530146)、
+[Grype原本とVEX適用結果](https://github.com/pitekusu/shittim-chest/actions/runs/49806815637/artifacts/17003999347)を
+[変更前の同一ベースの検査](https://github.com/pitekusu/shittim-chest/actions/runs/49798253515)と照合した。
+名簿の入力検証と告知文の生成を追加した。97パッケージの版・87組の検出と修正状態・署名付きVEXの判定は一致した。
+Criticalと修正可能なHighは0組。修正版のないHighは10件のCVEに対応する18組で、影響あり10組、調査中8組。
+事前承認に基づき、実測config `sha256:e6f17fdfd122ab8fcb3da3b3fe8426311d1dcdc82e5d25a5e2bf1c6f55bdf8c1` に限り従来どおり2026年12月21日09:00（日本時間）まで受容する。
 修正版の公開、VEX判定や検出内容の変更、期限到達で再評価する。
 
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
@@ -603,30 +604,49 @@ Gradleの直接依存は更新PRの対象になるが、推移的依存だけの
 
 ### 生徒募集の名簿
 
-名簿の正本は `data/student-gacha/blue_archive_characters_with_npcs.json` とする。
+名簿の正本は [専用ブランチのJSON](https://github.com/pitekusu/shittim-chest/blob/student-gacha-roster/data/student-gacha/blue_archive_characters_with_npcs.json) とする。
+`main` の同じパスには移行時の形式検査用データを残す。定期実行・配信は専用ブランチのデータを使う。
 [キャラクター一覧](https://bluearchive.wikiru.jp/?cmd=read&page=%E3%82%AD%E3%83%A3%E3%83%A9%E3%82%AF%E3%82%BF%E3%83%BC%E4%B8%80%E8%A6%A7)の星1で入手欄に◇がある場合はレアリティ3とする。
 [NPC一覧](https://bluearchive.wikiru.jp/?cmd=read&page=NPC%E4%B8%80%E8%A6%A7)のキャラクターと衣装替えはレアリティ0とし、
 シッテムの箱所属のアロナとプラナをレアリティ0から除外する。既存のレアリティ4は保持する。
-名前に「水着」を含むキャラクターは、登録済みの行も含めて次回の月次照合で除外する。
+名前に「水着」を含むキャラクターは、登録済みの行も含めて次回の照合で除外する。
 取得や構造の検証に失敗した場合、既存名簿を保護して終了する。
 
-`shittim-student-gacha-roster.timer` は毎月1日09:17（日本時間）に起動する。
-`tools/systemd/` のserviceとtimerをユーザーのsystemdへ登録し、同じ版の
-`tools/maintain_student_gacha_roster.py`、`tools/update_student_gacha_roster.py`、
-`tools/check_release_ci.py` をserviceの作業ディレクトリの `tools/` に置く。
-既存のGitHub CLI所有者ログインを使うため、資格情報を追加で保存する必要はない。
-名簿に差分がある場合はJSONだけを変更するPRを作成し、必須CIとCodeQLを待ってsquash mergeする。
-タイマーが途中で失敗した場合は保存したPR番号・配信runから再照合して再開できる。
-Wiki照合だけを実行する場合は `python -m tools.update_student_gacha_roster`、
-ネットワークを使わない形式検証には `--check` を使う。
+[Student Gacha Roster Update](https://github.com/pitekusu/shittim-chest/actions/workflows/student-gacha-roster-update.yml)
+は2026年12月16日（日本時間）の初回手動実行を起点に、15日ごとに名簿を照合する。
+GitHub Actionsは毎日09:17（日本時間）に起動して経過日数を判定する。対象日は12月31日、1月15日、1月30日、2月14日と続く。
+対象外の日は日付判定だけで終了する。起動が遅延・欠落した場合は履歴を確認し、必要に応じて
+`main` の Run workflow から当日分を実行する。手動実行は次回予定を変更しない。
+旧端末の `shittim-student-gacha-roster.timer` は併用しない。
 
-初回はReleaseIdentityに名簿専用ロールを作成し、GitHub Environment `student-gacha-roster` を
-`main` に限定する。`STUDENT_GACHA_ROSTER_RELEASE_ENABLED=true` を設定したら、同一SHAの必須CI成功後に
-`Student Gacha Roster Release` を `expected_sha` 付きで実行する。
-既存の非公開・バージョニング済みメディアバケットの `student-gacha/roster/` 配下にある名簿1件に限り、
-条件付きで更新し、S3から同一バージョンと現在のバージョンを再取得してチェックサムと内容を照合する。
-この初回配信と読み戻しを済ませてから同じキーを読むCoreを配信する。
-以降の名簿だけの差分は同じActionsで反映する。
+照合結果は実行の Summary に件数と追加・削除・変更した名前、所属、レアリティの前後を表示する。
+★4に関する差分は件数だけを出す。既存の生徒を一覧で確認できない場合やプレイアブルからNPCへの降格では、
+更新を止めて[運用先のDiscordに通知する](21_GitHub・Discord通知運用設計.md)。
+改名を推測しない。旧名と新名の同一性を確認し、抽選時の除外記録を照合してから、
+`main` の `data/student-gacha/confirmed-renames.json` に旧名をキー、新名を値とする対応をPRで登録する。
+旧名が除外済みなら、新名でも除外を維持できるまで登録しない。名簿更新処理に除外記録の変更権限は与えない。
+画像APIの判定による除外は引き続き[生徒募集の抽選時](11_Discord詳細設計.md)に適用する。
+
+`student-gacha-roster` は履歴の強制上書きと削除を禁止し、更新者をこのリポジトリ専用の非公開GitHub Appに限定する。
+環境 `student-gacha-roster-update` は `main` だけに許可し、変数 `ROSTER_APP_CLIENT_ID` と
+secret `ROSTER_APP_PRIVATE_KEY` を設定する。差分がある場合だけContents書き込み用の短期トークンを発行する。
+更新対象は通常ファイルの名簿JSON 1件だけとし、更新前のコミットとblob、更新後の内容を照合する。
+専用ブランチのコードは実行しない。名簿データの更新ではアプリのPRを作成せず、AndroidビルドやCodeQLを起動しない。
+
+更新側から再利用ワークフロー `student-gacha-roster-publish.yml` に、検証済み名簿のSHA-256と実行中の
+`main` のコミットを渡す。配信ジョブではこの `main` に対する既存の必須CIとCodeQLの成功を確認し、
+専用ブランチを読み直して名簿の形式・内容が一致することを検証する。GitHub Appの鍵は渡さない。
+`student-gacha-roster` 環境も `main` に制限し、`STUDENT_GACHA_ROSTER_RELEASE_ENABLED=true` で有効にする。
+ReleaseIdentityの名簿専用ロールで、バージョニング済みの非公開バケット内の既存名簿1件に限り条件付きで更新する。
+新規環境の初期データ登録は定期更新から切り離し、比較元を取得できない場合は停止する。
+直前版と照合し、変更時は前のバージョンと確認済み改名をメタデータに保存する。
+指定版と現行版のチェックサムと内容を読み戻してから、Summaryに本番との差分を出し、Recordsの通知関数を同期呼び出しする。
+
+Wikiとの比較に差分がなくても配信状態と通知結果を照合する。配信・通知で失敗した場合は履歴と実際の投稿を確認し、
+原因を解消して `main` から再実行する。同一データの再書き込みと送信済みの通知は省略する。
+配信だけを再開するときは `Student Gacha Roster Release` に現在の `main` のコミット `expected_sha` と
+専用ブランチの名簿のSHA-256 `expected_digest` を指定する。
+ネットワークを使わない形式検証には `python -m tools.update_student_gacha_roster --check --roster FILE` を使う。
 専用素材を読むコードや権限の変更を含む追加では、素材の準備と同一SHAのRecords・Coreの配信を済ませてから名簿を配信する。
 CoreとRecordsのコード配信には既存の本番承認を適用する。
 

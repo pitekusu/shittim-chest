@@ -19,6 +19,7 @@ RECORDS_CI_WORKFLOW = "records-ci.yml"
 RECORDS_RELEASE_WORKFLOW = "records-release.yml"
 RECORDS_BACKFILL_WORKFLOW = "records-backfill.yml"
 ANDROID_RELEASE_WORKFLOW = "android-release.yml"
+ROSTER_UPDATE_WORKFLOW = "student-gacha-roster-update.yml"
 ROSTER_RELEASE_WORKFLOW = "student-gacha-roster-release.yml"
 ROSTER_PUBLISH_WORKFLOW = "student-gacha-roster-publish.yml"
 WORKFLOW_RUN_NOTIFICATION = "discord-workflow-run.yml"
@@ -116,6 +117,7 @@ def validate_notification_workflows(directory: Path = WORKFLOW_DIRECTORY) -> int
     _validate_records_workflows(directory)
     _validate_android_release(directory)
     _validate_drift(directory)
+    _validate_roster_update(directory)
     _validate_aws_capability_boundary(directory)
     _validate_roster_release(directory)
     _validate_workflow_run_allowlist(directory)
@@ -246,90 +248,275 @@ def _validate_aws_capability_boundary(directory: Path) -> None:
         if path.name in approved:
             continue
         text = path.read_text(encoding="utf-8")
-        forbidden_permissions = (
-            path.name != ANDROID_RELEASE_WORKFLOW
-            and _contains_forbidden_non_guard_permissions(text)
-        )
+        # These workflows have separate exact per-job permission checks.
+        forbidden_permissions = path.name not in {
+            ANDROID_RELEASE_WORKFLOW,
+            ROSTER_UPDATE_WORKFLOW,
+        } and _contains_forbidden_non_guard_permissions(text)
         if forbidden_permissions or AWS_OR_DEPLOY_CAPABILITY.search(text):
             raise WorkflowPolicyError(
                 f"workflow {path.name} contains AWS or deployment capability outside Deploy Guard"
             )
 
 
+_ROSTER_PUBLISH_CALL = (
+    "    permissions:\n"
+    "      actions: read\n"
+    "      checks: read\n"
+    "      contents: read\n"
+    "      id-token: write\n"
+    f"    uses: ./.github/workflows/{ROSTER_PUBLISH_WORKFLOW}\n"
+    "    with:\n"
+)
+
+
+def _roster_steps(job: str, label: str) -> list[list[str]]:
+    """Compare executable steps without freezing display names or reviewed Action updates."""
+    _require_full_action_pins(job, label)
+    steps = job.partition("\n    steps:\n")[2]
+    blocks = re.split(r"(?m)^      - name: [^\n]+\n", steps)
+    if blocks[0] or len(blocks) < 2:
+        raise WorkflowPolicyError(f"{label} requires literal named steps")
+    return [
+        [
+            re.sub(r"^(uses: [^@ ]+)@[a-f0-9]{40}(?: +#.*)?$", r"\1", line.strip())
+            for line in block.splitlines()
+            if line.strip()
+        ]
+        for block in blocks[1:]
+    ]
+
+
+def _check_roster_checkout(steps: list[list[str]], label: str) -> None:
+    if (
+        len(steps) != 3
+        or steps[0][:2] != ["working-directory: ${{ runner.temp }}", "run: |"]
+        or steps[0][-1:] != ["PY_TLS"]
+        or steps[1]
+        != [
+            "uses: actions/checkout",
+            "with:",
+            "ref: ${{ github.sha }}",
+            "persist-credentials: false",
+        ]
+        or steps[2] != ["uses: ./.github/actions/configure-tls"]
+    ):
+        raise WorkflowPolicyError(f"{label} requires a credential-free trusted checkout")
+
+
+def _validate_roster_update(directory: Path) -> None:
+    """Only the fixed reusable publisher may receive OIDC from the roster updater."""
+    path = directory / ROSTER_UPDATE_WORKFLOW
+    if not path.is_file():
+        raise WorkflowPolicyError("Roster update workflow is required")
+    text = path.read_text(encoding="utf-8")
+    header, _, jobs = text.partition("\njobs:\n")
+    if (
+        _top_level_triggers(header) != ("schedule", "workflow_dispatch")
+        or re.findall(r"(?m)^  (\S.*)$", jobs) != ["calendar:", "update:", "dispatch:"]
+        or "concurrency:\n  group: student-gacha-roster-update\n  cancel-in-progress: false\n"
+        not in header
+        or "continue-on-error:" in text
+        or _contains_untrusted_run_expression(text)
+        or _contains_run_expression(text, "${{ inputs.")
+    ):
+        raise WorkflowPolicyError("Roster update requires the scheduled or manual main workflow")
+    calendar = _workflow_job_block(jobs, "calendar")
+    update = _workflow_job_block(jobs, "update")
+    dispatch = _workflow_job_block(jobs, "dispatch")
+    main = "github.ref == 'refs/heads/main'"
+    if (
+        "permissions: {}" not in header.splitlines()
+        or _permission_blocks(header) != ((),)
+        or _permission_blocks(calendar)
+        or _permission_blocks(update) != ((("contents", "read"),),)
+        or dispatch.rstrip()
+        != (
+            "  dispatch:\n"
+            "    needs: update\n"
+            f"    if: {main} && needs.update.outputs.digest != ''\n"
+            f"{_ROSTER_PUBLISH_CALL}"
+            "      expected_sha: ${{ github.sha }}\n"
+            "      expected_digest: ${{ needs.update.outputs.digest }}"
+        )
+    ):
+        raise WorkflowPolicyError("Roster update must limit OIDC to its SHA-bound publisher")
+    if (
+        f"    if: github.repository == 'pitekusu/shittim-chest' && {main}"
+        not in calendar.splitlines()
+        or "      due: ${{ steps.calendar.outputs.due }}" not in calendar.splitlines()
+        or f"    needs: calendar\n    if: {main} && needs.calendar.outputs.due == 'true'\n"
+        not in update
+        or "      digest: ${{ steps.compare.outputs.digest }}" not in update.splitlines()
+        or "    environment: student-gacha-roster-update" not in update.splitlines()
+        or text.count("environment:") != 1
+        or re.findall(r"(?m)^    runs-on: (.+)$", jobs) != ["ubuntu-26.04"] * 2
+        or re.search(r"(?m)^\s*(?:-\s*)?uses:", calendar)
+        or re.findall(r"(?m)^\s*(?:-\s*)?run: (.+)$", calendar) != ["|"]
+        or len(re.findall(r"(?i)\bsecrets\b", text)) != 1
+        or text.count("steps.app.outputs") != 1
+        or text.count("github.token") != 1
+    ):
+        raise WorkflowPolicyError("Roster update must retain its main and Environment gates")
+
+    steps = _roster_steps(update, "Roster update")
+    _check_roster_checkout(steps[:3], "Roster update")
+    # No owner/repositories override or PR permissions. Only commit receives the App token.
+    changed = "if: steps.compare.outputs.changed == 'true'"
+    if steps[3:] != [
+        [
+            "id: compare",
+            "env:",
+            "GH_TOKEN: ${{ github.token }}",
+            "run: python3 -m tools.maintain_student_gacha_roster compare",
+        ],
+        [
+            changed,
+            "id: app",
+            "uses: actions/create-github-app-token",
+            "with:",
+            "client-id: ${{ vars.ROSTER_APP_CLIENT_ID }}",
+            "private-key: ${{ secrets.ROSTER_APP_PRIVATE_KEY }}",
+            "permission-contents: write",
+        ],
+        [
+            changed,
+            "env:",
+            "GH_TOKEN: ${{ steps.app.outputs.token }}",
+            "ROSTER_BASE: ${{ steps.compare.outputs.base }}",
+            "ROSTER_DIGEST: ${{ steps.compare.outputs.digest }}",
+            "run: python3 -m tools.maintain_student_gacha_roster commit",
+        ],
+    ]:
+        raise WorkflowPolicyError("Roster update must bind the contents-only App to verified data")
+
+
 def _validate_roster_release(directory: Path) -> None:
     """Fence the roster-only AWS publication from general deployment workflows."""
     caller = (directory / ROSTER_RELEASE_WORKFLOW).read_text(encoding="utf-8")
     publisher = (directory / ROSTER_PUBLISH_WORKFLOW).read_text(encoding="utf-8")
-    expected_permissions = (
-        (),
-        (
-            ("actions", "read"),
-            ("checks", "read"),
-            ("contents", "read"),
-            ("id-token", "write"),
-        ),
-    )
     for text, trigger in ((caller, "workflow_dispatch"), (publisher, "workflow_call")):
-        if _top_level_triggers(text) != (trigger,):
-            raise WorkflowPolicyError(f"Roster release must use only {trigger}")
-        if _permission_blocks(text) != expected_permissions:
-            raise WorkflowPolicyError("Roster release permissions are not canonical")
+        header = text.partition("\njobs:\n")[0]
+        inputs = re.sub(r'(?m)^        description: "[^"\n]+"\n', "", header)
         if (
-            re.search(
-                r"(?m)^\s*(?:if:|secrets:|continue-on-error:)|"
-                r"\baws\s+(?:cloudformation|dynamodb|ecr|ecs|ssm|sts)\b|"
-                r"\bcdk\s+deploy\b|runs-on:\s*self-hosted",
+            _top_level_triggers(header) != (trigger,)
+            or f"on:\n  {trigger}:\n    inputs:\n"
+            "      expected_digest:\n        required: true\n        type: string\n"
+            "      expected_sha:\n        required: true\n        type: string\n\n"
+            "permissions: {}\n"
+            not in inputs
+        ):
+            raise WorkflowPolicyError(f"Roster release must require SHA and digest via {trigger}")
+        if (
+            _permission_blocks(text) != ((), _permission_blocks(_ROSTER_PUBLISH_CALL)[0])
+            or re.search(
+                r"(?im)^\s*(?:if:|continue-on-error:)|\bsecrets\b|"
+                r"\b(?:aws|gh workflow run|cdk deploy)\s+|runs-on:\s*self-hosted",
                 text,
             )
             or _contains_untrusted_run_expression(text)
             or _contains_run_expression(text, "${{ inputs.")
         ):
             raise WorkflowPolicyError("Roster release contains unauthorized workflow capability")
-    if re.search(r"(?m)^\s*environment:", caller) or re.findall(
-        r"(?m)^\s*environment:\s*([^\r\n]*)", publisher
-    ) != ["student-gacha-roster"]:
-        raise WorkflowPolicyError("Roster release must use its isolated Environment")
-    reusable = f"./.github/workflows/{ROSTER_PUBLISH_WORKFLOW}"
-    if re.findall(r"(?m)^\s*(?:-\s*)?uses:\s*(\S+)", caller) != [reusable] or "run:" in caller:
-        raise WorkflowPolicyError("Roster release dispatch must call only its reusable publisher")
-    caller_required = (
-        "group: student-gacha-roster-release",
-        "cancel-in-progress: false",
-        "expected_sha: ${{ inputs.expected_sha }}",
-    )
-    publisher_required = (
+    if caller.partition("\njobs:\n")[2].rstrip() != (
+        "  publish:\n"
+        f"{_ROSTER_PUBLISH_CALL}"
+        "      expected_digest: ${{ inputs.expected_digest }}\n"
+        "      expected_sha: ${{ inputs.expected_sha }}"
+    ):
+        raise WorkflowPolicyError("Roster release must pass only the requested SHA and digest")
+    if (
+        "concurrency:" in caller
+        or "concurrency:\n  group: student-gacha-roster-release\n  cancel-in-progress: false\n"
+        not in publisher
+        or "environment:" in caller
+        or re.findall(r"(?m)^\s*environment:\s*(.+)$", publisher) != ["student-gacha-roster"]
+        or re.findall(r"(?m)^  (\S.*)$", publisher.partition("\njobs:\n")[2]) != ["publish:"]
+        or "    runs-on: ubuntu-26.04" not in publisher.splitlines()
+    ):
+        raise WorkflowPolicyError("Roster release must serialize in its isolated Environment")
+
+    steps = _roster_steps(publisher, "Roster release publisher")
+    _check_roster_checkout(steps[1:4], "Roster release publisher")
+    workflows = "${GITHUB_REPOSITORY}/.github/workflows"
+    update = f'"{workflows}/{ROSTER_UPDATE_WORKFLOW}@refs/heads/main:"'
+    manual = f'"{workflows}/{ROSTER_RELEASE_WORKFLOW}@refs/heads/main:"'
+    if steps[0] != [
+        "env:",
+        "EXPECTED_SHA: ${{ inputs.expected_sha }}",
+        "RELEASE_ENABLED: ${{ vars.STUDENT_GACHA_ROSTER_RELEASE_ENABLED }}",
+        "run: |",
         'test "${RELEASE_ENABLED}" = true',
-        'test "${GITHUB_EVENT_NAME}" = workflow_dispatch',
         'test "${GITHUB_REPOSITORY}" = pitekusu/shittim-chest',
         'test "${GITHUB_REPOSITORY_ID}" = 1302516701',
         'test "${GITHUB_REF}" = refs/heads/main',
-        f"/.github/workflows/{ROSTER_RELEASE_WORKFLOW}@refs/heads/main",
+        'case "${GITHUB_WORKFLOW_REF}:${GITHUB_EVENT_NAME}" in',
+        f"{update}schedule|\\",
+        f"{update}workflow_dispatch|\\",
+        f"{manual}workflow_dispatch) ;;",
+        "*) exit 1 ;;",
+        "esac",
+        '[[ "${EXPECTED_SHA}" =~ ^[a-f0-9]{40}$ ]]',
         'test "${GITHUB_SHA}" = "${EXPECTED_SHA}"',
         'test "${GITHUB_WORKFLOW_SHA}" = "${EXPECTED_SHA}"',
-        "ref: ${{ github.sha }}",
-        "persist-credentials: false",
-        "python3 tools/check_release_ci.py",
-        "python3 -m tools.update_student_gacha_roster --check",
-        "ShittimChest-Prod-GitHub-StudentGachaRosterRelease",
-        "role-to-assume: ${{ steps.identity.outputs.role }}",
-        "allowed-account-ids: ${{ steps.identity.outputs.account }}",
-        "role-duration-seconds: 900",
-        "run: bash tools/publish_student_gacha_roster.sh",
-    )
-    if any(marker not in caller for marker in caller_required) or any(
-        marker not in publisher for marker in publisher_required
-    ):
-        raise WorkflowPolicyError(
-            "Roster release identity, preflight, or publication guard missing"
-        )
-    actions = re.findall(r"(?m)^\s*(?:-\s*)?uses:\s*([^@\s#]+)(?:@[^\s#]+)?", publisher)
-    if actions != [
-        "actions/checkout",
-        "./.github/actions/configure-tls",
-        "aws-actions/configure-aws-credentials",
     ]:
-        raise WorkflowPolicyError("Roster release publisher actions are not canonical")
-    _require_full_action_pins(publisher, "Roster release publisher")
+        raise WorkflowPolicyError("Roster release must verify the approved main workflow and SHA")
+    if len(steps) != 8 or steps[4] != [
+        "id: source",
+        "env:",
+        "ROSTER_DIGEST: ${{ inputs.expected_digest }}",
+        "GH_TOKEN: ${{ github.token }}",
+        "run: |",
+        'test "$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" '
+        '--jq \'.object.sha\')" = "${GITHUB_SHA}"',
+        "python3 tools/check_release_ci.py",
+        "python3 -m tools.maintain_student_gacha_roster prepare",
+        "python3 -m tools.update_student_gacha_roster --check --roster "
+        '"$RUNNER_TEMP/roster-candidate.json"',
+    ]:
+        raise WorkflowPolicyError("Roster release must verify same-SHA CI and the selected roster")
+    if (
+        steps[5]
+        != [
+            "id: identity",
+            "env:",
+            "RELEASE_PLAN_ROLE: ${{ vars.AWS_RELEASE_PLAN_ROLE_ARN }}",
+            "run: |",
+            '[[ "${RELEASE_PLAN_ROLE}" =~ ^arn:aws:iam::([0-9]{12}):'
+            "role/ShittimChest-Prod-GitHub-ReleasePlan$ ]]",
+            "account=${BASH_REMATCH[1]}",
+            'echo "::add-mask::${account}"',
+            "{",
+            'echo "account=${account}"',
+            'echo "role=arn:aws:iam::${account}:role/'
+            'ShittimChest-Prod-GitHub-StudentGachaRosterRelease"',
+            '} >> "${GITHUB_OUTPUT}"',
+        ]
+        or steps[6]
+        != [
+            "uses: aws-actions/configure-aws-credentials",
+            "with:",
+            "role-to-assume: ${{ steps.identity.outputs.role }}",
+            "aws-region: ${{ env.AWS_REGION }}",
+            "allowed-account-ids: ${{ steps.identity.outputs.account }}",
+            "role-session-name: roster-${{ github.run_id }}-${{ github.run_attempt }}",
+            "role-duration-seconds: 900",
+            "mask-aws-account-id: true",
+            "unset-current-credentials: true",
+            "retry-max-attempts: 3",
+            "action-timeout-s: 60",
+        ]
+        or steps[7]
+        != [
+            "env:",
+            "GH_TOKEN: ${{ github.token }}",
+            "ROSTER_DIGEST: ${{ inputs.expected_digest }}",
+            "ROSTER_COMMIT: ${{ steps.source.outputs.commit }}",
+            "ROSTER_ACCOUNT: ${{ steps.identity.outputs.account }}",
+            "run: bash tools/publish_student_gacha_roster.sh",
+        ]
+    ):
+        raise WorkflowPolicyError("Roster release must publish only through its isolated role")
 
 
 def _validate_android_release(directory: Path) -> None:
@@ -2683,9 +2870,10 @@ def _validate_workflow_run_allowlist(directory: Path) -> None:
         "Production Deploy Guard",
         "Production Release",
         "Infrastructure Drift",
+        "Student Gacha Roster Update",
     ):
         marker = f"      - {workflow}"
-        if text.count(marker) != 1:
+        if text.count(marker) != 1 or marker not in text.splitlines():
             raise WorkflowPolicyError(f"{workflow} must be in the notification allowlist")
     if "pull-requests: read" not in text:
         raise WorkflowPolicyError("workflow-run PR metadata lookup requires pull-requests: read")
