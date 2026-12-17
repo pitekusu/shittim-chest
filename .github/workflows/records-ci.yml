@@ -20,9 +20,8 @@ env:
   SSL_CERT_DIR: /etc/ssl/certs
   NODE_VERSION: "26.15.0"
   PYTHON_VERSION: "3.15.3"
-  UV_VERSION: "0.13.13"
-  UV_PYTHON_DOWNLOADS_JSON_URL: ${{ github.workspace }}/.github/python-downloads.json
-  UV_LINUX_X64_SHA256: f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9
+  UV_VERSION: "0.13.17"
+  UV_LINUX_X64_SHA256: aed32e5d7f83da8d91dc5cd266791282eb2c4d0393ae825d26786d1cf72ac55c
 
 jobs:
   records-changes:
@@ -142,7 +141,7 @@ jobs:
           > "${RUNNER_TEMP}/ty-records.sarif"
       - name: Upload ty results to code scanning
         if: ${{ !cancelled() && (steps.ty.outcome == 'success' || steps.ty.outcome == 'failure') }}
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ${{ runner.temp }}/ty-records.sarif
           checkout_path: ${{ github.workspace }}

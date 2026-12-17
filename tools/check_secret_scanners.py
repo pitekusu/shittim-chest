@@ -38,17 +38,19 @@ def synthetic_marker() -> str:
 def report_finding_count(path: Path) -> int:
     """Count findings in a scanner JSON report without exposing their contents."""
 
-    if not path.exists():
-        return 0
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         raise RuntimeError(f"scanner report is not valid JSON: {path.name}") from error
-    if value is None:
-        return 0
-    if not isinstance(value, list):
-        raise RuntimeError(f"scanner report root must be an array: {path.name}")
-    return len(value)
+    if not isinstance(value, dict) or value.get("schema_version") != "1":
+        raise RuntimeError(f"unsupported scanner report: {path.name}")
+    scan = value.get("scan")
+    findings = value.get("findings")
+    if not isinstance(scan, dict) or scan.get("state") != "complete":
+        raise RuntimeError(f"incomplete scanner report: {path.name}")
+    if not isinstance(findings, list) or scan.get("num_findings") != len(findings):
+        raise RuntimeError(f"inconsistent scanner findings: {path.name}")
+    return len(findings)
 
 
 def _run(
@@ -104,11 +106,13 @@ def _scan(scanner: Scanner, repository: Path, report: Path) -> tuple[int, int]:
     command = (
         str(scanner.executable),
         "git",
+        "--config",
+        str(Path(__file__).resolve().parents[1] / ".betterleaks.toml"),
         "--redact",
-        "--no-banner",
-        "--report-format",
-        "json",
-        "--report-path",
+        "--silent",
+        "--validate=false",
+        "--analyze=false",
+        "--output",
         str(report),
         str(repository),
     )
