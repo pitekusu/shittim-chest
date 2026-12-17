@@ -16,17 +16,17 @@
       "version": "1.7.12"
     },
     "betterleaks": {
-      "archive_name": "betterleaks_1.10.1_linux_x64.tar.gz",
-      "archive_sha256": "c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e",
-      "certificate_identity": "https://github.com/betterleaks/betterleaks/.github/workflows/release.yml@refs/tags/v1.10.1",
+      "archive_name": "betterleaks_2.0.3_linux_x64.tar.gz",
+      "archive_sha256": "08300905d9c526a19712779ba05084a734ed9fdcc633da72a8ec4a708a6ba2ac",
+      "certificate_identity": "https://github.com/betterleaks/betterleaks/.github/workflows/release.yml@refs/tags/v2.0.3",
       "certificate_oidc_issuer": "https://token.actions.githubusercontent.com",
       "checksums_name": "checksums.txt",
-      "checksums_sha256": "8feef090f9f95bb4a44d8f25a720da99b728605872c8dd1fcd4ea15d1b92f3ce",
+      "checksums_sha256": "f89f2db94e81cb1108c226b7900035b8d12b614361a8aef466b456b7660aa1fe",
       "repository": "betterleaks/betterleaks",
       "signature_bundle_name": "checksums.txt.sigstore.json",
-      "signature_bundle_sha256": "dc5bf31159ef6ed9d502a6ca3518be25afe0934659eccc528b9dbaf2660330bc",
+      "signature_bundle_sha256": "3d5e7ac6552149ee0e0cc0031c099efb47290f249c3ea7ce2849c93ab392e9e5",
       "tag_prefix": "v",
-      "version": "1.10.1"
+      "version": "2.0.3"
     },
     "cosign-dhi": {
       "archive_name": "cosign-linux-arm64",
@@ -50,11 +50,11 @@
       "version": "1.30.0"
     },
     "syft": {
-      "archive_name": "syft_1.57.2_linux_arm64.tar.gz",
-      "archive_sha256": "8efe605309c98798e1ee0cffdcf8c05ca26819b4cd44c0b03650f1e963e9bdb6",
+      "archive_name": "syft_1.58.0_linux_arm64.tar.gz",
+      "archive_sha256": "3d9c44f7ce58599d3bd81461dfec1db79d0df5590485376831b079896448b1e2",
       "repository": "anchore/syft",
       "tag_prefix": "v",
-      "version": "1.57.2"
+      "version": "1.58.0"
     },
     "grype": {
       "archive_name": "grype_0.122.1_linux_amd64.tar.gz",

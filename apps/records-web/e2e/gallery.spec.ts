@@ -10,8 +10,13 @@ const media = "https://gallery-media.example.test";
 const thumbnailPath = fileURLToPath(
   new URL("../scripts/og-image-assets/participant-a.webp", import.meta.url),
 );
+// Pointer hit testing uses the decoded image bounds. Match the card size returned by the API.
+const originalSize = { width: 1792, height: 828 };
 const originalPath = fileURLToPath(
-  new URL("../public/assets/shittim-chest-archive-og-5e706f31f069.png", import.meta.url),
+  new URL(
+    "../../../src/shittim_chest/adapters/assets/student-gacha-moderation.png",
+    import.meta.url,
+  ),
 );
 const animatedImages = {
   gif: Buffer.from(
@@ -193,7 +198,7 @@ async function mockGallery(
           const { studentId: _studentId, ...card } = collectionCard;
           await route.fulfill({
             headers: privateCache,
-            json: { schemaVersion: 1, card, width: 1792, height: 828 },
+            json: { schemaVersion: 1, card, ...originalSize },
           });
         }
       }
@@ -1160,6 +1165,12 @@ test("reveals each viewer arrow only at its image edge on a desktop pointer @des
   const image = dialog.getByRole("img", { name: "アロナ（生徒2）" });
   await expect(image).toBeVisible();
   await image.evaluate((element: HTMLImageElement) => element.decode());
+  expect(
+    await image.evaluate((element: HTMLImageElement) => ({
+      width: element.naturalWidth,
+      height: element.naturalHeight,
+    })),
+  ).toEqual(originalSize);
   const previous = dialog.getByRole("button", { name: "前のカード" });
   const next = dialog.getByRole("button", { name: "次のカード" });
 

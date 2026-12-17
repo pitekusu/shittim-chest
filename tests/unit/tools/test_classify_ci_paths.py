@@ -175,10 +175,7 @@ jobs:
 """
 CI_HOST_PYTHON = CI_BEFORE.replace(
     "  quality:\n",
-    "  quality:\n"
-    "    env:\n"
-    '      PYTHON_VERSION: "3.15.3"\n'
-    f"      {classifier.PYTHON_DOWNLOADS_SETTING}\n",
+    '  quality:\n    env:\n      PYTHON_VERSION: "3.15.3"\n',
 )
 
 
@@ -197,6 +194,13 @@ CI_HOST_PYTHON = CI_BEFORE.replace(
             True,
         ),
         (CI_HOST_PYTHON.replace("uv export", "uv export --all-groups"), "", True),
+        (
+            CI_HOST_PYTHON.replace(
+                "    env:\n", "    env:\n      UV_PYTHON_DOWNLOADS_JSON_URL: other\n"
+            ),
+            "",
+            True,
+        ),
         (CI_HOST_PYTHON.replace("docker buildx", "docker --debug buildx"), "", True),
         (CI_HOST_PYTHON.replace("grype sbom:", "grype --only-fixed sbom:"), "", True),
         (None, "", True),
@@ -268,10 +272,7 @@ env:
   PYTHON_VERSION: "3.15.2"
   SSL_CERT_DIR: /etc/ssl/certs
 """
-    updated = (
-        original.replace("26.14.0", "26.15.0").replace("3.15.2", "3.15.3")
-        + f"  {classifier.PYTHON_DOWNLOADS_SETTING}\n"
-    )
+    updated = original.replace("26.14.0", "26.15.0").replace("3.15.2", "3.15.3")
     expected = classifier._without_host_pins(path, original)
     assert classifier._without_host_pins(path, updated) == expected
     assert classifier._without_host_pins(path, updated.replace("/etc/ssl/certs", "")) != expected

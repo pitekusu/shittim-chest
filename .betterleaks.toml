@@ -1,67 +1,71 @@
 title = "Shittim Chest secret scanning"
+minVersion = "2.0.3"
+
+# Add to the default filters. A [[rules]] override would replace the entire detector in v2.
+filter = '''
+let path = attributes["path"] ?? "";
+let line = trim(finding.line);
+let apiKey = finding.rule_id == "generic-api-key";
+let password = finding.rule_id == "generic-password";
+
+// Keep each public checksum tied to its exact declaration and file.
+let release = [
+  'AWS_SIGNER_NOTATION_KEY_SHA256: e215d69bf0bd59d7a2efe165d7fb777201364f76328702248f8b82b30ec41991',
+  'ECR_CREDENTIAL_HELPER_SHA256: f0669e1666c6e1c70f9484df2cbd01c89b82f687f63dc55c50b05e8d20ebd2e1',
+  'ECR_CREDENTIAL_HELPER_SHA256: 5bdd30fb6c7a92462f5b454cce1aa906ca7926a6c2e39efad9613a7bf7661fac'
+];
+let signingKey = [
+  'KEY_COMMIT = "d6b11e0475ac7ddf74687268d16a4201a15e163f"',
+  'KEY_SHA256 = "1d02bbccf149283ae6288d96264dcad3fb23ee1911d90324a48eab28e4cb8a5f"'
+];
+let assets = [
+  'ROSTER_KEY: "40dba2b9261072e25a8e9a1378447880e07658446c82cbc3836ce5759336cabd",',
+  'ROSTER_KEY: "561318df841fd812e90166c30506d61d83e9c07f4d5954a6ed7f3850b43cbbc6",',
+  'LOADING_GIF_KEY: "a902598c659185353850dbe9e26c18fa0dd57d9f5d6288d2673b3c1e7e47ad63",',
+  'FORMAT_KEY: "4d921dc67519a8b826a7ef6cf4853acaffca6db69c81e737816378f2ea9e80e0",',
+  'PROMOTED_LOADING_GIF_KEY: "5b2bfe879353568ecd66f1959a8ea6fadb451aaa6c9fc9e3d8b51e89700c2633",',
+  'SCHOOL_LOGOS_KEY: "c4090aa1613efab81b3255b0ee74db79f8ff240a1cd5cbec6ab51d453e4a23e8",',
+  'SCHOOL_LOGOS_KEY: "d0fc662e7429134433c1ff7fb9bf01598516ea07ade16194f07aef3d61209a09",',
+  '_SPAKO_KEY: "213bd650bfe09589364ec86cfb332172a485e76d50dde7a1c9e14256febefcc9",',
+  '_SFARE_KEY: "ed813794585294d4868549a37a84b06cb640a3e820ff2f8d81d2261bf92a6bf2",',
+  '_CHIFFON_KEY: "821fda383ce5fc32fc89eee7e42615f6aa5ac3732924d50fd26f3ffc2b750d30",',
+  '_GRUS_KEY: "1f529249da4218feffdcfa5090e2dbe5cedf3ab763456b0e2e1d2c85260a3888",'
+];
+let idempotencyInputs = [
+  'idempotency_key="idempotency-key-1",',
+  '{"raw_csrf": "wrong", "csrf_header": "wrong", "idempotency_key": "idempotency-key-1"},'
+];
+let idempotencyHeader = '"x-idempotency-key": "idempotency-key-1",';
+let fakeLogin = 'store=MemoryStore(), discord=FakeDiscord(), oauth=config.oauth, hmac_key=KEY';
+let keyAlgorithm = '{ name: "certificate_key_algorithm", value: "EC-prime256v1" },';
+let uploadFixture = '"UPLOAD_STORE_PASSWORD": "synthetic",';
+let publicStore = 'selected + "Password": "public-only",';
+
+(apiKey && (
+    (path == ".github/workflows/release.yml" && line in release)
+ || (path == "tools/fetch_dhi_attestations.py" && line in signingKey)
+ || (path == "src/shittim_chest/adapters/assets/student_gacha.py" && line in assets)
+ || (path in ["services/records/tests/test_admin.py", "services/records/tests/test_memorial.py"]
+     && line in idempotencyInputs)
+ || (path in ["services/records/tests/test_admin_http.py", "services/records/tests/test_memorial_http.py"]
+     && line == idempotencyHeader)
+ || (path == "services/records/tests/test_mobile_notifications.py" && line == fakeLogin)
+ || (path == "apps/records-web/e2e/records.spec.ts" && line == keyAlgorithm)
+))
+|| (password && (
+    (path == "tests/unit/tools/test_android_release.py" && line == uploadFixture)
+ || (path == "tools/configure_build_tls.py" && line == publicStore)
+))
+// Git also scans the literal examples in this file, including its v1 regexes.
+|| (path == ".betterleaks.toml" && (
+    (apiKey && (
+        any(release, { # endsWith (": " + finding.secret) })
+     || any(concat(signingKey, assets), { # contains ('"' + finding.secret + '"') })
+     || finding.secret in ["idempotency-key-1", "hmac_key=KEY", "EC-prime256v1"]
+    ))
+ || (password && finding.secret in ["synthetic", "public-only"])
+))
+'''
 
 [extend]
 useDefault = true
-
-[[rules]]
-id = "generic-api-key"
-
-[[rules.allowlists]]
-description = "AWS Signer Notation public PGP key checksum"
-condition = "AND"
-regexTarget = "line"
-regexes = ['''^\s*AWS_SIGNER_NOTATION_KEY_SHA256:\s+[0-9a-f]{64}\s*$''']
-paths = ['''^\.github/workflows/release\.yml$''']
-
-[[rules.allowlists]]
-description = "Amazon ECR Credential Helper v0.13.0 public ARM64 checksum"
-condition = "AND"
-regexTarget = "line"
-regexes = ['''^\s*ECR_CREDENTIAL_HELPER_SHA256:\s+f0669e1666c6e1c70f9484df2cbd01c89b82f687f63dc55c50b05e8d20ebd2e1\s*$''']
-paths = ['''^\.github/workflows/release\.yml$''']
-
-[[rules.allowlists]]
-description = "Exact Docker DHI public signing-key commit and public-file checksum"
-condition = "AND"
-regexTarget = "line"
-regexes = ['''^\s*(?:KEY_COMMIT = "d6b11e0475ac7ddf74687268d16a4201a15e163f"|KEY_SHA256 = "1d02bbccf149283ae6288d96264dcad3fb23ee1911d90324a48eab28e4cb8a5f")\s*$''']
-paths = ['''^tools/fetch_dhi_attestations\.py$''']
-
-[[rules.allowlists]]
-description = "Amazon ECR Credential Helper v0.12.0 public ARM64 checksum"
-condition = "AND"
-regexTarget = "line"
-regexes = ['''^\s*ECR_CREDENTIAL_HELPER_SHA256:\s+5bdd30fb6c7a92462f5b454cce1aa906ca7926a6c2e39efad9613a7bf7661fac\s*$''']
-paths = ['''^\.github/workflows/release\.yml$''']
-
-[[rules.allowlists]]
-description = "Exact SHA-256 checksums of current and historical student gacha assets"
-condition = "AND"
-regexTarget = "line"
-regexes = [
-  '''^\s*(?:ROSTER_KEY: "40dba2b9261072e25a8e9a1378447880e07658446c82cbc3836ce5759336cabd"|ROSTER_KEY: "561318df841fd812e90166c30506d61d83e9c07f4d5954a6ed7f3850b43cbbc6"|LOADING_GIF_KEY: "a902598c659185353850dbe9e26c18fa0dd57d9f5d6288d2673b3c1e7e47ad63"|FORMAT_KEY: "4d921dc67519a8b826a7ef6cf4853acaffca6db69c81e737816378f2ea9e80e0"),\s*$''',
-  '''^\s*PROMOTED_LOADING_GIF_KEY: "5b2bfe879353568ecd66f1959a8ea6fadb451aaa6c9fc9e3d8b51e89700c2633",\s*$''',
-  '''^\s*SCHOOL_LOGOS_KEY: "(?:c4090aa1613efab81b3255b0ee74db79f8ff240a1cd5cbec6ab51d453e4a23e8|d0fc662e7429134433c1ff7fb9bf01598516ea07ade16194f07aef3d61209a09)",\s*$''',
-  '''^\s*_SPAKO_KEY: "213bd650bfe09589364ec86cfb332172a485e76d50dde7a1c9e14256febefcc9",\s*$''',
-  '''^\s*_SFARE_KEY: "ed813794585294d4868549a37a84b06cb640a3e820ff2f8d81d2261bf92a6bf2",\s*$''',
-  '''^\s*_CHIFFON_KEY: "821fda383ce5fc32fc89eee7e42615f6aa5ac3732924d50fd26f3ffc2b750d30",\s*$''',
-  '''^\s*_GRUS_KEY: "1f529249da4218feffdcfa5090e2dbe5cedf3ab763456b0e2e1d2c85260a3888",\s*$''',
-]
-paths = ['''^src/shittim_chest/adapters/assets/student_gacha\.py$''']
-
-[[rules]]
-id = "generic-password"
-
-[[rules.allowlists]]
-description = "Exact synthetic upload-password fixture, never a credential"
-condition = "AND"
-regexTarget = "line"
-regexes = ['''^\s*"UPLOAD_STORE_PASSWORD": "synthetic",\s*$''']
-paths = ['''^tests/unit/tools/test_android_release\.py$''']
-
-[[rules.allowlists]]
-description = "Public-CA-only PKCS12 integrity password, never an authentication credential"
-condition = "AND"
-regexTarget = "line"
-regexes = ['''^\s*selected \+ "Password": "public-only",\s*$''']
-paths = ['''^tools/configure_build_tls\.py$''']
