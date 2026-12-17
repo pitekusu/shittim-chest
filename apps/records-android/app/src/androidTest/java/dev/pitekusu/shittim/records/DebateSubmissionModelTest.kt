@@ -17,6 +17,29 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DebateSubmissionModelTest {
+  @Test fun rechargePreservesTheUnsentQuestionAndDoesNotAutomaticallyResubmitIt() = runBlocking<Unit> {
+    var saved = DebateWorkspace(draft = "架空の議題")
+    var posts = 0
+    val model = DebateSubmissionModel({ true }, { saved }, { saved = it },
+      { _, _ -> posts++; throw DebateRequestException(DebateFailure.Recharging(9)) }, { null }, {})
+    try {
+      withContext(Dispatchers.Main) { model.restore() }
+      await { model.state.value.workspace != null }
+      withContext(Dispatchers.Main) { model.submit() }
+      await { model.state.value.confirmedMissing }
+      withContext(Dispatchers.Main) { model.refreshStatus(requireNotNull(saved.requestId)) }
+      assertEquals(DebateFailure.Recharging(9), model.state.value.failure)
+      assertNull(saved.receipt)
+      withContext(Dispatchers.Main) { model.discardMissing() }
+      await { model.state.value.workspace?.requestId == null && !model.state.value.busy }
+      assertEquals("架空の議題", saved.draft)
+      assertNull(saved.requestId)
+      assertEquals(1, posts)
+    } finally {
+      withContext(Dispatchers.Main) { ViewModelStore().apply { put("recharge", model); clear() } }
+    }
+  }
+
   private val id = "11111111-2222-4333-8444-abcdefabcdef"
   private fun receipt(id: String, question: String) = DebateRequest(id, question, "queued",
     createdAt = "2026-10-04T00:00:00Z", updatedAt = "2026-10-04T00:00:00Z")

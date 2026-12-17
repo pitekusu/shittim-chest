@@ -51,8 +51,10 @@ from shittim_chest.adapters.dynamodb.transaction_errors import (
     is_condition_only_cancellation,
 )
 from shittim_chest.application.models import DebateSnapshot
+from shittim_chest.application.openai_spend import spend_period
 from shittim_chest.application.ports import (
     MobileIngressSessionInvalid,
+    OpenAISpendLimitReached,
     RepositoryConflict,
     RepositoryIdentityConflict,
     RepositoryQueueFull,
@@ -95,6 +97,11 @@ INGRESS_ACTIVE_POINTER_PARTITION = "CONTROL#INGRESS#ACTIVE"
 
 P = ParamSpec("P")
 T = TypeVar("T")
+
+
+def spend_limit_key(at: datetime) -> DynamoItem:
+    """One immutable marker per cycle. A rollover never needs a reset write."""
+    return {"PK": "CONTROL#OPENAI_SPEND", "SK": spend_period(at).start.isoformat()}
 
 
 class DynamoDbIngressRepository:
@@ -488,7 +495,7 @@ class DynamoDbIngressRepository:
             request,
             content=render_public_status(request, request.status_message_state),
         )
-        actions = [
+        actions: list[TransactWriteItemTypeDef] = [
             self._increment_counter_action(request.created_at),
             self._increment_status_counter_action(request.created_at),
             self._put_new(serialize_ingress_request(request)),
@@ -509,6 +516,20 @@ class DynamoDbIngressRepository:
             actions.append(session_condition)
         attachment_indices = tuple(range(len(actions), len(actions) + len(attachment_actions)))
         actions.extend(attachment_actions)
+        # Fence the queue, public status and image consumption in the same transaction.
+        # A cancellation must remain available even after the period closes.
+        spend_index = None
+        if request.kind in {IngressKind.NEW_DEBATE, IngressKind.RETRY}:
+            spend_index = len(actions)
+            actions.append(
+                {
+                    "ConditionCheck": {
+                        "TableName": self._table_name,
+                        "Key": marshal_item(spend_limit_key(request.created_at)),
+                        "ConditionExpression": "attribute_not_exists(PK)",
+                    }
+                }
+            )
         try:
             wrote_items = self._transact(
                 actions,
@@ -518,10 +539,11 @@ class DynamoDbIngressRepository:
                 aggregate_write_floor=write_floor,
                 session_condition_index=session_index,
                 attachment_condition_indices=attachment_indices,
+                spend_condition_index=spend_index,
             )
         except MobileIngressSessionInvalid:
             raise
-        except RepositoryIdentityConflict:
+        except RepositoryIdentityConflict, OpenAISpendLimitReached:
             replay = self._replay(request)
             if replay is not None:
                 return replay
@@ -2720,6 +2742,7 @@ class DynamoDbIngressRepository:
         aggregate_write_floor: int | None = None,
         session_condition_index: int | None = None,
         attachment_condition_indices: tuple[int, ...] = (),
+        spend_condition_index: int | None = None,
     ) -> bool:
         action_list = list(actions)
         if not 1 <= len(action_list) <= 99:
@@ -2756,6 +2779,12 @@ class DynamoDbIngressRepository:
                     and reasons[session_condition_index + 1].get("Code") == "ConditionalCheckFailed"
                 ):
                     raise MobileIngressSessionInvalid("mobile session is no longer valid") from None
+                if (
+                    spend_condition_index is not None
+                    and len(reasons) == len(action_list)
+                    and reasons[spend_condition_index + 1].get("Code") == "ConditionalCheckFailed"
+                ):
+                    raise OpenAISpendLimitReached from None
                 raise RepositoryConflict("DynamoDB ingress transaction condition failed") from None
             raise RepositoryUnavailable from None
         except self._client.exceptions.IdempotentParameterMismatchException:

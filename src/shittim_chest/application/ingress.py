@@ -14,6 +14,7 @@ from shittim_chest.application.discord_http import (
 from shittim_chest.application.ports import (
     DebateLookup,
     IngressRepository,
+    OpenAISpendLimitReached,
     RepositoryIdentityConflict,
     RepositoryQueueFull,
 )
@@ -45,6 +46,7 @@ class IngressOutcome(StrEnum):
     REJECTED = "rejected"
     TERMINAL_FAILED = "terminal_failed"
     QUEUE_FULL = "queue_full"
+    RECHARGING = "recharging"
     INVALID_FOLLOW_UP_QUESTION = "invalid_follow_up_question"
     INVALID_FOLLOW_UP_ATTACHMENTS = "invalid_follow_up_attachments"
     NOT_ALLOWED = "not_allowed"
@@ -166,6 +168,8 @@ class DiscordIngressApplication:
             enqueued = replay or await self._ingress.enqueue(request)
         except RepositoryQueueFull:
             return IngressAcceptance(IngressOutcome.QUEUE_FULL)
+        except OpenAISpendLimitReached:
+            return IngressAcceptance(IngressOutcome.RECHARGING)
         except RepositoryIdentityConflict:
             return IngressAcceptance(IngressOutcome.NOT_ALLOWED)
 

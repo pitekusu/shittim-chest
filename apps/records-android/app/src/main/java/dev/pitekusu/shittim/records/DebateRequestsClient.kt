@@ -1,5 +1,6 @@
 package dev.pitekusu.shittim.records
 
+import android.os.SystemClock
 import dev.pitekusu.shittim.records.auth.RECORDS_ORIGIN
 import dev.pitekusu.shittim.records.auth.mobileOpaqueValue
 import io.ktor.client.HttpClient
@@ -89,8 +90,25 @@ internal class DebateControlResponse(val operationId: String, val action: String
   }
   override fun toString(): String = "DebateControlResponse(<redacted>)"
 }
-internal enum class DebateFailure { AUTH_REQUIRED, REAUTH_REQUIRED, FORBIDDEN, NOT_FOUND, CONFLICT, QUEUE_FULL, UNAVAILABLE, INVALID_RESPONSE, STORAGE, ATTACHMENT_INVALID, ATTACHMENT_EXPIRED, ATTACHMENT_NOT_READY, FOLLOW_UP_PARENT_UNAVAILABLE }
-internal class DebateRequestException(val failure: DebateFailure) : Exception("debate_request_${failure.name.lowercase()}")
+internal sealed interface DebateFailure {
+  data object AUTH_REQUIRED : DebateFailure
+  data object REAUTH_REQUIRED : DebateFailure
+  data object FORBIDDEN : DebateFailure
+  data object NOT_FOUND : DebateFailure
+  data object CONFLICT : DebateFailure
+  data object QUEUE_FULL : DebateFailure
+  data object UNAVAILABLE : DebateFailure
+  data object INVALID_RESPONSE : DebateFailure
+  data object STORAGE : DebateFailure
+  data object ATTACHMENT_INVALID : DebateFailure
+  data object ATTACHMENT_EXPIRED : DebateFailure
+  data object ATTACHMENT_NOT_READY : DebateFailure
+  data object FOLLOW_UP_PARENT_UNAVAILABLE : DebateFailure
+  data class Recharging(val retryAfterSeconds: Int) : DebateFailure {
+    val untilMillis = SystemClock.elapsedRealtime() + retryAfterSeconds * 1000L
+  }
+}
+internal class DebateRequestException(val failure: DebateFailure) : Exception("debate_request_failed")
 
 /** Normal JSON uses Ktor; POST is one-shot so an ambiguous response cannot cause implicit replay. */
 internal class DebateRequestsClient(private val engine: HttpClientEngine = OkHttp.create {
@@ -203,6 +221,13 @@ internal class DebateRequestsClient(private val engine: HttpClientEngine = OkHtt
         val text = bytes.decodeToString(throwOnInvalidSequence = true)
         if (response.status.value !in setOf(200, 201, 202)) {
           val code = json.decodeFromString<ErrorEnvelope>(text).error.code
+          if (code == "DEBATE_RECHARGING" && method == HttpMethod.Post && response.status.value == 429) {
+            // Use the server's time to the UTC renewal, independent of device clock and locale.
+            val seconds = response.headers[HttpHeaders.RetryAfter]?.toIntOrNull()
+            if (seconds == null || seconds !in 1..31 * 86_400)
+              throw DebateRequestException(DebateFailure.INVALID_RESPONSE)
+            throw DebateRequestException(DebateFailure.Recharging(seconds))
+          }
           val requestFailure = when (code) {
             "FOLLOW_UP_PARENT_UNAVAILABLE" -> DebateFailure.FOLLOW_UP_PARENT_UNAVAILABLE
             "ATTACHMENT_EXPIRED" -> DebateFailure.ATTACHMENT_EXPIRED

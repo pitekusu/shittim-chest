@@ -1862,6 +1862,7 @@ def test_eventbridge_reports_schedule_and_rules_without_names() -> None:
         "ranking-rule": descriptions["ranking"],
         "aws-rule": descriptions["aws_fx"],
         "openai-rule": descriptions["openai"],
+        "openai-spend-rule": descriptions["openai_spend"],
         "translation-rule": descriptions["inspector_translation"],
         "stop-rule": descriptions["abnormal_stop"],
         "momotalk-rule": descriptions["momotalk_weekly"],
@@ -1916,6 +1917,7 @@ def test_eventbridge_reports_schedule_and_rules_without_names() -> None:
             "ranking-rule",
             "aws-rule",
             "openai-rule",
+            "openai-spend-rule",
             "translation-rule",
             "momotalk-rule",
             "momotalk-continuation-rule",
@@ -1932,6 +1934,7 @@ def test_eventbridge_reports_schedule_and_rules_without_names() -> None:
 
     assert section.state == "healthy"
     assert values["runtime_retry_attempts"] == 2
+    assert values["openai_spend_state"] == "ENABLED"
     assert values["abnormal_stop_expression"] == "event pattern"
     assert values["momotalk_continuation_state"] == "ENABLED"
     assert values["debate_attachment_cleanup_state"] == "ENABLED"

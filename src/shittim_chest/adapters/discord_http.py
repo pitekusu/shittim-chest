@@ -29,6 +29,7 @@ from shittim_chest.application.discord_http import (
 )
 from shittim_chest.application.ingress import IngressOutcome
 from shittim_chest.application.models import PendingDiscordImage
+from shittim_chest.application.openai_spend import recharge_notice
 from shittim_chest.application.scale_to_zero import IngressKind
 from shittim_chest.application.student_gacha_discord import (
     DiscordStudentGachaOperation,
@@ -829,9 +830,11 @@ def error_response(error: DiscordHttpBoundaryError) -> ApiGatewayV2Response:
     return _json_response(error.status_code, {"error": public_code})
 
 
-def ingress_response(outcome: IngressOutcome) -> ApiGatewayV2Response:
+def ingress_response(outcome: IngressOutcome, *, received_at: datetime) -> ApiGatewayV2Response:
     """Map a durable application result to one token-free ephemeral callback."""
 
+    if outcome is IngressOutcome.RECHARGING:
+        return _ephemeral_response(recharge_notice(received_at))
     content = {
         IngressOutcome.STARTING: (
             "\u2705 議論依頼を受け付けました。処理開始を準備しています。"
@@ -872,6 +875,10 @@ def ingress_response(outcome: IngressOutcome) -> ApiGatewayV2Response:
         ),
         IngressOutcome.NOT_ALLOWED: "この場所または操作では利用できません。",
     }[outcome]
+    return _ephemeral_response(content)
+
+
+def _ephemeral_response(content: str) -> ApiGatewayV2Response:
     return _json_response(
         200,
         {

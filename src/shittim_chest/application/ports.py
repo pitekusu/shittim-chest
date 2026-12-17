@@ -177,6 +177,10 @@ class RepositoryQueueFull(Exception):
     """Raised when the bounded ingress FIFO already contains twenty requests."""
 
 
+class OpenAISpendLimitReached(Exception):
+    """The current spend period is closed to new debate work."""
+
+
 class RepositoryUnavailable(RuntimeError):
     """Raised when a repository SDK call fails before a durable result is known."""
 

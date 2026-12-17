@@ -7,7 +7,7 @@ import logging
 import os
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
-from functools import partial
+from functools import cache, partial
 from typing import TYPE_CHECKING, Any
 
 import boto3
@@ -106,6 +106,7 @@ lazy from shittim_records.memorial_adapters import (
     SqsMemorialJobQueue,
 )
 lazy from shittim_records.mobile_notification_adapters import SqsMobileNotificationQueue
+lazy from shittim_records.spend_notice import check_spend, notice_pending
 
 if TYPE_CHECKING:
     from shittim_records.gallery_projection import GalleryProjector
@@ -263,9 +264,11 @@ def cost_handler(event: Mapping[str, Any], _context: object) -> dict[str, object
     """Collect one bounded provider mode without logging amounts or identifiers."""
 
     mode = event.get("mode")
-    if mode not in {"aws_fx", "openai"}:
-        raise ValueError("cost collection mode must be aws_fx or openai")
+    if mode not in {"aws_fx", "openai", "openai_spend"}:
+        raise ValueError("invalid cost collection mode")
     HTTPX_LOGGER.setLevel(logging.WARNING)
+    if mode == "openai_spend":
+        return _check_openai_spend()
     try:
         summaries = _cost_service().refresh(mode=mode, now=datetime.now(UTC))
     except CostCollectionFailed as error:
@@ -511,6 +514,39 @@ def _ranking_service() -> RankingService:
     return _RANKING
 
 
+def _check_openai_spend() -> dict[str, object]:
+    try:
+        client = boto3.client("dynamodb", config=SDK_CONFIG)
+        now = datetime.now(UTC)
+        reached = check_spend(_openai_cost_source(), client, _environment("SOURCE_TABLE_NAME"), now)
+        if reached and notice_pending(client, _environment("STATISTICS_TABLE_NAME"), now):
+            response = boto3.client("lambda", config=SDK_CONFIG).invoke(
+                FunctionName=_environment("SPEND_NOTICE_FUNCTION_NAME"),
+                InvocationType="Event",
+                Payload=b"{}",
+            )
+            if payload := response.get("Payload"):
+                payload.close()
+            if response.get("StatusCode") != 202:
+                raise RuntimeError("spend_notice_not_accepted")
+    except Exception as error:
+        _log(event="openai_spend_check_failed", category=type(error).__name__)
+        raise RuntimeError("OPENAI_SPEND_CHECK_FAILED") from None
+    return {"mode": "openai_spend", "reached": reached}
+
+
+@cache
+def _openai_cost_source() -> OpenAICostSource:
+    return OpenAICostSource(
+        httpx.Client(timeout=httpx.Timeout(5.0, connect=2.0), follow_redirects=False),
+        CostConfigurationRepository(
+            boto3.client("ssm", config=SDK_CONFIG),
+            admin_key_parameter_name=_environment("OPENAI_ADMIN_KEY_PARAMETER_NAME"),
+            project_id_parameter_name=_environment("OPENAI_PROJECT_ID_PARAMETER_NAME"),
+        ),
+    )
+
+
 def _cost_service() -> CostCollectionService:
     global _COSTS
     if _COSTS is None:
@@ -520,14 +556,7 @@ def _cost_service() -> CostCollectionService:
             aws=AwsCostExplorerSource(
                 boto3.client("ce", region_name="us-east-1", config=SDK_CONFIG)
             ),
-            openai=OpenAICostSource(
-                http,
-                CostConfigurationRepository(
-                    boto3.client("ssm", config=SDK_CONFIG),
-                    admin_key_parameter_name=_environment("OPENAI_ADMIN_KEY_PARAMETER_NAME"),
-                    project_id_parameter_name=_environment("OPENAI_PROJECT_ID_PARAMETER_NAME"),
-                ),
-            ),
+            openai=_openai_cost_source(),
             exchange=FrankfurterRateSource(http),
             store=DynamoCostLedgerStore(
                 dynamodb,
