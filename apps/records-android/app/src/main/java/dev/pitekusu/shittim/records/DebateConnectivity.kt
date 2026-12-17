@@ -14,34 +14,51 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-internal fun hasValidatedDebateNetwork(context: Context): Boolean = try {
+internal enum class RecordsConnection { Offline, Wifi, Other }
+
+internal fun hasValidatedDebateNetwork(context: Context): Boolean = connection(context) != RecordsConnection.Offline
+
+internal fun galleryWifi(context: Context): Network? = try {
   val manager = context.getSystemService(ConnectivityManager::class.java)
-  val capabilities = manager?.getNetworkCapabilities(manager.activeNetwork)
-  capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
-    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-} catch (_: SecurityException) { false }
+  manager?.activeNetwork?.takeIf { network ->
+    manager.getNetworkCapabilities(network).connection() == RecordsConnection.Wifi
+  }
+} catch (_: SecurityException) { null }
+
+private fun NetworkCapabilities?.connection() = when {
+  this == null || !hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+    !hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> RecordsConnection.Offline
+  hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+    !hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> RecordsConnection.Wifi
+  else -> RecordsConnection.Other
+}
+
+private fun connection(context: Context): RecordsConnection = try {
+  val manager = context.getSystemService(ConnectivityManager::class.java)
+  (manager?.getNetworkCapabilities(manager.activeNetwork)).connection()
+} catch (_: SecurityException) { RecordsConnection.Offline }
 
 /** Standard network callbacks are collected only while this activity is in the foreground. */
 @Composable
-internal fun rememberValidatedDebateNetwork(): Boolean {
+internal fun rememberRecordsConnection(): RecordsConnection {
   val context = LocalContext.current.applicationContext
   val changes = remember(context) { callbackFlow {
     val manager = context.getSystemService(ConnectivityManager::class.java)
-    if (manager == null) { trySend(false); close(); return@callbackFlow }
+    if (manager == null) { trySend(RecordsConnection.Offline); close(); return@callbackFlow }
     val callback = object : ConnectivityManager.NetworkCallback() {
-      override fun onAvailable(network: Network) { trySend(hasValidatedDebateNetwork(context)) }
+      override fun onAvailable(network: Network) { trySend(connection(context)) }
       override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-        trySend(hasValidatedDebateNetwork(context))
+        trySend(connection(context))
       }
-      override fun onLost(network: Network) { trySend(hasValidatedDebateNetwork(context)) }
+      override fun onLost(network: Network) { trySend(connection(context)) }
     }
     try {
       manager.registerDefaultNetworkCallback(callback)
-      trySend(hasValidatedDebateNetwork(context))
-    } catch (_: SecurityException) { trySend(false); close(); return@callbackFlow }
+      trySend(connection(context))
+    } catch (_: SecurityException) { trySend(RecordsConnection.Offline); close(); return@callbackFlow }
     awaitClose { manager.unregisterNetworkCallback(callback) }
   }.distinctUntilChanged() }
-  val validated by changes.collectAsStateWithLifecycle(initialValue = hasValidatedDebateNetwork(context),
+  val validated by changes.collectAsStateWithLifecycle(initialValue = connection(context),
     minActiveState = Lifecycle.State.RESUMED)
   return validated
 }

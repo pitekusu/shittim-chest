@@ -2,11 +2,20 @@ package dev.pitekusu.shittim.records
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.net.NetworkCapabilities
+import android.os.Build
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.work.Configuration
 import androidx.work.ListenableWorker
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
+import androidx.work.impl.WorkManagerImpl
+import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.testing.WorkManagerTestInitHelper
+import androidx.work.workDataOf
 import dev.pitekusu.shittim.records.auth.CacheAuthorization
 import dev.pitekusu.shittim.records.auth.KeystoreTokenStore
 import dev.pitekusu.shittim.records.auth.MobileAvatar
@@ -28,7 +37,9 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -61,6 +72,53 @@ class RecordSyncWorkerTest {
     directory.deleteRecursively()
   }
 
+  @Test fun onlyWifiQueuesOneGalleryJobAndLogoutCancelsIt() {
+    val previous = WorkManager.getInstance(context) as WorkManagerImpl
+    try {
+      WorkManagerTestInitHelper.initializeTestWorkManager(context, Configuration.Builder()
+        .setExecutor(SynchronousExecutor()).build())
+      val manager = WorkManager.getInstance(context)
+      fun jobs() = manager.getWorkInfosForUniqueWork("gallery-images-v1").get(10, TimeUnit.SECONDS)
+      RecordSyncScheduler.downloadGallery(context, RecordsConnection.Offline)
+      RecordSyncScheduler.downloadGallery(context, RecordsConnection.Other)
+      assertTrue(jobs().isEmpty())
+      RecordSyncScheduler.downloadGallery(context, RecordsConnection.Wifi)
+      val pending = jobs().single()
+      assertEquals(WorkInfo.State.ENQUEUED, pending.state)
+      assertTrue(pending.constraints.requiresStorageNotLow())
+      if (Build.VERSION.SDK_INT >= 31) {
+        val request = requireNotNull(pending.constraints.requiredNetworkRequest)
+        assertTrue(request.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
+        assertFalse(request.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))
+      }
+      RecordSyncScheduler.downloadGallery(context, RecordsConnection.Wifi)
+      assertEquals(pending.id, jobs().single().id)
+      runBlocking { withTimeout(10_000) { RecordSyncScheduler.cancelAndAwait(context) } }
+      assertEquals(WorkInfo.State.CANCELLED, jobs().single().state)
+      ReviewDemoModeStore(context).write(ReviewDemoMode(ReviewDemoPhase.DEMO, UUID.randomUUID().toString()))
+      RecordSyncScheduler.downloadGallery(context, RecordsConnection.Wifi)
+      assertTrue(jobs().all { it.state.isFinished })
+    } finally {
+      try { WorkManagerTestInitHelper.closeWorkDatabase() }
+      finally { WorkManagerImpl.setDelegate(previous) }
+    }
+  }
+
+  @Test fun galleryWorkerRechecksWifiBeforeSendingEvenTheSessionRequest() = runBlocking {
+    store.save(token)
+    val factory = object : WorkerFactory() {
+      override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters) =
+        RecordSyncWorker(context, workerParameters, store,
+          { _, _ -> error("no_session_request_over_mobile") },
+          { _, _ -> error("no_gallery_download_over_mobile") }, currentWifi = { null })
+    }
+    val worker = TestListenableWorkerBuilder<RecordSyncWorker>(context)
+      .setInputData(workDataOf(RecordSyncScheduler.GALLERY_OPENED_AT to System.currentTimeMillis()))
+      .setWorkerFactory(factory).build()
+    assertTrue(worker.doWork() is ListenableWorker.Result.Retry)
+    assertNotNull(store.read()?.cacheAuthorization)
+  }
+
   @Test fun validWorkerCompletesSyncWithoutPersistingCredentialsInWorkData() = runBlocking {
     store.save(token)
     RecordCacheAccount.activate(context, "u".repeat(43))
@@ -68,9 +126,9 @@ class RecordSyncWorkerTest {
     val factory = object : WorkerFactory() {
       override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters): ListenableWorker =
         RecordSyncWorker(context, workerParameters, store,
-          { MobileSessionResponse(1, "u".repeat(43),
+          { _, _ -> MobileSessionResponse(1, "u".repeat(43),
             MobileSessionUser("架空の依頼者", MobileAvatar("placeholder", "依頼者", "cyan")), false, deadline) },
-          { lease ->
+          { lease, _ ->
             val database = EncryptedRecordsDatabase.open(context)
             val keys = KeystorePrivateKeyStore(context)
             RecordsRepository(RecordsReadClient(MockEngine { request ->
@@ -113,8 +171,8 @@ class RecordSyncWorkerTest {
     val factory = object : WorkerFactory() {
       override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters): ListenableWorker =
         RecordSyncWorker(context, workerParameters, store,
-          { error("must_not_verify_an_unauthorized_session") },
-          { error("must_not_open_unauthorized_cache") })
+          { _, _ -> error("must_not_verify_an_unauthorized_session") },
+          { _, _ -> error("must_not_open_unauthorized_cache") })
     }
     for (pending in listOf(false, true)) {
       if (pending) { store.save(token); store.beginLogout() }
@@ -130,9 +188,9 @@ class RecordSyncWorkerTest {
     val factory = object : WorkerFactory() {
       override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters): ListenableWorker =
         RecordSyncWorker(context, workerParameters, store,
-          { MobileSessionResponse(1, "v".repeat(43),
+          { _, _ -> MobileSessionResponse(1, "v".repeat(43),
             MobileSessionUser("架空の依頼者", MobileAvatar("placeholder", "依頼者", "cyan")), false, deadline) },
-          { error("wrong_identity_must_not_open_cache") })
+          { _, _ -> error("wrong_identity_must_not_open_cache") })
     }
     val result = TestListenableWorkerBuilder<RecordSyncWorker>(context).setWorkerFactory(factory).build()
       .doWork() as ListenableWorker.Result.Failure
@@ -147,8 +205,8 @@ class RecordSyncWorkerTest {
     val factory = object : WorkerFactory() {
       override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters): ListenableWorker =
         RecordSyncWorker(context, workerParameters, store,
-          { error("demo_must_not_verify_a_production_session") },
-          { error("demo_must_not_open_the_production_cache") })
+          { _, _ -> error("demo_must_not_verify_a_production_session") },
+          { _, _ -> error("demo_must_not_open_the_production_cache") })
     }
     val result = TestListenableWorkerBuilder<RecordSyncWorker>(context).setWorkerFactory(factory).build().doWork()
     assertTrue(result is ListenableWorker.Result.Success)

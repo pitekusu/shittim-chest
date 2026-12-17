@@ -1,6 +1,7 @@
 package dev.pitekusu.shittim.records
 
 import android.content.Context
+import android.net.Network
 import androidx.room3.withWriteTransaction
 import dev.pitekusu.shittim.records.storage.CachedRecordPart
 import dev.pitekusu.shittim.records.storage.EncryptedRecordImageStore
@@ -458,6 +459,14 @@ internal class RecordsRepository(
     result
   }
 
+  suspend fun downloadGallery(token: String, accountId: String, openedAt: Long,
+    checkWifi: () -> Unit, onSaved: () -> Unit) {
+    GalleryDownload(this, remote, accountId, token, checkAccess = {
+      checkWifi()
+      requireActive(accountId)
+    }, onSaved = onSaved).run(openedAt)
+  }
+
   /** Use the same owner/deletion checks as records, even before online session verification. */
   suspend fun <T> withGalleryStore(accountId: String, block: suspend (EncryptedRecordImageStore) -> T): T =
     accountLock.withLock {
@@ -609,12 +618,13 @@ internal class RecordsRepository(
     private const val INITIAL_RECORD_COUNT = 12
     private const val SYNC_RECORD_ID = "record-sync-v1" // Separate authenticated part, not an API record.
 
-    fun open(context: Context, isActiveAccount: (String) -> Boolean, activateOwner: Boolean = true): RecordsRepository {
+    fun open(context: Context, isActiveAccount: (String) -> Boolean, activateOwner: Boolean = true,
+      network: Network? = null): RecordsRepository {
       val database = EncryptedRecordsDatabase.open(context)
       try {
         val privateKeys = KeystorePrivateKeyStore(context)
         val cache = EncryptedRecordStore(database, RecordDataKeyProtector(privateKeys))
-        return RecordsRepository(RecordsReadClient(), cache, database,
+        return RecordsRepository(RecordsReadClient(recordsHttpEngine(retryOnFailure = true, network = network)), cache, database,
           RecordCacheAccount(context, privateKeys, database), isActiveAccount, activateOwner, EncryptedRecordImageStore(context))
       } catch (error: Exception) {
         database.close()

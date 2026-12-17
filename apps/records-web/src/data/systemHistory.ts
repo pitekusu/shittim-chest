@@ -7,6 +7,11 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
+    updatedAt: "2026-12-17T23:51:46+09:00",
+    summary:
+      "Android版でWi-Fi接続中に生徒図鑑を開くと、獲得済みの全カードのサムネイルと原本をバックグラウンドで保存します。1枚ずつ開かずにオフラインで閲覧できます。",
+  },
+  {
     updatedAt: "2026-12-17T23:31:12+09:00",
     summary:
       "OpenAIの期間合計が95ドルに達すると、シッテムの箱Botが充電切れをお知らせします。次の26日午前9時まで、DiscordとAndroid版に議論の受付再開までの日数を表示します。",

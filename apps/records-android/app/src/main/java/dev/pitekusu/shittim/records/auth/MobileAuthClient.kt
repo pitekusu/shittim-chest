@@ -1,10 +1,9 @@
 package dev.pitekusu.shittim.records.auth
 
-import dev.pitekusu.shittim.records.CompromisedCaKeys
+import dev.pitekusu.shittim.records.recordsHttpEngine
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
-import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.accept
 import io.ktor.client.request.bearerAuth
@@ -27,7 +26,6 @@ import kotlinx.io.readByteArray
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import okhttp3.CookieJar
 
 internal const val RECORDS_ORIGIN = "https://shittim.pitekusu.dev"
 
@@ -41,16 +39,10 @@ internal class MobileAuthException(val failure: MobileAuthFailure) :
   Exception("mobile_auth_${failure.name.lowercase()}")
 
 /** Owns its engine; reuse until the caller's scope ends. No UI, storage, or automatic re-login. */
-internal class MobileAuthClient(private val engine: HttpClientEngine = OkHttp.create {
-  config {
-    addNetworkInterceptor(CompromisedCaKeys)
-    retryOnConnectionFailure(false) // A one-time exchange must not be replayed implicitly.
-    followRedirects(false)
-    followSslRedirects(false)
-    cookieJar(CookieJar.NO_COOKIES)
-    cache(null)
-  }
-}) : Closeable {
+internal class MobileAuthClient(
+  // A one-time exchange must not be replayed implicitly.
+  private val engine: HttpClientEngine = recordsHttpEngine(retryOnFailure = false),
+) : Closeable {
   private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
   private val client = HttpClient(engine) {
     expectSuccess = false // Classify status without an exception carrying response content.

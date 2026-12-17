@@ -266,5 +266,8 @@ private fun productionSession(context: Context): MobileSessionModel {
     store::invalidateCacheAuthorization, store::beginLogout, store::isLogoutPending,
     store::completeLogout, { RecordCacheAccount.activate(context, it) },
     { RecordSyncScheduler.cancelAndAwait(context); RecordCacheAccount.clear(context) },
-    revokeNotifications = { RecordNotifications.revoke(context) })
+    revokeSessionWork = {
+      RecordNotifications.revoke(context)
+      RecordSyncScheduler.cancelGallery(context)
+    })
 }

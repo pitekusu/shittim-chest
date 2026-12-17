@@ -52,7 +52,7 @@ internal class MobileSessionModel(
   private val activateCacheAccount: suspend (String) -> Unit,
   private val clearRecords: suspend () -> Unit,
   private val clock: Clock = Clock.systemUTC(),
-  private val revokeNotifications: () -> Unit = {},
+  private val revokeSessionWork: () -> Unit = {},
 ) : ViewModel() {
   private val mutableState = MutableStateFlow<SessionState>(SessionState.Checking)
   val state = mutableState.asStateFlow()
@@ -102,7 +102,7 @@ internal class MobileSessionModel(
     // A rejected request blocks saved reads immediately, even during an ongoing check.
     // Only a successful server check may issue a new permit; connectivity failure cannot.
     cacheAccessBlocked = true
-    revokeNotifications()
+    revokeSessionWork()
     mutableCachePermit.value = null
     offlineAllowed = false
     mutableState.value = SessionState.Checking
@@ -158,7 +158,7 @@ internal class MobileSessionModel(
     val verification = operation
     verification?.cancel()
     expiry?.cancel()
-    revokeNotifications()
+    revokeSessionWork()
     token = null
     mutableCachePermit.value = null
     offlineAllowed = false
@@ -249,7 +249,7 @@ internal class MobileSessionModel(
     expiry?.cancel()
     val previous = pendingLogoutToken ?: token
     pendingLogoutToken = previous
-    revokeNotifications()
+    revokeSessionWork()
     token = null
     mutableCachePermit.value = null
     offlineAllowed = false
@@ -271,7 +271,7 @@ internal class MobileSessionModel(
     verification?.cancel()
     expiry?.cancel()
     val previous = pendingLogoutToken ?: token
-    revokeNotifications()
+    revokeSessionWork()
     token = null
     mutableCachePermit.value = null
     offlineAllowed = false
@@ -285,7 +285,7 @@ internal class MobileSessionModel(
   }
 
   private suspend fun finishLogout(previous: StoredToken?, verification: Job? = null) {
-    revokeNotifications()
+    revokeSessionWork()
     pendingLogoutToken = previous // A failed local deletion can retry without losing revocation.
     token = null
     mutableCachePermit.value = null
@@ -349,7 +349,7 @@ internal class MobileSessionModel(
           else {
             // Switch/erase before issuing a new permit, even when no record is fetched afterward.
             if (stored.cacheAuthorization?.accountId != response.cacheAccountId) {
-              revokeNotifications()
+              revokeSessionWork()
             }
             if (mutableCachePermit.value?.accountId != response.cacheAccountId) mutableCachePermit.value = null
             activateCacheAccount(response.cacheAccountId)
@@ -374,12 +374,12 @@ internal class MobileSessionModel(
         }
       } catch (error: CancellationException) { throw error }
       catch (_: TokenStorageException) {
-        revokeNotifications()
+        revokeSessionWork()
         mutableCachePermit.value = null
         mutableState.value = SessionState.StorageError
       }
       catch (_: RecordCacheException) {
-        revokeNotifications()
+        revokeSessionWork()
         mutableCachePermit.value = null
         mutableState.value = SessionState.StorageError
       }
@@ -416,7 +416,7 @@ internal class MobileSessionModel(
   }
 
   private suspend fun expire() {
-    revokeNotifications()
+    revokeSessionWork()
     offlineAllowed = false
     token = null
     mutableCachePermit.value = null

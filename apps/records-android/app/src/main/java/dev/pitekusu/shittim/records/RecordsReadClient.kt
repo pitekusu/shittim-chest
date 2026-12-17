@@ -5,7 +5,6 @@ import dev.pitekusu.shittim.records.auth.mobileOpaqueValue
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
-import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.accept
@@ -37,7 +36,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import io.ktor.utils.io.readBuffer
 import kotlinx.io.readByteArray
-import okhttp3.CookieJar
 
 internal enum class RecordReadFailure { AUTH_REQUIRED, NOT_FOUND, UNAVAILABLE, CURSOR_INVALID, INVALID_RESPONSE, STORAGE_UNAVAILABLE }
 
@@ -200,17 +198,9 @@ private val recordCursorPattern = Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")
 internal fun validRecordCursor(value: String): Boolean =
   value.length <= 4096 && recordCursorPattern.matches(value)
 
-internal class RecordsReadClient(private val engine: HttpClientEngine = OkHttp.create {
-  config {
-    addNetworkInterceptor(CompromisedCaKeys)
-    followRedirects(false)
-    followSslRedirects(false)
-    // GETs are safe to recover through OkHttp's standard stale-connection/route handling.
-    retryOnConnectionFailure(true)
-    cookieJar(CookieJar.NO_COOKIES)
-    cache(null)
-  }
-}) : Closeable {
+internal class RecordsReadClient(
+  private val engine: HttpClientEngine = recordsHttpEngine(retryOnFailure = true),
+) : Closeable {
   private val wireJson = Json { ignoreUnknownKeys = true }
   private val client = HttpClient(engine) {
     expectSuccess = false
