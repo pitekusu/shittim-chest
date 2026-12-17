@@ -450,13 +450,18 @@ CIとCore Releaseは `docker image save` 内のconfig実体をSHA-256で測定�
 ネイティブDHIの検出にはGrypeの完全な `DHI-` 識別子とバイナリパッケージ名を使い、対応するCVEを根拠に記載する。
 DHI固有の識別子を使う受容は、Debian 13系DHIフィードのdebで修正版が示されていないHighに限る。別のフィードやCritical、修正可能な検出、未登録の識別子・パッケージ・実測config digestは拒否する。
 
-PR #936の[完成ARM64のSBOM・署名付きVEXとTLS 60件](https://github.com/pitekusu/shittim-chest/actions/runs/49806815637/artifacts/17005530146)、
-[Grype原本とVEX適用結果](https://github.com/pitekusu/shittim-chest/actions/runs/49806815637/artifacts/17003999347)を
-[変更前の同一ベースの検査](https://github.com/pitekusu/shittim-chest/actions/runs/49798253515)と照合した。
-名簿の入力検証と告知文の生成を追加した。97パッケージの版・87組の検出と修正状態・署名付きVEXの判定は一致した。
-Criticalと修正可能なHighは0組。修正版のないHighは10件のCVEに対応する18組で、影響あり10組、調査中8組。
-事前承認に基づき、実測config `sha256:e6f17fdfd122ab8fcb3da3b3fe8426311d1dcdc82e5d25a5e2bf1c6f55bdf8c1` に限り従来どおり2026年12月21日09:00（日本時間）まで受容する。
+PR #939の[完成ARM64のSBOM・署名付きVEXとTLS 60件](https://github.com/pitekusu/shittim-chest/actions/runs/50023880193/artifacts/17102076500)、
+[Grype原本とVEX適用結果](https://github.com/pitekusu/shittim-chest/actions/runs/50023880193/artifacts/17101252477)を
+[更新前の検査](https://github.com/pitekusu/shittim-chest/actions/runs/50022441851)と同じGrype 0.122.1・同じDBで比較した。
+Python 3.15.3を維持し、完成イメージの97パッケージのうちlibc6、libexpat1、libsqlite3-0、libuuid1の版が変わった。
+libc6 `2.41-12+deb13u6+dhi1` でCVE-2026-146838が解消し、署名付きVEXも修正済みを示す。
+Criticalと修正可能なHighは0組。残るHighは9件のCVEに対応する17組で、影響あり9組、調査中8組。
+事前承認に基づき、実測config `sha256:9d4f1092440c0e04b25a35e001b7a654ad79cda257e64aeb1231c8b4a739187c` に限り従来どおり2026年12月21日09:00（日本時間）まで受容する。
 修正版の公開、VEX判定や検出内容の変更、期限到達で再評価する。
+
+[ビルダーのARM64版](https://hub.docker.com/hardened-images/catalog/dhi/python/images/python%2Fdebian-13%2F3.15-sfw-dev/sha256-52fdaf71318e884cb2ede6af2e37283dd2bd2ff43074438537fc753e25ea20b2/vulnerabilities)には、
+2026年12月17日時点でPerlのModule::Loadに関する[CVE-2026-151128](https://security-tracker.debian.org/tracker/CVE-2026-151128)と[CVE-2026-151129](https://security-tracker.debian.org/tracker/CVE-2026-151129)のCriticalがあり、DHIで修正版の記載はない。
+ビルド手順でModule::Loadに外部入力を渡す箇所はなく、完成イメージのファイル一覧にPerlの実行ファイルと対象モジュールはない。ビルダーの修正状況は次のDHI更新で再確認する。
 
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。
