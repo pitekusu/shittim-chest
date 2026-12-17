@@ -4,7 +4,7 @@ aliases:
 tags: [project, shittim-chest, github, ci-cd, detailed-design]
 status: current
 created: 2026-07-16
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # GitHub・CI-CD詳細設計
@@ -465,6 +465,13 @@ Criticalと修正可能なHighは0組。残るHighは9件のCVEに対応する17
 [ビルダーのARM64版](https://hub.docker.com/hardened-images/catalog/dhi/python/images/python%2Fdebian-13%2F3.15-sfw-dev/sha256-52fdaf71318e884cb2ede6af2e37283dd2bd2ff43074438537fc753e25ea20b2/vulnerabilities)には、
 2026年12月17日時点でPerlのModule::Loadに関する[CVE-2026-151128](https://security-tracker.debian.org/tracker/CVE-2026-151128)と[CVE-2026-151129](https://security-tracker.debian.org/tracker/CVE-2026-151129)のCriticalがあり、DHIで修正版の記載はない。
 ビルド手順でModule::Loadに外部入力を渡す箇所はなく、完成イメージのファイル一覧にPerlの実行ファイルと対象モジュールはない。ビルダーの修正状況は次のDHI更新で再確認する。
+
+PR #943の[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/50077658911/artifacts/17126014400)と
+[Grype原本・VEX適用後の結果](https://github.com/pitekusu/shittim-chest/actions/runs/50077658911/artifacts/17126673594)を上記のPR #939と照合した。
+97パッケージの版、同じDBでの検出87組、署名付きVEXの判定が一致し、TLS検査60件が成功した。
+Criticalと修正可能なHighは0組。事前承認に基づき、修正版のないHigh 17組（9 CVE、影響あり9組・調査中8組）を
+実測config `sha256:4a871297d7c7f61a5bb712a8782c7402c31c0edf66022baee6cda35027954a29` に限り、従来の2026年12月21日09:00（日本時間）まで受容する。
+各パッケージの根拠と再評価条件は `security/container-risk-acceptance.json` に記録する。
 
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。
