@@ -7,6 +7,11 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
+    updatedAt: "2026-12-17T18:40:44+09:00",
+    summary:
+      "Web版のビルド環境をVite+ 1.11に更新し、依存パッケージやソースコードの検査に使うツールも更新しました。",
+  },
+  {
     updatedAt: "2026-12-16T23:17:32+09:00",
     summary:
       "Android版の生徒図鑑で、スワイプすると同じ生徒の2枚目以降も順に表示され、そのまま次の生徒の画像へ進めるようになりました。",

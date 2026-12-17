@@ -157,6 +157,7 @@ uv run --project services/records --frozen python -m services.records.tools.prof
 
 「システム構成」がWebの外から読むCoreのPythonロック、CDKの依存定義、コンテナポリシーとモデル設定の変更もRecords WebのCI対象とする。
 Records WebのビルドはCI・Records Releaseとも、Webプロジェクト内で`pnpm run build`を実行する。
+3つのHTMLが共通で読み込む初期モジュールをRolldownの [`$initial` タグ](https://rolldown.rs/reference/TypeAlias.CodeSplittingGroup) でまとめる。各画面の動的importは分離したまま、初回のJavaScript転送量とファイル数を抑える。
 フォント原本・分割WOFF2・生成CSSのchecksum、Vite+ build、遅延ルートの所有境界と各HTML入口の初期static import closureのgzip上限、公開2ページの初期HTMLメタデータを一括して検証し、直接`vp build`だけを実行して前後の検証を省かない。
 
 Records CIは[Chromium Headless Shell](https://playwright.dev/docs/browsers#chromium-headless-shell)を`--only-shell`で導入し、デスクトップとモバイルを合わせて3 workerで試験する。
@@ -328,8 +329,8 @@ VPCのdefault security groupを制限するCDK補助関数はmanaged `nodejs26.x
 
 Core／Recordsと配布・検証ツールはPython 3.15系を使う。パッチ版は `.python-version` と各ワークフロー、CoreのDHIはDockerfileの固定digestを参照する。対象のLambda Event FunctionsはCDKの `Runtime.PYTHON_3_15` を使い、実配信の適用はLambdaのランタイム情報で確認する。[AWSの正式対応](https://aws.amazon.com/about-aws/whats-new/2026/11/aws-lambda-python-315/)
 
-固定uvの内蔵一覧が3.15.3に未対応の間は、CI、Core・Records・Androidの配信、Production Deploy Guard、CodeQLで `.github/python-downloads.json` を指定する。uvはLinuxのx86-64／ARM64配布物を取得し、[Astral公式配布](https://github.com/astral-sh/python-build-standalone/releases/tag/20261208)の `SHA256SUMS` と照合した固定値で検証する。固定uvの更新で両アーキテクチャを取得できることを確認したら、追加の一覧と参照を削除する。
-同じLinux環境でローカルのuvが取得できない場合は、リポジトリのルートで `uv python install --python-downloads-json-url .github/python-downloads.json 3.15.3` を先に実行する。
+ホストで使うuvは内蔵の配布一覧とチェックサムでPythonを取得する。uv 0.13.17でLinuxのx86-64とARM64のPython 3.15.3を取得できたため、暫定の配布一覧を撤去した。
+ローカルで固定Pythonを取得できないときは、CIと同じ版のuvでリポジトリのルートから `uv python install` を実行する。
 ソースSBOMの生成、完成ARM64イメージの証跡検証、Core ReleaseとProduction Deploy Guardは独立したPython 3.15.3の固定値を使う。これらの実行環境はコンテナと証跡の検証対象とし、通常の固定ツール監視はホスト用Pythonの参照先を照合する。
 
 Python minorの更新では、両lock・ネイティブ依存・Lambda runtime・DHI・コンテナポリシーを揃える。両lockで `jiter` を含むARM64向けビルド済みwheelを解決し、完成イメージ、CDK、同一SHAのCIを検証する。
@@ -353,7 +354,9 @@ DependabotのActions更新は`uses:`を扱い、`with.version`、`driver-opts`�
   `target`と`lib`に`ES2026`を指定して`Math.sumPrecise`を型検査し、共通CDKかRecords Webが移行前なら既存の追跡Issueへ載せる。
   コンパイラ未対応は実行サマリーに記載する。取得・検査に失敗した場合は未確認とし、追跡Issueを閉じない。
   型検査の結果をNode.jsやブラウザーの動作確認として扱わず、依存の固定版は自動更新しない。
-- Git履歴の秘密検査で公開チェックサムを誤検出した場合は、公式配布物のSHA-256を照合したうえで、
+- Git履歴は[Betterleaks v2](https://github.com/betterleaks/betterleaks/blob/v2.0.3/docs/v2_migration.md)で検査する。認証情報の外部照会と権限分析を無効にし、検出時はルール名・パス・行番号だけを表示する。
+  標準ルールを継承し、追加の `filter` で既知の公開値と試験用の固定値を識別する。疑似データでも同じ設定を使い、報告の欠落・未完了・件数の不一致を不合格にする。
+  公開チェックサムを誤検出した場合は、公式配布物のSHA-256を照合したうえで、
   対象ファイル・項目名・既知の値が全て一致する行だけを除外する。ECR Credential Helperの
   ARM64版0.12.0と0.13.0もこの範囲で扱い、別の値や他のファイルへの除外へ広げない。
 - 結果は実行サマリーと通知Botが管理する単一Issueへ集約する。変化がなければ再投稿しない。
@@ -364,7 +367,7 @@ DependabotのActions更新は`uses:`を扱い、`with.version`、`driver-opts`�
 ### 固定ツールの更新調査
 
 公式配布の実体・署名・チェックサムを新旧で照合し、組み合わせと対象アーキテクチャを確認してから固定値を変更する。
-未解決の更新は[固定ツールの追跡Issue](https://github.com/pitekusu/shittim-chest/issues/700)で確認する。
+未解決の更新は[固定ツールの追跡Issue](https://github.com/pitekusu/shittim-chest/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+%E5%9B%BA%E5%AE%9A%E3%83%84%E3%83%BC%E3%83%AB)で確認する。
 日付別の検証、Gradle配布ZIPの手動監査結果、採否の根拠は[整理前の記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md)にある。
 
 ## 4. イメージと成果物の信頼性

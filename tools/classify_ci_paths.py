@@ -98,7 +98,6 @@ HOST_TOOL_FILES = frozenset(
     {
         ".node-version",
         ".python-version",
-        ".github/python-downloads.json",
         "tests/unit/tools/test_classify_ci_paths.py",
     }
 )
@@ -113,9 +112,6 @@ HOST_PYTHON_WORKFLOWS = frozenset(
     }
 )
 HOST_PYTHON_JOBS = frozenset({"quality", "tests", "package", "docs-public-safety"})
-PYTHON_DOWNLOADS_SETTING = (
-    "UV_PYTHON_DOWNLOADS_JSON_URL: ${{ github.workspace }}/.github/python-downloads.json"
-)
 JOB_HEADER = re.compile(r"(?m)(?=^  [\w-]+:\n)")
 NODE_SETUP_PIN = re.compile(
     r"(?m)(^      - name: (?:Install Node\.js|Set up Node\.js)\n"
@@ -284,12 +280,7 @@ def _without_host_pins(path: str, text: str) -> object:
         for index, block in enumerate(blocks):
             job = block.partition(":\n")[0].strip()
             if job in HOST_PYTHON_JOBS:
-                block = re.sub(
-                    rf'(?m)^      PYTHON_VERSION: "3\.15\.[0-9]+"\n'
-                    rf"      {re.escape(PYTHON_DOWNLOADS_SETTING)}\n",
-                    "",
-                    block,
-                )
+                block = re.sub(r'(?m)^      PYTHON_VERSION: "3\.15\.[0-9]+"\n', "", block)
                 blocks[index] = re.sub(r"(?m)^    env:\n(?=    steps:\n)", "", block)
             elif job == "cdk":
                 blocks[index] = NODE_SETUP_PIN.sub(r"\g<1><node-version>", block)
@@ -297,7 +288,6 @@ def _without_host_pins(path: str, text: str) -> object:
     if path == ".github/workflows/release.yml":
         return NODE_SETUP_PIN.sub(r"\g<1><node-version>", text)
     if path in HOST_PYTHON_WORKFLOWS:
-        text = re.sub(rf"(?m)^  {re.escape(PYTHON_DOWNLOADS_SETTING)}\n", "", text)
         if path == ".github/workflows/records-ci.yml":
             text = re.sub(
                 r'(?m)^(  NODE_VERSION: ")26\.[0-9]+\.[0-9]+(?="\n)', r"\g<1><node-version>", text
