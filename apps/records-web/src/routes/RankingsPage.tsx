@@ -50,10 +50,10 @@ const COST_CATEGORIES: readonly {
 }[] = [
   { key: "fargate", label: "Fargate", className: rankingStyles.costFargate },
   { key: "lambda", label: "Lambda", className: rankingStyles.costLambda },
-  { key: "openai", label: "OpenAI", className: rankingStyles.costOpenai },
   { key: "dynamodb", label: "DynamoDB", className: rankingStyles.costDynamoDb },
   { key: "s3", label: "S3", className: rankingStyles.costS3 },
   { key: "otherAws", label: "その他AWS", className: rankingStyles.costOtherAws },
+  { key: "openai", label: "OpenAI", className: rankingStyles.costOpenai },
 ];
 
 const AFFECTION_HEART_COUNT = 10;

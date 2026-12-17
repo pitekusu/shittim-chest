@@ -80,9 +80,11 @@ describe("RankingsPage", () => {
     expect(within(costs).getByText("¥22")).toBeVisible();
     expect(within(costs).getByText("1%未満")).toBeVisible();
     expect(within(costs).getByText("81%")).toBeVisible();
-    expect(within(costs).getAllByRole("listitem")).toHaveLength(4);
-    for (const category of ["Fargate", "Lambda", "OpenAI", "その他AWS"]) {
-      expect(within(costs).getByText(category)).toBeVisible();
+    const costRows = within(costs).getAllByRole("listitem");
+    const categories = ["Fargate", "Lambda", "その他AWS", "OpenAI"];
+    expect(costRows).toHaveLength(categories.length);
+    for (const [index, category] of categories.entries()) {
+      expect(within(costRows[index]!).getByText(category)).toBeVisible();
     }
     expect(within(costs).getByText("一部集計中")).toBeVisible();
     expect(within(costs).getByText(/Route 53は含みません/)).toBeVisible();

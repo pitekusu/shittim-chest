@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -38,6 +39,7 @@ import dev.pitekusu.shittim.records.ui.ShittimTheme
 import java.io.File
 import java.math.BigDecimal
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -119,6 +121,7 @@ class InsightsScreenUiTest {
       compose.onNodeWithText(label).assertIsDisplayed()
       compose.onNodeWithText(amount).assertIsDisplayed()
     }
+    assertOpenAiAfterAws()
     val creditText = compose.activity.getString(R.string.insights_cost_openai_subscription_credit, "2")
     val nextCreditText = compose.activity.getString(R.string.insights_cost_openai_next_subscription_credit,
       "2026/12/04", "80.00")
@@ -159,6 +162,7 @@ class InsightsScreenUiTest {
     list.performScrollToNode(hasText("モデル別の内訳"))
     compose.onNodeWithText("DynamoDB").assertDoesNotExist()
     compose.onNodeWithText("S3").assertDoesNotExist()
+    assertOpenAiAfterAws()
     compose.onNodeWithText("demo-model").assertDoesNotExist()
     toggle.assertIsDisplayed().performClick()
     listOf("ChatGPT特典適用前" to "11 円", "demo-model" to "9 円", "入力" to "3 円",
@@ -171,6 +175,12 @@ class InsightsScreenUiTest {
     list.performScrollToNode(hasText("モデル別の内訳"))
     toggle.performClick()
     compose.onNodeWithText("demo-model").assertDoesNotExist()
+  }
+
+  private fun assertOpenAiAfterAws() {
+    val other = compose.onNodeWithText("その他AWS").getUnclippedBoundsInRoot()
+    val openai = compose.onNodeWithText("OpenAI").getUnclippedBoundsInRoot()
+    assertTrue(openai.top >= other.bottom)
   }
 
   @Test fun cursorExpiryRetainsRowsAndOffersExplicitGenerationRefresh() {
@@ -264,9 +274,10 @@ class InsightsScreenUiTest {
           val models = compose.activity.getString(R.string.insights_cost_openai_models)
           compose.onNodeWithTag("insights-content").performScrollToNode(hasText(models))
           compose.onNodeWithText(models).performClick()
-          compose.onNodeWithTag("insights-content").performScrollToNode(
-            hasText(compose.activity.getString(R.string.insights_cost_other)))
+          compose.onNodeWithTag("insights-content").performScrollToNode(hasText("demo-image"))
           capture("insights-${layout.name}-openai")
+          compose.onNodeWithTag("insights-content").performScrollToNode(hasText(models))
+          compose.onNodeWithText(models).performClick()
         }
       }
     }

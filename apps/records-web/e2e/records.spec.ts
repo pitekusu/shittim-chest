@@ -1589,10 +1589,10 @@ test("authenticated member can review responsive rankings", async ({ page }, tes
   await expect(costDashboard.getByRole("listitem")).toHaveText([
     "Fargate8%¥10",
     "Lambda2%¥2",
-    "OpenAI81%¥100",
     "DynamoDB5%¥7",
     "S33%¥4",
     "その他AWS2%¥3",
+    "OpenAI81%¥100",
   ]);
   await expect(winTable).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

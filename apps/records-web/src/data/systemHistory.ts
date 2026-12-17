@@ -7,9 +7,9 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-18T00:39:26+09:00",
+    updatedAt: "2026-12-18T00:45:12+09:00",
     summary:
-      "Web版とAndroid版の概算費用で、DynamoDBとS3の金額と割合を「その他AWS」から分けて表示します。過去の費用も同じ内訳で確認できます。",
+      "Web版とAndroid版の概算費用で、DynamoDBとS3の金額と割合を「その他AWS」から分けました。AWSの費用を続けて比較できるように、OpenAIは最後に表示します。",
   },
   {
     updatedAt: "2026-12-18T00:22:48+09:00",

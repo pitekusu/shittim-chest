@@ -129,12 +129,12 @@ private fun InsightsCostBreakdown.items(): List<CostItem> {
   return buildList {
     add(CostItem(R.string.insights_cost_fargate, fargate, if (dark) Color(0xFF62C6D0) else Color(0xFF147F97)))
     add(CostItem(R.string.insights_cost_lambda, lambda, if (dark) Color(0xFF82AADE) else Color(0xFF3D71B6)))
-    add(CostItem(R.string.insights_cost_openai, openai, if (dark) Color(0xFFE788AC) else Color(0xFFC24D7E)))
     if (dynamodb != null && s3 != null) {
       add(CostItem(R.string.insights_cost_dynamodb, dynamodb, if (dark) Color(0xFFF1AA5E) else Color(0xFFB36316)))
       add(CostItem(R.string.insights_cost_s3, s3, if (dark) Color(0xFF80C88F) else Color(0xFF31844C)))
     }
     add(CostItem(R.string.insights_cost_other, otherAws, if (dark) Color(0xFFAB99DC) else Color(0xFF7760BE)))
+    add(CostItem(R.string.insights_cost_openai, openai, if (dark) Color(0xFFE788AC) else Color(0xFFC24D7E)))
   }
 }
 
