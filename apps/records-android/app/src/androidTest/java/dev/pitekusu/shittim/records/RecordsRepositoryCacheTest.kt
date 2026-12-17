@@ -32,7 +32,10 @@ import java.nio.file.Files
 import java.time.Instant
 import java.util.Base64
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
@@ -88,6 +91,160 @@ class RecordsRepositoryCacheTest {
     directory.deleteRecursively()
   }
 
+  private fun image(width: Int, height: Int, format: Bitmap.CompressFormat): ByteArray {
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    return try { ByteArrayOutputStream().use { check(bitmap.compress(format, 100, it)); it.toByteArray() } }
+    finally { bitmap.recycle() }
+  }
+
+  @Test fun wifiFetchesEveryPageAndCopyAndResumesAfterDisconnectWithoutDownloadingSavedImages() = runBlocking {
+    val stamp = "2026-10-18T09:00:00.000001Z"
+    val expiry = Instant.now().plusSeconds(600)
+    val host = "https://shittim-chest-production-records-media-${"123456" + "789012"}.s3.ap-northeast-1.amazonaws.com"
+    val ids = List(27) { i -> Base64.getUrlEncoder().withoutPadding().encodeToString(
+      "$stamp#${i.toString(16).padStart(32, '0')}".toByteArray()) }
+    val thumb = image(768, 355, Bitmap.CompressFormat.WEBP_LOSSLESS)
+    val original = image(1792, 828, Bitmap.CompressFormat.PNG)
+    val images = EncryptedRecordImageStore(privateContext, RecordDataKeyProtector(privateKeys))
+    images.saveGallery(accountId, ids[0], true, thumb)
+    images.saveGallery(accountId, ids[1], false, original)
+    val headers = headersOf(HttpHeaders.ContentType, "application/json")
+    val token = "t".repeat(43)
+    val batches = mutableListOf<List<String>>()
+    val originals = mutableListOf<String>()
+    var wifi = true
+    var pages = 0
+    var saves = 0
+    fun page(cards: List<String>, next: String) = """{"schemaVersion":1,"contract":"gallery-collection-v1",
+      "items":[${cards.joinToString(",") { id ->
+        val student = if (id == ids.last()) secondId else firstId
+        """{"cardId":"$id","studentId":"$student","studentName":"架空","schoolName":"架空学園","rarity":4,
+          "postedAt":"$stamp","performer":"participant-a","collector":null,"isMine":false,
+          "thumbnailReady":${id != ids.last()}}"""
+      }}],"nextCursor":$next}"""
+    suspend fun pass() {
+      val api = MockEngine { request ->
+        assertTrue("no further request on mobile", wifi)
+        val path = request.url.encodedPath
+        if (path.startsWith("/api/")) assertEquals("Bearer $token", request.headers[HttpHeaders.Authorization])
+        else assertNull(request.headers[HttpHeaders.Authorization])
+        when {
+          path == "/api/v1/gallery/roster" -> respond("""{"schemaVersion":1,"items":[
+            {"studentId":"$firstId","studentName":null,"schoolName":null,"rarity":4},
+            {"studentId":"$secondId","studentName":null,"schoolName":null,"rarity":4}]}""", headers = headers)
+          path == "/api/v1/gallery" -> {
+            pages++
+            val json = if (request.url.parameters["cursor"] == null)
+              page(ids.take(25), """"cursor.signature"""") else page(ids.drop(25), "null")
+            respond(json, headers = headers)
+          }
+          path == "/api/v1/gallery/thumbnails" -> {
+            val batch = request.url.parameters["ids"]!!.split(",")
+            batches.add(batch)
+            val items = batch.joinToString(",") { id ->
+              val url = "$host/student-gacha/thumbnails/v1/${galleryDrawId(id)}/${"a".repeat(64)}.webp"
+              """{"cardId":"$id","url":"$url","expiresAt":"$expiry"}"""
+            }
+            respond("""{"schemaVersion":1,"items":[$items]}""", headers = headers)
+          }
+          path.endsWith("/original") -> {
+            val id = path.removeSuffix("/original").substringAfterLast('/')
+            originals.add(id)
+            val url = "$host/student-gacha/results/${galleryDrawId(id)}.png"
+            if (id == ids[2] && originals.count { it == id } == 1) respond("", HttpStatusCode.ServiceUnavailable)
+            else respond("""{"schemaVersion":1,"url":"$url","expiresAt":"$expiry"}""", headers = headers)
+          }
+          path.endsWith(".webp") -> respond(thumb, headers = headersOf(HttpHeaders.ContentType, "image/webp"))
+          path.endsWith(".png") -> respond(original, headers = headersOf(HttpHeaders.ContentType, "image/png"))
+          else -> error("unexpected_gallery_request")
+        }
+      }
+      repository(api).use { records ->
+        records.downloadGallery(token, accountId, openedAt = 1L,
+          checkWifi = { if (!wifi) throw RecordReadException(RecordReadFailure.UNAVAILABLE) },
+          onSaved = { if (++saves == 26) wifi = false })
+      }
+    }
+    // No foreground request completed. The worker builds the whole index before loading images.
+    assertReadFailure(RecordReadFailure.UNAVAILABLE) { pass() }
+    assertEquals(listOf(24, 1), batches.map { it.size })
+    assertEquals(ids.drop(1).dropLast(1), batches.flatten())
+    assertEquals(listOf(ids.first()), originals)
+    assertEquals(ids, images.readGalleryIndex(accountId)!!.cards.map { it.cardId })
+    wifi = true
+    assertReadFailure(RecordReadFailure.UNAVAILABLE) { pass() }
+    assertArrayEquals(original, images.readGallery(accountId, ids.last(), false))
+    assertNull(images.readGallery(accountId, ids.last(), true))
+    assertNull(images.readGallery(accountId, ids[2], false))
+    pass()
+    // Reopening an already saved gallery needs no image, ticket or extra index requests.
+    repository().use { it.downloadGallery(token, accountId, 1L, {}, { fail("unexpected_save") }) }
+    assertEquals(2, pages)
+    assertEquals(2, batches.size)
+    assertEquals(ids.filterNot { it == ids[1] } + ids[2], originals)
+    assertEquals(51, saves)
+    assertEquals(emptyList<String>(), images.missingGalleryImages(accountId, ids, false))
+    assertArrayEquals(thumb, images.readGallery(accountId, ids[25], true))
+    assertArrayEquals(original, images.readGallery(accountId, ids[2], false))
+  }
+
+  @Test fun wifiJobSeesNewCardsAndRechecksWifiBetweenTicketAndImage() = runBlocking {
+    val stamp = "2026-10-18T09:00:00.000001Z"
+    val roster = GalleryRosterResponse(1, listOf(GalleryRosterEntry(firstId, null, null, 4)))
+    val cards = listOf("a", "b").map { draw ->
+      val id = Base64.getUrlEncoder().withoutPadding().encodeToString("$stamp#${draw.repeat(32)}".toByteArray())
+      GalleryCard(id, firstId, "架空", "架空学園", 4, Instant.parse(stamp), GalleryPerformer.Plana, null,
+        isMine = false, thumbnailReady = false)
+    }
+    val images = EncryptedRecordImageStore(privateContext, RecordDataKeyProtector(privateKeys))
+    images.saveGalleryIndex(accountId, StudentCollection(roster, cards.take(1)))
+    var wifi = true
+    val tickets = mutableListOf<String>()
+    val host = "https://shittim-chest-production-records-media-${"123456" + "789012"}.s3.ap-northeast-1.amazonaws.com"
+    val bytes = image(1792, 828, Bitmap.CompressFormat.PNG)
+    val firstRequest = CompletableDeferred<Unit>()
+    val release = CompletableDeferred<Unit>()
+    val api = MockEngine { request ->
+      assertTrue(wifi)
+      val path = request.url.encodedPath
+      if (path.endsWith("/original")) {
+        val id = path.removeSuffix("/original").substringAfterLast('/')
+        tickets.add(id)
+        if (id == cards.last().cardId) wifi = false
+        val url = "$host/student-gacha/results/${galleryDrawId(id)}.png"
+        respond("""{"schemaVersion":1,"url":"$url","expiresAt":"${Instant.now().plusSeconds(600)}"}""",
+          headers = headersOf(HttpHeaders.ContentType, "application/json"))
+      } else {
+        firstRequest.complete(Unit)
+        release.await()
+        respond(bytes, headers = headersOf(HttpHeaders.ContentType, "image/png"))
+      }
+    }
+    withTimeout(10_000) {
+      val download = async {
+        repository(api).use { records ->
+          assertReadFailure(RecordReadFailure.UNAVAILABLE) {
+            records.downloadGallery("t".repeat(43), accountId, 1L,
+              { if (!wifi) throw RecordReadException(RecordReadFailure.UNAVAILABLE) }, {})
+          }
+        }
+      }
+      firstRequest.await()
+      val viewer = async(start = CoroutineStart.UNDISPATCHED) {
+        withGalleryOriginal(cards.first().cardId) { images.readGallery(accountId, cards.first().cardId, false) }
+      }
+      assertTrue(viewer.isActive)
+      repository().use { foreground ->
+        foreground.withGalleryStore(accountId) { it.saveGalleryIndex(accountId, StudentCollection(roster, cards)) }
+      }
+      release.complete(Unit)
+      download.await()
+      assertArrayEquals(bytes, viewer.await())
+    }
+    assertEquals(cards.map { it.cardId }, tickets)
+    assertNull(images.readGallery(accountId, cards.last().cardId, false))
+  }
+
   @Test fun galleryDownloadsSurviveReopenWithoutHttpAndRequireTheCurrentOwnerAndPermit() = runBlocking {
     val expiry = Instant.ofEpochSecond(Instant.now().epochSecond + 600)
     var stored = StoredToken("t".repeat(43), expiry)
@@ -107,11 +264,6 @@ class RecordsRepositoryCacheTest {
     val host = "shittim-chest-production-records-media-${"123456" + "789012"}.s3.ap-northeast-1.amazonaws.com"
     val thumb = "https://$host/student-gacha/thumbnails/v1/$draw/${"a".repeat(64)}.webp"
     val original = "https://$host/student-gacha/results/$draw.png"
-    fun image(width: Int, height: Int, format: Bitmap.CompressFormat): ByteArray {
-      val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-      return try { ByteArrayOutputStream().use { check(bitmap.compress(format, 100, it)); it.toByteArray() } }
-      finally { bitmap.recycle() }
-    }
     val webp = image(768, 355, Bitmap.CompressFormat.WEBP_LOSSLESS)
     val png = image(1792, 828, Bitmap.CompressFormat.PNG)
     var failRefresh = false
@@ -446,9 +598,9 @@ class RecordsRepositoryCacheTest {
     Room.databaseBuilder<EncryptedRecordsDatabase>(app, databaseName)
       .setDriver(AndroidSQLiteDriver()).build()
 
-  private fun repository(): RecordsRepository {
+  private fun repository(engine: MockEngine = MockEngine { error("offline_must_not_request_network") }): RecordsRepository {
     val readerDatabase = openDatabase()
-    return RecordsRepository(RecordsReadClient(MockEngine { error("offline_must_not_request_network") }),
+    return RecordsRepository(RecordsReadClient(engine),
       EncryptedRecordStore(readerDatabase, RecordDataKeyProtector(privateKeys)), readerDatabase,
       RecordCacheAccount(privateContext, privateKeys, readerDatabase), { it == activeAccountId }, activateOwner = false,
       imageStore = EncryptedRecordImageStore(privateContext, RecordDataKeyProtector(privateKeys)))

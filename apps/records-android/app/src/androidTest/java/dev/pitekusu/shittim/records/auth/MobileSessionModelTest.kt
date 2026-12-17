@@ -790,7 +790,7 @@ class MobileSessionModelTest {
     }, {
       cacheClears++
       if (cacheClearFails) throw dev.pitekusu.shittim.records.storage.RecordCacheException()
-    }, Clock.fixed(now, ZoneOffset.UTC), revokeNotifications = { notificationRevocations++ })
+    }, Clock.fixed(now, ZoneOffset.UTC), revokeSessionWork = { notificationRevocations++ })
       .also { owner.put("session", it) }
 
     override fun close() { owner.clear(); client.close() }

@@ -1,6 +1,7 @@
 package dev.pitekusu.shittim.records
 
 import android.content.Context
+import android.net.Network
 import android.os.SystemClock
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -27,13 +28,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Credentials are read at execution time, never serialized into WorkManager's database. */
 internal class RecordSyncWorker(context: Context, parameters: WorkerParameters,
   private val store: KeystoreTokenStore,
-  private val verifySession: suspend (String) -> MobileSessionResponse,
-  private val openRepository: (RecordSyncLease) -> RecordsRepository,
+  private val verifySession: suspend (String, Network?) -> MobileSessionResponse,
+  private val openRepository: (RecordSyncLease, Network?) -> RecordsRepository,
+  private val currentWifi: () -> Network? = { galleryWifi(context) },
 ) : CoroutineWorker(context, parameters) {
   constructor(context: Context, parameters: WorkerParameters) : this(context, parameters,
     KeystoreTokenStore(context),
-    { token -> MobileAuthClient().use { it.session(token) } },
-    { lease -> RecordsRepository.open(context, lease::permits, activateOwner = false) })
+    { token, wifi -> MobileAuthClient(recordsHttpEngine(retryOnFailure = false, network = wifi)).use { it.session(token) } },
+    { lease, wifi -> RecordsRepository.open(context, lease::permits, activateOwner = false, network = wifi) })
 
   override suspend fun doWork(): Result = withContext(Dispatchers.IO) { coroutineScope {
     val productionEpoch = ReviewDemoModeStore.productionEpoch(applicationContext) ?: return@coroutineScope Result.success()
@@ -48,7 +50,12 @@ internal class RecordSyncWorker(context: Context, parameters: WorkerParameters,
         return@coroutineScope stopped(RecordReadFailure.AUTH_REQUIRED)
       }
       if (!productionCurrent()) return@coroutineScope Result.success()
-      val verified = verifySession(stored.accessToken)
+      val openedAt = inputData.getLong(RecordSyncScheduler.GALLERY_OPENED_AT, 0L)
+      // NetworkType.CONNECTED is only a scheduling fallback on API 26/27. Check the
+      // actual default transport on all releases, including before session verification.
+      val wifi = if (openedAt > 0L) currentWifi()
+        ?: return@coroutineScope retryOrStop(RecordReadFailure.UNAVAILABLE) else null
+      val verified = verifySession(stored.accessToken, wifi)
       if (!productionCurrent()) return@coroutineScope Result.success()
       if (verified.cacheAccountId != permit.accountId || !verified.expiresAt.isAfter(Instant.now())) {
         RecordNotifications.revokeMatchingSession(applicationContext, stored.accessToken)
@@ -57,16 +64,23 @@ internal class RecordSyncWorker(context: Context, parameters: WorkerParameters,
       }
       val lease = RecordSyncLease(store, stored, minOf(permit.expiresAt, verified.expiresAt), productionCurrent = ::productionCurrent)
       // A worker must not reactivate an owner after logout/account switching erased it.
-      openRepository(lease).use { records ->
+      openRepository(lease, wifi).use { records ->
+        var savedImage = false
         val finished = withTimeoutOrNull(8 * 60_000L) {
-          records.synchronize(stored.accessToken, permit.accountId) {
+          if (wifi != null) {
+            records.downloadGallery(stored.accessToken, permit.accountId, openedAt,
+              checkWifi = { if (currentWifi() != wifi) throw RecordReadException(RecordReadFailure.UNAVAILABLE) },
+              onSaved = { savedImage = true })
+          } else records.synchronize(stored.accessToken, permit.accountId) {
             if (notifications.saved()) setProgress(workDataOf(
               "updatedAt" to System.currentTimeMillis(),
               "cacheGeneration" to RecordSyncScheduler.cacheChanges.value))
           }
           true
         }
-        if (finished != true) return@coroutineScope retryOrStop(RecordReadFailure.UNAVAILABLE)
+        // A large gallery may need several work windows. Saved files are its checkpoints.
+        if (finished != true) return@coroutineScope if (savedImage) Result.retry()
+          else retryOrStop(RecordReadFailure.UNAVAILABLE)
       }
       Result.success(workDataOf("finishedAt" to System.currentTimeMillis()))
     } catch (error: CancellationException) { throw error }

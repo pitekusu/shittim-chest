@@ -56,6 +56,19 @@ internal class EncryptedRecordImageStore(context: Context,
     readBytes(accountId, galleryLocation(accountId, cardId, thumbnail))
   }
 
+  // Files are committed atomically after validation. Scan their sizes, not the potentially
+  // multi-GiB contents, when checking for gaps. Display still authenticates every read.
+  suspend fun missingGalleryImages(accountId: String, ids: List<String>, thumbnail: Boolean): List<String> = guarded {
+    val missing = ids.filter { id ->
+      val location = galleryLocation(accountId, id, thumbnail)
+      location.file.baseFile.length() !in (HEADER_BYTES + 17L)..(location.maximumBytes + HEADER_BYTES + 16L)
+    }
+    if (missing.isNotEmpty() && availableBytes() <= FREE_RESERVE_BYTES) {
+      throw RecordImageException(RecordImageFailure.STORAGE)
+    }
+    missing
+  }
+
   // All pages can exceed one Room row. Replace the complete index atomically alongside
   // the images so a failed refresh leaves the previous gallery usable after restart.
   suspend fun saveGalleryIndex(accountId: String, collection: StudentCollection): Unit = guarded {
@@ -64,8 +77,10 @@ internal class EncryptedRecordImageStore(context: Context,
     finally { bytes.fill(0) }
   }
 
-  suspend fun readGalleryIndex(accountId: String): StudentCollection? = guarded {
-    val bytes = readBytes(accountId, galleryIndexLocation(accountId)) ?: return@guarded null
+  suspend fun readGalleryIndex(accountId: String, savedSince: Long = 0): StudentCollection? = guarded {
+    val location = galleryIndexLocation(accountId)
+    if (location.file.baseFile.lastModified() < savedSince) return@guarded null
+    val bytes = readBytes(accountId, location) ?: return@guarded null
     try {
       Json.decodeFromString<StudentCollection>(bytes.decodeToString(throwOnInvalidSequence = true))
         .also { it.validate() }

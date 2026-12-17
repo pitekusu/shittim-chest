@@ -201,7 +201,8 @@ internal class BootstrapPresenter private constructor(
     val selectedRecordId = selectedRoute?.recordId.takeIf { cacheAccountId != null }
     val context = LocalContext.current
     val signedIn = sessionState is SessionState.SignedIn
-    val networkAvailable = rememberValidatedDebateNetwork()
+    val connection = rememberRecordsConnection()
+    val networkAvailable = connection != RecordsConnection.Offline
     val debateOnline = (demo != null && cacheAccountId != null) || (signedIn && networkAvailable)
     RecordNotificationPermissionEffect(authorized = cacheAccountId != null && (signedIn || demo != null),
       demoEntryId = runtime.demoEntryId)
@@ -488,6 +489,11 @@ internal class BootstrapPresenter private constructor(
     // Retry the session once on gallery entry or reconnection, never in a response loop.
     LaunchedEffect(galleryOwner, networkAvailable) {
       if (galleryOwner != null && networkAvailable) session?.retry()
+    }
+    LaunchedEffect(galleryOwner, signedIn, connection) {
+      if (galleryOwner != null && signedIn) {
+        RecordSyncScheduler.downloadGallery(context.applicationContext, connection)
+      }
     }
     val studentGallery = remember(runtime, galleryOwner, cachePermit, normalRecords) {
       galleryOwner?.let { createStudentGallery(runtime, it, cachePermit, normalRecords,

@@ -2,11 +2,29 @@ package dev.pitekusu.shittim.records
 
 import dev.pitekusu.shittim.records.auth.CacheAuthorization
 import dev.pitekusu.shittim.records.storage.EncryptedRecordImageStore
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+// The viewer and worker have different clients and lifetimes. Coordinate only the same
+// original, then recheck our own authorized cache without sharing decrypted bytes or tokens.
+private val pendingOriginals = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
+
+internal suspend fun <T> withGalleryOriginal(id: String, load: suspend () -> T): T {
+  val done = CompletableDeferred<Unit>()
+  while (true) {
+    val pending = pendingOriginals.putIfAbsent(id, done) ?: break
+    pending.await()
+  }
+  return try { load() } finally {
+    pendingOriginals.remove(id, done)
+    done.complete(Unit)
+  }
+}
 
 internal fun createStudentGallery(
   runtime: RecordsRuntime,
@@ -110,16 +128,16 @@ internal fun createStudentGallery(
       result
     }
 
-    override suspend fun loadOriginal(id: String): ByteArray {
+    override suspend fun loadOriginal(id: String): ByteArray = withGalleryOriginal(id) {
       if (galleryDrawId(id) == null) throw GalleryReadException(GalleryReadFailure.INVALID_RESPONSE)
-      cachedImages(listOf(id), thumbnail = false)[id]?.let { return it }
+      cachedImages(listOf(id), thumbnail = false)[id]?.let { return@withGalleryOriginal it }
       val bytes = authorized { api, token ->
         val ticket = api.galleryOriginal(token, id)
         requireActive()
         api.galleryImage(ticket.url, ticket.expiresAt, id, thumbnail = false)
       }
       saveImages(mapOf(id to bytes), thumbnail = false)
-      return bytes
+      bytes
     }
 
     private suspend fun cachedImages(ids: List<String>, thumbnail: Boolean): Map<String, ByteArray> {
