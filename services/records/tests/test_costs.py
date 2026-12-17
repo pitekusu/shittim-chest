@@ -301,6 +301,43 @@ def test_cost_view_uses_same_day_rates_and_jst_timestamps() -> None:
     assert result.status == "partial"
 
 
+def test_aws_split_uses_daily_rates_and_preserves_the_rounded_total() -> None:
+    yesterday = TODAY - timedelta(days=1)
+    earlier = yesterday - timedelta(days=1)
+    costs = tuple(
+        StoredDailyCost(
+            day,
+            "OTHER_AWS",
+            Decimal("0.000000008"),
+            False,
+            NOW,
+            dynamodb_usd=Decimal("0.000000004"),
+            s3_usd=Decimal("0.000000004"),
+        )
+        for day in (earlier, yesterday, TODAY)
+    )
+    rates = (StoredDailyRate(yesterday, Decimal("150"), NOW),)
+    view = build_cost_view(costs=costs, rates=rates, period="today", now=NOW)
+    # Each component alone rounds up to one microyen, but their sum rounds to one too.
+    split = view.breakdown(split_aws=True).model_dump(by_alias=True)
+    assert split["dynamodb"] == "0.000001"
+    assert split["s3"] == split["otherAws"] == "0.000000"
+    assert sum(map(Decimal, split.values())) == Decimal(view.total_jpy)
+    assert view.breakdown(split_aws=False).other_aws == view.total_jpy == "0.000001"
+
+    # Skip the historical day without a rate, and convert the other two at their own rates.
+    view = build_cost_view(
+        costs=costs,
+        rates=(*rates, StoredDailyRate(TODAY, Decimal("110"), NOW)),
+        period="all",
+        now=NOW,
+    )
+    split = view.breakdown(split_aws=True).model_dump(by_alias=True)
+    assert split["dynamodb"] == split["s3"] == "0.000001"
+    assert split["otherAws"] == "0.000000"
+    assert view.status == "partial"
+
+
 def test_openai_credit_uses_earlier_usage_before_the_selected_period() -> None:
     yesterday = TODAY - timedelta(days=1)
     costs = (

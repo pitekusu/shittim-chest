@@ -656,8 +656,9 @@ def parse_stored_costs(items: tuple[DynamoItem, ...]) -> tuple[StoredDailyCost, 
             raise CostDataInvalid("stored cost is invalid") from error
         if item.get("SK") != f"{cost_date.isoformat()}#{category}":
             raise CostDataInvalid("stored cost identity is invalid")
-        if category == "OTHER_AWS" and _validate_components(item.get("components")) != amount:
-            raise CostDataInvalid("stored other AWS components are invalid")
+        components = (
+            _stored_components(item["components"], total=amount) if category == "OTHER_AWS" else {}
+        )
         records.append(
             StoredDailyCost(
                 cost_date=cost_date,
@@ -665,6 +666,8 @@ def parse_stored_costs(items: tuple[DynamoItem, ...]) -> tuple[StoredDailyCost, 
                 amount_usd=amount,
                 estimated=cast(bool, item["estimated"]),
                 collected_at=collected_at,
+                dynamodb_usd=components.get("dynamodb", Decimal(0)),
+                s3_usd=components.get("s3", Decimal(0)),
                 openai_items=(
                     _stored_openai_items(item["openai_items"], total=amount)
                     if "openai_items" in item
@@ -899,13 +902,16 @@ def _is_exact_secret(value: object) -> TypeGuard[str]:
     return isinstance(value, str) and bool(value) and value == value.strip()
 
 
-def _validate_components(value: object) -> Decimal:
+def _stored_components(value: object, *, total: Decimal) -> dict[str, Decimal]:
     if not isinstance(value, dict) or set(value) != set(KNOWN_OTHER_COMPONENTS):
         raise CostDataInvalid("stored other AWS components are invalid")
-    total = Decimal(0)
-    for amount in value.values():
-        total += _decimal(amount, field="stored component", allow_zero=True)
-    return total
+    components = {
+        name: _decimal(value[name], field="stored component", allow_zero=True)
+        for name in KNOWN_OTHER_COMPONENTS
+    }
+    if sum(components.values()) != total:
+        raise CostDataInvalid("stored other AWS components are invalid")
+    return components
 
 
 def _date_range(start: date, end: date) -> tuple[date, ...]:

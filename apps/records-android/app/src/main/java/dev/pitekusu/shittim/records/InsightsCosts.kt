@@ -1,5 +1,6 @@
 package dev.pitekusu.shittim.records
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -114,37 +115,45 @@ private fun CostSummary(costs: InsightsCosts, modifier: Modifier = Modifier) {
     Text(stringResource(R.string.insights_cost_range, formatInsightsDate(costs.startDate), formatInsightsDate(costs.endDate)),
       style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     Column(Modifier.padding(top = 16.dp)) {
-      InsightsBar(costs.items().map { it.second }, costColors(), 9.dp)
+      val items = costs.breakdown.items()
+      InsightsBar(items.map { it.amount }, items.map { it.color }, 9.dp)
     }
   }
 }
 
-private fun InsightsCosts.items() = listOf(R.string.insights_cost_fargate to breakdown.fargate,
-    R.string.insights_cost_lambda to breakdown.lambda, R.string.insights_cost_openai to breakdown.openai,
-    R.string.insights_cost_other to breakdown.otherAws)
+private data class CostItem(@StringRes val title: Int, val amount: BigDecimal, val color: Color)
 
 @Composable
-private fun costColors() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f)
-    listOf(Color(0xFF62C6D0), Color(0xFF82AADE), Color(0xFFE788AC), Color(0xFFAB99DC))
-  else listOf(Color(0xFF147F97), Color(0xFF3D71B6), Color(0xFFC24D7E), Color(0xFF7760BE))
+private fun InsightsCostBreakdown.items(): List<CostItem> {
+  val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+  return buildList {
+    add(CostItem(R.string.insights_cost_fargate, fargate, if (dark) Color(0xFF62C6D0) else Color(0xFF147F97)))
+    add(CostItem(R.string.insights_cost_lambda, lambda, if (dark) Color(0xFF82AADE) else Color(0xFF3D71B6)))
+    add(CostItem(R.string.insights_cost_openai, openai, if (dark) Color(0xFFE788AC) else Color(0xFFC24D7E)))
+    if (dynamodb != null && s3 != null) {
+      add(CostItem(R.string.insights_cost_dynamodb, dynamodb, if (dark) Color(0xFFF1AA5E) else Color(0xFFB36316)))
+      add(CostItem(R.string.insights_cost_s3, s3, if (dark) Color(0xFF80C88F) else Color(0xFF31844C)))
+    }
+    add(CostItem(R.string.insights_cost_other, otherAws, if (dark) Color(0xFFAB99DC) else Color(0xFF7760BE)))
+  }
+}
 
 @Composable
 private fun CostBreakdown(costs: InsightsCosts, modifier: Modifier = Modifier) {
-  val amounts = costs.items()
-  val palette = costColors()
+  val items = costs.breakdown.items()
   val credit = costs.openaiSubscriptionCredit?.takeIf { it.signum() > 0 }
   val muted = MaterialTheme.colorScheme.onSurfaceVariant
   Column(modifier.fillMaxWidth().padding(top = 24.dp)) {
     Text(stringResource(R.string.insights_cost_breakdown), Modifier.semantics { heading() },
       style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-    amounts.forEachIndexed { index, (title, amount) ->
+    items.forEachIndexed { index, (title, amount, color) ->
       if (index > 0) HorizontalDivider(thickness = Dp.Hairline)
       val separate = LocalDensity.current.fontScale >= 1.3f || amount.precision() - amount.scale() > 7
       val yen = stringResource(R.string.insights_yen, formatInsightsYen(amount))
       Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          Spacer(Modifier.size(10.dp).background(palette[index]))
+          Spacer(Modifier.size(10.dp).background(color))
           Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
           Text(insightsPercent(amount.shareOf(costs.total), minimum = 0.01), style = MaterialTheme.typography.bodyMedium, color = muted)
           if (!separate) Text(yen, Modifier.width(98.dp), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.End)

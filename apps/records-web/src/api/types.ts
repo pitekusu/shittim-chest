@@ -300,6 +300,8 @@ export interface CostsResponse {
     readonly fargate: string;
     readonly lambda: string;
     readonly openai: string;
+    readonly dynamodb?: string;
+    readonly s3?: string;
     readonly otherAws: string;
   };
   readonly conversion: {

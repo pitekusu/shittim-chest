@@ -468,9 +468,29 @@ describe("Records API endpoint validation", () => {
 
     await expect(getCosts("week")).resolves.toEqual(costsResponse());
     expect(fetch).toHaveBeenCalledWith(
-      "/api/v1/insights/costs?period=week&contract=openai-breakdown-v1",
+      "/api/v1/insights/costs?period=week&contract=aws-breakdown-v1",
       expect.objectContaining({ credentials: "same-origin" }),
     );
+  });
+
+  it.each(["dynamodb", "s3"])("rejects an AWS split with only %s", async (key) => {
+    const base = costsResponse();
+    const breakdown = { ...base.breakdown, [key]: "0.000000" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(response({ ...base, breakdown }))),
+    );
+    await expect(getCosts("week")).rejects.toMatchObject({ code: "INVALID_API_RESPONSE" });
+  });
+
+  it("rejects double counting of DynamoDB and S3 in other AWS costs", async () => {
+    const base = costsResponse();
+    const breakdown = { ...base.breakdown, dynamodb: "0.000001", s3: "0.000000" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(response({ ...base, breakdown }))),
+    );
+    await expect(getCosts("week")).rejects.toMatchObject({ code: "INVALID_API_RESPONSE" });
   });
 
   it("checks model costs against the exact amount before credit and rejects duplicate or private lines", async () => {

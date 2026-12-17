@@ -45,7 +45,25 @@ class InsightsReadClientTest {
     }
     assertEquals(listOf("/api/v1/insights/rankings?", "/api/v1/insights/affection-rankings?limit=50",
       "/api/v1/insights/affection-rankings?view=requesters&limit=10",
-      "/api/v1/insights/costs?period=week&contract=openai-breakdown-v1"), paths)
+      "/api/v1/insights/costs?period=week&contract=aws-breakdown-v1"), paths)
+  }
+
+  @Test fun awsCostsRequireBothCategoriesAndCountTheRemainderOnce() = runBlocking {
+    val legacy = insightTestCosts()
+    val breakdown = legacy.breakdown.copy(
+      dynamodb = BigDecimal("0.000001"), s3 = BigDecimal("2.999999"), otherAws = BigDecimal("1.000000"))
+    val costs = legacy.copy(breakdown = breakdown, total = BigDecimal("16.000001"))
+    val payload = Json.encodeToString(costs)
+    RecordsReadClient(MockEngine { respond(payload, headers = header) }).use { client ->
+      assertEquals(breakdown, client.insightsCosts(token, InsightsPeriod.Week).breakdown)
+    }
+    listOf(breakdown.copy(dynamodb = null), breakdown.copy(s3 = null),
+      breakdown.copy(otherAws = BigDecimal("4.000000"))).forEach { invalid ->
+      val data = Json.encodeToString(costs.copy(breakdown = invalid))
+      RecordsReadClient(MockEngine { respond(data, headers = header) }).use { client ->
+        assertInsightsFailure(InsightsFailure.INVALID_RESPONSE) { client.insightsCosts(token, InsightsPeriod.Week) }
+      }
+    }
   }
 
   @Test fun distinguishesPreparationAuthenticationCursorExpiryAndTransportFailure() = runBlocking {

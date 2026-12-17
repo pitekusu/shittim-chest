@@ -624,7 +624,7 @@ internal class RecordsReadClient(
 
   suspend fun insightsCosts(accessToken: String, period: InsightsPeriod): InsightsCosts =
     insightRead("/api/v1/insights/costs?period=${period.wireValue}", accessToken,
-      contract = "openai-breakdown-v1") {
+      contract = "aws-breakdown-v1") {
       it.validate(); check(it.period == period)
     }
 

@@ -11,7 +11,13 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from shittim_records.contracts import CostPeriod, OpenAICostLine, OpenAITokenType
+from shittim_records.contracts import (
+    CostBreakdown,
+    CostBreakdownWithAws,
+    CostPeriod,
+    OpenAICostLine,
+    OpenAITokenType,
+)
 
 CostCategory = Literal["FARGATE", "LAMBDA", "OPENAI", "OTHER_AWS"]
 CostSourceName = Literal["AWS", "OPENAI", "FRANKFURTER"]
@@ -298,6 +304,8 @@ class StoredDailyCost:
     estimated: bool
     collected_at: datetime
     openai_items: OpenAIAmounts | None = None
+    dynamodb_usd: Decimal = Decimal(0)
+    s3_usd: Decimal = Decimal(0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -388,6 +396,29 @@ class CostView:
     openai_subscription_credit_jpy: str
     openai_next_subscription_credit: OpenAISubscriptionRenewal | None
     openai_breakdown: tuple[OpenAICostLine, ...]
+    dynamodb_jpy: Decimal
+    s3_jpy: Decimal
+
+    def breakdown(self, *, split_aws: bool) -> CostBreakdown:
+        amounts = self.amounts_jpy
+        if not split_aws:
+            return CostBreakdown(
+                fargate=amounts["FARGATE"],
+                lambda_=amounts["LAMBDA"],
+                openai=amounts["OPENAI"],
+                other_aws=amounts["OTHER_AWS"],
+            )
+        # Round cumulative amounts to preserve the legacy total even for sub-microyen charges.
+        dynamodb = self.dynamodb_jpy.quantize(JPY_QUANTUM, rounding=ROUND_HALF_EVEN)
+        combined = (self.dynamodb_jpy + self.s3_jpy).quantize(JPY_QUANTUM, rounding=ROUND_HALF_EVEN)
+        return CostBreakdownWithAws(
+            fargate=amounts["FARGATE"],
+            lambda_=amounts["LAMBDA"],
+            openai=amounts["OPENAI"],
+            dynamodb=_jpy_string(dynamodb),
+            s3=_jpy_string(combined - dynamodb),
+            other_aws=_jpy_string(Decimal(amounts["OTHER_AWS"]) - combined),
+        )
 
 
 def build_cost_view(
@@ -426,6 +457,7 @@ def build_cost_view(
         deductions, incomplete_credit_dates = _openai_deductions(costs, grants)
 
     amount_by_category = {category: Decimal(0) for category in COST_CATEGORIES}
+    dynamodb_jpy = s3_jpy = Decimal(0)
     seen: set[tuple[date, CostCategory]] = set()
     latest_cost_timestamp: dict[CostCategory, datetime] = {}
     used_rate_timestamps: list[datetime] = []
@@ -456,6 +488,9 @@ def build_cost_view(
             _positive_decimal(rate.usd_jpy, field="stored exchange rate")
             used_rate_timestamps.append(_aware_utc(rate.collected_at))
             amount = cost.amount_usd
+            if cost.category == "OTHER_AWS":
+                dynamodb_jpy += cost.dynamodb_usd * rate.usd_jpy
+                s3_jpy += cost.s3_usd * rate.usd_jpy
             if cost.category == "OPENAI" and amount > 0:
                 # Historical rows have no attribution. Never apportion credits to models.
                 items: OpenAIAmounts = (
@@ -491,6 +526,8 @@ def build_cost_view(
         start_date=start_date,
         end_date=end_date,
         amounts_jpy=rounded,
+        dynamodb_jpy=dynamodb_jpy,
+        s3_jpy=s3_jpy,
         total_jpy=f"{total:.6f}",
         updated_at=(
             min(latest_cost_timestamp.values()).astimezone(JST) if latest_cost_timestamp else None

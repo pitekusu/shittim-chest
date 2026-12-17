@@ -41,7 +41,7 @@ function renderRankings(result: ReturnType<typeof rankingsResponse>) {
 }
 
 describe("RankingsPage", () => {
-  it("renders rankings and the exact four-part JPY cost dashboard", async () => {
+  it("keeps the four cost rows when the response predates the AWS split", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((input: RequestInfo | URL) => {
@@ -80,6 +80,7 @@ describe("RankingsPage", () => {
     expect(within(costs).getByText("¥22")).toBeVisible();
     expect(within(costs).getByText("1%未満")).toBeVisible();
     expect(within(costs).getByText("81%")).toBeVisible();
+    expect(within(costs).getAllByRole("listitem")).toHaveLength(4);
     for (const category of ["Fargate", "Lambda", "OpenAI", "その他AWS"]) {
       expect(within(costs).getByText(category)).toBeVisible();
     }
@@ -278,7 +279,7 @@ describe("RankingsPage", () => {
     fireEvent.click(screen.getByRole("radio", { name: "全期間" }));
 
     await waitFor(() =>
-      expect(requests).toContain("/api/v1/insights/costs?period=all&contract=openai-breakdown-v1"),
+      expect(requests).toContain("/api/v1/insights/costs?period=all&contract=aws-breakdown-v1"),
     );
     expect(requests.filter((request) => request === "/api/v1/insights/rankings")).toHaveLength(1);
   });

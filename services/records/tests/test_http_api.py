@@ -26,6 +26,7 @@ from shittim_records.contracts import (
     AffectionRankingEntry,
     AffectionRankingsResponse,
     CostBreakdown,
+    CostBreakdownWithAws,
     CostConversion,
     CostsResponse,
     OpenAICostLine,
@@ -220,7 +221,16 @@ class FakeRecords:
             end_date=NOW.date(),
             currency="JPY",
             total="1.000000",
-            breakdown=CostBreakdown(
+            breakdown=CostBreakdownWithAws(
+                fargate="1.000000",
+                lambda_="0.000000",
+                openai="0.000000",
+                dynamodb="0.000000",
+                s3="0.000000",
+                other_aws="0.000000",
+            )
+            if kwargs["include_aws_breakdown"]
+            else CostBreakdown(
                 fargate="1.000000",
                 lambda_="0.000000",
                 openai="0.000000",
@@ -891,6 +901,9 @@ def test_costs_route_defaults_to_week_and_rejects_unknown_or_duplicate_period() 
     breakdown = controller.handle(
         event(route, query="contract=openai-breakdown-v1", cookies=cookies), now=NOW
     )
+    split = controller.handle(
+        event(route, query="contract=aws-breakdown-v1", cookies=cookies), now=NOW
+    )
     unknown_contract = controller.handle(
         event(route, query="contract=unknown", cookies=cookies), now=NOW
     )
@@ -908,6 +921,11 @@ def test_costs_route_defaults_to_week_and_rejects_unknown_or_duplicate_period() 
         "openaiBreakdown": [{"model": "gpt-5", "tokenType": "input", "amount": "3.000000"}],
     }
     assert "openaiBreakdown" not in default["body"]
+    previous = json.loads(breakdown["body"])
+    assert json.loads(split["body"]) == {
+        **previous,
+        "breakdown": {**previous["breakdown"], "dynamodb": "0.000000", "s3": "0.000000"},
+    }
     assert "openaiSubscriptionCredit" not in default["body"]
     assert "amountUsd" not in default["body"]
 

@@ -425,7 +425,9 @@ class ReadHttpController:
                     period=_cost_period(_optional_single(query, "period")),
                     now=now,
                     include_subscription_credits=contract is not None,
-                    include_openai_breakdown=contract == "openai-breakdown-v1",
+                    include_openai_breakdown=contract
+                    in {"openai-breakdown-v1", "aws-breakdown-v1"},
+                    include_aws_breakdown=contract == "aws-breakdown-v1",
                 )
             else:
                 return error_response(404, "ROUTE_NOT_FOUND", request.request_id)
