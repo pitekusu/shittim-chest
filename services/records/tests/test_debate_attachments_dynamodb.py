@@ -11,7 +11,8 @@ from datetime import timedelta
 import pytest
 from shittim_chest.adapters.dynamodb.codec import marshal_item, unmarshal_item
 from shittim_chest.adapters.dynamodb.control_records import DynamoDbControlRecordInitializer
-from shittim_chest.application.ports import RepositoryIdentityConflict
+from shittim_chest.adapters.dynamodb.ingress import spend_limit_key
+from shittim_chest.application.ports import OpenAISpendLimitReached, RepositoryIdentityConflict
 from shittim_chest.application.scale_to_zero import IngressRequest
 from tests.test_debate_attachments import ID, REQUEST, image
 from tests.test_dynamodb_integration import dynamodb_client as dynamodb_client
@@ -207,6 +208,26 @@ def test_live_session_and_ready_images_are_consumed_with_queue_atomically(
                 request, session_hash=session_hash, session=session, now=NOW + timedelta(seconds=3)
             )
         ).created
+
+
+def test_spend_rejection_leaves_image_unconsumed_and_outside_publication_queue(
+    dynamodb_client, attachment_source_table, table_names
+):
+    session, session_hash, request, repository, attachments = admission(
+        dynamodb_client, attachment_source_table, table_names, (image(),)
+    )
+    prepare(attachments, session.requester_key)
+    dynamodb_client.put_item(
+        TableName=attachment_source_table, Item=marshal_item(spend_limit_key(NOW))
+    )
+    with pytest.raises(OpenAISpendLimitReached):
+        asyncio.run(
+            repository.enqueue(
+                request, session_hash=session_hash, session=session, now=NOW + timedelta(seconds=2)
+            )
+        )
+    assert asyncio.run(repository.get(owner_key=session.requester_key, request_id=REQUEST)) is None
+    assert attachments.get(session.requester_key, ID)["state"] == "ready"
 
 
 def test_cleanup_fence_prevents_partial_enqueue(

@@ -1,5 +1,6 @@
 package dev.pitekusu.shittim.records
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,18 +20,23 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.pitekusu.shittim.records.ui.ShittimPanel
 import dev.pitekusu.shittim.records.ui.ShittimSpacing
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 private val debateRequestDateTime = DateTimeFormatter.ofPattern("uuuu年M月d日 HH:mm", Locale.JAPAN)
   .withZone(ZoneId.of("Asia/Tokyo"))
@@ -68,6 +74,40 @@ internal fun DebateRequestsScreen(state: DebateHistoryState, online: Boolean,
   }
 }
 
+private const val DAY_MILLIS = 86_400_000L
+
+internal fun rechargeDaysLeft(remainingMillis: Long): Int? =
+  if (remainingMillis <= 0) null else (1 + (remainingMillis - 1) / DAY_MILLIS).toInt()
+
+@Composable
+internal fun rememberRechargeDays(failure: DebateFailure?): Int? {
+  val until = (failure as? DebateFailure.Recharging)?.untilMillis ?: return null
+  val lifecycle = LocalLifecycleOwner.current.lifecycle
+  // Update only at a UTC day boundary or when the screen returns to the foreground.
+  val days by produceState(rechargeDaysLeft(until - SystemClock.elapsedRealtime()), until, lifecycle) {
+    lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+      while (true) {
+        val remaining = until - SystemClock.elapsedRealtime()
+        value = rechargeDaysLeft(remaining)
+        if (remaining <= 0) break
+        delay(1 + (remaining - 1) % DAY_MILLIS)
+      }
+    }
+  }
+  return days
+}
+
+@Composable
+internal fun DebateRechargeNotice(days: Int) {
+  ShittimPanel {
+    Text(stringResource(R.string.debate_recharging_title),
+      style = MaterialTheme.typography.titleLargeEmphasized, color = MaterialTheme.colorScheme.error)
+    Text(stringResource(R.string.debate_recharging_message))
+    Text(stringResource(R.string.debate_recharging_days, days),
+      style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.primary)
+  }
+}
+
 @Composable
 internal fun DebateRequestStatusScreen(id: String, state: DebateStatusState,
   submission: DebateSubmissionState, online: Boolean, onRetry: () -> Unit,
@@ -79,16 +119,22 @@ internal fun DebateRequestStatusScreen(id: String, state: DebateStatusState,
   val ownWorkspace = submission.workspace?.takeIf { it.requestId == id }
   val failure = state.failure?.takeIf { it != DebateFailure.NOT_FOUND }
     ?: submission.failure.takeIf { ownWorkspace != null }
+  val rechargeRejection = ownWorkspace != null && receipt == null && submission.failure is DebateFailure.Recharging
+  val recharge = rememberRechargeDays(
+    submission.failure?.takeIf { ownWorkspace != null && receipt == null }
+      ?: state.controlFailure?.takeIf { state.requestId == id })
   Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ShittimSpacing.Medium)
     .testTag("debate-status"), verticalArrangement = Arrangement.spacedBy(ShittimSpacing.Medium)) {
     Text(stringResource(R.string.debate_status_title), style = MaterialTheme.typography.headlineMediumEmphasized)
+    if (recharge != null) DebateRechargeNotice(recharge)
     val question = receipt?.question ?: ownWorkspace?.frozenQuestion
     if (question != null) ShittimPanel { Text(question) }
-    DebateProgressCard(receipt, motionAllowed = online && state.failure == null && failure == null)
+    if (!rechargeRejection)
+      DebateProgressCard(receipt, motionAllowed = online && state.failure == null && failure == null)
     ShittimPanel {
       if (receipt == null && (state.loading || submission.busy)) CircularProgressIndicator()
       if (!online) Text(stringResource(R.string.debate_requests_online))
-      if (failure != null) {
+      if (failure != null && failure !is DebateFailure.Recharging) {
         Text(stringResource(when (failure) {
           DebateFailure.REAUTH_REQUIRED -> R.string.debate_reauth
           DebateFailure.FORBIDDEN -> R.string.debate_forbidden
@@ -103,7 +149,7 @@ internal fun DebateRequestStatusScreen(id: String, state: DebateStatusState,
           enabled = online && !submission.busy) { Text(stringResource(R.string.session_login)) }
       }
       if (ownWorkspace != null && submission.confirmedMissing && receipt == null) {
-        Text(stringResource(R.string.debate_not_accepted))
+        Text(stringResource(if (recharge != null) R.string.debate_recharging_unsent else R.string.debate_not_accepted))
         val canEdit = online && !submission.busy && !state.loading
         if (failure == DebateFailure.FOLLOW_UP_PARENT_UNAVAILABLE) {
           TextButton(onClick = onDiscardUnavailableFollowUp, enabled = canEdit) {
@@ -111,10 +157,10 @@ internal fun DebateRequestStatusScreen(id: String, state: DebateStatusState,
               else R.string.record_followup_discard_images_and_edit_as_new))
           }
         } else {
-          Button(onClick = onRetry, enabled = canEdit && failure != DebateFailure.REAUTH_REQUIRED,
+          if (recharge == null) Button(onClick = onRetry, enabled = canEdit && failure != DebateFailure.REAUTH_REQUIRED,
             modifier = Modifier.testTag("debate-retry-same-id")) { Text(stringResource(R.string.debate_retry)) }
-          if (ownWorkspace.attachments.isNotEmpty()) TextButton(onClick = onDiscardMissing, enabled = canEdit) {
-            Text(stringResource(R.string.attachment_discard_unsent))
+          if (ownWorkspace.attachments.isNotEmpty() || recharge != null) TextButton(onClick = onDiscardMissing, enabled = canEdit) {
+            Text(stringResource(if (ownWorkspace.attachments.isEmpty()) R.string.debate_edit_unsent else R.string.attachment_discard_unsent))
           }
         }
       } else if (receipt == null && state.failure == DebateFailure.NOT_FOUND) Text(stringResource(R.string.debate_request_missing))
@@ -137,7 +183,7 @@ internal fun DebateRequestStatusScreen(id: String, state: DebateStatusState,
             enabled = online && !state.loading && !state.controlBusy,
             modifier = Modifier.testTag("debate-control-resend")) { Text(stringResource(R.string.debate_control_resend)) }
         }
-        if (state.controlFailure != null) {
+        if (state.controlFailure != null && state.controlFailure !is DebateFailure.Recharging) {
           Text(stringResource(when (state.controlFailure) {
             DebateFailure.REAUTH_REQUIRED -> R.string.debate_reauth
             DebateFailure.FORBIDDEN -> R.string.debate_forbidden
@@ -152,10 +198,11 @@ internal fun DebateRequestStatusScreen(id: String, state: DebateStatusState,
           !submission.busy && state.failure == null && submission.workspace?.pendingControl == null
         if (receipt?.canCancel == true) TextButton(onClick = { confirmation = "cancel" }, enabled = controlEnabled,
           modifier = Modifier.testTag("debate-cancel")) { Text(stringResource(R.string.debate_cancel)) }
-        if (receipt?.canRetry == true) Button(onClick = { confirmation = "retry" }, enabled = controlEnabled,
+        if (receipt?.canRetry == true && recharge == null) Button(onClick = { confirmation = "retry" }, enabled = controlEnabled,
           modifier = Modifier.testTag("debate-restart")) { Text(stringResource(R.string.debate_restart)) }
       }
-      if (receipt?.terminal != true) Text(stringResource(if (demo) R.string.review_demo_progress_hint else R.string.debate_no_cancel),
+      if (receipt?.terminal != true && !rechargeRejection)
+        Text(stringResource(if (demo) R.string.review_demo_progress_hint else R.string.debate_no_cancel),
         style = MaterialTheme.typography.bodySmall)
       if (receipt?.terminal == true) TextButton(onClick = onNew) { Text(stringResource(R.string.debate_new)) }
     }

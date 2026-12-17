@@ -42,6 +42,11 @@
   <string name="debate_reauth">議論の操作にはDiscordで再認証してください。保存済みの記録と下書きは保持します。</string>
   <string name="debate_forbidden">Discordサーバーの参加状態とチャンネルの権限を確認してください。</string>
   <string name="debate_queue_full">現在の受付枠がいっぱいです。受付状態を確認し、時間を置いて同じ依頼を再送してください。</string>
+  <string name="debate_recharging_title">🪫 シッテムの箱充電切れ</string>
+  <string name="debate_recharging_message">OpenAIのクレジットを使い切ったため、シッテムの箱が起動できなくなりました。</string>
+  <string name="debate_recharging_days">🔋 シッテムの箱が充電完了するまで\nあと%1$d日です。</string>
+  <string name="debate_recharging_unsent">議論は開始されていません。Discordへの投稿もありません。充電完了後に再送できます。</string>
+  <string name="debate_edit_unsent">未送信の質問を編集</string>
   <string name="debate_unavailable">現在は接続・受付状態を確認できません。新しい依頼として送り直さず、受付状態を確認してください。</string>
   <string name="debate_unknown">受付状態を確認しています</string>
   <string name="debate_check">受付状態を確認</string>

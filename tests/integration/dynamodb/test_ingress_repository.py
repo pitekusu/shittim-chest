@@ -22,6 +22,7 @@ from shittim_chest.adapters.dynamodb import (
     serialize_ingress_request,
 )
 from shittim_chest.adapters.dynamodb.codec import marshal_item, unmarshal_item
+from shittim_chest.adapters.dynamodb.ingress import spend_limit_key
 from shittim_chest.application import (
     IngressKind,
     IngressRequest,
@@ -29,6 +30,7 @@ from shittim_chest.application import (
     StatusMessageState,
 )
 from shittim_chest.application.ports import (
+    OpenAISpendLimitReached,
     RepositoryConflict,
     RepositoryQueueFull,
     RepositoryUnavailable,
@@ -88,6 +90,31 @@ def control_request(
         custom_id=f"shittim:retry:{TARGET_DEBATE_ID}:{EXPECTED_ATTEMPT_ID}",
         created_at=NOW + timedelta(microseconds=index),
     )
+
+
+@pytest.mark.asyncio
+async def test_spend_marker_fences_new_debates_and_retries_until_utc_renewal(
+    dynamodb_client: DynamoDBClient, dynamodb_table: str
+) -> None:
+    repository = DynamoDbIngressRepository(client=dynamodb_client, table_name=dynamodb_table)
+    already = new_request(1)
+    assert (await repository.enqueue(already)).created
+    dynamodb_client.put_item(TableName=dynamodb_table, Item=marshal_item(spend_limit_key(NOW)))
+    assert not (await repository.enqueue(already)).created
+    renewal = datetime(2026, 8, 26, tzinfo=UTC)
+    for request in (new_request(2, created_at=renewal - datetime.resolution), control_request(3)):
+        with pytest.raises(OpenAISpendLimitReached):
+            await repository.enqueue(request)
+        assert await repository.get_status_publication(request.interaction_id) is None
+    assert await repository.active_count() == 1
+    assert await repository.pending_status_count() == 1
+    cancel = replace(
+        control_request(4, operation_id="cancel-operation"),
+        kind=IngressKind.CANCEL,
+        custom_id=f"shittim:cancel:{TARGET_DEBATE_ID}:{EXPECTED_ATTEMPT_ID}",
+    )
+    assert (await repository.enqueue(cancel)).created
+    assert (await repository.enqueue(new_request(5, created_at=renewal))).created
 
 
 @pytest.mark.asyncio

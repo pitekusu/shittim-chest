@@ -180,6 +180,51 @@ def test_openai_costs_require_complete_project_scoped_pages_and_retry_503_once()
     assert records[1].openai_items == {}
 
 
+@pytest.mark.parametrize("problem", [None, "missing_day", "duplicate", "foreign", "currency"])
+def test_organization_total_requires_complete_ungrouped_usd_days(problem: str | None) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        params = request.url.params
+        assert "group_by" not in params and "project_ids" not in params
+        assert params["start_time"] == "1787356800" and params["end_time"] == "1787529600"
+        assert params["bucket_width"] == "1d" and params["limit"] == "2"
+        first = "page" not in params
+        if not first:
+            assert params["page"] == "next"
+        start = 1787356800 if first or problem == "duplicate" else 1787443200
+        bucket = {
+            "start_time": start,
+            "end_time": start + 86400,
+            "results": [
+                {
+                    "project_id": "project-example" if problem == "foreign" else None,
+                    "amount": {
+                        "value": 94.994999 if first else 0.005,
+                        "currency": "eur" if problem == "currency" else "usd",
+                    },
+                }
+            ],
+        }
+        return httpx.Response(
+            200,
+            json={
+                "data": [] if not first and problem == "missing_day" else [bucket],
+                "has_more": first,
+                "next_page": "next" if first else None,
+            },
+        )
+
+    configuration = CostConfigurationRepository(
+        cast(Any, FakeSsm()), admin_key_parameter_name="admin", project_id_parameter_name="project"
+    )
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        source = OpenAICostSource(client, configuration)
+        if problem:
+            with pytest.raises(CostProviderUnavailable):
+                source.organization_spend(start=START, end=END)
+        else:
+            assert source.organization_spend(start=START, end=END) == Decimal("94.999999")
+
+
 def test_project_costs_aggregate_only_public_labels_and_validate_the_ledger() -> None:
     def row(model: str | None, token: str, usd: str) -> dict[str, object]:
         return {

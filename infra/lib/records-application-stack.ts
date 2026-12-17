@@ -35,6 +35,9 @@ const MOMOTALK_ANNOUNCEMENT_FUNCTION_NAME = "shittim-chest-production-records-mo
 const ROSTER_ANNOUNCEMENT_FUNCTION_NAME = "shittim-chest-production-records-roster-announcement";
 const AUTH_FUNCTION_NAME = "shittim-chest-production-records-auth";
 const COST_FUNCTION_NAME = "shittim-chest-production-records-cost";
+const SPEND_NOTICE_FUNCTION_NAME = "shittim-chest-production-records-spend-notice";
+const SPEND_CONTROL = "CONTROL#OPENAI_SPEND";
+const SPEND_RECEIPTS = "OPENAI_SPEND#ANNOUNCEMENTS";
 const INSPECTOR_TRANSLATION_FUNCTION_NAME =
   "shittim-chest-production-records-inspector-translation";
 const MEMORIAL_API_FUNCTION_NAME = "shittim-chest-production-records-memorial-api";
@@ -810,6 +813,8 @@ export class RecordsApplicationStack extends Stack {
       reservedConcurrentExecutions: 1,
       environment: {
         STATISTICS_TABLE_NAME: statisticsTable.tableName,
+        SOURCE_TABLE_NAME: sourceTable.tableName,
+        SPEND_NOTICE_FUNCTION_NAME,
         OPENAI_ADMIN_KEY_PARAMETER_NAME: openaiAdminKeyParameter.parameterName,
         OPENAI_PROJECT_ID_PARAMETER_NAME: openaiProjectIdParameter.parameterName,
       },
@@ -817,6 +822,14 @@ export class RecordsApplicationStack extends Stack {
         new iam.PolicyStatement({
           actions: ["ce:GetCostAndUsage"],
           resources: ["*"],
+        }),
+        new iam.PolicyStatement({
+          actions: ["dynamodb:GetItem", "dynamodb:PutItem"],
+          resources: [sourceTable.tableArn],
+          conditions: {
+            "ForAllValues:StringEquals": { "dynamodb:LeadingKeys": [SPEND_CONTROL] },
+            Null: { "dynamodb:LeadingKeys": "false" },
+          },
         }),
         new iam.PolicyStatement({
           actions: ["ssm:GetParameters"],
@@ -830,7 +843,7 @@ export class RecordsApplicationStack extends Stack {
           resources: [statisticsTable.tableArn],
           conditions: {
             "ForAllValues:StringEquals": {
-              "dynamodb:LeadingKeys": ["COLLECTOR#COST"],
+              "dynamodb:LeadingKeys": ["COLLECTOR#COST", SPEND_RECEIPTS],
             },
           },
         }),
@@ -851,7 +864,7 @@ export class RecordsApplicationStack extends Stack {
     Validations.of(this.costFunction.role!).acknowledge({
       id: "AwsSolutions-IAM5[Resource::*]",
       reason:
-        "Cost Explorer GetCostAndUsage does not support resource-level permissions; every DynamoDB and SSM permission remains bound to exact Records resources and keys.",
+        "Cost Explorer GetCostAndUsage does not support resource-level permissions. DynamoDB access is restricted to the cost ledger, spend control and delivery receipts.",
     });
     this.costFunction.configureAsyncInvoke({
       retryAttempts: 0,
@@ -872,6 +885,16 @@ export class RecordsApplicationStack extends Stack {
       targets: [
         new eventTargets.LambdaFunction(this.costFunction, {
           event: events.RuleTargetInput.fromObject({ mode: "openai" }),
+          retryAttempts: 0,
+        }),
+      ],
+    });
+    const openAiSpendSchedule = new events.Rule(this, "OpenAiSpendSchedule", {
+      description: "Check organization OpenAI spend every 5 minutes",
+      schedule: events.Schedule.cron({ minute: "0/5" }),
+      targets: [
+        new eventTargets.LambdaFunction(this.costFunction, {
+          event: events.RuleTargetInput.fromObject({ mode: "openai_spend" }),
           retryAttempts: 0,
         }),
       ],
@@ -1564,6 +1587,41 @@ export class RecordsApplicationStack extends Stack {
     ].map((name) => this.formatArn({
       service: "ssm", resource: "parameter", resourceName: name.slice(1),
     }));
+    // The publisher verifies the current marker itself. It never receives an admin key or amount.
+    const spendNotice = this.httpFunctionWithRole({
+      id: "SpendNoticeFunction", functionName: SPEND_NOTICE_FUNCTION_NAME,
+      handler: "shittim_records.spend_notice.handler", code,
+      timeout: Duration.minutes(3), reservedConcurrentExecutions: 1,
+      environment: {
+        SOURCE_TABLE_NAME: sourceTable.tableName,
+        STATISTICS_TABLE_NAME: statisticsTable.tableName,
+        SHITTIM_RUNTIME_CONFIG_PARAMETER: recordLinkNotifications.runtimeConfigParameterName,
+      },
+      policyStatements: [
+        new iam.PolicyStatement({
+          actions: ["dynamodb:GetItem"], resources: [sourceTable.tableArn],
+          conditions: {
+            "ForAllValues:StringEquals": { "dynamodb:LeadingKeys": [SPEND_CONTROL] },
+            Null: { "dynamodb:LeadingKeys": "false" },
+          },
+        }),
+        new iam.PolicyStatement({
+          actions: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"],
+          resources: [statisticsTable.tableArn],
+          conditions: {
+            "ForAllValues:StringEquals": { "dynamodb:LeadingKeys": [SPEND_RECEIPTS] },
+            Null: { "dynamodb:LeadingKeys": "false" },
+          },
+        }),
+        new iam.PolicyStatement({
+          actions: ["ssm:GetParameter"], resources: announcementParameters,
+        }),
+      ],
+    });
+    spendNotice.configureAsyncInvoke({ retryAttempts: 0, maxEventAge: Duration.minutes(5) });
+    this.costFunction.addToRolePolicy(new iam.PolicyStatement({
+      actions: ["lambda:InvokeFunction"], resources: [spendNotice.functionArn],
+    }));
     const rosterAnnouncement = this.httpFunctionWithRole({
       id: "RosterAnnouncementFunction", functionName: ROSTER_ANNOUNCEMENT_FUNCTION_NAME,
       handler: "shittim_records.roster_announcements.handler", code,
@@ -1764,6 +1822,7 @@ export class RecordsApplicationStack extends Stack {
       records_momotalk_worker: MOMOTALK_WORKER_FUNCTION_NAME,
       records_momotalk_announcement: MOMOTALK_ANNOUNCEMENT_FUNCTION_NAME,
       records_roster_announcement: ROSTER_ANNOUNCEMENT_FUNCTION_NAME,
+      records_spend_notice: SPEND_NOTICE_FUNCTION_NAME,
       image_admission: "shittim-chest-production-image-admission",
       discord_status: "shittim-chest-production-discord-status-publisher",
       runtime_reconciler: "shittim-chest-production-runtime-reconciler",
@@ -1791,6 +1850,7 @@ export class RecordsApplicationStack extends Stack {
       MOMOTALK_WORKER_FUNCTION_NAME,
       MOMOTALK_ANNOUNCEMENT_FUNCTION_NAME,
       ROSTER_ANNOUNCEMENT_FUNCTION_NAME,
+      SPEND_NOTICE_FUNCTION_NAME,
       MOBILE_PUSH_FUNCTION_NAME,
     ] as const;
     const memorialStatusFunctionArns = memorialStatusFunctionNames.map((functionName) =>
@@ -2314,7 +2374,7 @@ export class RecordsApplicationStack extends Stack {
         new iam.PolicyStatement({
           actions: ["dynamodb:ConditionCheckItem"], resources: [sourceTable.tableArn],
           conditions: {
-            "ForAllValues:StringEquals": { "dynamodb:LeadingKeys": ["CONTROL#DEPLOYMENT"] },
+            "ForAllValues:StringEquals": { "dynamodb:LeadingKeys": ["CONTROL#DEPLOYMENT", SPEND_CONTROL] },
             StringEquals: { "dynamodb:EnclosingOperation": "TransactWriteItems" },
             Null: { "dynamodb:LeadingKeys": "false" },
           },
@@ -2432,6 +2492,7 @@ export class RecordsApplicationStack extends Stack {
             rankingSchedule.ruleArn,
             awsFxCostSchedule.ruleArn,
             openAiCostSchedule.ruleArn,
+            openAiSpendSchedule.ruleArn,
             inspectorTranslationSchedule.ruleArn,
             momotalkWeeklyRule.ruleArn,
             momotalkContinuationRule.ruleArn,

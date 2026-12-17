@@ -661,6 +661,7 @@ def error_response(status: int, code: str, request_id: str) -> dict[str, Any]:
         "ORIGIN_INVALID": "この画面からは操作できません。",
         "IDEMPOTENCY_KEY_INVALID": "操作識別子が正しくありません。",
         "CURSOR_INVALID": "ページ情報が正しくありません。",
+        "DEBATE_RECHARGING": "シッテムの箱充電切れ。充電完了まで議論を開始できません。",
         "INSIGHTS_UNAVAILABLE": "集計を準備しています。",
         "ADMIN_ACCESS_DENIED": "この操作を実行する権限がありません。",
         "ADMIN_STATUS_UNAVAILABLE": "稼働状況を取得できません。",

@@ -39,6 +39,7 @@ SDK_CONFIG = Config(
 class Receipt:
     fingerprint: str
     state: Literal["attempted", "sent"]
+    attempted_at: datetime | None = None
 
 
 class DynamoAnnouncementReceipts:
@@ -67,7 +68,12 @@ class DynamoAnnouncementReceipts:
             or state not in ("attempted", "sent")
         ):
             raise AnnouncementError("announcement_receipt_invalid")
-        return Receipt(fingerprint, "sent" if state == "sent" else "attempted")
+        stamp = item.get("attempted_at")
+        return Receipt(
+            fingerprint,
+            "sent" if state == "sent" else "attempted",
+            datetime.fromisoformat(stamp) if isinstance(stamp, str) else None,
+        )
 
     def reserve(self, key: date | str, fingerprint: str, now: datetime) -> bool:
         try:

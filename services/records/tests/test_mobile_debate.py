@@ -13,7 +13,11 @@ from shittim_chest.application.discord import (
     PanelAction,
 )
 from shittim_chest.application.models import FollowUpParent
-from shittim_chest.application.ports import RepositoryIdentityConflict, RepositoryQueueFull
+from shittim_chest.application.ports import (
+    OpenAISpendLimitReached,
+    RepositoryIdentityConflict,
+    RepositoryQueueFull,
+)
 from shittim_chest.application.scale_to_zero import (
     EnqueuedIngress,
     IngressKind,
@@ -534,6 +538,29 @@ def test_control_revoked_session_and_lost_channel_permission_do_not_enqueue(setu
     with pytest.raises(AuthFailure, match="session_required"):
         submit_control(service, receipt)
     assert len(repository.saved) == 1
+
+
+@pytest.mark.parametrize("retry", [False, True])
+def test_recharge_returns_server_countdown_without_creating_a_request(setup, monkeypatch, retry):
+    service, _, repository, _ = setup
+    http = MobileDebateHttpController(service, allowed_origin="https://records.example")
+    request = event()
+    if retry:
+        receipt = prepared_control(setup, DebatePhase.FAILED)
+        body = {"operationId": OPERATION_ID, "attemptToken": receipt.attempt_token}
+        request = event(body=json.dumps(body), suffix="/{requestId}/retry")
+
+    async def blocked(*args, **kwargs):
+        raise OpenAISpendLimitReached
+
+    monkeypatch.setattr(repository, "enqueue", blocked)
+    response = http.handle(request)
+    assert response["statusCode"] == 429
+    assert response["headers"]["Retry-After"] == str(22 * 86400)
+    assert response["headers"]["Cache-Control"] == "private, no-store"
+    assert json.loads(response["body"])["error"]["code"] == "DEBATE_RECHARGING"
+    assert len(repository.saved) == int(retry)
+    assert "Fixture" not in response["body"]
 
 
 def test_control_http_receipt_lookup_and_strict_boundary(setup):

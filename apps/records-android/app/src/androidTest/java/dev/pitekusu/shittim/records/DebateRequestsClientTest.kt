@@ -24,6 +24,36 @@ class DebateRequestsClientTest {
   private val headers = headersOf(HttpHeaders.ContentType, "application/json")
   private fun receipt(status: String = "queued") = """{"requestId":"$id","question":"架空の相談","status":"$status","phase":null,"createdAt":"2026-10-04T00:00:00Z","updatedAt":"2026-10-04T00:00:00Z","recordId":null,"errorCode":null}"""
 
+  @Test fun onlyRechargeRejectionsUseTheServersBoundedRetryAfter() = runBlocking<Unit> {
+    for ((seconds, expected) in listOf(
+      "1" to DebateFailure.Recharging(1), "86400" to DebateFailure.Recharging(86400),
+      "86401" to DebateFailure.Recharging(86401), "2678400" to DebateFailure.Recharging(2678400),
+      "0" to DebateFailure.INVALID_RESPONSE, "2678401" to DebateFailure.INVALID_RESPONSE,
+      "bogus" to DebateFailure.INVALID_RESPONSE, null to DebateFailure.INVALID_RESPONSE,
+    )) {
+      var posts = 0
+      DebateRequestsClient(MockEngine {
+        posts++
+        respond("""{"error":{"code":"DEBATE_RECHARGING"}}""", HttpStatusCode.TooManyRequests,
+          if (seconds == null) headers else headersOf(HttpHeaders.ContentType to listOf("application/json"),
+            HttpHeaders.RetryAfter to listOf(seconds)))
+      }).use { client ->
+        try { client.submit(token, id, "架空の相談"); fail("accepted") }
+        catch (error: DebateRequestException) { assertEquals(expected, error.failure) }
+      }
+      assertEquals(1, posts)
+    }
+  }
+
+  @Test fun rechargeCountdownReleasesOnlyWhenTheServerIntervalHasElapsed() {
+    assertEquals(31, rechargeDaysLeft(31 * 86_400_000L))
+    assertEquals(2, rechargeDaysLeft(86_400_001L))
+    assertEquals(1, rechargeDaysLeft(86_400_000L))
+    assertEquals(1, rechargeDaysLeft(1L))
+    assertNull(rechargeDaysLeft(0L))
+    assertNull(rechargeDaysLeft(-1L))
+  }
+
   @Test fun nativePostHasOneShotJsonAndOnlySameOriginBearer() = runBlocking {
     var calls = 0
     DebateRequestsClient(MockEngine { request ->

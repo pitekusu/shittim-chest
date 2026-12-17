@@ -29,6 +29,24 @@ class DebateControlModelTest {
     Unit
   }
 
+  @Test fun rejectedRetryShowsRechargeWithoutLeavingAnUnresolvedOperation() = runBlocking<Unit> {
+    var saved = workspace()
+    val model = DebateSubmissionModel({ true }, { saved }, { saved = it }, { _, _ -> null }, { receipt() }, {},
+      control = { _, _, _, _ -> throw DebateRequestException(DebateFailure.Recharging(1)) },
+      findControl = { _, _ -> null })
+    try {
+      withContext(Dispatchers.Main) { model.restore() }
+      await { model.state.value.workspace != null }
+      withContext(Dispatchers.Main) { model.refreshStatus(id); model.control(id, "retry") }
+      await { !model.state.value.busy && model.status.value.controlFailure != null }
+      withContext(Dispatchers.Main) { model.refreshStatus(id) }
+      assertEquals(DebateFailure.Recharging(1), model.status.value.controlFailure)
+      assertFalse(model.status.value.controlPending)
+      assertNull(saved.pendingControl)
+      assertEquals("failed", saved.receipt?.status)
+    } finally { clear(model) }
+  }
+
   @Test fun historyRetryPersistsItsAttemptWithoutReplacingAnUnsentDraftAndGuardsDoubleTap() = runBlocking {
     var saved = DebateWorkspace(draft = "架空の別の下書き")
     var posts = 0

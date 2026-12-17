@@ -239,7 +239,7 @@ class DiscordIngressLambda:
             raise DiscordVerifiedIngressFailure(_failure_category(error)) from None
         with _measure_stage(timings, "response_build"):
             response = (
-                ingress_response(result.outcome)
+                ingress_response(result.outcome, received_at=entry_at)
                 if isinstance(result, IngressAcceptance)
                 else result
             )

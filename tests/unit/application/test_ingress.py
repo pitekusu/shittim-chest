@@ -34,6 +34,7 @@ from shittim_chest.application.models import (
 from shittim_chest.application.ports import (
     DebateLookup,
     IngressRepository,
+    OpenAISpendLimitReached,
     RepositoryIdentityConflict,
     RepositoryQueueFull,
     RepositoryUnavailable,
@@ -271,6 +272,16 @@ async def test_required_persistence_failure_has_no_other_side_effect() -> None:
     with pytest.raises(RepositoryUnavailable):
         await app.accept(command())
 
+    assert events == ["enqueue"]
+
+
+@pytest.mark.asyncio
+async def test_recharging_is_an_ephemeral_rejection_without_waking_runtime() -> None:
+    app, ingress, events = application()
+    ingress.enqueue_error = OpenAISpendLimitReached()
+    result = await app.accept(command())
+    assert result.outcome is IngressOutcome.RECHARGING
+    assert not result.created
     assert events == ["enqueue"]
 
 

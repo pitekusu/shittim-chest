@@ -1,6 +1,7 @@
 """Thin HTTP ingress Lambda boundary behavior."""
 
 import asyncio
+import json
 import logging
 import time
 from collections.abc import Mapping
@@ -212,6 +213,28 @@ def test_operation_returns_inline_type_four_ephemeral_response() -> None:
     assert '"allowed_mentions":{"parse":[]}' in body
     assert '"type":5' not in body
     assert application.calls == 1
+
+
+def test_recharge_response_is_private_with_days_as_of_each_command() -> None:
+    application = FakeApplication(IngressOutcome.RECHARGING)
+    for day, days in ((17, 9), (25, 1)):
+        handler = DiscordIngressLambda(
+            boundary=cast(
+                DiscordHttpBoundary, FakeBoundary(DiscordHttpReception(interaction=operation()))
+            ),
+            application=lambda: cast(DiscordIngressApplication, application),
+            clock=FixedClock(datetime(2026, 12, day, 23, 59, tzinfo=UTC)),
+        )
+        response = json.loads(str(handler.handle({})["body"]))
+        assert response["type"] == 4
+        data = response["data"]
+        assert data["flags"] == 64
+        assert data["allowed_mentions"] == {"parse": []}
+        assert data["content"] == (
+            "## 🪫 シッテムの箱充電切れ\n"
+            "OpenAIのクレジットを使い切ったため、シッテムの箱が起動できなくなりました。\n\n"
+            f"> 🔋 シッテムの箱が充電完了するまで**あと{days}日**です。"
+        )
 
 
 def test_explicit_entry_timestamp_includes_bootstrap_time_in_budget() -> None:
