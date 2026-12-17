@@ -6,8 +6,10 @@ import dev.pitekusu.shittim.records.GalleryImageFormat
 import dev.pitekusu.shittim.records.RecordImageDescriptor
 import dev.pitekusu.shittim.records.RecordImageException
 import dev.pitekusu.shittim.records.RecordImageFailure
+import dev.pitekusu.shittim.records.StudentCollection
 import dev.pitekusu.shittim.records.attachmentDigest
 import dev.pitekusu.shittim.records.auth.mobileOpaqueValue
+import java.io.DataInputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.security.MessageDigest
@@ -19,6 +21,7 @@ import javax.crypto.spec.SecretKeySpec
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 
 /** Original image bytes exceed Room's 1 MiB CursorWindow boundary. Callers hold the account lock. */
 internal class EncryptedRecordImageStore(context: Context,
@@ -51,6 +54,22 @@ internal class EncryptedRecordImageStore(context: Context,
 
   suspend fun readGallery(accountId: String, cardId: String, thumbnail: Boolean): ByteArray? = guarded {
     readBytes(accountId, galleryLocation(accountId, cardId, thumbnail))
+  }
+
+  // All pages can exceed one Room row. Replace the complete index atomically alongside
+  // the images so a failed refresh leaves the previous gallery usable after restart.
+  suspend fun saveGalleryIndex(accountId: String, collection: StudentCollection): Unit = guarded {
+    val bytes = Json.encodeToString(collection).encodeToByteArray()
+    try { writeBytes(accountId, galleryIndexLocation(accountId), bytes) }
+    finally { bytes.fill(0) }
+  }
+
+  suspend fun readGalleryIndex(accountId: String): StudentCollection? = guarded {
+    val bytes = readBytes(accountId, galleryIndexLocation(accountId)) ?: return@guarded null
+    try {
+      Json.decodeFromString<StudentCollection>(bytes.decodeToString(throwOnInvalidSequence = true))
+        .also { it.validate() }
+    } finally { bytes.fill(0) }
   }
 
   private fun writeBytes(accountId: String, location: ImageLocation, bytes: ByteArray) {
@@ -121,10 +140,19 @@ internal class EncryptedRecordImageStore(context: Context,
     check(mobileOpaqueValue.matches(account) && GALLERY_CARD_ID.matches(cardId))
     val variant = if (thumbnail) "thumbnail" else "original"
     val aad = "shittim-records|gallery-image|v1|$account|$cardId|$variant"
+    val format = if (thumbnail) GalleryImageFormat.WEBP else GalleryImageFormat.PNG
+    return galleryFile(account, aad, format.maximum)
+  }
+
+  private fun galleryIndexLocation(account: String): ImageLocation {
+    check(mobileOpaqueValue.matches(account))
+    return galleryFile(account, "shittim-records|gallery-index|v1|$account", 8 * 1024 * 1024)
+  }
+
+  private fun galleryFile(account: String, aad: String, maximum: Int): ImageLocation {
     val id = hash(aad)
     val group = File(root, hash("gallery-group|$account"))
-    val format = if (thumbnail) GalleryImageFormat.WEBP else GalleryImageFormat.PNG
-    return ImageLocation(AtomicFile(File(group, "$id.image")), id, aad.toByteArray(Charsets.US_ASCII), format.maximum)
+    return ImageLocation(AtomicFile(File(group, "$id.image")), id, aad.toByteArray(Charsets.US_ASCII), maximum)
   }
 
   private fun group(account: String, binding: String): File {
@@ -136,15 +164,13 @@ internal class EncryptedRecordImageStore(context: Context,
   private fun hash(value: String) = Base64.getUrlEncoder().withoutPadding().encodeToString(
     MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.US_ASCII)))
   private fun readEnvelope(location: ImageLocation): ByteArray = location.file.openRead().use { input ->
-    val buffer = ByteArray(location.maximumBytes + HEADER_BYTES + 17)
-    var size = 0
-    while (size < buffer.size) {
-      val count = input.read(buffer, size, buffer.size - size)
-      if (count <= 0) break
-      size += count
+    // Allocate only the actual ciphertext, even for a short index or a grid of thumbnails.
+    val size = input.channel.size()
+    check(size in (HEADER_BYTES + 17L)..(location.maximumBytes + HEADER_BYTES + 16L))
+    ByteArray(size.toInt()).also {
+      DataInputStream(input).readFully(it)
+      check(input.read() == -1)
     }
-    check(size in (HEADER_BYTES + 17)..(location.maximumBytes + HEADER_BYTES + 16))
-    buffer.copyOf(size)
   }
   private suspend fun <T> guarded(block: () -> T): T = try { withContext(Dispatchers.IO) { block() } }
   catch (error: CancellationException) { throw error }

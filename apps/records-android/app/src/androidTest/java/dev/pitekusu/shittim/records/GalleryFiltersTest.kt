@@ -13,8 +13,10 @@ class GalleryFiltersTest {
   private val hidden = StudentCollectionEntry("hidden", null, null, 0, emptyList(), null)
   private val unacquired = StudentCollectionEntry("other", "いろは", "イ学園", 4, emptyList(), null)
   private val initial = entry(first, acquisitionOrder = 0)
-  private val latest = entry(recent, acquisitionOrder = 1)
-  private val collection = StudentCollection(listOf(latest, hidden, unacquired, initial), listOf(recent, legacy, first))
+  private val latest = entry(recent, acquisitionOrder = 2)
+  private val collection = StudentCollection(GalleryRosterResponse(1, listOf(latest, hidden, unacquired, initial).map {
+    GalleryRosterEntry(it.studentId, it.studentName, it.schoolName, it.rarity)
+  }), listOf(recent, legacy, first))
 
   @Test fun normalizesNameSearchAndCombinesFiltersWithoutRevealingLockedEntries() {
     val filters = GalleryFilters(query = "　（冬）　ＡＢＣ ", rarity = 1, school = "ア学園", acquiredOnly = true)
@@ -39,10 +41,10 @@ class GalleryFiltersTest {
     val newerPlana = firstPlana.copy(cardId = "newer-plana")
     val recentPlana = recent.copy(performer = GalleryPerformer.Plana)
     val legacyAbe = legacy.copy(performer = GalleryPerformer.Abe)
-    val mixed = combineStudentCollection(
-      listOf(GalleryRosterEntry(first.studentId, first.studentName, first.schoolName, 1),
+    val mixed = StudentCollection(
+      GalleryRosterResponse(1, listOf(GalleryRosterEntry(first.studentId, first.studentName, first.schoolName, 1),
         GalleryRosterEntry(recent.studentId, recent.studentName, recent.schoolName, 1),
-        GalleryRosterEntry(hidden.studentId, null, null, 0)),
+        GalleryRosterEntry(hidden.studentId, null, null, 0))),
       listOf(newerPlana, firstPlana, recentPlana, first, legacyAbe),
     )
     val filters = GalleryFilters(performer = GalleryPerformer.Plana, sort = GallerySort.Oldest)

@@ -6,9 +6,14 @@ import dev.pitekusu.shittim.records.storage.EncryptedRecordImageStore
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.room3.Room
+import androidx.lifecycle.ViewModelStore
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.pitekusu.shittim.records.auth.MobileAuthClient
+import dev.pitekusu.shittim.records.auth.MobileSessionModel
+import dev.pitekusu.shittim.records.auth.SessionState
+import dev.pitekusu.shittim.records.auth.StoredToken
 import dev.pitekusu.shittim.records.storage.CachedRecordPart
 import dev.pitekusu.shittim.records.storage.EncryptedRecordRow
 import dev.pitekusu.shittim.records.storage.EncryptedRecordStore
@@ -17,19 +22,29 @@ import dev.pitekusu.shittim.records.storage.KeystorePrivateKeyStore
 import dev.pitekusu.shittim.records.storage.RecordCacheAccount
 import dev.pitekusu.shittim.records.storage.RecordDataKeyProtector
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.time.Instant
 import java.util.Base64
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
@@ -71,6 +86,121 @@ class RecordsRepositoryCacheTest {
     privateKeys.clear()
     app.deleteDatabase(databaseName)
     directory.deleteRecursively()
+  }
+
+  @Test fun galleryDownloadsSurviveReopenWithoutHttpAndRequireTheCurrentOwnerAndPermit() = runBlocking {
+    val expiry = Instant.ofEpochSecond(Instant.now().epochSecond + 600)
+    var stored = StoredToken("t".repeat(43), expiry)
+    val headers = headersOf(HttpHeaders.ContentType, "application/json")
+    val auth = MobileAuthClient(MockEngine {
+      respond("""{"schemaVersion":1,"isAdmin":false,"cacheAccountId":"$accountId","expiresAt":"$expiry",
+        "user":{"displayName":"架空の利用者","avatar":{"kind":"placeholder","alt":"架空","fallbackVariant":"cyan"}}}""",
+        headers = headers)
+    })
+    val offlineAuth = MobileAuthClient(MockEngine { throw IOException("offline") })
+    val models = ViewModelStore()
+    val stamp = "2026-10-18T09:00:00.000001Z"
+    val draw = "a".repeat(32)
+    fun cardId(drawId: String) = Base64.getUrlEncoder().withoutPadding().encodeToString("$stamp#$drawId".toByteArray())
+    val id = cardId(draw)
+    val other = cardId("b".repeat(32))
+    val host = "shittim-chest-production-records-media-${"123456" + "789012"}.s3.ap-northeast-1.amazonaws.com"
+    val thumb = "https://$host/student-gacha/thumbnails/v1/$draw/${"a".repeat(64)}.webp"
+    val original = "https://$host/student-gacha/results/$draw.png"
+    fun image(width: Int, height: Int, format: Bitmap.CompressFormat): ByteArray {
+      val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+      return try { ByteArrayOutputStream().use { check(bitmap.compress(format, 100, it)); it.toByteArray() } }
+      finally { bitmap.recycle() }
+    }
+    val webp = image(768, 355, Bitmap.CompressFormat.WEBP_LOSSLESS)
+    val png = image(1792, 828, Bitmap.CompressFormat.PNG)
+    var failRefresh = false
+    var partialShown = false
+    val api = MockEngine { request ->
+      when (request.url.encodedPath) {
+        "/api/v1/gallery/roster" -> respond("""{"schemaVersion":1,"items":[
+          {"studentId":"$firstId","studentName":null,"schoolName":null,"rarity":4}]}""", headers = headers)
+        "/api/v1/gallery" -> if (request.url.parameters["cursor"] != null) {
+          respond("", HttpStatusCode.ServiceUnavailable)
+        } else {
+          val cursor = if (failRefresh) """"cursor.signature"""" else "null"
+          val item = if (failRefresh) "" else """{"cardId":"$id","studentId":"$firstId","studentName":"架空の生徒",
+            "schoolName":"架空学園","rarity":4,"postedAt":"$stamp","performer":"participant-a",
+            "collector":null,"isMine":false,"thumbnailReady":true}"""
+          respond("""{"schemaVersion":1,"contract":"gallery-collection-v1","items":[$item],"nextCursor":$cursor}""",
+            headers = headers)
+        }
+        "/api/v1/gallery/thumbnails" -> if (request.url.parameters["ids"] == other) {
+          check(partialShown)
+          respond("", HttpStatusCode.ServiceUnavailable)
+        } else {
+          assertEquals(id, request.url.parameters["ids"])
+          respond("""{"schemaVersion":1,"items":[{"cardId":"$id","url":"$thumb","expiresAt":"$expiry"}]}""",
+            headers = headers)
+        }
+        "/api/v1/gallery/$id/original" -> respond(
+          """{"schemaVersion":1,"url":"$original","expiresAt":"$expiry"}""", headers = headers)
+        else -> when (request.url.toString()) {
+          thumb -> respond(webp, headers = headersOf(HttpHeaders.ContentType, "image/webp"))
+          original -> respond(png, headers = headersOf(HttpHeaders.ContentType, "image/png"))
+          else -> error("unexpected_gallery_request")
+        }
+      }
+    }
+    try {
+      withContext(Dispatchers.Main) {
+        val session = MobileSessionModel(auth, { stored }, { stored = it }, {}, {},
+          {}, { false }, {}, {}, {})
+        models.put("session", session)
+        withTimeout(5_000) { session.state.first { it is SessionState.SignedIn } }
+        val runtime = RecordsRuntime(session = session)
+        val permit = requireNotNull(session.cachePermit.value)
+        repository().use { records ->
+          requireNotNull(createStudentGallery(runtime, accountId, permit, records, { true }) {
+            RecordsReadClient(api)
+          }).use { gallery ->
+            assertNull(gallery.cachedCollection())
+            assertEquals(id, gallery.loadCollection().cards.single().cardId)
+            assertArrayEquals(webp, gallery.loadThumbnails(listOf(id))[id])
+            assertArrayEquals(png, gallery.loadOriginal(id))
+            val mixed = gallery.loadThumbnails(listOf(id, other)) { cached ->
+              assertArrayEquals(webp, cached[id])
+              partialShown = true
+            }
+            assertTrue(partialShown)
+            assertArrayEquals(webp, mixed[id])
+            failRefresh = true
+            try { gallery.loadCollection(); fail("expected incomplete refresh") }
+            catch (error: GalleryReadException) { assertEquals(GalleryReadFailure.UNAVAILABLE, error.failure) }
+          }
+        }
+        runtime.deactivate()
+        models.clear()
+        val offline = MobileSessionModel(offlineAuth, { stored }, {}, {}, {}, {}, { false }, {}, {}, {})
+        models.put("offline", offline)
+        withTimeout(5_000) { offline.state.first { it == SessionState.Unavailable } }
+        val reopened = RecordsRuntime(session = offline)
+        repository().use { records ->
+          requireNotNull(createStudentGallery(reopened, accountId, offline.cachePermit.value, records, { false }) {
+            error("offline_must_not_open_http_client")
+          }).use { gallery ->
+            assertEquals("架空の生徒", gallery.cachedCollection()!!.entries.single().studentName)
+            assertArrayEquals(webp, gallery.loadThumbnails(listOf(id, other))[id])
+            assertArrayEquals(png, gallery.loadOriginal(id))
+            RecordCacheAccount.lock.withLock { RecordCacheAccount(privateContext, privateKeys, database).activate(secondId) }
+            assertNull(gallery.cachedCollection())
+            assertEquals(emptyMap<String, ByteArray>(), gallery.loadThumbnails(listOf(id)))
+            reopened.deactivate()
+            try { gallery.cachedCollection(); fail("expected revoked permit") }
+            catch (error: GalleryReadException) { assertEquals(GalleryReadFailure.AUTH_REQUIRED, error.failure) }
+          }
+        }
+      }
+    } finally {
+      withContext(Dispatchers.Main) { models.clear() }
+      auth.close()
+      offlineAuth.close()
+    }
   }
 
   @Test fun discordUuid5OriginalAndMetadataRemainReadableAfterOfflineReopen() = runBlocking {

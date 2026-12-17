@@ -660,7 +660,7 @@ internal class RecordsReadClient(private val engine: HttpClientEngine = OkHttp.c
           cursor = page.nextCursor
           check(cursor == null || seenCursors.add(cursor))
         } while (cursor != null)
-        combineStudentCollection(roster.await().items, cards.values.toList())
+        StudentCollection(roster.await(), cards.values.toList())
       }
     }
 

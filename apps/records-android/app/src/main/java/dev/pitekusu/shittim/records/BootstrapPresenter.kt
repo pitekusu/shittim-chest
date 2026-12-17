@@ -213,13 +213,6 @@ internal class BootstrapPresenter private constructor(
       onDispose { if (cacheAccountId != null) SingletonImageLoader.get(context).memoryCache?.clear() }
     }
     val launcher = rememberLauncherForActivityResult(MobileLoginContract()) { session?.loginResult(it) }
-    val galleryOwner = cacheAccountId?.takeIf { demo == null && StudentGalleryRoute in backStack }
-    val studentGallery = remember(runtime, galleryOwner, cachePermit) {
-      galleryOwner?.let { createStudentGallery(context.applicationContext, runtime, it, cachePermit) }
-    }
-    DisposableEffect(studentGallery) {
-      onDispose { studentGallery?.close() }
-    }
     val modelOwner = requireNotNull(LocalViewModelStoreOwner.current)
     var insightsSelection by remember(cacheAccountId) { mutableStateOf(InsightsSelection()) }
     val insightsModel = remember(cacheAccountId, cachePermit, modelOwner) {
@@ -490,6 +483,19 @@ internal class BootstrapPresenter private constructor(
     }
     val records: RecordsReader? = demo ?: normalRecords
     DisposableEffect(normalRecords) { onDispose { normalRecords?.close() } }
+    val galleryOwner = cacheAccountId?.takeIf { demo == null && StudentGalleryRoute in backStack }
+    // A cold start without connectivity can restore a permit but cannot enter SignedIn.
+    // Retry the session once on gallery entry or reconnection, never in a response loop.
+    LaunchedEffect(galleryOwner, networkAvailable) {
+      if (galleryOwner != null && networkAvailable) session?.retry()
+    }
+    val studentGallery = remember(runtime, galleryOwner, cachePermit, normalRecords) {
+      galleryOwner?.let { createStudentGallery(runtime, it, cachePermit, normalRecords,
+        networkAvailable = { hasValidatedDebateNetwork(context.applicationContext) }) }
+    }
+    DisposableEffect(studentGallery) {
+      onDispose { studentGallery?.close() }
+    }
     // Keep the same account's saved preview during a foreground session check.
     // Permission loss, account change, or navigation drops it immediately.
     var record by remember(cacheAccountId, selectedRecordId) { mutableStateOf<RecordPreviewState>(RecordPreviewState.Idle) }

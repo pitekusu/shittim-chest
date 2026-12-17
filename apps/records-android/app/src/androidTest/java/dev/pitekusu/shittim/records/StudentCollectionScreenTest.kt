@@ -170,7 +170,7 @@ class StudentCollectionScreenTest {
     val releasePreview = CompletableDeferred<Unit>()
     val releaseOriginal = CompletableDeferred<Unit>()
     show(object : StudentGallery by gallery {
-      override suspend fun loadThumbnails(ids: List<String>): Map<String, ByteArray> {
+      override suspend fun loadThumbnails(ids: List<String>, onCached: (Map<String, ByteArray>) -> Unit): Map<String, ByteArray> {
         // The next card was not available when the grid loaded.
         if (ids != listOf("newer")) return gallery.loadThumbnails(ids - "newer")
         previewStarted.complete(Unit)
@@ -364,8 +364,10 @@ class StudentCollectionScreenTest {
     val gallery = FixtureGallery(failFirstLoad = true)
     show(gallery)
     waitFor("gallery-retry")
+    assertEquals(1, gallery.refreshes)
     compose.onNodeWithTag("gallery-retry").performClick()
     waitFor("gallery-search")
+    assertEquals(2, gallery.refreshes)
     val search = compose.onNodeWithTag("gallery-search")
     val clearSearch = compose.onNodeWithContentDescription(
       compose.activity.getString(R.string.record_search_clear_text))
@@ -484,6 +486,73 @@ class StudentCollectionScreenTest {
     picker.assert(hasText(compose.activity.getString(R.string.record_filter_all)))
   }
 
+  @Test fun offlineStartOpensSavedCollectionAndKeepsThePreviewWhenOnlyTheThumbnailIsSaved() {
+    val online = mutableStateOf(false)
+    val gallery = FixtureGallery(isOnline = { online.value }, saved = true)
+    show(gallery, isOnline = { online.value })
+    waitFor("gallery-grid")
+    compose.onNodeWithText(compose.activity.getString(R.string.gallery_offline)).assertIsDisplayed()
+    assertEquals(0, gallery.refreshes)
+    scrollTo("gallery-grid", "gallery-entry-uniform")
+    compose.onNodeWithTag("gallery-entry-uniform").performClick()
+    scrollTo("gallery-group-grid", "gallery-card-oldest")
+    compose.onNodeWithTag("gallery-card-oldest").performClick()
+    waitFor("gallery-original-image")
+    val pager = compose.onNodeWithTag("gallery-viewer-pager")
+    pager.performTouchInput { swipeLeft() }
+    assertPosition(2, 2)
+    val label = compose.activity.getString(R.string.gallery_thumbnail_offline)
+    compose.waitUntil(5_000) { compose.onAllNodes(hasText(label)).fetchSemanticsNodes().isNotEmpty() }
+    compose.onNodeWithText(label).assertIsDisplayed()
+    compose.waitUntil(5_000) {
+      val bitmap = pager.captureToImage().asAndroidBitmap()
+      try { Color.green(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)) > 70 }
+      finally { bitmap.recycle() }
+    }
+    capture("student-collection-offline-thumbnail", "gallery-viewer")
+    compose.runOnIdle { online.value = true }
+    waitFor("gallery-original-image")
+    compose.onNodeWithText(label).assertDoesNotExist()
+    assertPosition(2, 2)
+    assertEquals(1, gallery.refreshes)
+  }
+
+  @Test fun cachedGridIsUsableBeforeRefreshFinishesAndRemainsAfterFailure() {
+    val gallery = FixtureGallery(saved = true, failFirstLoad = true)
+    val gate = CompletableDeferred<Unit>()
+    show(object : StudentGallery by gallery {
+      override suspend fun loadCollection(): StudentCollection {
+        gate.await()
+        return gallery.loadCollection()
+      }
+    })
+    waitFor("gallery-grid")
+    compose.onNodeWithTag("gallery-view-list").performClick()
+    scrollTo("gallery-grid", "gallery-entry-uniform")
+    compose.onNodeWithTag("gallery-entry-uniform").assertIsDisplayed()
+    gate.complete(Unit)
+    val message = compose.activity.getString(R.string.gallery_refresh_failed)
+    compose.waitUntil(5_000) { compose.onAllNodes(hasText(message)).fetchSemanticsNodes().isNotEmpty() }
+    compose.onNodeWithTag("gallery-view-list").assertIsSelected()
+    compose.onNodeWithTag("gallery-refresh").performClick()
+    compose.waitUntil(5_000) { gallery.refreshes == 2 }
+    compose.onNodeWithText(message).assertDoesNotExist()
+    compose.onNodeWithTag("gallery-view-list").assertIsSelected()
+  }
+
+  @Test fun offlineStartWithoutSavedDataWaitsForReconnection() {
+    val online = mutableStateOf(false)
+    val gallery = FixtureGallery()
+    show(gallery, isOnline = { online.value })
+    val message = compose.activity.getString(R.string.gallery_empty_offline)
+    compose.waitUntil(5_000) { compose.onAllNodes(hasText(message)).fetchSemanticsNodes().isNotEmpty() }
+    compose.onNodeWithTag("gallery-retry").assertDoesNotExist()
+    assertEquals(0, gallery.refreshes)
+    compose.runOnIdle { online.value = true }
+    waitFor("gallery-grid")
+    assertEquals(1, gallery.refreshes)
+  }
+
   @Test fun originalsUseSavedImagesOfflineAndRetryMissesWhenConnectionReturns() {
     val online = mutableStateOf(true)
     val gallery = FixtureGallery(isOnline = { online.value })
@@ -500,7 +569,7 @@ class StudentCollectionScreenTest {
 
     compose.onNodeWithTag("gallery-viewer-pager").performTouchInput { swipeLeft() }
     assertPosition(2, 2)
-    val offlineMessage = hasText(compose.activity.getString(R.string.gallery_offline)) and
+    val offlineMessage = hasText(compose.activity.getString(R.string.gallery_image_offline)) and
       hasAnyAncestor(hasTestTag("gallery-viewer"))
     compose.waitUntil(5_000) { compose.onAllNodes(offlineMessage).fetchSemanticsNodes().isNotEmpty() }
     compose.onNode(offlineMessage).assertIsDisplayed()
@@ -578,6 +647,7 @@ class StudentCollectionScreenTest {
     private val isOnline: () -> Boolean = { true },
     withPerformerCopies: Boolean = false,
     private val animatedCover: Boolean = false,
+    private val saved: Boolean = false,
   ) : StudentGallery {
     private val oldest = GalleryCard("oldest", "uniform", "サンプル（制服）", "架空学園", 2,
       Instant.parse("2026-11-11T13:00:00Z"), GalleryPerformer.Arona, "架空の獲得者", false, true)
@@ -595,17 +665,22 @@ class StudentCollectionScreenTest {
     private val springCard = oldest.copy(cardId = "spring-card", studentId = spring.studentId,
       studentName = requireNotNull(spring.studentName), rarity = spring.rarity,
       postedAt = Instant.parse("2026-11-15T13:00:00Z"))
-    private val collection = combineStudentCollection(
-      listOfNotNull(GalleryRosterEntry("uniform", oldest.studentName, oldest.schoolName, 2), summer,
-        GalleryRosterEntry("secret", null, null, 4), spring.takeIf { withPerformerCopies }),
+    private val collection = StudentCollection(
+      GalleryRosterResponse(1, listOfNotNull(GalleryRosterEntry("uniform", oldest.studentName, oldest.schoolName, 2), summer,
+        GalleryRosterEntry("secret", null, null, 4), spring.takeIf { withPerformerCopies })),
       if (withPerformerCopies) listOf(springCard, latest, summerCard, newer, oldest, legacy)
       else listOf(newer, oldest, legacy),
     )
     val thumbnailIds = CopyOnWriteArrayList<String>()
     val originalIds = CopyOnWriteArrayList<String>()
+    @Volatile var refreshes = 0
+      private set
     private val sampleImages = collection.cards.associate { it.cardId to fixtureImage(it) }
 
+    override suspend fun cachedCollection() = collection.takeIf { saved }
+
     override suspend fun loadCollection(): StudentCollection {
+      refreshes++
       if (failFirstLoad) {
         failFirstLoad = false
         throw GalleryReadException(GalleryReadFailure.UNAVAILABLE)
@@ -613,9 +688,9 @@ class StudentCollectionScreenTest {
       return collection
     }
 
-    override suspend fun loadThumbnails(ids: List<String>): Map<String, ByteArray> {
+    override suspend fun loadThumbnails(ids: List<String>, onCached: (Map<String, ByteArray>) -> Unit): Map<String, ByteArray> {
       thumbnailIds.addAll(ids)
-      return ids.filter { isOnline() || it == oldest.cardId }.associateWith(sampleImages::getValue)
+      return ids.filter { isOnline() || saved || it == oldest.cardId }.associateWith(sampleImages::getValue)
     }
 
     override suspend fun loadOriginal(id: String): ByteArray {

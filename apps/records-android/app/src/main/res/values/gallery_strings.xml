@@ -2,7 +2,11 @@
   <string name="gallery_loading">生徒図鑑を読み込んでいます…</string>
   <string name="gallery_load_failed">生徒図鑑を読み込めませんでした。</string>
   <string name="gallery_refresh">生徒図鑑を更新</string>
-  <string name="gallery_offline">新しいカードや画像を読み込むにはインターネット接続が必要です。</string>
+  <string name="gallery_refresh_failed">更新できなかったため、前回の図鑑を表示しています。</string>
+  <string name="gallery_offline">保存済みの図鑑を表示中（オフライン）</string>
+  <string name="gallery_empty_offline">保存済みの図鑑がありません。インターネットに接続して開いてください。</string>
+  <string name="gallery_thumbnail_offline">サムネイルを表示中（オフライン）</string>
+  <string name="gallery_image_offline">この画像は未保存です。接続すると読み込みます。</string>
   <string name="gallery_collection_count">獲得済み %1$d / %2$d体</string>
   <string name="gallery_performer_collection_count">該当する生徒 %1$d人・カード %2$d枚</string>
   <string name="gallery_filters">絞り込み</string>

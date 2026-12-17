@@ -6,6 +6,7 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.Base64
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 internal enum class GalleryReadFailure { AUTH_REQUIRED, NOT_FOUND, UNAVAILABLE, INVALID_RESPONSE }
 
@@ -15,15 +16,30 @@ internal class GalleryReadException(
 ) : Exception("gallery_read_${failure.name.lowercase()}")
 
 internal interface StudentGallery : Closeable {
+  suspend fun cachedCollection(): StudentCollection?
   suspend fun loadCollection(): StudentCollection
-  suspend fun loadThumbnails(ids: List<String>): Map<String, ByteArray>
+  suspend fun loadThumbnails(ids: List<String>, onCached: (Map<String, ByteArray>) -> Unit = {}): Map<String, ByteArray>
   suspend fun loadOriginal(id: String): ByteArray
 }
 
-internal data class StudentCollection(
-  val entries: List<StudentCollectionEntry>,
+// Only persist the original roster and the card projection. Derive covers, revealed names
+// and acquisition order the same way for a network response and a reopened gallery.
+@Serializable
+internal class StudentCollection(
+  private val roster: GalleryRosterResponse,
   val cards: List<GalleryCard>,
-)
+) {
+  @Transient val entries = collectionEntries(roster.items, cards)
+
+  fun validate() {
+    roster.validate()
+    val ids = mutableSetOf<String>()
+    cards.forEach { card ->
+      check(ids.add(card.cardId))
+      card.validate()
+    }
+  }
+}
 
 internal data class StudentCollectionEntry(
   val studentId: String,
@@ -36,24 +52,33 @@ internal data class StudentCollectionEntry(
   override fun toString(): String = "StudentCollectionEntry(<redacted>)"
 }
 
+@Serializable
 internal enum class GalleryPerformer(val slot: String) {
   Arona("participant-a"),
   Plana("participant-b"),
   Abe("participant-c"),
 }
 
+@Serializable
 internal data class GalleryCard(
   val cardId: String,
   val studentId: String,
   val studentName: String,
   val schoolName: String,
   val rarity: Int?,
-  val postedAt: Instant,
+  @Serializable(with = CachedRecordInstantSerializer::class) val postedAt: Instant,
   val performer: GalleryPerformer,
   val collectorName: String?,
   val isMine: Boolean,
   val thumbnailReady: Boolean,
 ) {
+  fun validate() {
+    check(galleryDrawId(cardId) != null && mobileOpaqueValue.matches(studentId))
+    check(studentName.validGalleryName(60) && schoolName.validGalleryName(40) &&
+      (rarity == null || rarity in 0..4))
+    check(collectorName == null || collectorName.isNotBlank())
+  }
+
   override fun toString(): String = "GalleryCard(<redacted>)"
 }
 
@@ -124,13 +149,10 @@ internal class GalleryCardResponse(
   val thumbnailReady: Boolean,
 ) {
   fun toCard(): GalleryCard {
-    check(galleryDrawId(cardId) != null && mobileOpaqueValue.matches(studentId))
-    check(studentName.validGalleryName(60) && schoolName.validGalleryName(40) &&
-      (rarity == null || rarity in 0..4))
     val wearer = checkNotNull(GalleryPerformer.entries.firstOrNull { it.slot == performer })
-    check(collector == null || (mobileOpaqueValue.matches(collector.id) && collector.displayName.isNotBlank()))
+    check(collector == null || mobileOpaqueValue.matches(collector.id))
     return GalleryCard(cardId, studentId, studentName, schoolName, rarity,
-      OffsetDateTime.parse(postedAt).toInstant(), wearer, collector?.displayName, isMine, thumbnailReady)
+      OffsetDateTime.parse(postedAt).toInstant(), wearer, collector?.displayName, isMine, thumbnailReady).also { it.validate() }
   }
 }
 
@@ -144,16 +166,16 @@ private fun String.validGalleryName(maxLength: Int): Boolean =
 internal fun galleryCardsByStudent(newestFirst: List<GalleryCard>): Map<String, List<GalleryCard>> =
   newestFirst.asReversed().groupBy { it.studentId }
 
-internal fun combineStudentCollection(
+private fun collectionEntries(
   roster: List<GalleryRosterEntry>,
   newestFirst: List<GalleryCard>,
-): StudentCollection {
+): List<StudentCollectionEntry> {
   val cardsByStudent = galleryCardsByStudent(newestFirst)
   val acquisitionOrder = cardsByStudent.keys.withIndex().associate { it.value to it.index }
-  return StudentCollection(roster.map { entry ->
+  return roster.map { entry ->
     val cards = cardsByStudent[entry.studentId].orEmpty()
     val first = cards.firstOrNull()
     StudentCollectionEntry(entry.studentId, entry.studentName ?: first?.studentName,
       entry.schoolName ?: first?.schoolName, entry.rarity, cards, acquisitionOrder[entry.studentId])
-  }, newestFirst)
+  }
 }
