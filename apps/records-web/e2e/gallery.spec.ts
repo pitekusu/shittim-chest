@@ -1374,7 +1374,8 @@ test("restores the deep collection scroll and focus after reflow and browser Bac
   await expect
     .poll(() => collection.evaluate((list) => list.getBoundingClientRect().height))
     .toBeGreaterThan(wideHeight * 2);
-  await page.keyboard.press("End");
+  // The last acquired row stays mounted while the virtual grid remeasures its total height.
+  await slot.scrollIntoViewIfNeeded();
   await expect(slot).toBeInViewport();
   await slot.focus();
   const beforeScroll = await page.evaluate(() => window.scrollY);
