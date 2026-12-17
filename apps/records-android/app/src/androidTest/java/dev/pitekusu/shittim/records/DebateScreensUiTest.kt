@@ -117,6 +117,40 @@ class DebateScreensUiTest {
     assertEquals(settledWidth, compose.onAllNodesWithText("VS")[0].fetchSemanticsNode().boundsInRoot.width, .01f)
   }
 
+  @Test fun rechargeReplacesProgressWithTheServerCountdownAndEditableUnsentRequest() {
+    val submitted = DebateWorkspace(draft = question, requestId = id, frozenQuestion = question)
+    val small = mutableStateOf(false)
+    var edited = false
+    compose.activityRule.scenario.onActivity { activity -> activity.setContent {
+      DeviceConfigurationOverride(DeviceConfigurationOverride.WindowSize(
+        if (small.value) DpSize(320.dp, 640.dp) else DpSize(412.dp, 800.dp))
+        then DeviceConfigurationOverride.FontScale(if (small.value) 2f else 1f)) {
+        ShittimTheme(darkTheme = !small.value) {
+          ShittimBackdrop(Modifier.fillMaxSize()) {
+            DebateRequestStatusScreen(id, DebateStatusState(id, failure = DebateFailure.NOT_FOUND),
+              DebateSubmissionState(submitted, failure = DebateFailure.Recharging(9 * 86400), confirmedMissing = true),
+              true, onRetry = {}, onResult = {}, onReauth = {}, onNew = {}, onDiscardMissing = { edited = true },
+              modifier = Modifier.safeDrawingPadding())
+          }
+        }
+      }
+    } }
+    compose.onNodeWithText("🪫 シッテムの箱充電切れ").assertIsDisplayed()
+    compose.onNodeWithText("🔋 シッテムの箱が充電完了するまで\nあと9日です。").assertIsDisplayed()
+    compose.onNodeWithText("受付状態を確認しています").assertDoesNotExist()
+    compose.onNodeWithText("画面を閉じても議論は続きます。").assertDoesNotExist()
+    compose.onNodeWithTag("debate-retry-same-id").assertDoesNotExist()
+    compose.onNodeWithText("Discordへの投稿もありません。", substring = true).assertIsDisplayed()
+    screenshot("debate-recharge-dark.png")
+    compose.runOnIdle { small.value = true }
+    compose.onNodeWithText("OpenAIのクレジットを使い切ったため、シッテムの箱が起動できなくなりました。")
+      .performScrollTo().assertIsDisplayed()
+    compose.onNodeWithText("🔋 シッテムの箱が充電完了するまで\nあと9日です。").performScrollTo().assertIsDisplayed()
+    screenshot("debate-recharge-large.png")
+    compose.onNodeWithText("未送信の質問を編集").performScrollTo().performClick()
+    compose.runOnIdle { assertTrue(edited) }
+  }
+
   @Test fun publishedProgressOpensOnlyTheArchivedResult() {
     val receipt = DebateRequest(id, question, "published", phase = "completed",
       createdAt = "2026-10-04T00:00:00Z", updatedAt = "2026-10-04T00:01:00Z", recordId = "r".repeat(43))

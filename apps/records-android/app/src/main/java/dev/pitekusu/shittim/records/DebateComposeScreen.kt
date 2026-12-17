@@ -105,7 +105,10 @@ internal fun DebateComposeScreen(state: DebateSubmissionState, online: Boolean,
     }
     if (state.saving) Text(stringResource(R.string.debate_saving), style = MaterialTheme.typography.labelSmall)
     if (!online) Text(stringResource(R.string.debate_offline))
-    if (state.failure != null) {
+    val recharge = rememberRechargeDays(state.failure)
+    if (recharge != null) {
+      DebateRechargeNotice(recharge)
+    } else if (state.failure != null && state.failure !is DebateFailure.Recharging) {
       Text(stringResource(when (state.failure) {
         DebateFailure.STORAGE -> R.string.debate_storage_error
         DebateFailure.REAUTH_REQUIRED -> R.string.debate_reauth
@@ -126,18 +129,21 @@ internal fun DebateComposeScreen(state: DebateSubmissionState, online: Boolean,
     else {
       ShittimPanel {
         val receipt = workspace.receipt
-        Text(stringResource(if (receipt == null) R.string.debate_unknown else debateStatusLabel(receipt.status)),
-          style = MaterialTheme.typography.titleMediumEmphasized)
-        Text(stringResource(if (demo) R.string.review_demo_progress_hint else R.string.debate_no_cancel))
-        if (receipt == null) TextButton(onClick = onCheck, enabled = online && !state.busy) {
+        if (recharge != null) Text(stringResource(R.string.debate_recharging_unsent))
+        else if (state.failure !is DebateFailure.Recharging) {
+          Text(stringResource(if (receipt == null) R.string.debate_unknown else debateStatusLabel(receipt.status)),
+            style = MaterialTheme.typography.titleMediumEmphasized)
+          Text(stringResource(if (demo) R.string.review_demo_progress_hint else R.string.debate_no_cancel))
+        }
+        if (receipt == null && recharge == null) TextButton(onClick = onCheck, enabled = online && !state.busy) {
           Text(stringResource(R.string.debate_check))
         }
-        if (state.confirmedMissing && receipt == null) Button(onClick = onRetry,
+        if (state.confirmedMissing && receipt == null && recharge == null) Button(onClick = onRetry,
           enabled = online && !state.busy, modifier = Modifier.testTag("debate-retry-same-id")) {
           Text(stringResource(R.string.debate_retry))
         }
         if (state.confirmedMissing && receipt == null) TextButton(onClick = onDiscardMissing, enabled = !state.busy && online) {
-          Text(stringResource(R.string.attachment_discard_unsent))
+          Text(stringResource(if (workspace.attachments.isEmpty()) R.string.debate_edit_unsent else R.string.attachment_discard_unsent))
         }
         if (receipt?.terminal == true) TextButton(onClick = onNew, enabled = !state.busy) {
           Text(stringResource(R.string.debate_new))

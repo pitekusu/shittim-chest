@@ -24,6 +24,7 @@ const recordsFunctionNames = [
   "momotalk-worker",
   "momotalk-announcement",
   "roster-announcement",
+  "spend-notice",
   "mobile-push-worker",
   "mobile-debate-api",
   "debate-attachment-cleanup",
@@ -717,7 +718,7 @@ describe("RecordsApplicationStack", () => {
         },
       },
     });
-    template.resourceCountIs("AWS::Events::Rule", 9);
+    template.resourceCountIs("AWS::Events::Rule", 10);
     template.hasResourceProperties("AWS::Events::Rule", {
       ScheduleExpression: "rate(15 minutes)",
       State: "ENABLED",
@@ -731,7 +732,7 @@ describe("RecordsApplicationStack", () => {
         },
       ],
     });
-    template.resourceCountIs("AWS::Lambda::EventInvokeConfig", 5);
+    template.resourceCountIs("AWS::Lambda::EventInvokeConfig", 6);
     template.hasResourceProperties("AWS::Lambda::EventInvokeConfig", {
       FunctionName: {
         Ref: Match.stringLikeRegexp("^RankingFunction"),
@@ -789,6 +790,46 @@ describe("RecordsApplicationStack", () => {
         },
       ],
     });
+  });
+
+  test("separates the five-minute spend check, Discord publisher and debate gate", () => {
+    const { template } = fixture;
+    template.hasResourceProperties("AWS::Events::Rule", {
+      ScheduleExpression: "cron(0/5 * * * ? *)", State: "ENABLED",
+      Targets: [{
+        Arn: { "Fn::GetAtt": [Match.stringLikeRegexp("^CostFunction"), "Arn"] },
+        Id: Match.anyValue(), Input: '{"mode":"openai_spend"}',
+        RetryPolicy: { MaximumRetryAttempts: 0 },
+      }],
+    });
+    template.hasResourceProperties("AWS::Lambda::Function", {
+      FunctionName: "shittim-chest-production-records-spend-notice",
+      Handler: "shittim_records.spend_notice.handler",
+      ReservedConcurrentExecutions: 1,
+      Environment: { Variables: {
+        SOURCE_TABLE_NAME: Match.anyValue(),
+        SHITTIM_RUNTIME_CONFIG_PARAMETER: Match.anyValue(),
+        OPENAI_ADMIN_KEY_PARAMETER_NAME: Match.absent(),
+      } },
+    });
+    const policies = Object.values(template.findResources("AWS::IAM::Policy"));
+    const statements = (role: string): PolicyStatement[] => policies
+      .filter(policy => JSON.stringify(policy.Properties.Roles).includes(role))
+      .flatMap(policy => policy.Properties.PolicyDocument.Statement);
+    const control = (role: string) => statements(role)
+      .filter(item => JSON.stringify(item.Condition ?? {}).includes("CONTROL#OPENAI_SPEND"))
+      .flatMap(actionsOf);
+    expect(control("CostFunctionRole")).toEqual(["dynamodb:GetItem", "dynamodb:PutItem"]);
+    expect(control("SpendNoticeFunctionRole")).toEqual(["dynamodb:GetItem"]);
+    expect(control("MobileDebateFunctionRole")).toEqual(["dynamodb:ConditionCheckItem"]);
+    const publisher = JSON.stringify(statements("SpendNoticeFunctionRole"));
+    expect(publisher).toContain("OPENAI_SPEND#ANNOUNCEMENTS");
+    expect(publisher).not.toContain("/records/openai/");
+    const cost = statements("CostFunctionRole");
+    expect(JSON.stringify(cost)).not.toContain("/moderator");
+    const invokes = cost.filter(s => actionsOf(s).includes("lambda:InvokeFunction"));
+    expect(invokes).toHaveLength(1);
+    expect(invokes[0]?.Resource).toEqual({ "Fn::GetAtt": [expect.stringMatching(/^SpendNoticeFunction/), "Arn"] });
   });
 
   test("translates Inspector descriptions hourly with isolated least privilege", () => {
@@ -1420,6 +1461,7 @@ describe("RecordsApplicationStack", () => {
       "Rebuild the Records ranking snapshots every 15 minutes",
       "Collect Project-tagged AWS costs and USD/JPY rates daily at 12:17 JST",
       "Collect project-scoped OpenAI organization costs hourly at minute 37",
+      "Check organization OpenAI spend every 5 minutes",
       "Translate unseen active Inspector descriptions hourly at minute 7",
       "Recover pending Android record notifications every minute",
       "Collect weekly MomoTalk inputs at 18:00 JST Sunday",

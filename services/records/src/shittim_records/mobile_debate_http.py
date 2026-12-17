@@ -230,7 +230,10 @@ class MobileDebateHttpController:
         except AttachmentFailure as error:
             return error_response(error.status, error.code, request.request_id)
         except DebateRequestFailure as error:
-            return error_response(error.status, error.code, request.request_id)
+            response = error_response(error.status, error.code, request.request_id)
+            if error.retry_after is not None:
+                response["headers"] = {**JSON_HEADERS, "Retry-After": str(error.retry_after)}
+            return response
         except AuthFailure as error:
             status, code = (
                 (401, "AUTHENTICATION_REQUIRED")

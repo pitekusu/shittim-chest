@@ -282,7 +282,7 @@ internal class DebateSubmissionModel(
       catch (error: DebateRequestException) {
         if (error.failure == DebateFailure.AUTH_REQUIRED && authorized()) authenticationRequired()
         if (authorized()) mutable.value = DebateSubmissionState(mutable.value.workspace,
-          failure = error.failure)
+          failure = error.failure, confirmedMissing = error.failure is DebateFailure.Recharging)
       } catch (_: Exception) {
         if (authorized()) mutable.value = DebateSubmissionState(mutable.value.workspace, failure = DebateFailure.STORAGE)
       } finally {
@@ -447,6 +447,10 @@ internal class DebateSubmissionModel(
     val response = try {
       requireNotNull(control).invoke(pending.requestId, pending.action, pending.operationId, pending.attemptToken)
     } catch (error: DebateRequestException) {
+      if (error.failure is DebateFailure.Recharging && authorized()) {
+        // The retry was rejected before it could create a pending operation.
+        saveControlWorkspace(null, null)
+      }
       if (error.failure == DebateFailure.CONFLICT && authorized()) {
         // A definitive rejection did not create this operation. Refresh the attempt before
         // clearing it so the next confirmation cannot target a stale receipt.
@@ -484,10 +488,10 @@ internal class DebateSubmissionModel(
       controlFailure = if (response.status == "failed") DebateFailure.CONFLICT else null)
   }
 
-  private suspend fun saveControlWorkspace(pending: DebatePendingControl?, request: DebateRequest) = writes.withLock {
+  private suspend fun saveControlWorkspace(pending: DebatePendingControl?, request: DebateRequest?) = writes.withLock {
     if (!authorized()) return@withLock
     val current = mutable.value.workspace ?: throw DebateRequestException(DebateFailure.STORAGE)
-    val ownReceipt = request.takeIf { it.requestId == current.requestId }
+    val ownReceipt = request?.takeIf { it.requestId == current.requestId }
     if (ownReceipt != null && !current.matches(ownReceipt))
       throw DebateRequestException(DebateFailure.INVALID_RESPONSE)
     if (current.pendingControl?.operationId == pending?.operationId &&
@@ -559,8 +563,10 @@ internal class DebateSubmissionModel(
       refreshControlStatus(id, it)
       return
     }
-    val previous = mutableStatus.value.request.takeIf { mutableStatus.value.requestId == id }
-    mutableStatus.value = DebateStatusState(id, previous, loading = true)
+    val previousState = mutableStatus.value.takeIf { it.requestId == id }
+    val previous = previousState?.request
+    val recharge = previousState?.controlFailure as? DebateFailure.Recharging
+    mutableStatus.value = DebateStatusState(id, previous, loading = true, controlFailure = recharge)
     mutable.value.workspace?.takeIf { it.requestId == id }?.let { workspace ->
       mutable.value = DebateSubmissionState(workspace, failure = mutable.value.failure)
     }
@@ -595,6 +601,7 @@ internal class DebateSubmissionModel(
         }
       }
       mutableStatus.value = DebateStatusState(id, receipt,
+        controlFailure = recharge?.takeIf { receipt?.canRetry == true && receipt.attemptToken == previous?.attemptToken },
         failure = if (receipt == null) DebateFailure.NOT_FOUND else null)
     } catch (error: CancellationException) { throw error }
     catch (error: DebateRequestException) {

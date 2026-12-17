@@ -18,7 +18,12 @@ from shittim_chest.application.discord import (
     PanelCustomId,
 )
 from shittim_chest.application.models import FollowUpParent
-from shittim_chest.application.ports import RepositoryIdentityConflict, RepositoryQueueFull
+from shittim_chest.application.openai_spend import recharge_seconds
+from shittim_chest.application.ports import (
+    OpenAISpendLimitReached,
+    RepositoryIdentityConflict,
+    RepositoryQueueFull,
+)
 from shittim_chest.application.scale_to_zero import (
     EnqueuedIngress,
     IngressKind,
@@ -44,10 +49,11 @@ from shittim_records.mobile_session import MobileSessionStore, authenticate_mobi
 
 
 class DebateRequestFailure(Exception):
-    def __init__(self, code: str, status: int) -> None:
+    def __init__(self, code: str, status: int, *, retry_after: int | None = None) -> None:
         super().__init__(code)
         self.code = code
         self.status = status
+        self.retry_after = retry_after
 
 
 @dataclass(frozen=True)
@@ -333,6 +339,10 @@ class MobileDebateService:
                 session=session,
                 now=now,
             )
+        except OpenAISpendLimitReached:
+            raise DebateRequestFailure(
+                "DEBATE_RECHARGING", 429, retry_after=recharge_seconds(request.created_at)
+            ) from None
         except RepositoryQueueFull:
             raise DebateRequestFailure("DEBATE_QUEUE_FULL", 429) from None
         except RepositoryIdentityConflict:
@@ -438,6 +448,10 @@ class MobileDebateService:
                 session=session,
                 now=self._clock(),
             )
+        except OpenAISpendLimitReached:
+            raise DebateRequestFailure(
+                "DEBATE_RECHARGING", 429, retry_after=recharge_seconds(operation.created_at)
+            ) from None
         except RepositoryQueueFull:
             raise DebateRequestFailure("DEBATE_QUEUE_FULL", 429) from None
         except RepositoryIdentityConflict:

@@ -11,11 +11,12 @@ from mypy_boto3_dynamodb.client import DynamoDBClient
 from mypy_boto3_dynamodb.type_defs import TransactWriteItemTypeDef
 
 from shittim_chest.adapters.dynamodb.codec import marshal_item, unmarshal_item
-from shittim_chest.adapters.dynamodb.ingress import DynamoDbIngressRepository
+from shittim_chest.adapters.dynamodb.ingress import DynamoDbIngressRepository, spend_limit_key
 from shittim_chest.adapters.dynamodb.repository import DynamoDbDebateRepository
 from shittim_chest.application.models import DebateSnapshot
 from shittim_chest.application.ports import (
     MobileIngressSessionInvalid,
+    OpenAISpendLimitReached,
     RepositoryIdentityConflict,
     RepositoryQuotaExceeded,
 )
@@ -48,6 +49,25 @@ def request(index: int, *, owner: str = OWNER) -> IngressRequest:
         candidate,
         history_after_snowflake=str(time_snowflake(candidate.created_at - timedelta(seconds=1))),
     )
+
+
+@pytest.mark.asyncio
+async def test_spend_rejection_creates_no_mobile_history_or_discord_publication(
+    dynamodb_client: DynamoDBClient, dynamodb_table: str
+) -> None:
+    repository = DynamoDbIngressRepository(client=dynamodb_client, table_name=dynamodb_table)
+    dynamodb_client.put_item(TableName=dynamodb_table, Item=marshal_item(spend_limit_key(NOW)))
+    candidate = request(1)
+    assert candidate.mobile_request_id is not None
+    with pytest.raises(OpenAISpendLimitReached):
+        await repository.enqueue_mobile(candidate)
+    assert (
+        await repository.get_mobile_request(owner_key=OWNER, request_id=candidate.mobile_request_id)
+        is None
+    )
+    assert await repository.get_status_publication(candidate.interaction_id) is None
+    assert await repository.pending_status_count() == 0
+    assert await repository.active_count() == 0
 
 
 @pytest.mark.asyncio

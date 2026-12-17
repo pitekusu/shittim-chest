@@ -237,7 +237,7 @@ def _billing_group(model: object, category: object) -> tuple[str, OpenAITokenTyp
 
 
 class OpenAICostSource:
-    """Collect complete daily Organization Costs for one exact project."""
+    """Keep the project ledger separate from organization-wide spend checks."""
 
     def __init__(
         self,
@@ -252,6 +252,16 @@ class OpenAICostSource:
 
     def fetch(self, *, start: date, end: date) -> tuple[ProviderDailyCost, ...]:
         admin_key, project_id = self._configuration.load()
+        return self._fetch(start=start, end=end, admin_key=admin_key, project_id=project_id)
+
+    def organization_spend(self, *, start: date, end: date) -> Decimal:
+        admin_key, _ = self._configuration.load()
+        costs = self._fetch(start=start, end=end, admin_key=admin_key, project_id=None)
+        return sum((cost.amount_usd for cost in costs), Decimal(0))
+
+    def _fetch(
+        self, *, start: date, end: date, admin_key: str, project_id: str | None
+    ) -> tuple[ProviderDailyCost, ...]:
         amounts = {day: Decimal(0) for day in _date_range(start, end)}
         items: dict[date, OpenAIAmounts] = {day: {} for day in amounts}
         seen_buckets: set[date] = set()
@@ -263,10 +273,15 @@ class OpenAICostSource:
                 ("end_time", str(_unix_day(end))),
                 ("bucket_width", "1d"),
                 ("limit", str((end - start).days)),
-                ("project_ids", project_id),
-                ("group_by", "project_id"),
-                ("group_by", "line_item"),
             ]
+            if project_id is not None:
+                params.extend(
+                    (
+                        ("project_ids", project_id),
+                        ("group_by", "project_id"),
+                        ("group_by", "line_item"),
+                    )
+                )
             if page_token is not None:
                 params.append(("page", page_token))
             payload = _request_json(
@@ -296,7 +311,7 @@ class OpenAICostSource:
                             raise CostDataInvalid("OpenAI amount is invalid")
                         usd = _decimal(amount.get("value"), field="OpenAI amount", allow_zero=True)
                         amounts[day] += usd
-                        if usd:
+                        if usd and project_id is not None:
                             group = _billing_group(result.get("model"), result.get("token_type"))
                             items[day][group] = items[day].get(group, Decimal(0)) + usd
                             if len(items[day]) > _MAX_DAILY_GROUPS:
@@ -323,7 +338,7 @@ class OpenAICostSource:
                 category="OPENAI",
                 amount_usd=amounts[day],
                 estimated=False,
-                openai_items=items[day],
+                openai_items=items[day] if project_id is not None else None,
             )
             for day in _date_range(start, end)
         )

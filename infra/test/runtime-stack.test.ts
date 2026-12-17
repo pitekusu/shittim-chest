@@ -858,7 +858,7 @@ describe("RuntimeStack", () => {
     const expectedConditionChecksByRole = new Map([
       [
         "DiscordIngressFunctionRole",
-        ["CONTROL#DEPLOYMENT", "CONTROL#INGRESS"],
+        ["CONTROL#DEPLOYMENT", "CONTROL#INGRESS", "CONTROL#OPENAI_SPEND"],
       ],
       [
         "DiscordStatusPublisherFunctionRole",

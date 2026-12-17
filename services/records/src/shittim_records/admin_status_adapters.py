@@ -80,6 +80,7 @@ ADMIN_STATUS_FUNCTION_NAMES: Mapping[str, str] = MappingProxyType(
         "records_momotalk_worker": "shittim-chest-production-records-momotalk-worker",
         "records_momotalk_announcement": "shittim-chest-production-records-momotalk-announcement",
         "records_roster_announcement": "shittim-chest-production-records-roster-announcement",
+        "records_spend_notice": "shittim-chest-production-records-spend-notice",
         "records_mobile_push_worker": "shittim-chest-production-records-mobile-push-worker",
         "records_mobile_debate_api": "shittim-chest-production-records-mobile-debate-api",
         "records_debate_attachment_cleanup": (
@@ -143,6 +144,7 @@ _EVENT_RULE_DESCRIPTIONS = {
     "ranking": "Rebuild the Records ranking snapshots every 15 minutes",
     "aws_fx": "Collect Project-tagged AWS costs and USD/JPY rates daily at 12:17 JST",
     "openai": "Collect project-scoped OpenAI organization costs hourly at minute 37",
+    "openai_spend": "Check organization OpenAI spend every 5 minutes",
     "inspector_translation": "Translate unseen active Inspector descriptions hourly at minute 7",
     "abnormal_stop": "Notify only abnormal singleton runtime task stops",
     "momotalk_weekly": "Collect weekly MomoTalk inputs at 18:00 JST Sunday",

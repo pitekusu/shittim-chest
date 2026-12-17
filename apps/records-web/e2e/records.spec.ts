@@ -307,6 +307,7 @@ const adminFunctionKeys = [
   "records_mobile_debate_api",
   "records_illustration_worker",
   "records_roster_announcement",
+  "records_spend_notice",
 ] as const;
 
 const nextTaskReleaseTag = "release-b7c975496109a6cf1b343fa1481a8577e999ec41-33177843936-1";
@@ -630,6 +631,10 @@ const adminStatus = {
             { name: `${key}_day_failures`, value: 0 },
           ],
         ),
+        { name: "openai_spend_state", value: "ENABLED" },
+        { name: "openai_spend_expression", value: "cron(0/5 * * * ? *)" },
+        { name: "openai_spend_day_invocations", value: 288 },
+        { name: "openai_spend_day_failures", value: 0 },
         ...["momotalk_weekly", "momotalk_continuation", "momotalk_announcement"].flatMap(
           (key, index) => [
             { name: `${key}_state`, value: "ENABLED" },
@@ -3675,6 +3680,11 @@ test("service status page presents localized visual status @desktop", async ({ p
   await expect(translationCache).toContainText("最終翻訳日時2026年8月29日 11:07");
   await expect(page.getByRole("region", { name: "Lambda関数状態" })).toBeVisible();
   await expect(
+    page
+      .locator("#admin-detail-lambda")
+      .getByRole("rowheader", { name: /^シッテムの箱の充電切れ通知/ }),
+  ).toContainText("稼働中 · 更新 正常");
+  await expect(
     page.locator("#admin-detail-lambda").getByRole("rowheader", { name: /^生徒名簿の更新通知/ }),
   ).toContainText("稼働中 · 更新 正常");
   await expect(
@@ -3684,6 +3694,9 @@ test("service status page presents localized visual status @desktop", async ({ p
   ).toContainText("稼働中 · 更新 正常");
   await expect(page.getByRole("region", { name: "API Gateway状態" })).toBeVisible();
   await expect(page.getByRole("region", { name: "定期実行とイベント配信" })).toBeVisible();
+  await expect(
+    page.getByRole("row", { name: /^OpenAI組織支出の確認/ }).getByRole("cell"),
+  ).toHaveText(["有効", "cron(0/5 * * * ? *)", "288", "0"]);
   await expect(page.getByRole("row", { name: /^モモトーク生成の再開/ })).toContainText(
     "rate(5 minutes)",
   );
