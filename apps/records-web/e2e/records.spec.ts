@@ -2028,6 +2028,65 @@ test("keyboard login preserves the requested record and theme", async ({ page })
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
+test("login brightens the paper gradually without hiding the links", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "no-preference" });
+  await mockAnonymousSession(page);
+  await page.goto("/login");
+  const toggle = page.getByRole("switch", { name: "ダークモード" });
+  const paper = page.getByRole("main");
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  expect(await paper.evaluate((el) => el.getAnimations().length)).toBe(0);
+  const initial = await paper.evaluate((el) => getComputedStyle(el).backgroundColor);
+
+  // Sample the transition itself so a busy CI runner cannot skip the intermediate frames.
+  const { brightness, contrast } = await paper.evaluate(async (sheet) => {
+    const link = sheet.querySelector("nav a")!;
+    const action = sheet.querySelector("a")!;
+    const context = document
+      .createElement("canvas")
+      .getContext("2d", { willReadFrequently: true })!;
+    const luminance = (css: string) => {
+      context.fillStyle = css;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b] = Array.from(context.getImageData(0, 0, 1, 1).data, (channel) => {
+        const value = channel / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    sheet.querySelector("button")!.click();
+    await Promise.resolve();
+    const transitions = sheet.getAnimations({ subtree: true });
+    const contrast: number[] = [];
+    const brightness = Array.from({ length: 11 }, (_, index) => {
+      for (const transition of transitions) {
+        transition.pause();
+        transition.currentTime =
+          (Number(transition.effect!.getComputedTiming().endTime) * index) / 10;
+      }
+      const bg = luminance(getComputedStyle(sheet).backgroundColor);
+      const cta = getComputedStyle(action);
+      contrast.push(
+        ratio(bg, luminance(getComputedStyle(link).color)),
+        ratio(luminance(cta.backgroundColor), luminance(cta.color)),
+      );
+      return bg;
+    });
+    for (const transition of transitions) transition.finish();
+    return { brightness, contrast };
+  });
+  expect(brightness[0]).toBeLessThan(0.05);
+  expect(brightness[10]).toBeGreaterThan(0.9);
+  expect(brightness.every((v, i) => !i || v > brightness[i - 1])).toBe(true);
+  expect(Math.min(...contrast)).toBeGreaterThanOrEqual(4.5);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await toggle.click();
+  await expect(paper).toHaveCSS("background-color", initial);
+  expect(await paper.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+});
+
 test("login keeps the action visible on wide screens and with enlarged type @desktop", async ({
   page,
 }) => {

@@ -610,6 +610,11 @@
 }
 
 @media (forced-colors: active) {
+  .themeSwitchCompact,
+  .themeSwitchCompact * {
+    transition: none;
+  }
+
   .themeSwitchCompact[aria-checked] .themeSwitchThumb {
     border: 2px solid ButtonText;
   }
