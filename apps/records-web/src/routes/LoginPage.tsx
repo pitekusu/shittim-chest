@@ -49,6 +49,7 @@ export function LoginPage({
             シッテムの箱 <span>議事録</span>
           </h1>
           <p className={styles.signature} lang="en">
+            <span className={styles.imprint} aria-hidden="true" />
             <span>Shittim Chest</span> <span>Archive</span>
           </p>
         </header>

@@ -2139,6 +2139,12 @@ test("login theme focus clears the English title with custom text spacing @deskt
   });
   const signature = page.getByRole("paragraph").filter({ hasText: "Shittim Chest Archive" });
   expect(await signature.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThan(ringLeft);
+  const imprint = signature.locator('[aria-hidden="true"]');
+  const hasImprint = () =>
+    imprint.evaluate((el) => getComputedStyle(el, "::before").content !== "none");
+  expect(await hasImprint()).toBe(false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await hasImprint()).toBe(true);
 });
 
 test("English login product name keeps the approved two-line break at narrow widths @desktop", async ({
@@ -2161,7 +2167,7 @@ test("English login product name keeps the approved two-line break at narrow wid
     const logoCenter = logo!.y + logo!.height / 2;
     const switchCenter = theme!.y + theme!.height / 2;
     expect(Math.abs(logoCenter - switchCenter)).toBeLessThan(1);
-    const lines = await brand.locator("span").evaluateAll((elements) =>
+    const lines = await brand.locator("span:not([aria-hidden])").evaluateAll((elements) =>
       elements.map((element) => {
         const bounds = element.getBoundingClientRect();
         return {

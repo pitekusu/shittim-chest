@@ -117,18 +117,27 @@
   white-space: nowrap;
 }
 
-.signature::before {
+.imprint {
+  container-type: inline-size;
   grid-row: 1 / 3;
   align-self: center;
   inline-size: 6.25em;
   max-inline-size: 100%;
   aspect-ratio: 66 / 47;
-  background: var(--foil);
-  mask: url("../assets/acacia.svg?no-inline") center / contain no-repeat;
-  content: "";
 }
 
-.signature span + span {
+/* 英字が広がったときは、木と3人を見分けられる幅が残る場合だけ印を出す。 */
+@container (width >= 54px) {
+  .imprint::before {
+    display: block;
+    block-size: 100%;
+    background: var(--foil);
+    mask: url("../assets/acacia.svg?no-inline") center / contain no-repeat;
+    content: "";
+  }
+}
+
+.signature span:last-child {
   align-self: start;
   font-size: 0.86em;
   letter-spacing: 0.165em;
@@ -330,7 +339,7 @@
     grid-area: 1 / 1;
     grid-template-columns: minmax(0, max-content) max-content;
     align-self: center;
-    max-inline-size: calc(100% - var(--records-space-field));
+    max-inline-size: calc(100% - max(1em, var(--records-space-field)));
     min-block-size: 48px;
     column-gap: 0.56em;
     padding: 0;
@@ -431,7 +440,7 @@
 
 @media (forced-colors: active) {
   .cover::after,
-  .signature::before,
+  .imprint,
   .action::before {
     display: none;
   }
