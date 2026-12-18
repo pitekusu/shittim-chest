@@ -1,12 +1,20 @@
 import { Link, Navigate, useLocation } from "react-router-dom";
 
 import type { SessionResponse } from "../api/types";
-import { BrandMark } from "../components/Brand";
+import { ThemeSwitch } from "../components/Layout";
 import { LOGIN_TRANSITION_KEY } from "../lib/authTransition";
-import authStyles from "../styles/auth.module.css";
-import commonStyles from "../styles/common.module.css";
+import styles from "../styles/login.module.css";
+import type { Theme } from "../theme";
 
-export function LoginPage({ session }: { readonly session: SessionResponse }): React.JSX.Element {
+export function LoginPage({
+  session,
+  theme,
+  onThemeToggle,
+}: {
+  readonly session: SessionResponse;
+  readonly theme: Theme;
+  readonly onThemeToggle: () => void;
+}): React.JSX.Element {
   const location = useLocation();
   if (session.authenticated) {
     return <Navigate to="/" replace />;
@@ -34,46 +42,40 @@ export function LoginPage({ session }: { readonly session: SessionResponse }): R
   const startPath = `/api/v1/auth/discord/start?returnTo=${encodeURIComponent(returnTo)}`;
 
   return (
-    <main className={authStyles.loginShell}>
-      <div className={commonStyles.backgroundGrid} aria-hidden="true" />
-      <section className={authStyles.loginVisual} aria-hidden="true">
-        <BrandMark />
-        <div className={authStyles.orbit}>
-          <span />
-          <span />
-          <span />
+    <main className={styles.login} aria-labelledby="login-title">
+      <div className={styles.spread}>
+        <header className={styles.cover}>
+          <h1 id="login-title" className={styles.title}>
+            シッテムの箱 <span>議事録</span>
+          </h1>
+          <p className={styles.signature} lang="en">
+            <span>Shittim Chest</span> <span>Archive</span>
+          </p>
+        </header>
+        <div className={styles.appearance}>
+          <ThemeSwitch compact theme={theme} onToggle={onThemeToggle} />
         </div>
-      </section>
-      <section className={authStyles.loginPanel} aria-labelledby="login-title">
-        <h1
-          id="login-title"
-          className={`${commonStyles.productName} ${authStyles.loginProductName}`}
-          aria-label="The Shittim Chest Archive"
-          lang="en"
-        >
-          <span className={commonStyles.productNameLine}>THE SHITTIM</span>
-          <span className={commonStyles.productNameLine}>CHEST ARCHIVE</span>
-        </h1>
-        <p className={`${commonStyles.japaneseText} ${commonStyles.japaneseProse}`}>
-          シッテムの箱 議事録閲覧システム
-        </p>
-        <a
-          className={`${commonStyles.primaryButton} ${authStyles.loginAuthButton}`}
-          href={startPath}
-          onClick={() => sessionStorage.setItem(LOGIN_TRANSITION_KEY, "pending")}
-        >
-          Discordでログイン
-        </a>
-        <p
-          className={`${authStyles.loginNote} ${commonStyles.japaneseText} ${commonStyles.japaneseProse}`}
-        >
-          吹雪型JCのつどいサーバの先生であることを認証します。
-        </p>
-        <nav className={authStyles.policyLinks} aria-label="プライバシーとデータ削除">
-          <Link to="/privacy-policy">プライバシーポリシー</Link>
-          <Link to="/data-deletion">データ削除の申請</Link>
-        </nav>
-      </section>
+        <div className={styles.entry}>
+          <a
+            className={styles.action}
+            href={startPath}
+            onClick={() => sessionStorage.setItem(LOGIN_TRANSITION_KEY, "pending")}
+          >
+            <span>
+              Discordで
+              <wbr />
+              ログイン
+            </span>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M2 12h19m-7-7 7 7-7 7" stroke="currentColor" strokeWidth="1.75" />
+            </svg>
+          </a>
+          <nav className={styles.policies} aria-label="プライバシーとデータ削除">
+            <Link to="/privacy-policy">プライバシーポリシー</Link>
+            <Link to="/data-deletion">データ削除の申請</Link>
+          </nav>
+        </div>
+      </div>
     </main>
   );
 }

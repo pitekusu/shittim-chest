@@ -244,7 +244,7 @@ describe("App shell", () => {
     );
   });
 
-  it("shows the approved login page for an anonymous Guild visitor", async () => {
+  it("lets anonymous visitors choose a theme and sign in through Discord", async () => {
     const requests = mockApi({
       schemaVersion: 1,
       authenticated: false,
@@ -255,20 +255,32 @@ describe("App shell", () => {
 
     render(<App />);
 
-    const productName = await screen.findByRole("heading", {
-      name: "The Shittim Chest Archive",
-    });
-    expect(productName).toBeVisible();
-    expect(Array.from(productName.children, (child) => child.textContent)).toEqual([
-      "THE SHITTIM",
-      "CHEST ARCHIVE",
-    ]);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "シッテムの箱 議事録" }),
+    ).toBeVisible();
+    const signature = screen.getByRole("paragraph");
+    expect(signature).toHaveAttribute("lang", "en");
+    expect(signature).toHaveTextContent("Shittim Chest Archive");
     expect(screen.getByRole("link", { name: "Discordでログイン" })).toHaveAttribute(
       "href",
       "/api/v1/auth/discord/start?returnTo=%2F",
     );
-    expect(screen.getByText("シッテムの箱 議事録閲覧システム")).toBeVisible();
-    expect(screen.getByText("吹雪型JCのつどいサーバの先生であることを認証します。")).toBeVisible();
+    expect(screen.getAllByRole("heading")).toHaveLength(1);
+    expect(screen.queryByText("ログイン")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "プライバシーポリシー" })).toHaveAttribute(
+      "href",
+      "/privacy-policy",
+    );
+    expect(screen.getByRole("link", { name: "データ削除の申請" })).toHaveAttribute(
+      "href",
+      "/data-deletion",
+    );
+
+    const switcher = screen.getByRole("switch", { name: "ダークモード" });
+    fireEvent.click(switcher);
+    expect(switcher).toHaveAttribute("aria-checked", "true");
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+    expect(sessionStorage.getItem(LOGIN_TRANSITION_KEY)).toBeNull();
     expect(requests).toEqual(["/api/v1/session?contract=admin-v1"]);
   });
 
@@ -315,26 +327,47 @@ describe("App shell", () => {
     expect(requests).toEqual(["/api/v1/session?contract=admin-v1"]);
   });
 
-  it.each(["/insights", "/momotalk", "/memorial", "/admin", "/admin/prompts"])(
-    "returns an anonymous visitor to %s after login",
-    async (path) => {
-      window.history.replaceState(null, "", path);
-      mockApi({
-        schemaVersion: 1,
-        authenticated: false,
-        isAdmin: false,
-        user: null,
-        csrfToken: null,
-      });
+  it.each([
+    "/insights",
+    "/momotalk",
+    "/memorial",
+    "/admin",
+    "/admin/prompts",
+    "/gallery",
+    `/gallery/${"a".repeat(80)}`,
+  ])("returns an anonymous visitor to %s after login", async (path) => {
+    window.history.replaceState(null, "", path);
+    mockApi({
+      schemaVersion: 1,
+      authenticated: false,
+      isAdmin: false,
+      user: null,
+      csrfToken: null,
+    });
 
-      render(<App />);
+    render(<App />);
 
-      expect(await screen.findByRole("link", { name: "Discordでログイン" })).toHaveAttribute(
-        "href",
-        `/api/v1/auth/discord/start?returnTo=${encodeURIComponent(path)}`,
-      );
-    },
-  );
+    expect(await screen.findByRole("link", { name: "Discordでログイン" })).toHaveAttribute(
+      "href",
+      `/api/v1/auth/discord/start?returnTo=${encodeURIComponent(path)}`,
+    );
+  });
+
+  it("falls back to the archive when the requested login destination is outside the allowlist", async () => {
+    window.history.replaceState({ usr: { from: "//example.invalid/" } }, "", "/login");
+    mockApi({
+      schemaVersion: 1,
+      authenticated: false,
+      isAdmin: false,
+      user: null,
+      csrfToken: null,
+    });
+    render(<App />);
+    expect(await screen.findByRole("link", { name: "Discordでログイン" })).toHaveAttribute(
+      "href",
+      "/api/v1/auth/discord/start?returnTo=%2F",
+    );
+  });
 
   it("finishes goodbye cleanup even if the session refreshes during the transition", async () => {
     const requests = mockApi();
@@ -358,7 +391,7 @@ describe("App shell", () => {
     expect(screen.getByText("GOODBYE, SENSEI.")).toBeVisible();
     await waitFor(
       () => {
-        expect(screen.getByRole("heading", { name: "The Shittim Chest Archive" })).toBeVisible();
+        expect(screen.getByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible();
       },
       { timeout: 2_500 },
     );
@@ -408,7 +441,7 @@ describe("App shell", () => {
 
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: "The Shittim Chest Archive" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible();
     expect(sessionRequests).toBe(2);
   });
 
@@ -463,7 +496,7 @@ describe("App shell", () => {
     expect(screen.queryByText("GOODBYE, SENSEI.")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "もう一度ログアウト" }));
 
-    expect(await screen.findByRole("heading", { name: "The Shittim Chest Archive" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible();
     expect(logoutRequests).toHaveLength(2);
     expect(sessionStorage).toHaveLength(0);
   });
@@ -509,7 +542,7 @@ describe("App shell", () => {
       focusManager.setFocused(true);
     });
 
-    expect(await screen.findByRole("heading", { name: "The Shittim Chest Archive" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible();
     expect(sessionReads).toBe(2);
     expect(client.getQueryData(["costs", "week"])).toBeUndefined();
     expect(client.getQueryData(["admin", "prompts"])).toBeUndefined();

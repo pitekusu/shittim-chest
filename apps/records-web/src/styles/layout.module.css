@@ -554,39 +554,65 @@
   transform: translateX(24px);
 }
 
-.themeSwitchCompact {
-  width: 52px;
-  min-width: 52px;
+.themeSwitch.themeSwitchCompact {
+  width: max-content;
   min-height: 48px;
-  justify-content: center;
   padding: 0;
-  border-radius: 14px;
+  border-color: transparent;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+}
+
+.themeSwitchCompact .themeSwitchLabel {
+  font-size: clamp(var(--records-type-caption), 0.8cqi, 1rem);
+  font-weight: 400;
+  letter-spacing: 0.025em;
 }
 
 .themeSwitchCompact .themeSwitchTrack {
-  width: 44px;
-  height: 24px;
+  border-color: var(--records-theme-border);
+  background: #36526b;
+  box-shadow: none;
 }
 
-.themeSwitchCompact .themeSwitchThumb {
-  width: 18px;
-  height: 18px;
+.themeSwitchCompact[aria-checked] .themeSwitchThumb {
+  border: 0;
+  background: #fff;
+  box-shadow: none;
 }
 
-.themeSwitchCompact[aria-checked="true"] .themeSwitchThumb {
-  transform: translateX(20px);
+.themeSwitchCompact[aria-checked] :is(.themeSwitchSun, .themeSwitchMoon) {
+  color: #12395d;
+  opacity: 1;
+}
+
+.themeSwitchCompact[aria-checked="false"] .themeSwitchMoon,
+.themeSwitchCompact[aria-checked="true"] .themeSwitchSun {
+  color: #edf8fc;
 }
 
 .themeSwitchCompact .themeSwitchSun,
-.themeSwitchCompact .themeSwitchMoon {
-  width: 12px;
-  height: 12px;
+.themeSwitchCompact .themeSwitchMoon,
+.themeSwitchCompact svg {
+  width: 16px;
+  height: 16px;
 }
 
-.themeSwitchCompact .themeSwitchSun svg,
-.themeSwitchCompact .themeSwitchMoon svg {
-  width: 11px;
-  height: 11px;
+.themeSwitchCompact:focus-visible * {
+  transition: none;
+}
+
+@container (width <= 55rem) {
+  .themeSwitchCompact .themeSwitchLabel {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .themeSwitchCompact[aria-checked] .themeSwitchThumb {
+    border: 2px solid ButtonText;
+  }
 }
 
 .mainContent {

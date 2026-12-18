@@ -7,9 +7,21 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-18T00:45:12+09:00",
+    updatedAt: "2026-12-19T01:29:41+09:00",
+    summary:
+      "Web版のログイン画面を、布張りの議事録を開いたようなデザインにしました。ログイン前にもライトモードとダークモードを切り替えられます。",
+  },
+  {
+    updatedAt: "2026-12-18T01:29:17+09:00",
     summary:
       "Web版とAndroid版の概算費用で、DynamoDBとS3の金額と割合を「その他AWS」から分けました。AWSの費用を続けて比較できるように、OpenAIは最後に表示します。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50099700363",
+  },
+  {
+    updatedAt: "2026-12-18T01:29:17+09:00",
+    summary:
+      "Android版でWi-Fi接続中に生徒図鑑を開くと、獲得済みの全カードのサムネイルと原本をバックグラウンドで保存します。1枚ずつ開かずにオフラインで閲覧できます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50099700363",
   },
   {
     updatedAt: "2026-12-18T00:22:48+09:00",
@@ -22,11 +34,6 @@ export const systemHistory: readonly SystemHistoryEntry[] = [
     summary:
       "Android版の生徒図鑑で、保存済みの一覧と画像をすぐに表示します。アプリを開き直しても、オフラインで閲覧できます。",
     sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50085085274",
-  },
-  {
-    updatedAt: "2026-12-17T23:51:46+09:00",
-    summary:
-      "Android版でWi-Fi接続中に生徒図鑑を開くと、獲得済みの全カードのサムネイルと原本をバックグラウンドで保存します。1枚ずつ開かずにオフラインで閲覧できます。",
   },
   {
     updatedAt: "2026-12-17T20:18:50+09:00",
@@ -202,9 +209,10 @@ export const systemHistory: readonly SystemHistoryEntry[] = [
     sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/48863994557",
   },
   {
-    updatedAt: "2026-12-12T02:56:31+09:00",
+    updatedAt: "2026-12-12T05:09:32+09:00",
     summary:
       "勝利・依頼回数ランキングの上位を同じ形式で並べ、4位以下の依頼者をその下の一覧にまとめました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/48863994557",
   },
   {
     updatedAt: "2026-12-12T02:29:46+09:00",

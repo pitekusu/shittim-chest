@@ -120,7 +120,7 @@ export function ThemeSwitch({
       aria-checked={dark}
       onClick={onToggle}
     >
-      {!compact && <span className={styles.themeSwitchLabel}>ダークモード</span>}
+      <span className={styles.themeSwitchLabel}>ダークモード</span>
       <span className={styles.themeSwitchTrack} aria-hidden="true">
         <span className={styles.themeSwitchSun}>
           <SunIcon />
