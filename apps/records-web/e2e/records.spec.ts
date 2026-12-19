@@ -1119,6 +1119,29 @@ test("the account button keeps early keyboard input and its popup follows the de
   await expect(accountAction(page, "ログアウト")).toBeHidden();
 });
 
+test("the account menu follows the sidebar theme @desktop", async ({ page }) => {
+  await mockAuthenticatedApi(page);
+  await page.goto("/");
+  const sidebar = page.getByRole("complementary", { name: "主要ナビゲーション" });
+  const menu = page.getByRole("menu", { name: "アカウント操作" });
+  for (const theme of ["light", "dark"]) {
+    if (theme === "dark") await sidebar.getByRole("switch").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await accountTrigger(page).press("Enter");
+    await expect(accountAction(page, "ユーザー情報")).toBeFocused();
+    const paper = await sidebar.evaluate((element) => {
+      const { backgroundColor, color } = getComputedStyle(element);
+      return { backgroundColor, color };
+    });
+    await expect(menu).toHaveCSS("background-color", paper.backgroundColor);
+    await expect(accountAction(page, "ログアウト")).toHaveCSS("color", paper.color);
+    expect((await new AxeBuilder({ page }).include('[role="menu"]').analyze()).violations).toEqual(
+      [],
+    );
+    await page.keyboard.press("Escape");
+  }
+});
+
 test("user info opens from the account menu without leaving the filtered archive", async ({
   page,
   isMobile,
