@@ -4,7 +4,7 @@ aliases:
 tags: [project, shittim-chest, discord, detailed-design]
 status: current
 created: 2026-07-16
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Discord詳細設計
@@ -15,6 +15,7 @@ updated: 2026-12-17
 
 司会Botが受付と進行表示を担い、討論者3体が公開スレッドへ発言する。
 Discordでの操作や表示、送信結果が不明な場合の扱いをこの文書に記載する。
+状態の伝え方と操作名には[共通デザインシステム](30_共通デザインシステム.md#操作と状態)を使う。
 進行は[アプリケーション設計](10_アプリケーション・Python詳細設計.md)、永続化は[データ整合性設計](13_DynamoDB・データ整合性詳細設計.md)を参照する。
 
 ## 1. Botの役割と権限境界
