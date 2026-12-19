@@ -1360,17 +1360,29 @@ test("individual OGP follows detail navigation and returns to common preview @de
   const ogImageUrl = `https://shittim.pitekusu.dev/og/records/${RECORD_ID}/${"a".repeat(32)}.png`;
   await mockAuthenticatedApi(page, { ...detail, ogImageUrl });
   await page.goto("/");
+  const commonImage = await page.locator('meta[property="og:image"]').getAttribute("content");
+  const commonAlt = await page.locator('meta[property="og:image:alt"]').getAttribute("content");
+  if (!commonImage || !commonAlt) throw new Error("Missing common preview");
   await page.getByRole("link", { name: detail.question }).click();
   await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toBeVisible();
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", ogImageUrl);
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+    "content",
+    `${detail.question}｜シッテムの箱 議事録`,
+  );
+  await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute(
+    "content",
+    /Shittim Chest Archive/,
+  );
   await page.reload();
   await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toBeVisible();
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", ogImageUrl);
   await page.getByRole("link", { name: "← 記録一覧へ", exact: true }).click();
   await expect(page).toHaveTitle("シッテムの箱 議事録 | SHITTIM CHEST ARCHIVE");
-  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", commonImage);
+  await expect(page.locator('meta[name="twitter:image:alt"]')).toHaveAttribute(
     "content",
-    /\/assets\/shittim-chest-archive-og-/,
+    commonAlt,
   );
 });
 
@@ -2833,7 +2845,7 @@ test("publishes complete Open Graph metadata and a 1200 by 630 preview image @de
   const namedContent = (name: string) =>
     page.locator(`meta[name="${name}"]`).getAttribute("content");
   const description =
-    "シッテムの箱 議事録閲覧システム。吹雪型JCのつどいサーバの先生であることを認証して、議論記録を閲覧できます。";
+    "アロナ、プラナ、安倍晋三AIの議論を収録。本文を読めるのは対象サーバーの先生です。";
   const imageUrl = await propertyContent("og:image");
   expect(imageUrl).toMatch(
     /^https:\/\/shittim\.pitekusu\.dev\/assets\/shittim-chest-archive-og-[a-f0-9]{12}\.png$/,
@@ -2847,7 +2859,7 @@ test("publishes complete Open Graph metadata and a 1200 by 630 preview image @de
   expect(await page.locator('link[rel="canonical"]').getAttribute("href")).toBe(
     "https://shittim.pitekusu.dev/",
   );
-  expect(await propertyContent("og:title")).toBe("THE SHITTIM CHEST ARCHIVE");
+  expect(await propertyContent("og:title")).toBe("シッテムの箱 議事録");
   expect(await propertyContent("og:description")).toBe(description);
   expect(await propertyContent("og:type")).toBe("website");
   expect(await propertyContent("og:url")).toBe("https://shittim.pitekusu.dev/");
@@ -2857,13 +2869,13 @@ test("publishes complete Open Graph metadata and a 1200 by 630 preview image @de
   expect(await propertyContent("og:image:type")).toBe("image/png");
   expect(await propertyContent("og:image:width")).toBe("1200");
   expect(await propertyContent("og:image:height")).toBe("630");
-  expect(await propertyContent("og:image:alt")).toContain("THE SHITTIM CHEST ARCHIVE");
-  expect(await propertyContent("og:image:alt")).toContain("アロナ・プラナ・安倍晋三AI");
+  expect(await propertyContent("og:image:alt")).toContain("シッテムの箱 議事録");
+  expect(await propertyContent("og:image:alt")).toContain("Shittim Chest Archive");
   expect(await namedContent("twitter:card")).toBe("summary_large_image");
-  expect(await namedContent("twitter:title")).toBe("THE SHITTIM CHEST ARCHIVE");
+  expect(await namedContent("twitter:title")).toBe("シッテムの箱 議事録");
   expect(await namedContent("twitter:description")).toBe(description);
   expect(await namedContent("twitter:image")).toBe(imageUrl);
-  expect(await namedContent("twitter:image:alt")).toContain("THE SHITTIM CHEST ARCHIVE");
+  expect(await namedContent("twitter:image:alt")).toBe(await propertyContent("og:image:alt"));
 
   const imagePath = new URL(imageUrl).pathname;
   const imageResponse = await page.request.get(imagePath);

@@ -7,9 +7,14 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-19T20:44:13+09:00",
+    updatedAt: "2026-12-19T21:59:05+09:00",
+    summary: "共有リンクの画像を、蔵書印を添えた紺の布表紙にしました。",
+  },
+  {
+    updatedAt: "2026-12-19T21:32:49+09:00",
     summary:
       "Web版のアイコンから「ユーザー情報」と「ログアウト」を選べるようにしました。ユーザー情報では、Discordでログインしたときのユーザー名・表示名・サーバーのニックネームと、参加を確認した日時を見開きで読めます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50486840673",
   },
   {
     updatedAt: "2026-12-19T20:26:08+09:00",

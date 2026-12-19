@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { JSDOM } from "jsdom";
 
@@ -13,6 +14,33 @@ async function checkIcon(document) {
   const href = icons[0].getAttribute("href");
   assert.match(href, /^\/assets\/acacia-[\w-]+\.svg$/);
   assert.deepEqual(await readFile(new URL(href.slice(1), output)), logo);
+}
+
+const index = new JSDOM(await readFile(new URL("index.html", output), "utf8")).window;
+const image = index.document.querySelector('meta[property="og:image"]').content;
+const alt = index.document.querySelector('meta[property="og:image:alt"]').content;
+assert.match(
+  image,
+  /^https:\/\/shittim\.pitekusu\.dev\/assets\/shittim-chest-archive-og-[a-f0-9]{12}\.png$/,
+);
+assert.match(alt, /Shittim Chest Archive/);
+const bytes = await readFile(new URL(new URL(image).pathname.slice(1), output));
+const digest = createHash("sha256").update(bytes).digest("hex").slice(0, 12);
+assert.equal(image, `${origin}/assets/shittim-chest-archive-og-${digest}.png`);
+
+function checkPreview(document) {
+  for (const property of [
+    "og:image",
+    "og:image:secure_url",
+    "og:image:alt",
+    "twitter:image",
+    "twitter:image:alt",
+  ]) {
+    const tag = property.startsWith("og:") ? "property" : "name";
+    const matches = document.querySelectorAll(`meta[${tag}="${property}"]`);
+    assert.equal(matches.length, 1, property);
+    assert.equal(matches[0].content, property.endsWith(":alt") ? alt : image, property);
+  }
 }
 
 const pages = [
@@ -54,14 +82,11 @@ for (const page of pages) {
       `${page.path} ${selector}`,
     );
   }
-  assert.match(
-    document.querySelector('meta[property="og:image"]')?.getAttribute("content") ?? "",
-    /^https:\/\/shittim\.pitekusu\.dev\/assets\//,
-  );
+  checkPreview(document);
   assert.ok(document.querySelector('script[type="module"][src]'), `${page.path} application entry`);
   window.close();
 }
-const index = new JSDOM(await readFile(new URL("index.html", output), "utf8")).window;
+checkPreview(index.document);
 assert.equal(index.document.title, "シッテムの箱 議事録 | SHITTIM CHEST ARCHIVE");
 await checkIcon(index.document);
 assert.equal(

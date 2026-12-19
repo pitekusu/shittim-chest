@@ -49,6 +49,26 @@ describe("RecordDetail", () => {
     ).toContain("/assets/shittim-chest-archive-og-");
     expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
   });
+  it("keeps one bounded, readable preview of emoji and mixed text for both cards", () => {
+    const family = "👨‍👩‍👧‍👦";
+    const detail = {
+      ...recordDetail(),
+      question: "あ".repeat(158) + family + "です",
+      requester: { ...recordDetail().requester, displayName: "青葉\nしおり" },
+      completedAt: "2026-12-17T16:45:00Z",
+      ogImageUrl: `https://shittim.pitekusu.dev/og/records/${RECORD_ID}/${"a".repeat(32)}.png`,
+    };
+    renderRoute(<RecordDocument record={detail} />);
+    const question = "あ".repeat(158) + family + "…";
+    const description = "依頼者　青葉 しおり　／　2026年12月18日完了";
+    expect(document.title).toBe(`${question}｜シッテムの箱 議事録`);
+    for (const field of ['property="og:image:alt"', 'name="twitter:image:alt"']) {
+      expect(document.head.querySelector(`meta[${field}]`)).toHaveAttribute(
+        "content",
+        `シッテムの箱 議事録。${question}　${description}。Shittim Chest Archive。`,
+      );
+    }
+  });
   it("shows both composite assessments without the legacy tie explanation", () => {
     const original = recordDetail();
     const detail = {
