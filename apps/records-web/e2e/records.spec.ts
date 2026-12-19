@@ -884,6 +884,20 @@ const PRODUCTION_CSP = [
   "style-src 'self'",
 ].join("; ");
 
+async function mockAnonymousSession(page: Page): Promise<void> {
+  await page.route("**/api/v1/session?*", (route) =>
+    route.fulfill({
+      json: {
+        schemaVersion: 1,
+        authenticated: false,
+        isAdmin: false,
+        user: null,
+        csrfToken: null,
+      },
+    }),
+  );
+}
+
 async function mockAuthenticatedApi(
   page: Page,
   recordDetail: (typeof detail | typeof detailWithAffection) & {
@@ -1329,17 +1343,7 @@ test("archive controls remain usable across responsive breakpoints @desktop", as
 
 test("dark theme covers login, archive, detail, and rankings @desktop", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.route("**/api/v1/session?*", (route) =>
-    route.fulfill({
-      json: {
-        schemaVersion: 1,
-        authenticated: false,
-        isAdmin: false,
-        user: null,
-        csrfToken: null,
-      },
-    }),
-  );
+  await mockAnonymousSession(page);
   await page.goto("/login");
 
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -1432,7 +1436,7 @@ test("manual theme survives reload and logoff while the mobile switch stays usab
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await expect(mobileSwitch).toBeVisible();
   await accountMenu.getByRole("button", { name: "ログアウト" }).click();
-  await expect(page.getByRole("heading", { name: "The Shittim Chest Archive" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
@@ -1450,7 +1454,7 @@ test("logoff shows the goodbye transition before returning to login", async ({ p
   await expect(transition).toBeVisible();
   await expect(transition.getByText("GOODBYE, SENSEI.")).toHaveCSS("font-family", /Delogy/);
   await expect(transition).toHaveCSS("animation-duration", "2s");
-  await expect(page.getByRole("heading", { name: "The Shittim Chest Archive" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible({
     timeout: 3_000,
   });
   await expect(transition).toHaveCount(0);
@@ -1995,20 +1999,158 @@ test("requester affection cards remain readable with long names, narrow widths a
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
+test("keyboard login preserves the requested record and theme", async ({ page }) => {
+  await mockAnonymousSession(page);
+  const path = `/records/${RECORD_ID}`;
+  await page.goto(path);
+  const theme = page.getByRole("switch", { name: "ダークモード" });
+  const login = page.getByRole("link", { name: "Discordでログイン" });
+  await expect(theme).toHaveAttribute("aria-checked", "false");
+  await page.keyboard.press("Tab");
+  await expect(theme).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(theme).toHaveAttribute("aria-checked", "true");
+  await expect(login).toHaveAttribute(
+    "href",
+    `/api/v1/auth/discord/start?returnTo=${encodeURIComponent(path)}`,
+  );
+  for (const link of [
+    login,
+    page.getByRole("link", { name: "プライバシーポリシー" }),
+    page.getByRole("link", { name: "データ削除の申請" }),
+  ]) {
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    await expect(link).toHaveCSS("outline-style", "solid");
+  }
+  await page.reload();
+  await expect(theme).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});
+
+test("login brightens the paper gradually without hiding the links", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "no-preference" });
+  await mockAnonymousSession(page);
+  await page.goto("/login");
+  const toggle = page.getByRole("switch", { name: "ダークモード" });
+  const paper = page.getByRole("main");
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  expect(await paper.evaluate((el) => el.getAnimations().length)).toBe(0);
+  const initial = await paper.evaluate((el) => getComputedStyle(el).backgroundColor);
+
+  // Sample the transition itself so a busy CI runner cannot skip the intermediate frames.
+  const { brightness, contrast } = await paper.evaluate(async (sheet) => {
+    const link = sheet.querySelector("nav a")!;
+    const action = sheet.querySelector("a")!;
+    const context = document
+      .createElement("canvas")
+      .getContext("2d", { willReadFrequently: true })!;
+    const luminance = (css: string) => {
+      context.fillStyle = css;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b] = Array.from(context.getImageData(0, 0, 1, 1).data, (channel) => {
+        const value = channel / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    sheet.querySelector("button")!.click();
+    await Promise.resolve();
+    const transitions = sheet.getAnimations({ subtree: true });
+    const contrast: number[] = [];
+    const brightness = Array.from({ length: 11 }, (_, index) => {
+      for (const transition of transitions) {
+        transition.pause();
+        transition.currentTime =
+          (Number(transition.effect!.getComputedTiming().endTime) * index) / 10;
+      }
+      const bg = luminance(getComputedStyle(sheet).backgroundColor);
+      const cta = getComputedStyle(action);
+      contrast.push(
+        ratio(bg, luminance(getComputedStyle(link).color)),
+        ratio(luminance(cta.backgroundColor), luminance(cta.color)),
+      );
+      return bg;
+    });
+    for (const transition of transitions) transition.finish();
+    return { brightness, contrast };
+  });
+  expect(brightness[0]).toBeLessThan(0.05);
+  expect(brightness[10]).toBeGreaterThan(0.9);
+  expect(brightness.every((v, i) => !i || v > brightness[i - 1])).toBe(true);
+  expect(Math.min(...contrast)).toBeGreaterThanOrEqual(4.5);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await toggle.click();
+  await expect(paper).toHaveCSS("background-color", initial);
+  expect(await paper.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+});
+
+test("login keeps the action visible on wide screens and with enlarged type @desktop", async ({
+  page,
+}) => {
+  await mockAnonymousSession(page);
+  await page.goto("/login");
+  const title = page.getByRole("heading", { name: "シッテムの箱 議事録" });
+  const login = page.getByRole("link", { name: "Discordでログイン" });
+  await expect(title).toBeVisible();
+  for (const [width, height] of [
+    [1920, 1080],
+    [2560, 1440],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(title).toHaveCSS("writing-mode", "vertical-rl");
+    await expect(title).toBeInViewport({ ratio: 1 });
+    await expect(login).toBeInViewport({ ratio: 1 });
+  }
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  await expect(title).toHaveCSS("writing-mode", "horizontal-tb");
+  await expect(login).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("link", { name: "データ削除の申請" })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("login theme focus clears the English title with custom text spacing @desktop", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await mockAnonymousSession(page);
+  await page.goto("/login");
+  const theme = page.getByRole("switch", { name: "ダークモード" });
+  await expect(theme).toBeVisible();
+  await page.addStyleTag({
+    content:
+      "* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important } p { margin-block-end: 2em !important }",
+  });
+  await page.evaluate(() => document.fonts.ready);
+  await page.keyboard.press("Tab");
+  await expect(theme).toBeFocused();
+  const ringLeft = await theme.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return (
+      button.getBoundingClientRect().left -
+      parseFloat(style.outlineWidth) -
+      parseFloat(style.outlineOffset)
+    );
+  });
+  const signature = page.getByRole("paragraph").filter({ hasText: "Shittim Chest Archive" });
+  expect(await signature.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThan(ringLeft);
+  const imprint = signature.locator('[aria-hidden="true"]');
+  const hasImprint = () =>
+    imprint.evaluate((el) => getComputedStyle(el, "::before").content !== "none");
+  expect(await hasImprint()).toBe(false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await hasImprint()).toBe(true);
+});
+
 test("English login product name keeps the approved two-line break at narrow widths @desktop", async ({
   page,
 }) => {
-  await page.route("**/api/v1/session?*", (route) =>
-    route.fulfill({
-      json: {
-        schemaVersion: 1,
-        authenticated: false,
-        isAdmin: false,
-        user: null,
-        csrfToken: null,
-      },
-    }),
-  );
+  await mockAnonymousSession(page);
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
 
@@ -2017,9 +2159,15 @@ test("English login product name keeps the approved two-line break at narrow wid
     { width: 808, height: 730 },
   ]) {
     await page.setViewportSize(viewport);
-    const heading = page.getByRole("heading", { name: "The Shittim Chest Archive" });
-    await expect(heading).toBeVisible();
-    const lines = await heading.locator("span").evaluateAll((elements) =>
+    const brand = page.getByRole("paragraph").filter({ hasText: "Shittim Chest Archive" });
+    await expect(brand).toBeVisible();
+    const logo = await brand.boundingBox();
+    const theme = await page.getByRole("switch", { name: "ダークモード" }).boundingBox();
+    expect(logo!.x + logo!.width).toBeLessThan(theme!.x);
+    const logoCenter = logo!.y + logo!.height / 2;
+    const switchCenter = theme!.y + theme!.height / 2;
+    expect(Math.abs(logoCenter - switchCenter)).toBeLessThan(1);
+    const lines = await brand.locator("span:not([aria-hidden])").evaluateAll((elements) =>
       elements.map((element) => {
         const bounds = element.getBoundingClientRect();
         return {
@@ -2340,7 +2488,7 @@ test("reduced motion skips the long login and logoff transitions", async ({ page
     await page.getByLabel("アカウントメニュー", { exact: true }).click();
   }
   await page.getByRole("button", { name: "ログアウト" }).first().click();
-  await expect(page.getByRole("heading", { name: "The Shittim Chest Archive" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible({
     timeout: 1_000,
   });
 });
@@ -2348,17 +2496,7 @@ test("reduced motion skips the long login and logoff transitions", async ({ page
 test("publishes complete Open Graph metadata and a 1200 by 630 preview image @desktop", async ({
   page,
 }) => {
-  await page.route("**/api/v1/session?*", (route) =>
-    route.fulfill({
-      json: {
-        schemaVersion: 1,
-        authenticated: false,
-        isAdmin: false,
-        user: null,
-        csrfToken: null,
-      },
-    }),
-  );
+  await mockAnonymousSession(page);
   await page.goto("/");
 
   const propertyContent = (property: string) =>
@@ -2419,6 +2557,11 @@ test("anonymous login page boots under the production CSP without dynamic evalua
 }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (event) => {
+      document.documentElement.dataset.cspViolation = event.effectiveDirective;
+    });
+  });
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/api/v1/session") {
@@ -2444,23 +2587,15 @@ test("anonymous login page boots under the production CSP without dynamic evalua
 
   const loginButton = page.getByRole("link", { name: "Discordでログイン" });
   await expect(loginButton).toBeVisible();
+  await page.getByRole("switch", { name: "ダークモード" }).click();
   await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator("html")).not.toHaveAttribute("data-csp-violation");
   expect(pageErrors).toEqual([]);
 });
 
 test("anonymous login does not request authenticated route assets @desktop", async ({ page }) => {
   const requestedAssets = observeAssetRequests(page);
-  await page.route("**/api/v1/session?*", (route) =>
-    route.fulfill({
-      json: {
-        schemaVersion: 1,
-        authenticated: false,
-        isAdmin: false,
-        user: null,
-        csrfToken: null,
-      },
-    }),
-  );
+  await mockAnonymousSession(page);
 
   await page.goto("/login");
   await expect(page.getByRole("link", { name: "Discordでログイン" })).toBeVisible();

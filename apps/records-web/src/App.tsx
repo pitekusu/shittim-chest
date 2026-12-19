@@ -252,7 +252,10 @@ function ApplicationRoutes({
     }
     return (
       <Routes>
-        <Route path="/login" element={<LoginPage session={session.data} />} />
+        <Route
+          path="/login"
+          element={<LoginPage session={session.data} theme={theme} onThemeToggle={onThemeToggle} />}
+        />
       </Routes>
     );
   }
