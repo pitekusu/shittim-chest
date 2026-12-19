@@ -59,6 +59,6 @@ test("session loading animates until ready and respects reduced motion", async (
     releaseSession();
   }
 
-  await expect(page.getByRole("heading", { name: "The Shittim Chest Archive" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible();
   await expect(page.getByRole("status")).toHaveCount(0);
 });

@@ -70,9 +70,6 @@
     radial-gradient(ellipse at 8% 6%, rgb(88 217 232 / 16%), transparent 38%),
     radial-gradient(ellipse at 94% 32%, rgb(240 164 199 / 12%), transparent 34%),
     linear-gradient(145deg, #f5fbff, #edfaff 54%, #f9f3ff);
-  --records-login-background:
-    radial-gradient(circle at 15% 12%, #fff, transparent 28%),
-    linear-gradient(145deg, #f5fbff, #dff8fb);
   --records-transition-background: linear-gradient(145deg, #f5fbff, #dff8fb);
   --records-sidebar-background: var(--records-ice-50);
   --records-archive-background: #f4fbff;
@@ -154,10 +151,6 @@
     radial-gradient(circle at 84% 8%, rgb(64 34 62 / 62%), transparent 28%),
     radial-gradient(circle at 14% 22%, rgb(22 77 93 / 54%), transparent 32%),
     linear-gradient(145deg, #071724, #0c2434 58%, #101d31);
-  --records-login-background:
-    radial-gradient(circle at 15% 12%, rgb(35 91 108 / 48%), transparent 28%),
-    radial-gradient(circle at 88% 82%, rgb(70 40 67 / 34%), transparent 30%),
-    linear-gradient(145deg, #071724, #0c2434);
   --records-transition-background:
     radial-gradient(circle at 50% 40%, rgb(28 87 105 / 42%), transparent 30%),
     linear-gradient(145deg, #071724, #0c2434);
