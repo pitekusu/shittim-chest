@@ -6,8 +6,7 @@ import commonStyles from "../styles/common.module.css";
 import styles from "../styles/layout.module.css";
 import type { Theme } from "../theme";
 import { Avatar } from "./Avatar";
-import { BrandMark, ProductName } from "./Brand";
-import { ParticipantPortraits } from "./ParticipantPortraits";
+import { ArchiveSeal, BrandMark, ProductName } from "./Brand";
 import { SystemInfoDialog } from "./SystemInfoDialog";
 
 function SunIcon() {
@@ -36,8 +35,8 @@ const destinations = [
 ] as const;
 
 const systemDestinations = [
-  { to: "/admin", icon: "status", label: "サービス状態確認" },
-  { to: "/admin/prompts", icon: "prompts", label: "プロンプト管理" },
+  { to: "/admin", label: "サービス状態確認" },
+  { to: "/admin/prompts", label: "プロンプト管理" },
 ] as const;
 
 const iconPaths = {
@@ -46,8 +45,6 @@ const iconPaths = {
   momotalk: "M4 4h16v12H9l-5 4zM8 9h8M8 12h5",
   memorial: "M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 8h.01",
   gallery: "M7 3h11v14H7zM4 7v14h10M12.5 6v6M9.5 9h6",
-  status: "M2 12h5l3-8 4 16 3-8h5",
-  prompts: "M4 6l6 6-6 6m9-1h7",
   about: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v5m0-9v.3",
 };
 
@@ -64,7 +61,7 @@ function PrimaryLinks({ mobile = false }: { readonly mobile?: boolean }) {
   return destinations.map(({ to, icon, label, short }) => {
     const content = (
       <>
-        <NavigationIcon kind={icon} />
+        {mobile && <NavigationIcon kind={icon} />}
         <span>{mobile ? short : label}</span>
       </>
     );
@@ -82,23 +79,6 @@ function PrimaryLinks({ mobile = false }: { readonly mobile?: boolean }) {
       </NavLink>
     );
   });
-}
-
-function ArchiveBrand() {
-  return (
-    <Link className={styles.brandLink} to="/" aria-label="シッテムの箱 議事録">
-      <svg viewBox="0 0 48 48" aria-hidden="true" fill="none">
-        <path fill="currentColor" d="m2 27 22 14 22-14v6L24 47 2 33Z" />
-        <path
-          fillRule="evenodd"
-          fill="var(--archive-blue)"
-          d="M24 2 48 18 24 34 0 18ZM14 18l10 6.7L34 18l-10-6.7Z"
-        />
-      </svg>
-      <span>シッテムの箱</span>
-      <span className={styles.subtitle}>議事録</span>
-    </Link>
-  );
 }
 
 export function ThemeSwitch({
@@ -256,28 +236,29 @@ export function Layout({
         </details>
       </header>
       <aside className={styles.sidebar} aria-label="主要ナビゲーション">
-        <div className={styles.masthead}>
-          <button
-            type="button"
-            className={styles.skipLink}
-            onClick={() => mainContent.current?.focus()}
-          >
-            本文へ移動
-          </button>
-          <ArchiveBrand />
-          <span className={styles.wordmark} lang="en" aria-hidden="true">
-            THE SHITTIM CHEST
+        <button
+          type="button"
+          className={styles.skipLink}
+          onClick={() => mainContent.current?.focus()}
+        >
+          本文へ移動
+        </button>
+        <Link className={styles.brandLink} to="/" aria-label="シッテムの箱 議事録">
+          <span className={styles.identity}>
+            <span className={styles.product}>シッテムの箱</span>
+            <span className={styles.edition}>議事録</span>
           </span>
-        </div>
+          <ArchiveSeal className={styles.imprint} />
+        </Link>
+
         <nav className={styles.sidebarNavigation} aria-label="記録とシステム">
           <div className={styles.primaryNavigation}>
             <PrimaryLinks />
           </div>
           <section className={styles.systemAccess} aria-labelledby="system-access-label">
             <h2 id="system-access-label">システム</h2>
-            {systemDestinations.map(({ to, icon, label }) => (
+            {systemDestinations.map(({ to, label }) => (
               <NavLink key={to} to={to} end>
-                <NavigationIcon kind={icon} />
                 <span>{label}</span>
               </NavLink>
             ))}
@@ -286,18 +267,18 @@ export function Layout({
               aria-haspopup="dialog"
               onClick={(event) => openSystemInfo(event.currentTarget)}
             >
-              <NavigationIcon kind="about" />
               システム構成
+              <NavigationIcon kind="about" />
             </button>
           </section>
         </nav>
+
         <div className={styles.sidebarFooter}>
-          <div className={styles.portraitSpace}>
-            <ParticipantPortraits className={styles.portraits} />
-          </div>
           <ThemeSwitch theme={theme} onToggle={onThemeToggle} />
           <div className={styles.account}>
-            <Avatar avatar={avatar} />
+            <span aria-hidden="true" className={styles.accountAvatar}>
+              <Avatar avatar={avatar} />
+            </span>
             <bdi>{displayName}</bdi>
             <button type="button" disabled={logoutPending} onClick={onLogout}>
               {logoutPending ? "ログアウト中…" : "ログアウト"}

@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-19T15:27:09+09:00",
+    updatedAt: "2026-12-19T18:56:30+09:00",
+    summary:
+      "Web版の左メニューに蔵書印を添え、今開いている項目をしおりと太字で示すようにしました。広い画面ではメニューを本文に近づけ、ログアウトを利用者名の下に揃えました。",
+  },
+  {
+    updatedAt: "2026-12-19T16:27:59+09:00",
     summary:
       "Web版のプライバシーポリシーに、データの保存期間を比べられる早見表を加えました。データ削除の申請では、メールに書く内容を確認し、宛先と件名をコピーできます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50459028633",
   },
   {
     updatedAt: "2026-12-19T14:43:24+09:00",

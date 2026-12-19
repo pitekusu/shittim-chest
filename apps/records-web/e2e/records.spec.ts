@@ -3000,10 +3000,8 @@ test("navigation keeps its surface, selected style and link positions across pag
         selection: [current.background, current.borderRadius, current.boxShadow, current.color],
         marker: {
           background: marker.backgroundColor,
-          width: marker.borderWidth,
-          style: marker.borderStyle,
-          color: marker.borderColor,
-          transform: marker.transform,
+          width: marker.width,
+          height: marker.height,
           clipPath: marker.clipPath,
         },
         positions: Array.from(el.querySelectorAll("a, button"), (target) => {
@@ -3014,16 +3012,25 @@ test("navigation keeps its surface, selected style and link positions across pag
     }, selector);
   await expect(nav).toBeVisible();
   if (!isMobile) {
-    const brand = nav.getByText("THE SHITTIM CHEST", { exact: true });
-    await expect(brand).toBeVisible();
-    await expect(brand).toHaveAttribute("lang", "en");
-    await expect(brand).toHaveCSS("font-family", /^"?Delogy\b/u);
+    const brand = nav.getByRole("link", { name: "シッテムの箱 議事録", exact: true });
+    await expect(brand).toHaveAttribute("href", "/");
+    await expect(brand.getByText("シッテムの箱")).toHaveCSS("writing-mode", "horizontal-tb");
+    await expect(brand.getByText("議事録")).toBeVisible();
+    const seal = brand.locator('[aria-hidden="true"]');
+    await expect(seal).toBeVisible();
+    expect(await seal.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThanOrEqual(
+      54,
+    );
+    expect(await seal.evaluate((el) => getComputedStyle(el, "::before").maskImage)).not.toBe(
+      "none",
+    );
+    await expect(nav.locator('img[alt=""]')).toHaveCount(0);
     const menu = nav.getByRole("navigation", { name: "記録とシステム" });
-    await expect(menu).toBeVisible();
-    await expect(menu.locator(":scope > svg")).toHaveCount(0);
-    for (const row of await menu.locator("a, button").all()) {
-      await expect(row.locator('svg[aria-hidden="true"] path[d]')).toBeVisible();
-    }
+    await expect(menu.getByRole("link")).toHaveCount(7);
+    await expect(menu.locator("a svg")).toHaveCount(0);
+    const about = menu.getByRole("button", { name: "システム構成" });
+    await expect(about).toHaveAttribute("aria-haspopup", "dialog");
+    await expect(about.locator('svg[aria-hidden="true"]')).toBeVisible();
     await expect(nav.getByRole("button", { name: "ログアウト" })).toBeInViewport({ ratio: 1 });
   }
   const initial = await appearance();
@@ -3035,26 +3042,29 @@ test("navigation keeps its surface, selected style and link positions across pag
     expect(await appearance(), path).toEqual(initial);
   }
   if (!isMobile) {
-    const straight = { transform: "none", clipPath: "none" };
-    const selected = {
-      ...straight,
-      width: "0px 5px 0px 0px",
-      style: "none solid none none",
-    };
-    expect(initial.marker).toMatchObject(selected);
-    await nav.getByRole("link", { name: "いろいろな記録" }).hover();
-    const hover = (await appearance("a:hover")).marker;
-    expect(hover).toMatchObject({ ...straight, width: "1px", style: "solid" });
-    expect([initial.marker.background, hover.background]).not.toContain("rgba(0, 0, 0, 0)");
-    await expect(nav.locator('[aria-current="page"]')).toHaveText("議論の記録");
+    const current = nav.locator('[aria-current="page"]');
+    const other = nav.getByRole("link", { name: "いろいろな記録" });
+    await expect(current).toHaveText("議論の記録");
+    await expect(current).toHaveCSS("font-weight", "700");
+    expect(initial.marker.clipPath).toMatch(/^polygon\(/u);
+    expect(initial.marker.background).not.toBe("rgba(0, 0, 0, 0)");
+    await other.hover();
+    await expect(other).toHaveCSS("text-decoration-line", "underline");
+    await expect(other).toHaveCSS("font-weight", "400");
+    expect((await appearance("a:hover")).marker.clipPath).toBe("none");
     expect(await appearance()).toEqual(initial);
-    // The portraits must yield space to the account controls on short screens.
+    await current.press("Tab");
+    await expect(other).toBeFocused();
+    await expect(other).toHaveCSS("outline-width", "3px");
+    expect(await appearance()).toEqual(initial);
     for (const height of [720, 900]) {
       await page.setViewportSize({ width: 1280, height });
       expect(await nav.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
     }
     await page.emulateMedia({ forcedColors: "active" });
-    expect((await appearance()).marker).toMatchObject(selected);
+    await expect(current).toHaveCSS("border-inline-start-width", "4px");
+    await expect(current).toHaveCSS("text-decoration-line", "underline");
+    await expect(other).toHaveCSS("outline-style", "solid");
   }
 });
 
@@ -3068,11 +3078,21 @@ test("sidebar keeps long names readable and logout reachable at large text sizes
   const name = sidebar.getByText(displayName, { exact: true });
   const logout = sidebar.getByRole("button", { name: "ログアウト", exact: true });
   await expect(name).toBeVisible();
-  for (const viewport of [
-    { width: 1920, height: 1080 },
-    { width: 2560, height: 1440 },
+  await page.setViewportSize({ width: 960, height: 540 });
+  await sidebar.getByRole("button", { name: "システム構成" }).press("Tab");
+  await expect(sidebar.getByRole("switch")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(logout).toBeFocused();
+  await expect(logout).toBeInViewport({ ratio: 1 });
+  await expect(name).toBeInViewport({ ratio: 1 });
+
+  const title = sidebar.getByText("シッテムの箱", { exact: true });
+  const heading = page.getByRole("heading", { name: "議論の記録", level: 1 });
+  for (const { width, height, gap } of [
+    { width: 1920, height: 1080, gap: 56 },
+    { width: 2560, height: 1440, gap: 140 },
   ]) {
-    await page.setViewportSize(viewport);
+    await page.setViewportSize({ width, height });
     for (const size of ["100%", "200%"]) {
       await page.evaluate(async (value) => {
         document.documentElement.style.fontSize = value;
@@ -3082,9 +3102,25 @@ test("sidebar keeps long names readable and logout reachable at large text sizes
       await expect(logout).toBeFocused();
       await expect(logout).toBeInViewport({ ratio: 1 });
       await expect(name).toBeInViewport({ ratio: 1 });
+      const user = await name.boundingBox();
+      const exit = await logout.boundingBox();
+      expect(exit!.y).toBeGreaterThanOrEqual(user!.y + user!.height);
+      if (size === "100%") {
+        const rail = await sidebar.boundingBox();
+        const textStart = (await title.boundingBox())!.x;
+        const labels = await sidebar
+          .locator("nav a span, h2")
+          .evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().x));
+        expect(labels).toEqual(Array(8).fill(textStart));
+        const scrollbar = await page.evaluate(
+          () => innerWidth - document.documentElement.clientWidth,
+        );
+        const actualGap = (await heading.boundingBox())!.x - rail!.x - rail!.width;
+        expect(actualGap).toBeCloseTo(gap - scrollbar / 2, 0);
+      }
       for (const target of [sidebar, name, logout]) {
         const overflow = await target.evaluate((el) => el.scrollWidth - el.clientWidth);
-        expect(overflow, `sidebar at ${viewport.width}px, ${size}`).toBeLessThanOrEqual(1);
+        expect(overflow, `sidebar at ${width}px, ${size}`).toBeLessThanOrEqual(1);
       }
       expect(await name.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     }
@@ -3768,12 +3804,13 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
   await expect(page.getByRole("tab", { name: /^1回目 アロナ/u })).toBeVisible();
   await expect(page.getByRole("button", { name: "親愛度をリセット", exact: true })).toBeEnabled();
   await expect(artwork).toHaveAccessibleDescription("THE SHITTIM CHEST、2026年9月3日 12:04 達成");
-  const wordmark = page.getByText("THE SHITTIM CHEST", { exact: true });
   const sidebar = page.locator('aside[aria-label="主要ナビゲーション"]');
-  await expect(page.getByRole("main").locator(wordmark)).toHaveCount(0);
-  await expect(wordmark).toHaveCount(1);
-  await expect(sidebar.locator(wordmark)).toHaveCount(1);
-  if (testInfo.project.name === "mobile-chromium") await expect(wordmark).toBeHidden();
+  await expect(page.getByText("THE SHITTIM CHEST", { exact: true })).toHaveCount(0);
+  if (testInfo.project.name === "mobile-chromium") {
+    await expect(sidebar).toBeHidden();
+  } else {
+    await expect(sidebar.getByRole("link", { name: "シッテムの箱 議事録" })).toBeVisible();
+  }
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
