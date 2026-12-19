@@ -562,6 +562,7 @@ test("filters the full roster and sorts by rarity and first acquisition @desktop
     roster: [starless, recent, first, secret, locked].map(rosterEntry),
   });
   await page.goto("/gallery");
+  await expect(page).toHaveTitle("生徒図鑑 | シッテムの箱 議事録 | SHITTIM CHEST ARCHIVE");
 
   const progress = page.getByRole("status").filter({ hasText: "獲得済み" });
   await expect(progress).toHaveText("獲得済み 2 / 5体");

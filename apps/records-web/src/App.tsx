@@ -33,7 +33,7 @@ import {
   setLoginTransitionPending,
 } from "./lib/authTransition";
 import { clearProtectedQueries } from "./lib/protectedQueries";
-import { setPageMetadata } from "./lib/pageMetadata";
+import { ARCHIVE_TITLE, setPageMetadata } from "./lib/pageMetadata";
 import { routeScenePath } from "./lib/routePresentation";
 import { BrandedRouteStage } from "./RouteMotion";
 import { LoginPage, SessionPending } from "./routes/LoginPage";
@@ -187,7 +187,7 @@ function ApplicationRoutes({
   useEffect(() => {
     if (!/^\/records\/[A-Za-z0-9_-]{43}$/.test(location.pathname)) setPageMetadata();
     if (routeScenePath(location.pathname) === "/gallery") {
-      document.title = "生徒図鑑 | シッテムの箱 議事録閲覧システム";
+      document.title = `生徒図鑑 | ${ARCHIVE_TITLE}`;
     }
   }, [location.pathname]);
   const navigate = useNavigate();

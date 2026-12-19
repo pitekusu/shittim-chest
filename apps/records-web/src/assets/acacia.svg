@@ -1,4 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 470" fill="currentColor">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 470" color="#123D68" fill="currentColor">
+  <style>
+    @media (prefers-color-scheme: dark) {
+      svg { color: #A7EBFB; }
+    }
+  </style>
   <g transform="scale(5)">
     <path d="M1 89Q6 86 17 85C30 83 35 81 36 69L37 59Q38 50 30 46L9 35 11 32 29 39 24 29 29 28Q34 38 42 41L38 24 43 23Q45 30 47 34C53 28 56 24 58 16L64 15Q63 22 58 32L81 26 82 29C67 34 56 38 51 45Q75 42 90 33L99 33C89 41 78 44 63 47 49 50 44 57 44 68 44 81 48 84 63 84H111Q124 84 131 88 126 90 111 90H14Q6 90 1 89Z"/>
     <path d="M2 35Q1 30 7 28C8 22 18 20 23 21 26 17 36 18 39 21 43 20 46 24 44 27 39 31 34 28 25 34 19 36 5 38 2 35Z"/>

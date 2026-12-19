@@ -4,6 +4,17 @@ import { JSDOM } from "jsdom";
 
 const origin = "https://shittim.pitekusu.dev";
 const output = new URL("../dist/", import.meta.url);
+const logo = await readFile(new URL("../src/assets/acacia.svg", import.meta.url));
+
+async function checkIcon(document) {
+  const icons = document.querySelectorAll('link[rel="icon"]');
+  assert.equal(icons.length, 1);
+  assert.equal(icons[0].type, "image/svg+xml");
+  const href = icons[0].getAttribute("href");
+  assert.match(href, /^\/assets\/acacia-[\w-]+\.svg$/);
+  assert.deepEqual(await readFile(new URL(href.slice(1), output)), logo);
+}
+
 const pages = [
   {
     path: "/privacy-policy",
@@ -23,6 +34,7 @@ for (const page of pages) {
   const window = new JSDOM(html).window;
   const { document } = window;
   assert.equal(document.title, page.title, `${page.path} initial title`);
+  await checkIcon(document);
   assert.equal(
     document.querySelector('link[rel="canonical"]')?.getAttribute("href"),
     `${origin}${page.path}`,
@@ -50,7 +62,8 @@ for (const page of pages) {
   window.close();
 }
 const index = new JSDOM(await readFile(new URL("index.html", output), "utf8")).window;
-assert.equal(index.document.title, "THE SHITTIM CHEST ARCHIVE | シッテムの箱 議事録閲覧システム");
+assert.equal(index.document.title, "シッテムの箱 議事録 | SHITTIM CHEST ARCHIVE");
+await checkIcon(index.document);
 assert.equal(
   index.document.querySelector('link[rel="canonical"]')?.getAttribute("href"),
   `${origin}/`,
