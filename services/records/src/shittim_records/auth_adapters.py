@@ -219,6 +219,7 @@ class DynamoAuthStore:
                                 "csrf_hash": session.csrf_hash,
                                 "guild_verified_at": session.guild_verified_at,
                                 "expiresAt": session.expires_at,
+                                "encrypted_names": session.encrypted_names,
                             }
                         ),
                         "ConditionExpression": (
@@ -273,6 +274,13 @@ class DynamoAuthStore:
             not isinstance(avatar, str) or not avatar.startswith("requesters/")
         ):
             raise AuthFailure("session_record_invalid")
+        encrypted_names = item.get("encrypted_names")
+        if encrypted_names is not None and (
+            not isinstance(encrypted_names, str)
+            or not 0 < len(encrypted_names) <= 2048
+            or not encrypted_names.isascii()
+        ):
+            raise AuthFailure("session_record_invalid")
         return SessionRecord(
             requester_key=str(item["requester_key"]),
             display_name=str(item["display_name"]),
@@ -280,6 +288,7 @@ class DynamoAuthStore:
             csrf_hash=str(item["csrf_hash"]),
             guild_verified_at=str(item["guild_verified_at"]),
             expires_at=expires_at,
+            encrypted_names=encrypted_names,
         )
 
     def delete_session(self, *, session_hash: str) -> None:

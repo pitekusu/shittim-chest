@@ -22,6 +22,7 @@ from shittim_records.auth import (
     csrf_token_matches,
     require_csrf_submission,
     require_same_origin,
+    session_discord_profile,
 )
 from shittim_records.contracts import (
     COST_CONTRACTS,
@@ -176,14 +177,14 @@ class AuthHttpController:
         if not set(query).issubset({"contract"}):
             raise AuthFailure("oauth_request_invalid")
         contract = _optional_single(query, "contract")
-        if contract not in {None, "admin-v1"}:
+        if contract not in {None, "admin-v1", "account-v1"}:
             raise AuthFailure("oauth_request_invalid")
-        include_admin = contract == "admin-v1"
+        include_admin = contract is not None
         raw_session = request.cookies.get(SESSION_COOKIE_NAME)
         raw_csrf = request.cookies.get(CSRF_COOKIE_NAME)
         service = self._service() if raw_session else None
         session = service.authenticate(raw_session=raw_session, now=now) if service else None
-        if service is None or session is None or raw_csrf is None:
+        if service is None or session is None or raw_session is None or raw_csrf is None:
             payload = SessionResponse(
                 root=AnonymousSession(schema_version=1, authenticated=False, is_admin=False)
             )
@@ -215,9 +216,21 @@ class AuthHttpController:
                         user=SessionUser(display_name=session.display_name, avatar=avatar),
                         csrf_token=raw_csrf,
                         is_admin=service.is_admin(session) if include_admin else False,
+                        discord_profile=(
+                            session_discord_profile(
+                                session=session,
+                                session_key=service.session_hmac_key,
+                                raw_session=raw_session,
+                                now=now,
+                            )
+                            if contract == "account-v1"
+                            else None
+                        ),
                     )
                 )
         response_payload = payload.model_dump(by_alias=True, mode="json")
+        if contract != "account-v1":
+            response_payload.pop("discordProfile", None)
         if not include_admin:
             response_payload.pop("isAdmin", None)
         return json_response(200, response_payload)

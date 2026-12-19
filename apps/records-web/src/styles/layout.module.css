@@ -222,66 +222,75 @@
 }
 
 .account {
-  --avatar: 32px;
-  display: grid;
-  grid-template-columns: var(--avatar) minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--records-space-caption);
-  padding-block-start: var(--records-space-3);
+  margin-block-start: var(--records-space-1);
+  padding-block-start: var(--records-space-2);
   border-block-start: 1px solid var(--rule);
 }
 
+.account .accountButton {
+  --avatar: 38px;
+  inline-size: 100%;
+  display: grid;
+  min-block-size: 56px;
+  grid-template-columns: var(--avatar) minmax(0, 1fr) auto;
+  gap: var(--records-space-3);
+  align-items: center;
+  padding: var(--records-space-2) 0;
+  font-weight: 700;
+  line-height: 1.55;
+}
 .accountAvatar {
   display: flex;
-  align-self: start;
+  align-items: center;
 }
-
 .accountAvatar > * {
   width: var(--avatar);
   height: var(--avatar);
-  border-width: 2px;
+  border: 0;
   box-shadow: none;
 }
-
 .account bdi {
   min-inline-size: 0;
-  word-break: break-all;
+  word-break: normal;
   overflow-wrap: anywhere;
   text-wrap: balance;
-  font-weight: 700;
 }
-
-/* 処理中も同じ幅を保ち、フォーカス枠が長い名前の最終行と重ならないようにする。 */
-.account button {
-  grid-column: 2;
-  justify-self: start;
-  min-inline-size: calc(7em + 2 * var(--records-space-caption));
-  margin-inline: calc(-1 * var(--records-space-caption));
-  padding: 0 var(--records-space-caption);
+.accountButton svg {
   color: var(--records-ink-600);
-  white-space: nowrap;
 }
-
-.account button:disabled {
+.account .accountButton[aria-expanded="true"] {
+  color: var(--records-link);
+}
+.sidebar .accountButton:focus-visible {
+  outline-offset: 3px;
+}
+.account .accountButton:disabled {
   cursor: progress;
 }
 
-/* 代替書体と指定書体で名前の折り返し位置が違っても、下の操作を動かさない。 */
-@container account (width >= 12.5em) {
-  .account {
-    --avatar: 36px;
-    grid-template-rows: minmax(3em, auto) auto;
-    column-gap: var(--records-space-3);
-  }
-  .accountAvatar {
-    margin-block-start: 6px;
+@container account (width < 12.5em) {
+  .account .accountButton {
+    --avatar: 32px;
+    gap: var(--records-space-caption);
   }
 }
 
-@container account (width < 12em) {
-  .account bdi {
-    justify-self: start;
-    inline-size: calc(100% + var(--records-space-caption));
+@container account (width < 8em) {
+  .account .accountButton {
+    grid-template-columns: auto 1fr;
+  }
+  .accountButton svg {
+    justify-self: end;
+  }
+  .accountButton bdi {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .accountButton:active:not(:focus-visible) .accountAvatar {
+    transform: scale(0.96);
   }
 }
 
@@ -612,11 +621,12 @@
     flex-basis: 34px;
   }
   .accountMenu {
-    position: relative;
     flex: 0 0 auto;
     margin-left: auto;
   }
   .accountMenu summary {
+    /* トリガーの描画順を保ち、パネルの配置基準はヘッダーにする。 */
+    position: relative;
     display: flex;
     min-width: 66px;
     min-height: 44px;
@@ -643,24 +653,31 @@
     font-weight: 800;
   }
   .accountMenuPanel {
+    --divider: 1px solid color-mix(in srgb, var(--records-ink-600) 26%, transparent);
+    /* 文字拡大で折り返したヘッダーを基準に、最下段のログアウトまで画面内に収める。 */
     position: absolute;
-    top: calc(100% + 10px);
-    right: 0;
+    top: calc(100% - 2px);
+    right: var(--records-space-4);
     display: grid;
-    width: min(280px, calc(100vw - 32px));
-    gap: 12px;
-    padding: 16px;
-    border: 1px solid var(--records-line-strong);
-    border-radius: 20px;
-    background: var(--records-sidebar-background);
-    box-shadow: var(--records-shadow);
+    width: min(20rem, calc(100vw - 32px));
+    max-block-size: calc(100dvh - 100% - var(--records-space-3) - env(safe-area-inset-bottom, 0px));
+    gap: var(--records-space-1);
+    padding: 10px 14px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid color-mix(in srgb, var(--records-ink-600) 40%, transparent);
+    border-radius: 6px;
+    background: var(--records-archive-background);
+    box-shadow: 0 8px 28px rgb(4 20 37 / 16%);
   }
   .accountMenuName {
     margin: 0;
-    font-weight: 800;
+    font-weight: 700;
+    padding: 8px 10px;
     overflow-wrap: anywhere;
   }
-  .accountMenuPanel nav button {
+  .accountMenuPanel nav button,
+  .mobileLogout {
     border: 0;
     background: transparent;
     cursor: pointer;
@@ -668,20 +685,42 @@
   }
   .accountMenuPanel nav {
     display: grid;
-    gap: var(--records-space-1);
   }
-  .accountMenuPanel nav :is(a, button) {
+  .accountMenuPanel nav :is(a, button),
+  .mobileLogout {
     display: flex;
-    min-height: 44px;
     align-items: center;
-    padding: 8px 10px;
-    border-radius: 10px;
+    gap: 10px;
+    min-height: 46px;
     color: var(--records-ink-900);
-    font-size: 0.875rem;
+    font-size: var(--records-type-control);
+    line-height: 1.55;
+    padding: 8px 10px;
     text-decoration: none;
+    overflow-wrap: anywhere;
+    word-break: auto-phrase;
+    text-wrap: balance;
+    line-break: strict;
+  }
+  .accountMenuPanel nav button:first-child {
+    border-block-end: var(--divider);
+    padding-block-end: 13px;
+    margin-block-end: 6px;
+    font-weight: 700;
+  }
+  .mobileLogout {
+    border-block-start: var(--divider);
+    font-weight: 700;
+  }
+  .accountMenuPanel :focus-visible {
+    outline-offset: -3px;
   }
   .accountMenuPanel nav :is(a, button):focus-visible {
     background: var(--records-cyan-100);
+  }
+  .accountMenuPanel :is(nav, .mobileLogout) svg {
+    flex: none;
+    color: var(--records-link);
   }
   .mobileNav {
     position: fixed;

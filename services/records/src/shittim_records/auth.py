@@ -5,15 +5,17 @@ from __future__ import annotations
 import hmac
 import re
 import secrets
+from base64 import urlsafe_b64encode
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from cryptography.fernet import Fernet, InvalidToken
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from shittim_records.archive import derive_requester_key
-from shittim_records.contracts import GALLERY_CARD_ID_PATTERN
+from shittim_records.contracts import GALLERY_CARD_ID_PATTERN, DiscordNames, DiscordProfile
 
 OAUTH_COOKIE_NAME = "__Host-shittim-records-oauth"
 SESSION_COOKIE_NAME = "__Host-shittim-records-session"
@@ -97,6 +99,7 @@ class SessionRecord:
     csrf_hash: str
     guild_verified_at: str
     expires_at: int
+    encrypted_names: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,8 +186,10 @@ class AuthenticatedRequester:
     requester_key: str = field(repr=False)
     display_name: str = field(repr=False)
     avatar_asset_key: str | None = field(repr=False)
-    discord_user_id: str | None = field(default=None, repr=False)
-    discord_username: str | None = field(default=None, repr=False)
+    discord_user_id: str = field(repr=False)
+    discord_username: str = field(repr=False)
+    global_name: str | None = field(repr=False)
+    guild_nickname: str | None = field(repr=False)
 
 
 def authenticate_discord_requester(
@@ -209,8 +214,44 @@ def authenticate_discord_requester(
         # Avatar availability must not decide login eligibility; never log private failures.
         avatar_asset_key = None
     return AuthenticatedRequester(
-        requester_key, display_name, avatar_asset_key, identity.user_id, identity.username
+        requester_key=requester_key,
+        display_name=display_name,
+        avatar_asset_key=avatar_asset_key,
+        discord_user_id=identity.user_id,
+        discord_username=identity.username,
+        global_name=identity.global_name,
+        guild_nickname=identity.guild_nickname,
     )
+
+
+def _names_cipher(key: bytes, raw_session: str) -> Fernet:
+    # A TTL-pending item or backup must not disclose the extra names. The random
+    # cookie is never stored and this key is separate from the session lookup hash.
+    material = bytes.fromhex(_digest(key, "discord-names-v1", raw_session))
+    return Fernet(urlsafe_b64encode(material))
+
+
+def session_discord_profile(
+    *, session: SessionRecord, session_key: bytes, raw_session: str, now: datetime
+) -> DiscordProfile:
+    """Read only the authenticated browser's snapshot. Old sessions have no names."""
+    now_epoch = int(_utc(now).timestamp())
+    if session.expires_at <= now_epoch:
+        raise AuthFailure("session_required")
+    try:
+        names = None
+        if session.encrypted_names is not None:
+            clear = _names_cipher(session_key, raw_session).decrypt_at_time(
+                session.encrypted_names,
+                ttl=int(SESSION_TTL.total_seconds()),
+                current_time=now_epoch,
+            )
+            names = DiscordNames.model_validate_json(clear)
+        return DiscordProfile(
+            guild_verified_at=datetime.fromisoformat(session.guild_verified_at), names=names
+        )
+    except ValueError, InvalidToken:
+        raise AuthFailure("session_record_invalid") from None
 
 
 class AuthService:
@@ -286,6 +327,17 @@ class AuthService:
         raw_session = secrets.token_urlsafe(32)
         raw_csrf = secrets.token_urlsafe(32)
         expires_at = int((now + SESSION_TTL).timestamp())
+        try:
+            names = DiscordNames(
+                username=requester.discord_username,
+                global_name=requester.global_name,
+                guild_nickname=requester.guild_nickname,
+            )
+        except ValidationError:
+            raise AuthFailure("discord_identity_invalid") from None
+        encrypted_names = _names_cipher(session_key, raw_session).encrypt_at_time(
+            names.model_dump_json().encode(), current_time=int(now.timestamp())
+        )
         self._store.create_session(
             session_hash=_digest(session_key, "session", raw_session),
             session=SessionRecord(
@@ -295,6 +347,7 @@ class AuthService:
                 csrf_hash=_digest(session_key, "csrf", raw_csrf),
                 guild_verified_at=now.isoformat(),
                 expires_at=expires_at,
+                encrypted_names=encrypted_names.decode("ascii"),
             ),
         )
         return OAuthCompletion(

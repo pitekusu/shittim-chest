@@ -1,13 +1,24 @@
-import { useEffect, useRef, useState, type PropsWithChildren } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type PropsWithChildren } from "react";
 import { Link, NavLink, useLocation, useMatch } from "react-router-dom";
 
 import type { AvatarRef } from "../api/types";
 import commonStyles from "../styles/common.module.css";
 import styles from "../styles/layout.module.css";
 import type { Theme } from "../theme";
+import { AccountIcon } from "./AccountIcon";
 import { Avatar } from "./Avatar";
 import { ArchiveSeal, BrandMark, ProductName } from "./Brand";
+import { SidebarAccount } from "./SidebarAccount";
 import { SystemInfoDialog } from "./SystemInfoDialog";
+import { UserInfoDialog } from "./UserInfoDialog";
+
+// The desktop menu uses a portal. Unmount it at the same breakpoint as the sidebar.
+const mobileQuery = "(max-width: 767px)";
+function subscribeNavigation(onChange: () => void) {
+  const query = window.matchMedia(mobileQuery);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
 
 function SunIcon() {
   return (
@@ -116,6 +127,7 @@ export function ThemeSwitch({
 
 export function Layout({
   children,
+  csrfToken,
   displayName,
   avatar,
   onLogout,
@@ -124,6 +136,7 @@ export function Layout({
   theme,
   onThemeToggle,
 }: PropsWithChildren<{
+  readonly csrfToken: string;
   readonly displayName: string;
   readonly avatar: AvatarRef;
   readonly onLogout: () => void;
@@ -138,23 +151,42 @@ export function Layout({
   const inGallery = useMatch("/gallery/:cardId?") !== null;
   const reading = inMemorial || inMomotalk || inGallery;
   const accountMenu = useRef<HTMLDetailsElement>(null);
+  const accountTrigger = useRef<HTMLButtonElement>(null);
+  const mobile = useSyncExternalStore(
+    subscribeNavigation,
+    () => window.matchMedia(mobileQuery).matches,
+  );
+  const userDialog = useRef<HTMLDialogElement>(null);
+  const [userInfoOpen, setUserInfoOpen] = useState(false);
   const mainContent = useRef<HTMLElement>(null);
   const systemDialog = useRef<HTMLDialogElement>(null);
   const [systemInfoOpen, setSystemInfoOpen] = useState(false);
-  const openSystemInfo = (trigger: HTMLButtonElement) => {
+  const focusOpener = (trigger: HTMLButtonElement | null) => {
     if (accountMenu.current?.open) {
       accountMenu.current.open = false;
-      accountMenu.current.querySelector("summary")?.focus();
+      accountMenu.current.querySelector("summary")?.focus({ preventScroll: true });
     } else {
-      trigger.focus();
+      trigger?.focus({ preventScroll: true });
     }
+  };
+  const openUserInfo = (pointer: boolean) => {
+    focusOpener(accountTrigger.current);
+    if (userDialog.current) {
+      userDialog.current.dataset.pointer = String(pointer);
+      userDialog.current.showModal();
+      userDialog.current.scrollTop = 0;
+      setUserInfoOpen(true);
+    }
+  };
+  const openSystemInfo = (trigger: HTMLButtonElement) => {
+    focusOpener(trigger);
     systemDialog.current?.showModal();
     setSystemInfoOpen(true);
   };
   useEffect(() => {
     const menu = accountMenu.current;
     if (menu) menu.open = false;
-  }, [location.pathname]);
+  }, [location.pathname, mobile]);
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
       const menu = accountMenu.current;
@@ -200,8 +232,19 @@ export function Layout({
             <span aria-hidden="true">···</span>
           </summary>
           <div className={styles.accountMenuPanel}>
-            <p className={styles.accountMenuName}>{displayName}</p>
+            <p className={styles.accountMenuName}>
+              <bdi>{displayName}</bdi>
+            </p>
             <nav aria-label="アカウント操作">
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                disabled={logoutPending}
+                onClick={(event) => openUserInfo(event.detail > 0)}
+              >
+                <AccountIcon kind="user" />
+                ユーザー情報
+              </button>
               {systemDestinations.map(({ to, label }) => (
                 <Link key={to} to={to}>
                   {label}
@@ -219,17 +262,15 @@ export function Layout({
             </nav>
             <ThemeSwitch theme={theme} onToggle={onThemeToggle} />
             <button
-              className={commonStyles.secondaryButton}
+              className={styles.mobileLogout}
               type="button"
               disabled={logoutPending}
               onClick={() => {
-                if (accountMenu.current) {
-                  accountMenu.current.open = false;
-                  accountMenu.current.querySelector("summary")?.focus();
-                }
+                focusOpener(null);
                 onLogout();
               }}
             >
+              <AccountIcon kind="logout" />
               {logoutPending ? "ログアウト中…" : "ログアウト"}
             </button>
           </div>
@@ -275,15 +316,17 @@ export function Layout({
 
         <div className={styles.sidebarFooter}>
           <ThemeSwitch theme={theme} onToggle={onThemeToggle} />
-          <div className={styles.account}>
-            <span aria-hidden="true" className={styles.accountAvatar}>
-              <Avatar avatar={avatar} />
-            </span>
-            <bdi>{displayName}</bdi>
-            <button type="button" disabled={logoutPending} onClick={onLogout}>
-              {logoutPending ? "ログアウト中…" : "ログアウト"}
-            </button>
-          </div>
+          {!mobile && (
+            <SidebarAccount
+              triggerRef={accountTrigger}
+              dialog={userDialog}
+              displayName={displayName}
+              avatar={avatar}
+              onUserInfo={openUserInfo}
+              onLogout={onLogout}
+              logoutPending={logoutPending}
+            />
+          )}
         </div>
       </aside>
       <main ref={mainContent} className={styles.mainContent} id="main-content" tabIndex={-1}>
@@ -309,6 +352,20 @@ export function Layout({
         dialogRef={systemDialog}
         open={systemInfoOpen}
         onClose={() => setSystemInfoOpen(false)}
+      />
+      <UserInfoDialog
+        dialogRef={userDialog}
+        open={userInfoOpen}
+        csrfToken={csrfToken}
+        avatar={avatar}
+        displayName={displayName}
+        onClose={() => {
+          setUserInfoOpen(false);
+          const opener = accountTrigger.current?.getClientRects().length
+            ? accountTrigger.current
+            : accountMenu.current?.querySelector("summary");
+          opener?.focus({ preventScroll: true });
+        }}
       />
     </div>
   );

@@ -6,7 +6,7 @@ import { getMomotalkRoom, getMomotalkRooms, getMomotalkWeeks } from "./momotalk"
 import { getRankings } from "./rankings";
 import { getRecord } from "./recordDetail";
 import { getRecordRequesters, getRecords, searchRecords } from "./recordList";
-import { getSession, logout } from "./session";
+import { getDiscordProfile, getSession, logout } from "./session";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -23,6 +23,7 @@ describe("read cancellation", () => {
 
     const reads = [
       getSession(controller.signal),
+      getDiscordProfile("csrf-token", controller.signal),
       getRecords({ sort: "newest" }, controller.signal),
       searchRecords({ search: "質問", sort: "newest" }, "csrf-token", controller.signal),
       getRecordRequesters(undefined, controller.signal),

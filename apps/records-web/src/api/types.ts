@@ -394,6 +394,15 @@ export interface RecordFollowUpsResponse {
   readonly followUpAvailable: boolean;
 }
 
+export interface DiscordProfile {
+  readonly guildVerifiedAt: string;
+  readonly names: {
+    readonly username: string;
+    readonly globalName: string | null;
+    readonly guildNickname: string | null;
+  } | null;
+}
+
 export type SessionResponse =
   | {
       readonly schemaVersion: 1;
@@ -406,6 +415,7 @@ export type SessionResponse =
       readonly schemaVersion: 1;
       readonly authenticated: true;
       readonly isAdmin?: boolean;
+      readonly discordProfile?: DiscordProfile | null;
       readonly user: {
         readonly displayName: string;
         readonly avatar: AvatarRef;

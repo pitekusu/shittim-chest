@@ -109,6 +109,7 @@ describe("RouteLoadingFallback", () => {
       const location = useLocation();
       return (
         <Layout
+          csrfToken="test-session"
           displayName="閲覧者"
           avatar={placeholder("閲覧者", "cyan")}
           onLogout={() => undefined}

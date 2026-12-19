@@ -3,17 +3,23 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any, cast
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from tests.test_auth import USER_ID, FakeDiscord, service
 from tests.test_read_api import affection_records
 
 from shittim_records.auth import (
     CSRF_COOKIE_NAME,
     SESSION_COOKIE_NAME,
     AuthFailure,
+    AuthService,
+    DiscordIdentity,
+    DiscordTokens,
     OAuthCompletion,
     OAuthStart,
     SessionRecord,
@@ -510,6 +516,104 @@ def test_authenticated_session_returns_csrf_and_short_lived_avatar_url() -> None
     assert "requesterKey" not in repr(payload)
 
 
+def _login_cookies(auth: AuthService) -> list[str]:
+    started = auth.begin(return_to="/", now=NOW)
+    result = auth.complete(
+        code="test-code",
+        state=parse_qs(urlsplit(started.location).query)["state"][0],
+        browser_nonce=started.oauth_cookie.partition("=")[2].partition(";")[0],
+        now=NOW,
+    )
+    return [cookie.partition(";")[0] for cookie in (result.session_cookie, result.csrf_cookie)]
+
+
+def test_account_profile_requires_its_own_live_browser_session() -> None:
+    auth, store, _ = service()
+    controller = AuthHttpController(lambda: auth)
+    cookies = _login_cookies(auth)
+    other_cookies = _login_cookies(auth)
+    route = "GET /api/v1/session"
+    request = event(route, query="contract=account-v1", cookies=cookies)
+    expiry = NOW + timedelta(days=90)
+    response = controller.handle(request, now=expiry - timedelta(seconds=1))
+    assert response["statusCode"] == 200
+    assert response["headers"]["Cache-Control"] == "private, no-store"
+    assert USER_ID not in response["body"]
+    assert json.loads(response["body"])["discordProfile"] == {
+        "guildVerifiedAt": "2026-08-17T12:00:00Z",
+        "names": {
+            "username": "username",
+            "globalName": "Global Name",
+            "guildNickname": "Guild Nickname",
+        },
+    }
+    for query in ("", "contract=admin-v1"):
+        ordinary = controller.handle(event(route, query=query, cookies=cookies), now=NOW)
+        assert "discordProfile" not in json.loads(ordinary["body"])
+        assert "Global Name" not in ordinary["body"]
+    for missing in ([], cookies[:1], cookies[1:], [cookies[0], other_cookies[1]]):
+        anonymous = controller.handle(
+            event(route, query="contract=account-v1", cookies=missing), now=NOW
+        )
+        assert "discordProfile" not in json.loads(anonymous["body"])
+        assert json.loads(anonymous["body"])["authenticated"] is False
+    expired = controller.handle(request, now=expiry)
+    assert "discordProfile" not in json.loads(expired["body"])
+    assert len(store.sessions) == 2
+    logout = controller.handle(
+        event(
+            "POST /api/v1/logout",
+            cookies=cookies,
+            headers={"origin": auth.allowed_origin, "x-csrf-token": cookies[1].partition("=")[2]},
+        ),
+        now=NOW,
+    )
+    assert logout["statusCode"] == 204
+    assert len(store.sessions) == 1
+    assert "discordProfile" not in json.loads(controller.handle(request, now=NOW)["body"])
+
+
+def test_copied_ciphertext_is_not_usable_by_another_session_for_the_same_requester() -> None:
+    auth, store, _ = service()
+    controller = AuthHttpController(lambda: auth)
+    cookies = _login_cookies(auth)
+    _login_cookies(auth)
+    first, second = store.sessions
+    store.sessions[first] = replace(
+        store.sessions[first], encrypted_names=store.sessions[second].encrypted_names
+    )
+    request = event("GET /api/v1/session", query="contract=account-v1", cookies=cookies)
+    response = controller.handle(request, now=NOW)
+    assert response["statusCode"] == 503
+    assert "Global Name" not in response["body"]
+    assert store.sessions[second].encrypted_names not in response["body"]
+    ordinary = controller.handle(event("GET /api/v1/session", cookies=cookies), now=NOW)
+    assert json.loads(ordinary["body"])["authenticated"] is True
+
+
+def test_unset_names_are_distinct_from_a_session_that_predates_the_feature() -> None:
+    class NoNickname(FakeDiscord):
+        def get_identity(self, *, tokens: DiscordTokens, guild_id: str) -> DiscordIdentity:
+            identity = super().get_identity(tokens=tokens, guild_id=guild_id)
+            return replace(identity, global_name=None, guild_nickname=None)
+
+    auth, _, _ = service(discord=NoNickname())
+    route = "GET /api/v1/session"
+    request = event(route, query="contract=account-v1", cookies=_login_cookies(auth))
+    result = AuthHttpController(lambda: auth).handle(request, now=NOW)
+    payload = json.loads(result["body"])
+    assert payload["user"]["displayName"] == "username"
+    assert payload["discordProfile"]["names"] == {
+        "username": "username",
+        "globalName": None,
+        "guildNickname": None,
+    }
+    existing = AuthHttpController(lambda: cast(Any, FakeAuthService(session())))
+    cookies = [f"{SESSION_COOKIE_NAME}=session-token", f"{CSRF_COOKIE_NAME}=csrf-token"]
+    legacy = existing.handle(event(route, query="contract=account-v1", cookies=cookies), now=NOW)
+    assert json.loads(legacy["body"])["discordProfile"]["names"] is None
+
+
 def test_authenticated_legacy_session_response_omits_admin_capability() -> None:
     controller = AuthHttpController(lambda: cast(Any, FakeAuthService(session())))
 
@@ -532,6 +636,8 @@ def test_authenticated_legacy_session_response_omits_admin_capability() -> None:
     (
         "contract=unknown",
         "contract=admin-v1&contract=admin-v1",
+        "contract=account-v1&contract=admin-v1",
+        "contract=account-v1&requester=other",
         "unexpected=value",
     ),
 )
