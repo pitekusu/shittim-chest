@@ -160,6 +160,7 @@ export function Layout({
   const [userInfoOpen, setUserInfoOpen] = useState(false);
   const mainContent = useRef<HTMLElement>(null);
   const systemDialog = useRef<HTMLDialogElement>(null);
+  const sidebarSystemButton = useRef<HTMLButtonElement>(null);
   const [systemInfoOpen, setSystemInfoOpen] = useState(false);
   const focusOpener = (trigger: HTMLButtonElement | null) => {
     if (accountMenu.current?.open) {
@@ -182,6 +183,13 @@ export function Layout({
     focusOpener(trigger);
     systemDialog.current?.showModal();
     setSystemInfoOpen(true);
+  };
+  const restoreOpener = (desktopTrigger: HTMLButtonElement | null) => {
+    // The original trigger can disappear when navigation switches layouts.
+    const opener = desktopTrigger?.getClientRects().length
+      ? desktopTrigger
+      : accountMenu.current?.querySelector("summary");
+    opener?.focus({ preventScroll: true });
   };
   useEffect(() => {
     const menu = accountMenu.current;
@@ -304,6 +312,7 @@ export function Layout({
               </NavLink>
             ))}
             <button
+              ref={sidebarSystemButton}
               type="button"
               aria-haspopup="dialog"
               onClick={(event) => openSystemInfo(event.currentTarget)}
@@ -351,7 +360,10 @@ export function Layout({
       <SystemInfoDialog
         dialogRef={systemDialog}
         open={systemInfoOpen}
-        onClose={() => setSystemInfoOpen(false)}
+        onClose={() => {
+          setSystemInfoOpen(false);
+          restoreOpener(sidebarSystemButton.current);
+        }}
       />
       <UserInfoDialog
         dialogRef={userDialog}
@@ -361,10 +373,7 @@ export function Layout({
         displayName={displayName}
         onClose={() => {
           setUserInfoOpen(false);
-          const opener = accountTrigger.current?.getClientRects().length
-            ? accountTrigger.current
-            : accountMenu.current?.querySelector("summary");
-          opener?.focus({ preventScroll: true });
+          restoreOpener(accountTrigger.current);
         }}
       />
     </div>

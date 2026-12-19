@@ -2954,14 +2954,14 @@ async function expectSystemInfoToFit(dialog: Locator) {
       '[role="tabpanel"]:not([hidden]):not([inert])',
     )!;
     const bounds = element.getBoundingClientRect();
-    const clippedValues = [...panel.querySelectorAll("dl > div")].flatMap((row) => {
-      const card = row.getBoundingClientRect();
-      return [...row.querySelectorAll("strong")]
+    const clippedValues = [...panel.querySelectorAll("dl > div, tbody")].flatMap((row) => {
+      const bounds = row.getBoundingClientRect();
+      return [...row.querySelectorAll("strong, code, time")]
         .filter((value) => {
           const range = document.createRange();
           range.selectNodeContents(value);
           return [...range.getClientRects()].some(
-            (line) => line.left < card.left || line.right > card.right,
+            (line) => line.left < bounds.left - 1 || line.right > bounds.right + 1,
           );
         })
         .map((value) => value.textContent);
@@ -3002,36 +3002,48 @@ test("system configuration opens from navigation and browses dated version histo
   expect(await dialog.evaluate((element) => element.matches(":modal"))).toBe(true);
   const overview = dialog.getByRole("tab", { name: isMobile ? "モデル" : "概要", exact: true });
   await expect(overview).toHaveAttribute("aria-selected", "true");
-  await expect(dialog.getByRole("heading", { name: "最新の更新" })).toBeVisible();
+  const latest = dialog.getByRole("region", { name: "最近の変更" });
+  await expect(latest.getByRole("heading", { name: "最近の変更" })).toBeVisible();
   await expectSystemInfoToFit(dialog);
   const { components } = readSystemInfo();
-  const models = dialog.locator('dl[aria-label="AIモデル"]');
+  const models = dialog.getByRole("region", { name: "AIモデル" });
   await expect(models.getByRole("term")).toHaveText(["討論モデル", "画像生成モデル"]);
   await expect(models.locator("strong")).toHaveText(
     components.filter((component) => component.modelKind).map((component) => component.version),
   );
   if (isMobile) await dialog.getByRole("tab", { name: "実行環境" }).click();
-  const environment = dialog.locator('dl[aria-label="開発・実行環境"]');
-  const cells = environment.locator(":scope > div");
+  const environment = dialog.getByRole("region", { name: "実行環境" });
+  const cells = environment.locator(isMobile ? "dl > div" : "tbody");
   const technologies = components.filter((component) => !component.modelKind);
   await expect(cells).toHaveCount(8);
-  await expect(cells.locator("dt")).toHaveText(technologies.map((entry) => entry.name));
+  await expect(cells.locator("[data-technology]")).toHaveText(
+    technologies.map((entry) => entry.name),
+  );
   await expectSystemInfoToFit(dialog);
   if (!isMobile) {
-    for (const height of [900, 720]) {
-      await page.setViewportSize({ width: 1280, height });
+    await expect(environment.getByRole("columnheader")).toHaveText([
+      "名称",
+      "用途",
+      "バージョン",
+      "採用日",
+    ]);
+    const source = dialog.getByRole("region", { name: "ソースとビルド" });
+    for (const [width, height] of [
+      [1920, 1080],
+      [2560, 1440],
+      [1280, 900],
+      [1280, 720],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect(latest.getByRole("listitem")).toHaveCount(height === 720 ? 1 : 2);
       await page.evaluate(() => document.fonts.ready);
-      // Wait for the media query to update the history before measuring the panel.
-      await expect(dialog.getByRole("tabpanel").getByRole("listitem")).toHaveCount(
-        height === 900 ? 2 : 1,
-      );
-      const source = dialog.getByRole("region", { name: "ソースとビルド" });
-      const bottom = (element: Element) => element.getBoundingClientRect().bottom;
-      await expect
-        .poll(async () =>
-          Math.abs((await environment.evaluate(bottom)) - (await source.evaluate(bottom))),
-        )
-        .toBeLessThanOrEqual(1);
+      const top = (element: Element) => element.getBoundingClientRect().top;
+      expect(
+        Math.abs((await models.evaluate(top)) - (await environment.evaluate(top))),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs((await source.evaluate(top)) - (await latest.evaluate(top))),
+      ).toBeLessThanOrEqual(1);
       await expectSystemInfoToFit(dialog);
     }
   }
@@ -3055,22 +3067,44 @@ test("system configuration opens from navigation and browses dated version histo
   for (const info of technologies) {
     const cell = cells.filter({ has: page.getByText(info.name, { exact: true }) });
     const versions = info.supplement ? [info.version, info.supplement.version] : [info.version];
-    await expect(cell.locator("strong")).toHaveText(versions);
+    await expect(cell.locator("code")).toHaveText(versions);
   }
   const python = cells.filter({ has: page.getByText("Python", { exact: true }) });
-  const uses = python.getByRole("definition");
+  const uses = python.locator(isMobile ? "dd" : "tr");
   await expect(uses).toHaveCount(2);
-  await expect(uses.locator("small")).toHaveText(["討論用", "ビルド用"]);
-  if (isMobile) await page.setViewportSize({ width: 320, height: 568 });
-  const [debate, build] = await uses.locator("strong").evaluateAll((values) =>
+  await expect(uses.locator(isMobile ? "small" : "td:first-of-type")).toHaveText([
+    "討論用",
+    "ビルド用",
+  ]);
+  if (isMobile) {
+    for (const width of [368, 517]) {
+      await page.setViewportSize({ width, height: 820 });
+      await expectSystemInfoToFit(dialog);
+      const splitDates = await environment
+        .locator("time")
+        .evaluateAll((dates) =>
+          dates
+            .filter(
+              (date) =>
+                date.getBoundingClientRect().height >
+                parseFloat(getComputedStyle(date).lineHeight) + 1,
+            )
+            .map((date) => date.textContent),
+        );
+      expect(splitDates).toEqual([]);
+    }
+    await page.setViewportSize({ width: 320, height: 568 });
+  }
+  const [debate, build] = await uses.locator("code").evaluateAll((values) =>
     values.map((value) => {
       const { fontSize, fontWeight, color } = getComputedStyle(value);
-      const { left, right, top } = value.getBoundingClientRect();
-      return { left, right, presentation: { fontSize, fontWeight, color, top } };
+      const { right, top, bottom } = value.getBoundingClientRect();
+      return { right, top, bottom, presentation: { fontSize, fontWeight, color } };
     }),
   );
   expect(debate.presentation).toEqual(build.presentation);
-  expect(debate.right).toBeLessThan(build.left);
+  expect(debate.bottom).toBeLessThan(build.top);
+  expect(Math.abs(debate.right - build.right)).toBeLessThanOrEqual(1);
   if (isMobile) {
     await expect(cells.locator("dt")).toHaveText(
       technologies.slice(0, 4).map((entry) => entry.name),
@@ -3127,7 +3161,7 @@ test("system configuration opens from navigation and browses dated version histo
   const history = dialog.getByRole("tab", { name: "更新履歴" });
   await history.click();
   await expect(history).toHaveAttribute("aria-selected", "true");
-  await expect(dialog.getByRole("heading", { name: "バージョン履歴" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "更新履歴" })).toBeVisible();
   expect(await header.boundingBox()).toEqual(headerBounds);
   await expectSystemInfoToFit(dialog);
   const dates = dialog.getByRole("tabpanel", { name: "更新履歴" }).locator("time[datetime]");
@@ -3157,6 +3191,15 @@ test("system configuration opens from navigation and browses dated version histo
   const release = dialog.getByRole("link", { name: /GitHub Actions で配信記録を見る/u }).first();
   await expect(release).toHaveAttribute("target", "_blank");
   await expect(release).toHaveAttribute("rel", "noopener noreferrer");
+  const destination = await release.getAttribute("href");
+  const opened = context.waitForEvent("page");
+  await release.click();
+  const record = await opened;
+  await expect(record).toHaveURL(destination!);
+  expect(await record.evaluate(() => window.opener === null)).toBe(true);
+  await record.close();
+  await expect(filter).toHaveValue(month!);
+  await expect(release).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
@@ -3172,6 +3215,95 @@ test("system configuration opens from navigation and browses dated version histo
     await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
   }
+});
+
+test("system configuration stays usable while loading and after a failed import @desktop", async ({
+  page,
+}) => {
+  await mockAuthenticatedApi(page);
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/SystemInfoContent-*.js", async (route) => {
+    await gate.promise;
+    await route.abort();
+  });
+  await page.goto("/");
+  const trigger = page.getByRole("button", { name: "システム構成", exact: true });
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "シッテムの箱について" });
+  const close = dialog.getByRole("button", { name: "閉じる" });
+  await expect(dialog.getByRole("status")).toContainText("システム構成を読み込んでいます");
+  await expect(close).toBeFocused();
+  const bounds = await dialog.boundingBox();
+  gate.resolve();
+  await expect(dialog.getByRole("alert")).toContainText("システム構成を読み込めませんでした");
+  expect(await dialog.boundingBox()).toEqual(bounds);
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "ページを再読み込み" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+});
+
+test("system configuration retains the reading position and keyboard focus across layouts @desktop", async ({
+  page,
+}) => {
+  const wide = { width: 1920, height: 1080 };
+  const narrow = { width: 393, height: 852 };
+  await page.setViewportSize(wide);
+  await mockAuthenticatedApi(page);
+  await page.goto("/");
+  const trigger = page.getByRole("button", { name: "システム構成", exact: true });
+  const account = page.getByLabel("アカウントメニュー", { exact: true });
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "シッテムの箱について" });
+  const overview = dialog.getByRole("tab", { name: "概要" });
+  const history = dialog.getByRole("tab", { name: "更新履歴" });
+  const panel = dialog.getByRole("tabpanel", { name: "更新履歴" });
+  await expect(dialog.getByRole("button", { name: "閉じる" })).toBeFocused();
+  await overview.press("ArrowRight");
+  await expect(history).toBeFocused();
+  await expect(panel.getByRole("listitem")).toHaveCount(5);
+  await expect(panel.locator("ol").first()).toHaveAttribute("start", "1");
+  await expect(panel.locator("ol").last()).toHaveAttribute("start", "3");
+  const next = panel.getByRole("button", { name: "次へ" });
+  const previous = panel.getByRole("button", { name: "前へ" });
+  await next.press("Enter");
+  await expect(panel.locator("ol").first()).toHaveAttribute("start", "6");
+  const entry = await panel.locator("li p").first().innerText();
+  await page.setViewportSize(narrow);
+  await expect(panel.getByRole("listitem")).toHaveCount(2);
+  await expect(panel.getByText(entry, { exact: true })).toBeVisible();
+  await expect(next).toBeFocused();
+  await page.setViewportSize(wide);
+  await expect(panel.locator("ol").first()).toHaveAttribute("start", "6");
+  await previous.press("Enter");
+  await expect(previous).toBeDisabled();
+  await expect(previous).toBeFocused();
+  const filter = panel.getByRole("combobox", { name: "表示月" });
+  await filter.selectOption({ index: 1 });
+  const month = await filter.inputValue();
+  await history.press("ArrowLeft");
+  await expect(overview).toBeFocused();
+  await overview.press("ArrowRight");
+  await expect(filter).toHaveValue(month);
+  await page.setViewportSize(narrow);
+  await expect(filter).toHaveValue(month);
+  await page.keyboard.press("Escape");
+  await expect(account).toBeFocused();
+
+  await account.press("Enter");
+  await trigger.press("Enter");
+  await dialog.getByRole("tab", { name: "モデル" }).press("ArrowRight");
+  const environment = dialog.getByRole("tab", { name: "実行環境" });
+  await expect(environment).toBeFocused();
+  await page.setViewportSize(wide);
+  await expect(overview).toBeFocused();
+  await page.setViewportSize(narrow);
+  await expect(environment).toBeFocused();
+  await expect(environment).toHaveAttribute("aria-selected", "true");
+  await page.setViewportSize(wide);
+  await expect(overview).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
 });
 
 test("navigation keeps its surface, selected style and link positions across pages", async ({
