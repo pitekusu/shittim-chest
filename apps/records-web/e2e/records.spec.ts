@@ -1440,24 +1440,167 @@ test("manual theme survives reload and logoff while the mobile switch stays usab
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
-test("logoff shows the goodbye transition before returning to login", async ({ page }) => {
+test("the book opens on login and closes on logout without moving the seal or greeting", async ({
+  page,
+}) => {
   await mockAuthenticatedApi(page);
+  await page.addInitScript(() =>
+    sessionStorage.setItem("shittim-records-login-transition", "pending"),
+  );
+  const checkGreeting = async (result: string, name: string) => {
+    const transition = page.getByRole("main", { name: result });
+    const greeting = transition.getByRole("heading", { name, level: 1 });
+    await expect(greeting).toBeInViewport({ ratio: 1 });
+    await expect(greeting).toHaveText(name);
+    await expect(greeting).toHaveAttribute("lang", "en");
+    await expect(greeting).toHaveCSS("font-family", /Delogy/);
+    await expect(transition.getByRole("status")).toHaveText(result);
+    await expect(page.getByRole("article")).toHaveCount(0);
+    await expect(transition.locator("a, button, [tabindex], svg")).toHaveCount(0);
+    const motion = await transition.evaluate((main) => {
+      const heading = main.querySelector("h1");
+      const seal = heading?.previousElementSibling;
+      return main.getAnimations({ subtree: true }).map((animation) => {
+        const effect = animation.effect as KeyframeEffect;
+        const { target } = effect;
+        const timing = effect.getComputedTiming();
+        const moving = effect.getKeyframes().some((frame) => frame.transform);
+        return {
+          greeting: target === heading,
+          safe:
+            target === heading
+              ? !moving
+              : Boolean(target?.closest('[aria-hidden="true"]') && target !== seal),
+          page: Boolean(moving && target?.closest('div[aria-hidden="true"]')),
+          start: Math.round(timing.delay ?? 0),
+          end: Math.round(Number(timing.endTime)),
+          direction: timing.direction,
+        };
+      });
+    });
+    expect(motion.every(({ safe }) => safe)).toBe(true);
+    const entering = name === "Welcome, Sensei.";
+    const times = (parts: typeof motion) =>
+      parts.sort((a, b) => a.start - b.start).map(({ start, end }) => [start, end]);
+    expect(times(motion.filter((part) => part.greeting))).toEqual(
+      entering ? [[640, 880]] : [[3_000, 3_240]],
+    );
+    expect(times(motion.filter((part) => part.page))).toEqual(
+      entering
+        ? [
+            [0, 760],
+            [84, 844],
+            [128, 840],
+            [168, 928],
+          ]
+        : [
+            [2_952, 3_712],
+            [3_036, 3_796],
+            [3_040, 3_752],
+            [3_120, 3_880],
+          ],
+    );
+    for (const { direction, start, end } of motion) {
+      expect(direction).toBe(entering ? "normal" : "reverse");
+      if (entering) expect(end).toBeLessThanOrEqual(1_208);
+      else expect(start).toBeGreaterThanOrEqual(2_672);
+    }
+  };
+
   await page.goto("/");
+  await checkGreeting("ログインしました", "Welcome, Sensei.");
   await expect(page.getByRole("heading", { name: "議論の記録", exact: true })).toBeVisible();
 
   if (await page.getByLabel("アカウントメニュー", { exact: true }).isVisible()) {
     await page.getByLabel("アカウントメニュー", { exact: true }).click();
   }
-  await page.getByRole("button", { name: "ログアウト" }).first().click();
+  await page.getByRole("button", { name: "ログアウト" }).first().press("Enter");
+  await checkGreeting("ログアウトしました", "Goodbye, Sensei.");
+  await expect(page.getByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible();
+  await expect(page.getByRole("main", { name: "ログアウトしました" })).toHaveCount(0);
+});
 
-  const transition = page.getByLabel("ログオフしました");
-  await expect(transition).toBeVisible();
-  await expect(transition.getByText("GOODBYE, SENSEI.")).toHaveCSS("font-family", /Delogy/);
-  await expect(transition).toHaveCSS("animation-duration", "2s");
-  await expect(page.getByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible({
-    timeout: 3_000,
+test("welcome prepares just the requested route and defers private content @desktop", async ({
+  page,
+}) => {
+  const assets = observeAssetRequests(page);
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/")) requests.push(path);
   });
-  await expect(transition).toHaveCount(0);
+  await mockAuthenticatedApi(page);
+  await page.addInitScript(() =>
+    sessionStorage.setItem("shittim-records-login-transition", "pending"),
+  );
+  await page.goto(`/records/${RECORD_ID}`);
+  const welcome = page.getByRole("heading", { name: "Welcome, Sensei." });
+  await expect(welcome).toBeVisible();
+  await expect
+    .poll(() => matchingChunkAssets(assets, "RecordDetail").some((name) => name.endsWith(".js")))
+    .toBe(true);
+  for (const file of routeStylesheets("RecordDetail")) expect(assets).toContain(`/${file}`);
+  expect(matchingChunkAssets(assets, "RecordsHome")).toEqual([]);
+  expect(requests).toEqual(["/api/v1/session"]);
+  await expect(welcome).toBeVisible();
+  await expect(page.getByRole("heading", { name: detail.question, exact: true })).toBeVisible();
+  expect(requests.filter((path) => path === `/api/v1/records/${RECORD_ID}`)).toHaveLength(1);
+});
+
+test("the complete greeting fits at 200% with custom spacing in portrait and landscape @desktop", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+  await mockAuthenticatedApi(page);
+  await page.addInitScript(() =>
+    sessionStorage.setItem("shittim-records-login-transition", "pending"),
+  );
+  await page.goto("/");
+  const greeting = page.getByRole("heading", { name: "Welcome, Sensei." });
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(100);
+      return greeting.isVisible();
+    })
+    .toBe(true);
+  await page.addStyleTag({
+    content: `
+      html { font-size: 200% }
+      * { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important }
+      p { margin-block-end: 2em !important }
+      /* Make a sheet covering the letters detectable with elementFromPoint. */
+      main [aria-hidden=true] > span > span { pointer-events: auto !important }
+    `,
+  });
+  for (const size of [
+    { width: 812, height: 375 },
+    { width: 568, height: 320 },
+    { width: 320, height: 568 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(greeting).toBeInViewport({ ratio: 1 });
+    const uncovered = await greeting.evaluate(async (title) => {
+      const animations = document.getAnimations();
+      for (const animation of animations) animation.pause();
+      await Promise.all(animations.map((animation) => animation.ready));
+      const start = title.getAnimations()[0]!.effect!.getComputedTiming().delay ?? 0;
+      for (const animation of animations) animation.currentTime = start + 3;
+      return Array.from(title.children).every((word) => {
+        const { top, bottom, left, right } = word.getBoundingClientRect();
+        return [left + 1, right - 1].every((x) =>
+          [top + 1, bottom - 1].every((y) => title.contains(document.elementFromPoint(x, y))),
+        );
+      });
+    });
+    expect(uncovered).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(size.height);
+  }
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(greeting).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("main").locator("[aria-hidden=true]:visible")).toHaveCount(0);
 });
 
 test("affection crowns count resets only for the selected participant @desktop", async ({

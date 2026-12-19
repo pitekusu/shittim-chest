@@ -1,4 +1,43 @@
+import book from "../styles/book.module.css";
 import styles from "../styles/common.module.css";
+
+export function ArchiveSeal({ className }: { readonly className: string }) {
+  return <span className={`${book.seal} ${className}`} aria-hidden="true" />;
+}
+
+export function BookIndex({ className }: { readonly className: string }) {
+  return (
+    <span className={`${book.index} ${className}`} aria-hidden="true">
+      <span />
+      <span />
+      <span />
+    </span>
+  );
+}
+
+export function BookCover({
+  titleId,
+  leavesClassName = "",
+}: {
+  readonly titleId?: string;
+  readonly leavesClassName?: string;
+}) {
+  const Title = titleId ? "h1" : "span";
+  return (
+    <>
+      <BookIndex className={`${book.leaves} ${leavesClassName}`} />
+      <header className={book.cover}>
+        <Title id={titleId} className={book.title}>
+          シッテムの箱 <span>議事録</span>
+        </Title>
+        <p className={book.signature} lang="en">
+          <ArchiveSeal className={book.imprint} />
+          <span>Shittim Chest</span> <span>Archive</span>
+        </p>
+      </header>
+    </>
+  );
+}
 
 export function BrandMark({ compact = false }: { readonly compact?: boolean }) {
   return (

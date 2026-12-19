@@ -1,0 +1,371 @@
+/* 一度表示した短い挨拶は、フォントの到着で途中から組み直さない。 */
+@font-face {
+  font-family: "Delogy Greeting";
+  src: url("../assets/fonts/Delogy-Regular.ttf") format("truetype");
+  font-display: optional;
+  unicode-range: U+0020-007e;
+}
+
+.transition {
+  position: relative;
+  --seal: var(--navy);
+  --leaf-delay: 84ms;
+}
+
+:global(:root[data-theme="dark"]) .transition {
+  --seal: var(--foil);
+}
+
+.sheet {
+  --imprint-width: min(32svh, clamp(min(44cqi, 9rem), 23cqi, 32rem));
+  display: grid;
+  min-block-size: 100dvh;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  text-align: center;
+  padding: var(--records-space-4);
+  padding-block-end: max(5svh, var(--records-space-4));
+}
+
+/* 記録庫の左端の背は、入退室のどちらでも同じ位置に残す。 */
+@media (width > 767px) {
+  .sheet {
+    border-inline-start: var(--records-archive-spine) solid var(--records-archive-rail);
+  }
+}
+
+.imprint {
+  inline-size: var(--imprint-width);
+  margin-block-end: calc(var(--imprint-width) * 0.14);
+  color: var(--seal);
+}
+
+.greeting {
+  --tracking: 0.07em;
+  margin: 0;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding-inline-start: var(--tracking);
+  font:
+    400 clamp(1.375rem, 0.875rem + min(1.32cqi, 2.4svh), 3.25rem) / 1.3 "Delogy Greeting",
+    system-ui,
+    sans-serif;
+  font-size-adjust: cap-height 1;
+  letter-spacing: var(--tracking);
+  word-spacing: 0.135em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.greeting span {
+  display: inline-block;
+}
+
+.rules {
+  --length: calc(var(--tab) * 2 / 3);
+  display: flex;
+  justify-content: center;
+  gap: var(--gap);
+  margin-block-start: var(--records-space-6);
+}
+
+.rules span {
+  inline-size: var(--length);
+  block-size: 3px;
+  background: var(--accent);
+}
+
+.spread {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.spread header {
+  opacity: 0;
+}
+
+.paper {
+  position: relative;
+  grid-area: 1 / 2 / -1;
+}
+
+/* 見開きの左右で異なる小口の軌道を平面に投影する。
+   布表紙はまっすぐ、柔らかい中紙は少しずつ傾けて開く。 */
+.pages > span,
+.paper > span {
+  --duration: 760ms;
+  --start: calc(var(--order) * var(--leaf-delay));
+  --turn-ease: cubic-bezier(0.47, 0, 0.52, 0.72);
+  --tilt: 0deg;
+  --turn: translateY(-16%) skewX(var(--tilt)) scale(0, 1.32);
+  transform-origin: left top;
+  opacity: 0;
+}
+
+.pages > :nth-child(2) {
+  --tilt: -1.65deg;
+  --lining: color-mix(in srgb, var(--paper) 70%, var(--records-ink-900));
+  background: color-mix(in srgb, var(--records-pink-100) 58%, var(--lining));
+}
+
+.pages > :last-child {
+  --tilt: -2.37deg;
+  background: color-mix(in srgb, var(--records-lavender-100) 66%, var(--paper));
+}
+
+.paper > span {
+  --duration: 712ms;
+  --start: 128ms;
+  --turn-ease: cubic-bezier(0.5, 0, 0.55, 0.62);
+  --turn: translateY(-20%) skewX(1.65deg) scale(0, 1.4);
+  position: absolute;
+  inset: 0;
+  transform-origin: right top;
+  background: var(--paper);
+}
+
+/* 紙が浮く間だけ、小口に沿って陰を落とす。 */
+.pages > span::before,
+.paper > span::before {
+  --direction: to left;
+  --shade: rgb(4 12 38 / 3%);
+  position: absolute;
+  inset: 0 -3.5% 0 auto;
+  inline-size: 10%;
+  background: linear-gradient(
+    var(--direction),
+    transparent,
+    rgb(0 10 25 / 21%) 35%,
+    var(--shade) 35%,
+    transparent
+  );
+  content: "";
+}
+
+.paper > span::before {
+  --direction: to right;
+  --shade: color-mix(in srgb, var(--records-ink-900) 9%, transparent);
+  inset: 0 auto 0 -3.5%;
+}
+
+/* 左右開きでは、84ms差で表紙から見える中紙は幅の約2割。
+   小口側の1/4だけを描き、4倍の距離を送って小口の軌道を揃える。 */
+@container book (width > 55rem) {
+  .pages > span + span {
+    inset-inline-start: auto;
+    inline-size: 25%;
+    --turn: translate(-400%, -16%) skewX(var(--tilt)) scaleY(1.32);
+  }
+
+  .pages > span + span::before {
+    inset-inline-end: -7%;
+    inline-size: 20%;
+  }
+}
+
+@container book (width <= 55rem) {
+  .rules {
+    --length: var(--tab);
+  }
+
+  .spread {
+    /* 上下開きでは3色の索引の中心を動きの基準にする。 */
+    --pivot: calc(var(--gutter) + 56px - 100cqi);
+  }
+
+  .paper {
+    grid-area: 3 / 1 / 4 / -1;
+  }
+
+  .pages > span {
+    /* 文字拡大で表紙が40svhを超えた分だけ、上へ余分に送る。 */
+    --turn: translate(calc(var(--pivot) * 0.28), min(0px, 40svh - 100%)) skewY(var(--tilt))
+      scale(1.28, 0);
+  }
+
+  .paper > span {
+    --turn: translateX(calc(var(--pivot) * 0.46)) skewY(1.25deg) scale(1.46, 0);
+    transform-origin: left bottom;
+  }
+
+  .pages > span::before,
+  .paper > span::before {
+    --direction: to top;
+    inset: auto 0 -3.5%;
+    inline-size: auto;
+    block-size: 10%;
+  }
+
+  .paper > span::before {
+    --direction: to bottom;
+    inset: -3.5% 0 auto;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  /* 入口の題字と署名は、中央の印が見える前に消す。 */
+  .spread header {
+    --duration: 180ms;
+    --start: 0ms;
+    animation: cover var(--duration) ease-out both;
+  }
+
+  .pages > span,
+  .paper > span {
+    animation: turn var(--duration) var(--turn-ease) var(--start) both;
+  }
+
+  .pages > span::before,
+  .paper > span::before {
+    animation: inherit;
+    animation-name: crease;
+  }
+
+  .greeting {
+    --duration: 240ms;
+    --start: 640ms;
+    animation: greet var(--duration) var(--records-ease-out) var(--start) both;
+  }
+
+  .rules span {
+    --duration: 360ms;
+    --start: calc(680ms + var(--order) * var(--leaf-delay));
+    animation: rule var(--duration) var(--records-ease-out) var(--start) both;
+  }
+
+  /* 同じ折り目へ逆順で閉じ、最後の120msは入口の表紙と揃える。 */
+  [data-session="logout"]
+    :is(.spread header, .pages > span, .paper > span, .greeting, .rules > span) {
+    animation-delay: calc(4s - 120ms - var(--duration) - var(--start));
+    animation-direction: reverse;
+  }
+}
+
+@keyframes cover {
+  from {
+    opacity: 1;
+  }
+}
+
+@keyframes turn {
+  from {
+    transform: none;
+    opacity: 1;
+  }
+
+  97% {
+    opacity: 1;
+  }
+
+  to {
+    transform: var(--turn);
+    opacity: 0;
+  }
+}
+
+@keyframes crease {
+  from {
+    opacity: 0;
+  }
+
+  25% {
+    opacity: 1;
+  }
+}
+
+@keyframes greet {
+  from {
+    opacity: 0;
+    animation-timing-function: step-end;
+  }
+
+  1% {
+    opacity: 0.72;
+  }
+}
+
+@keyframes rule {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+
+@container book (width < 27rem) {
+  .greeting {
+    --tracking: 0.044em;
+  }
+
+  .greeting span:last-child {
+    display: block;
+    margin-block-start: 0.22em;
+  }
+}
+
+@container book (width < 21rem) {
+  .sheet {
+    padding-inline: var(--records-space-2);
+  }
+}
+
+@container book (width < 17rem) {
+  .greeting {
+    --tracking: 0em;
+    font-family: inherit;
+    font-size-adjust: none;
+    text-transform: none;
+  }
+}
+
+@media (height < 26rem) {
+  .rules {
+    visibility: hidden;
+    block-size: 0;
+    margin: 0;
+  }
+}
+
+[data-still] .spread {
+  display: none;
+}
+
+[data-still] :is(.greeting, .rules span) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .spread {
+    display: none;
+  }
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  .greeting {
+    --tracking: 0em;
+    font-family: inherit;
+    font-size-adjust: none;
+    font-weight: 700;
+    line-height: 1.4;
+    text-transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .sheet {
+    padding: var(--records-space-2);
+    color: CanvasText;
+    background: Canvas;
+    border: 0;
+  }
+
+  .rules {
+    display: none;
+  }
+
+  .greeting {
+    font-size: var(--records-type-title);
+  }
+}

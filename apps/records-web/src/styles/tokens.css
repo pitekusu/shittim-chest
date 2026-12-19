@@ -73,6 +73,8 @@
   --records-transition-background: linear-gradient(145deg, #f5fbff, #dff8fb);
   --records-sidebar-background: var(--records-ice-50);
   --records-archive-background: #f4fbff;
+  --records-archive-spine: max(46px, 2.6rem);
+  --records-archive-rail: #123557;
   --records-panel-border: rgb(255 255 255 / 92%);
   --records-panel-border-soft: rgb(255 255 255 / 90%);
   --records-control-background: rgb(255 255 255 / 86%);
@@ -125,6 +127,7 @@
   color-scheme: dark;
   --records-ice-50: #071724;
   --records-archive-background: #081a28;
+  --records-archive-rail: #193655;
   --records-cyan-100: #123b49;
   --records-cyan-500: #62dbea;
   --records-pink-100: #3c2739;
