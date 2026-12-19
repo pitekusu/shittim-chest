@@ -1,0 +1,866 @@
+.tabs {
+  display: contents;
+}
+/* Text always sits on unshaded paper. The fold stays in the inner margins. */
+.overview > div:first-child,
+.historyTitle,
+.history .events:first-of-type {
+  background: var(--info-left) content-box;
+}
+.tabList,
+.overview > div + div,
+.filter,
+.history .events + .events,
+.pagination {
+  background: var(--info-right) content-box;
+}
+.tabList {
+  display: flex;
+  grid-area: 1/2;
+  align-self: center;
+  margin-inline-start: var(--info-edge);
+  gap: 40px;
+  font-weight: 700;
+  font-size: var(--records-type-reading);
+  line-height: 1.55;
+}
+.tabList button {
+  position: relative;
+  color: var(--records-ink-600);
+  min-height: 48px;
+}
+.tabList button[data-active] {
+  color: var(--records-link);
+}
+.tabList button[data-active]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: currentColor;
+}
+.panel {
+  grid-column: 1/-1;
+  grid-row: -2;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 18px;
+}
+.panel:focus-visible {
+  outline-offset: -4px;
+}
+.panel :where(h3, p, ol, dl, dt, dd) {
+  margin: 0;
+  padding: 0;
+}
+.panel h3 {
+  font-size: var(--info-section);
+  line-height: 1.5;
+  text-wrap: balance;
+  word-break: auto-phrase;
+}
+.panel a {
+  position: relative;
+  color: var(--records-link);
+  text-decoration: none;
+  scroll-margin-block: 6px;
+}
+.panel a:active {
+  color: var(--records-ink-900);
+}
+.panel img {
+  display: block;
+  object-fit: contain;
+}
+.panel :is(code, time) {
+  text-autospace: no-autospace;
+}
+.panel code {
+  font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: var(--records-type-control);
+  line-height: 1.5;
+}
+.sectionTitle,
+.historyTitle {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+}
+.sectionTitle > span,
+.historyTitle > span,
+.adoption,
+.use,
+.credit,
+.filter {
+  color: var(--records-ink-600);
+  font-size: var(--records-type-caption);
+  font-weight: 400;
+  line-height: 1.6;
+}
+.sectionTitle {
+  padding-bottom: var(--records-space-caption);
+  border-bottom: 1px solid var(--info-heading-rule);
+}
+.sectionTitle > span,
+.versions th {
+  text-spacing-trim: trim-both;
+}
+/* LINE Seed JP uses proportional digits. Align month and day across adoption dates. */
+time.adoption {
+  display: inline-flex;
+  align-items: baseline;
+  word-break: keep-all;
+}
+.adoption [data-part] {
+  white-space: nowrap;
+}
+.adoption [data-part="month"],
+.adoption [data-part="day"] {
+  min-inline-size: 1.19em;
+  text-align: center;
+}
+.adoption [data-part="day"] {
+  text-align: right;
+}
+
+/* Both lower sections share a baseline, including when a model ID wraps. */
+.overview,
+.history {
+  min-height: 100%;
+  display: grid;
+  grid-template-columns: var(--info-fold) minmax(0, 1fr);
+}
+.overview {
+  padding-block: clamp(28px, 3dvh, 40px) clamp(26px, 3.1dvh, 42px);
+  grid-template-rows: minmax(min-content, 1fr) auto;
+  row-gap: clamp(28px, 4dvh, 52px);
+}
+.overview > div {
+  display: grid;
+  grid-row: 1/-1;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  padding-inline: var(--info-edge);
+}
+.models dl > div {
+  padding-block: clamp(25px, 3.7dvh, 48px);
+}
+.models dl > div:first-child {
+  padding-top: 0;
+  border-bottom: 1px solid var(--info-rule);
+}
+.models dl > div:last-child {
+  padding-bottom: 0;
+}
+.models dt {
+  font-size: var(--info-section);
+  font-weight: 700;
+  line-height: 1.5;
+}
+.models strong {
+  display: block;
+  margin-block: var(--records-space-3);
+  font-size: clamp(1.5rem, 2.3cqi, 1.92rem);
+  line-height: 1.45;
+  text-autospace: no-autospace;
+}
+.credit {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 16px;
+  flex-wrap: wrap;
+}
+.credit time {
+  font-size: var(--records-type-control);
+}
+/* Longer release notes can take a third line. Let the table share the remaining height. */
+.overview .environment {
+  display: grid;
+  grid-template-rows: auto minmax(min-content, 1fr);
+}
+.versions {
+  align-self: start;
+  border-collapse: collapse;
+  width: 100%;
+  height: min(100%, clamp(20.25rem, 31.3dvh, 24rem));
+  text-align: right;
+  font-size: var(--records-type-control);
+  line-height: 1.5;
+}
+.versions thead th {
+  position: relative;
+  padding: 0;
+  line-height: 0;
+}
+.versions :is(td, tbody th) {
+  padding: 0;
+  height: 2rem;
+}
+.versions tbody + tbody {
+  border-top: 1px solid var(--info-rule);
+}
+.versions th[scope="rowgroup"] {
+  width: 7.35rem;
+  vertical-align: top;
+}
+.versions th[scope="rowgroup"] .tech {
+  height: 50%;
+  min-height: 2rem;
+}
+.versions td {
+  padding-inline-start: var(--records-space-caption);
+}
+.versions .use {
+  min-width: 4.5rem;
+  text-align: left;
+}
+.versions td:last-child {
+  width: 26%;
+}
+.versions .version {
+  width: 25%;
+}
+.tech {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 700;
+  text-align: left;
+}
+.tech img {
+  inline-size: 22px;
+  block-size: 22px;
+  flex: none;
+}
+:global(:root[data-theme="dark"])
+  :is(
+    .repository,
+    .tech:is([data-technology="AWS CDK"], [data-technology="Vite+"], [data-technology="OpenAI SDK"])
+  )
+  img {
+  filter: brightness(0) invert(1);
+}
+
+.references a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 4px;
+  font-size: var(--records-type-control);
+  min-height: 64px;
+}
+.references a + a {
+  border-top: 1px solid var(--info-rule);
+}
+.references a + a span {
+  color: var(--records-ink-900);
+}
+.references code,
+.repository span:last-of-type,
+.released {
+  text-decoration: underline;
+  text-underline-offset: 0.23em;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, currentColor 70%, transparent);
+}
+.references .repository {
+  min-height: 76px;
+}
+.references code {
+  margin-inline-start: auto;
+}
+.references .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.history {
+  grid-template-rows: auto 1fr auto;
+  padding-block: 28px 36px;
+}
+.historyHeader {
+  display: grid;
+  grid-column: 1/-1;
+  grid-template-columns: subgrid;
+}
+.historyTitle,
+.filter {
+  margin-inline: var(--info-edge);
+  min-height: 64px;
+  align-items: center;
+  gap: var(--records-space-3);
+  padding-bottom: var(--records-space-field);
+  border-bottom: 1px solid var(--info-heading-rule);
+}
+.historyTitle {
+  justify-content: start;
+}
+.historyTitle h3 {
+  font-size: 1.5rem;
+}
+.filter {
+  display: flex;
+  justify-content: end;
+  flex-wrap: wrap;
+}
+.filter select {
+  font-size: var(--records-type-control);
+  color: var(--records-ink-900);
+  border: 1px solid var(--records-ink-600);
+  border-radius: 3px;
+  padding-inline: var(--records-space-3);
+  max-width: 100%;
+}
+.events {
+  list-style: none;
+}
+.events li + li {
+  border-top: 1px solid var(--info-rule);
+}
+.events li > :is(a, div) {
+  display: block;
+  padding-block: 11px;
+}
+.latest li:last-child > :is(a, div) {
+  padding-bottom: 0;
+}
+.events a:focus-visible {
+  outline-offset: 1px;
+}
+.meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  font-size: var(--records-type-caption);
+  line-height: 1.6;
+  color: var(--records-ink-600);
+}
+.meta time {
+  display: flex;
+  gap: 0 10px;
+  flex-wrap: wrap;
+  word-break: keep-all;
+}
+.meta strong {
+  color: var(--records-ink-900);
+}
+.released {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--records-link);
+}
+.released .icon {
+  width: 15px;
+  height: 15px;
+}
+.events p {
+  margin-top: 6px;
+  color: var(--records-ink-900);
+  font-size: var(--records-type-reading);
+  line-height: 1.75;
+}
+.history .events {
+  list-style: decimal;
+  padding-inline-start: 2rem;
+  margin-inline: var(--info-edge);
+}
+.history li {
+  padding-inline-start: 6px;
+}
+.history li::marker {
+  font-size: var(--records-type-control);
+  font-weight: 700;
+}
+.history .events li > :is(a, div) {
+  padding-block: 22px;
+}
+.history .meta {
+  font-size: var(--records-type-control);
+  gap: 0 16px;
+}
+.history p {
+  margin-top: 12px;
+  line-height: 1.8;
+}
+.pagination {
+  grid-area: 3/2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: auto var(--info-edge) 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--info-rule);
+}
+.pagination output {
+  margin-inline-end: auto;
+  color: var(--records-ink-600);
+  font-size: var(--records-type-control);
+}
+.pagination button {
+  min-width: 84px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-inline: 12px;
+  border-radius: 3px;
+  border: 1px solid var(--records-ink-600);
+  color: var(--records-link);
+  font-size: var(--records-type-control);
+  font-weight: 700;
+}
+.pagination button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+.pagination button[aria-disabled="true"]:focus-visible {
+  opacity: 1;
+  color: var(--records-ink-600);
+  border-style: dashed;
+}
+@media (height < 67.5em) {
+  .overview {
+    padding-block: 20px;
+    row-gap: var(--records-space-6);
+  }
+}
+@media (height < 55em) {
+  .overview {
+    padding-block: 18px;
+    row-gap: 18px;
+  }
+  .models dl > div {
+    padding-block: 22px;
+  }
+  .models strong {
+    font-size: 1.6rem;
+  }
+  .references a {
+    min-height: 44px;
+  }
+  .references .repository {
+    min-height: 48px;
+  }
+}
+
+/* Single-page layout. The navigation remains above the scrolling reading area. */
+[data-compact] .tabList {
+  grid-area: 3/1/4/-1;
+  margin-inline: var(--info-edge);
+  border-bottom: 1px solid var(--info-heading-rule);
+  flex-wrap: wrap;
+  column-gap: 12px;
+  justify-content: space-between;
+  font-size: var(--records-type-control);
+}
+[data-compact] .tabList button {
+  min-height: 52px;
+  flex: auto;
+}
+[data-compact] .tabList button[data-active]::after {
+  bottom: -1px;
+}
+[data-compact] .panel {
+  padding: 28px var(--info-edge);
+  scroll-padding-block: 16px;
+}
+[data-compact] .overview,
+[data-compact] .environment,
+[data-compact] .history {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 0;
+}
+[data-compact] .overview {
+  gap: var(--records-space-section);
+}
+[data-compact] .overview > div {
+  display: block;
+  padding: 0;
+}
+[data-compact] .models dl > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 6px 8px;
+  padding-block: 18px;
+}
+[data-compact] .models dl > div:last-child {
+  padding-bottom: 4px;
+}
+[data-compact] .models dt {
+  font-size: var(--records-type-control);
+  font-weight: 400;
+  color: var(--records-ink-600);
+}
+[data-compact] .models dd {
+  display: contents;
+}
+[data-compact] .models .adoption {
+  grid-area: 1/2;
+  justify-self: end;
+}
+[data-compact] .models strong {
+  grid-column: 1/-1;
+  font-size: clamp(1.25rem, 5.7cqi, 1.5rem);
+  line-height: 1.5;
+  margin: 0;
+}
+[data-compact] .latest p {
+  max-inline-size: 40ic;
+}
+[data-compact] .latest li > :is(a, div) {
+  padding-block: 16px 8px;
+}
+[data-compact] .references a {
+  padding-block: 16px;
+  gap: 10px;
+  min-height: 48px;
+}
+[data-compact] .references .repository {
+  padding-block: 20px;
+}
+[data-compact] .historyHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--info-heading-rule);
+}
+[data-compact] :is(.historyTitle, .filter) {
+  gap: 6px 14px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  align-items: baseline;
+}
+[data-compact] .historyTitle h3 {
+  font-size: var(--info-section);
+}
+[data-compact] .filter {
+  gap: 8px;
+  align-items: center;
+}
+[data-compact] .filter select {
+  padding-inline: 8px;
+}
+[data-compact] .history .events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+[data-compact] .history li {
+  padding-inline-start: 0;
+}
+[data-compact] .history li > :is(a, div) {
+  padding-block: var(--records-space-field);
+}
+[data-compact] .history p {
+  margin-top: 6px;
+  line-height: 1.75;
+}
+[data-compact] .meta {
+  gap: 2px 12px;
+  font-size: var(--records-type-caption);
+}
+[data-compact] .meta time {
+  gap: 0 9px;
+}
+[data-compact] .pagination {
+  gap: 8px;
+  margin-inline: 0;
+  padding-top: 14px;
+  border: 0;
+}
+[data-compact] .pagination button {
+  min-width: 78px;
+  padding-inline: 8px;
+}
+[data-compact] .pagination output {
+  font-size: var(--records-type-caption);
+}
+
+/* Wrap between a version and its date when the technology name needs more room. */
+.compactVersions {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 16px;
+}
+.compactVersions > div {
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  column-gap: inherit;
+  grid-column: 1/-1;
+  padding-block: 12px;
+  border-block-end: 1px solid var(--info-rule);
+  row-gap: 10px;
+}
+.compactVersions dd {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  align-items: baseline;
+  row-gap: 2px;
+  column-gap: inherit;
+  grid-column: 2/-1;
+  min-width: 0;
+  text-align: right;
+}
+.compactVersions > div:has(small) dt,
+.compactVersions dd:has(small) {
+  grid-column: 1/-1;
+}
+.compactVersions small {
+  margin-inline-end: auto;
+  text-align: left;
+  color: var(--records-ink-600);
+  font-size: var(--records-type-caption);
+}
+.compactVersions .tech {
+  gap: 8px;
+}
+.compactVersions .adoption {
+  min-inline-size: 6.25em;
+  justify-content: end;
+  justify-self: end;
+}
+.compactVersions .tech img {
+  width: 20px;
+  height: 20px;
+}
+.compactVersions code {
+  /* Reserve one common version column, including seven-character values such as 26.15.0. */
+  min-inline-size: min(7ch, 100%);
+  line-height: 1.6;
+}
+.compactVersions > div:last-child {
+  border: 0;
+}
+
+@container system-info (width>33rem) {
+  .compactVersions {
+    grid-template-columns: minmax(9rem, 1.5fr) 5rem minmax(4.5rem, 1fr) 7.5rem;
+  }
+  .compactVersions > div:has(small) dt {
+    grid-column: 1;
+    align-self: start;
+    grid-row: 1/3;
+  }
+  .compactVersions dd {
+    grid-column: 3/-1;
+    display: grid;
+    grid-template-columns: subgrid;
+    align-items: center;
+  }
+  .compactVersions dd:has(small) {
+    grid-column: 2/-1;
+  }
+  .compactVersions > div {
+    padding-block: 14px;
+  }
+  .compactVersions .tech {
+    gap: 12px;
+  }
+}
+@container system-info (width<28rem) {
+  [data-compact] .historyTitle {
+    flex-direction: column;
+    gap: 2px;
+  }
+  [data-compact] .filter {
+    margin-inline-start: auto;
+  }
+  .compactVersions {
+    column-gap: 10px;
+  }
+  .compactVersions small {
+    padding-left: 28px;
+  }
+  .compactVersions .tech {
+    gap: 6px;
+  }
+  [data-compact] .panel {
+    padding-block: 22px;
+  }
+}
+@container system-info (width<22.5rem) {
+  [data-compact] .tabList {
+    column-gap: 4px;
+  }
+  .compactVersions {
+    column-gap: 8px;
+  }
+  .compactVersions > div {
+    padding-block: 10px;
+  }
+  .compactVersions small {
+    padding-left: 23px;
+  }
+  .compactVersions .tech img {
+    width: 18px;
+    height: 18px;
+  }
+  .compactVersions .tech {
+    gap: 5px;
+  }
+}
+@container system-info (width<21.25rem) {
+  .compactVersions > div {
+    padding-block: 8px;
+    row-gap: 6px;
+  }
+  [data-compact] .pagination button {
+    min-width: 70px;
+    gap: 3px;
+  }
+  [data-compact] .pagination {
+    gap: 6px;
+  }
+}
+@container system-info (width<18rem) {
+  [data-compact] .tabList {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 8px;
+  }
+  [data-compact] .tabList button {
+    min-width: 0;
+  }
+  [data-compact] .models dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-compact] .models .adoption {
+    grid-area: auto;
+    justify-self: start;
+  }
+  .compactVersions,
+  .compactVersions > div {
+    display: block;
+  }
+  .compactVersions dd,
+  .compactVersions dd:has(small) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    text-align: left;
+    margin-block-start: 10px;
+  }
+  .compactVersions dd .adoption {
+    min-inline-size: 0;
+    justify-self: start;
+    flex-wrap: wrap;
+  }
+  .compactVersions small {
+    padding-left: 0;
+  }
+  [data-compact] .pagination output {
+    width: 100%;
+  }
+  [data-compact] .filter,
+  [data-compact] .filter select {
+    margin-left: 0;
+    min-width: 0;
+  }
+  .references a {
+    flex-wrap: wrap;
+  }
+  .references code {
+    margin-inline-start: 0;
+  }
+}
+
+@media (height <= 50em) {
+  [data-compact] .panel {
+    padding-block: 16px;
+  }
+  .compactVersions > div {
+    padding-block: 8px;
+  }
+}
+:is([data-layout="short"], [data-layout="landscape"]) {
+  .tabList button {
+    min-height: 44px;
+  }
+  .panel {
+    padding-block: 14px;
+  }
+  .models dl > div {
+    padding-block: 10px;
+    row-gap: 2px;
+  }
+  .models dl > div:last-child {
+    padding-bottom: 0;
+  }
+  .overview {
+    gap: 18px;
+  }
+  .historyHeader {
+    padding-bottom: 8px;
+  }
+  .events li > :is(a, div) {
+    padding-block: 12px;
+  }
+  .compactVersions > div {
+    padding-block: 7px;
+    row-gap: 4px;
+  }
+  .pagination {
+    padding-top: 8px;
+  }
+  .events p {
+    font-size: var(--records-type-control);
+    line-height: 1.65;
+  }
+}
+[data-layout="landscape"] .panel {
+  overflow: visible;
+}
+[data-layout="landscape"] .historyTitle {
+  flex-direction: row;
+}
+[data-layout="landscape"] .models strong {
+  font-size: 1.25rem;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pagination button[aria-disabled="false"]:hover {
+    background: color-mix(in srgb, var(--records-link) 10%, transparent);
+  }
+  .tabList button:not([data-active]):hover,
+  .events a:hover p {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.26em;
+  }
+  .references a:hover :is(span:last-of-type, code),
+  .events a:hover .released {
+    text-decoration-thickness: 2px;
+  }
+}
+@media (forced-colors: active) {
+  .tabList button[data-active] {
+    border-bottom: 3px solid Highlight;
+    text-decoration: underline;
+  }
+  .tabList button,
+  .filter select,
+  .pagination button {
+    border: 1px solid ButtonText;
+  }
+  .pagination button[aria-disabled="true"] {
+    opacity: 1;
+    color: GrayText;
+    border-color: GrayText;
+  }
+}

@@ -34,7 +34,7 @@ interface RouteChunkBoundaryState {
 }
 
 export class RouteChunkBoundary extends Component<
-  PropsWithChildren<{ readonly prepare?: boolean }>,
+  PropsWithChildren<{ readonly prepare?: boolean; readonly fallback?: React.ReactNode }>,
   RouteChunkBoundaryState
 > {
   public override state: RouteChunkBoundaryState = { failed: false };
@@ -57,6 +57,7 @@ export class RouteChunkBoundary extends Component<
       );
     }
     if (this.state.failed) {
+      if (this.props.fallback !== undefined) return this.props.fallback;
       return (
         <section
           className={commonStyles.messagePanel}
