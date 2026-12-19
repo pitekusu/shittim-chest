@@ -14,7 +14,7 @@ import boto3
 import pytest
 import regex
 from botocore.stub import Stubber
-from PIL import Image
+from PIL import Image, ImageChops
 
 from shittim_records.ogp import RecordPreview, preview_text
 from shittim_records.ogp_adapters import (
@@ -24,7 +24,7 @@ from shittim_records.ogp_adapters import (
     LambdaPreviewPreparer,
 )
 from shittim_records.ogp_http import PreviewService
-from shittim_records.ogp_render import PreviewRenderer
+from shittim_records.ogp_render import ASSETS, PreviewRenderer
 
 ROOT = Path(__file__).resolve().parents[3]
 ORIGIN = "https://shittim.pitekusu.dev"
@@ -81,6 +81,10 @@ def test_public_html_escapes_preview_preserves_spa_assets_and_png_is_cached() ->
     assert response["statusCode"] == 200
     assert response["headers"]["X-Robots-Tag"] == "noindex, nofollow"
     assert html.count('property="og:image"') == 1
+    assert html.count('property="og:image:secure_url"') == 1
+    assert html.count("Shittim Chest Archive。") == 2
+    assert html.count("シッテムの箱 議事録") >= 3
+    assert "THE SHITTIM" not in html
     assert html.count('rel="canonical"') == 1
     assert html.count("<title>") == 1
     assert "&lt;script&gt;" in html and "<script>alert" not in html
@@ -176,6 +180,68 @@ def test_versions_bind_display_information_and_reject_unknown_version_generation
     ):
         assert replace(PREVIEW, **changes).version != PREVIEW.version
     assert preview_text("e\u0301" * 200, 160).endswith("e\u0301…")
+
+
+def test_cached_previous_template_survives_the_new_image_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store, renderer = MemoryStore(), CountingRenderer()
+    service = PreviewService(store, renderer, ORIGIN)
+    with monkeypatch.context() as old:
+        old.setattr("shittim_records.ogp.TEMPLATE_VERSION", "record-preview-v2")
+        previous_path = PREVIEW.image_path
+        store.images[PREVIEW.cache_key] = b"original"
+    assert previous_path != PREVIEW.image_path
+    assert base64.b64decode(service.handle(request(previous_path))["body"]) == b"original"
+    assert renderer.calls == 0
+    assert base64.b64decode(service.handle(request(PREVIEW.image_path))["body"]) == b"test-png"
+    assert renderer.calls == 1
+    assert len(store.images) == 2
+
+
+def test_question_preserves_phrases_units_and_a_readable_last_line() -> None:
+    renderer = PreviewRenderer(assets=ROOT / "apps/records-web/src/assets/fonts")
+    size, lines = renderer.question("図書室に一冊だけ贈るなら、どんな本を選びますか？")  # noqa: RUF001
+    assert size == 51
+    assert lines == ["図書室に一冊だけ贈るなら、", "どんな本を選びますか？"]  # noqa: RUF001
+    for text, phrase in (
+        ("「星空観察会」を12月24日に開くなら、準備は何から始めようか。", "12月24日"),
+        ("学園祭のライブをWebで配信するなら、Wi-Fiと5Gのどちらが安心か。", "Wi-Fi"),
+        ("こどもたちが「これは、なんだろう？」とわくわくする本ってどんな本？", "わくわく"),  # noqa: RUF001
+    ):
+        size, lines = renderer.question(text)
+        assert "".join(lines) == text
+        assert any(phrase in line for line in lines)
+        assert all(renderer.width(line, size) <= 667 for line in lines)
+        assert len(lines[-1]) > 1
+    size, lines = renderer.question("放課後に読む本を図書室で一緒に探す。" * 8)
+    assert size == 42 and len(lines) == 4
+    assert lines[-1].endswith("…") and len(lines[-1]) > 1
+    assert renderer.question("「" * 140)[1] == ["…"]
+
+
+def test_record_artwork_preserves_cover_and_paper_margins() -> None:
+    renderer = PreviewRenderer(assets=ROOT / "apps/records-web/src/assets/fonts")
+    record = replace(
+        PREVIEW,
+        question="図書室の「放課後の読書会」の企画案。" * 8,
+        requester_name="架空の依頼者" * 20,
+    )
+    with (
+        Image.open(ASSETS / "ogp-book.png") as template,
+        Image.open(BytesIO(renderer.render(record))) as image,
+    ):
+        assert template.size == image.size == (1200, 630)
+        assert template.getpixel((30, 0)) != template.getpixel((1199, 0))
+        assert template.crop((440, 0, 1200, 630)).getcolors(1)
+        for y, color in [(100, (72, 181, 207)), (180, (231, 136, 172)), (250, (158, 139, 224))]:
+            assert image.getpixel((430, y)) == color
+        # The navy book stays untouched. All printed areas on the paper fit inside the outer margin.
+        ink = ImageChops.difference(image, template.convert("RGB")).getbbox()
+        assert ink is not None
+        left, top, right, bottom = ink
+        assert 440 <= left < 480 and 48 <= top < 175
+        assert 1100 <= right <= 1152 and 550 <= bottom <= 582
 
 
 def test_renderer_handles_long_japanese_combined_emoji_and_bad_avatar() -> None:
