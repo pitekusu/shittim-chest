@@ -14,13 +14,11 @@
 
 .sidebar {
   --archive-blue: #0aaacb;
-  --archive-spine: max(46px, 2.6rem);
   --archive-mark: 29px;
   --archive-inset: clamp(12px, 1vw, 20px);
   --archive-row: clamp(50px, 5.45vh, 64px);
   --archive-top: clamp(18px, 3.4vh, 42px);
   --archive-rule: color-mix(in srgb, var(--records-ink-600) 28%, transparent);
-  --archive-rail: #123557;
   --archive-selected-ink: #114763;
   --archive-selected: #c4f2f7;
   --archive-marker: #0089a8;
@@ -30,7 +28,7 @@
   position: sticky;
   top: 0;
   display: grid;
-  grid-template-columns: var(--archive-spine) minmax(max-content, 1fr);
+  grid-template-columns: var(--records-archive-spine) minmax(max-content, 1fr);
   grid-template-rows: auto 1fr;
   row-gap: var(--records-space-8);
   height: 100dvh;
@@ -46,7 +44,6 @@
 }
 
 :global(:root[data-theme="dark"]) .sidebar {
-  --archive-rail: #193655;
   --archive-selected-ink: #9ef3ff;
   --archive-selected: #11405a;
   --archive-marker: #73e3ef;
@@ -65,13 +62,13 @@
   /* Align the mark with the first menu row. */
   padding-block: calc(var(--archive-top) + (var(--archive-row) - var(--archive-mark)) / 2)
     var(--archive-top);
-  background: var(--archive-rail);
+  background: var(--records-archive-rail);
   color: #fff;
 }
 
 .skipLink {
   position: absolute;
-  inset: var(--archive-top) var(--records-space-2) auto var(--archive-spine);
+  inset: var(--archive-top) var(--records-space-2) auto var(--records-archive-spine);
   min-height: var(--archive-row);
   outline-offset: -3px;
   z-index: 1;

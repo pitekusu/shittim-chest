@@ -1,13 +1,42 @@
-import { Component, type ErrorInfo, type PropsWithChildren } from "react";
+import {
+  Component,
+  createContext,
+  lazy,
+  Suspense,
+  useContext,
+  type ComponentType,
+  type ErrorInfo,
+  type PropsWithChildren,
+} from "react";
 
 import commonStyles from "../styles/common.module.css";
 import routeStyles from "../styles/routeMotion.module.css";
+
+const Preparing = createContext(false);
+
+// Resolve the matching lazy import during the greeting, without mounting a second
+// screen, running its effects or making any of its data requests.
+export function lazyRoute<Props extends object>(
+  load: () => Promise<{ default: ComponentType<Props> }>,
+) {
+  return lazy(async () => {
+    const { default: Page } = await load();
+    return {
+      default: function PreparedRoute(props: Props) {
+        return useContext(Preparing) ? null : <Page {...props} />;
+      },
+    };
+  });
+}
 
 interface RouteChunkBoundaryState {
   readonly failed: boolean;
 }
 
-export class RouteChunkBoundary extends Component<PropsWithChildren, RouteChunkBoundaryState> {
+export class RouteChunkBoundary extends Component<
+  PropsWithChildren<{ readonly prepare?: boolean }>,
+  RouteChunkBoundaryState
+> {
   public override state: RouteChunkBoundaryState = { failed: false };
 
   public static getDerivedStateFromError(): RouteChunkBoundaryState {
@@ -19,6 +48,14 @@ export class RouteChunkBoundary extends Component<PropsWithChildren, RouteChunkB
   }
 
   public override render(): React.ReactNode {
+    if (this.props.prepare) {
+      // The regular boundary handles failed imports once the greeting has ended.
+      return this.state.failed ? null : (
+        <Preparing value>
+          <Suspense fallback={null}>{this.props.children}</Suspense>
+        </Preparing>
+      );
+    }
     if (this.state.failed) {
       return (
         <section

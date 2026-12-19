@@ -1,10 +1,31 @@
 import { Link, Navigate, useLocation } from "react-router-dom";
 
 import type { SessionResponse } from "../api/types";
+import { BookCover } from "../components/Brand";
 import { ThemeSwitch } from "../components/Layout";
-import { LOGIN_TRANSITION_KEY } from "../lib/authTransition";
+import { isLoginDestination, setLoginTransitionPending } from "../lib/authTransition";
+import book from "../styles/book.module.css";
 import styles from "../styles/login.module.css";
 import type { Theme } from "../theme";
+
+export function SessionPending() {
+  return (
+    <main className={book.binding} aria-labelledby="login-title" aria-busy="true">
+      <div className={book.spread}>
+        <BookCover titleId="login-title" />
+        <div className={styles.entry}>
+          <p className={styles.pending}>
+            <output>
+              記録庫を
+              <wbr />
+              開いています
+            </output>
+          </p>
+        </div>
+      </div>
+    </main>
+  );
+}
 
 export function LoginPage({
   session,
@@ -27,32 +48,13 @@ export function LoginPage({
     typeof location.state.from === "string"
       ? location.state.from
       : "/";
-  const returnTo =
-    requestedPath === "/" ||
-    requestedPath === "/insights" ||
-    requestedPath === "/momotalk" ||
-    requestedPath === "/admin" ||
-    requestedPath === "/admin/prompts" ||
-    requestedPath === "/memorial" ||
-    requestedPath === "/gallery" ||
-    /^\/gallery\/[A-Za-z0-9_-]{80}$/u.test(requestedPath) ||
-    /^\/records\/[A-Za-z0-9_-]{43}$/.test(requestedPath)
-      ? requestedPath
-      : "/";
+  const returnTo = isLoginDestination(requestedPath) ? requestedPath : "/";
   const startPath = `/api/v1/auth/discord/start?returnTo=${encodeURIComponent(returnTo)}`;
 
   return (
-    <main className={styles.login} aria-labelledby="login-title">
-      <div className={styles.spread}>
-        <header className={styles.cover}>
-          <h1 id="login-title" className={styles.title}>
-            シッテムの箱 <span>議事録</span>
-          </h1>
-          <p className={styles.signature} lang="en">
-            <span className={styles.imprint} aria-hidden="true" />
-            <span>Shittim Chest</span> <span>Archive</span>
-          </p>
-        </header>
+    <main className={`${book.binding} ${styles.login}`} aria-labelledby="login-title">
+      <div className={book.spread}>
+        <BookCover titleId="login-title" />
         <div className={styles.appearance}>
           <ThemeSwitch compact theme={theme} onToggle={onThemeToggle} />
         </div>
@@ -60,7 +62,18 @@ export function LoginPage({
           <a
             className={styles.action}
             href={startPath}
-            onClick={() => sessionStorage.setItem(LOGIN_TRANSITION_KEY, "pending")}
+            onClick={(event) => {
+              if (
+                event.defaultPrevented ||
+                event.button !== 0 ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              )
+                return;
+              setLoginTransitionPending(true);
+            }}
           >
             <span>
               Discordで
