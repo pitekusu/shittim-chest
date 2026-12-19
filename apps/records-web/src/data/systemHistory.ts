@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-19T18:56:30+09:00",
+    updatedAt: "2026-12-19T19:59:51+09:00",
+    summary:
+      "Web版のブラウザータブに「シッテムの箱 議事録」を先頭に表示し、アイコンをアカシアの蔵書印にしました。",
+  },
+  {
+    updatedAt: "2026-12-19T19:51:28+09:00",
     summary:
       "Web版の左メニューに蔵書印を添え、今開いている項目をしおりと太字で示すようにしました。広い画面ではメニューを本文に近づけ、ログアウトを利用者名の下に揃えました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50477455048",
   },
   {
     updatedAt: "2026-12-19T16:27:59+09:00",

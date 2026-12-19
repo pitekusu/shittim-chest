@@ -1178,6 +1178,7 @@ test("individual OGP follows detail navigation and returns to common preview @de
   await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toBeVisible();
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", ogImageUrl);
   await page.getByRole("link", { name: "← 記録一覧へ", exact: true }).click();
+  await expect(page).toHaveTitle("シッテムの箱 議事録 | SHITTIM CHEST ARCHIVE");
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
     "content",
     /\/assets\/shittim-chest-archive-og-/,
@@ -2656,7 +2657,7 @@ test("publishes complete Open Graph metadata and a 1200 by 630 preview image @de
     throw new Error("og_image_metadata_missing");
   }
 
-  await expect(page).toHaveTitle("THE SHITTIM CHEST ARCHIVE | シッテムの箱 議事録閲覧システム");
+  await expect(page).toHaveTitle("シッテムの箱 議事録 | SHITTIM CHEST ARCHIVE");
   expect(await namedContent("description")).toBe(description);
   expect(await page.locator('link[rel="canonical"]').getAttribute("href")).toBe(
     "https://shittim.pitekusu.dev/",

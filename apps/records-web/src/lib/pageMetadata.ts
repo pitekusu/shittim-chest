@@ -1,5 +1,7 @@
 import type { RecordDetailResponse } from "../api/types";
 
+export const ARCHIVE_TITLE = "シッテムの箱 議事録 | SHITTIM CHEST ARCHIVE";
+
 const ORIGIN = "https://shittim.pitekusu.dev";
 const COMMON_IMAGE = `${ORIGIN}/assets/shittim-chest-archive-og-5e706f31f069.png`;
 const COMMON_TITLE = "THE SHITTIM CHEST ARCHIVE";
@@ -47,7 +49,7 @@ export function setPageMetadata(record?: RecordDetailResponse): void {
     : COMMON_DESCRIPTION;
   const url = preview ? `${ORIGIN}/records/${preview.recordId}` : `${ORIGIN}/`;
   const image = preview?.ogImageUrl ?? COMMON_IMAGE;
-  document.title = preview ? title : `${title} | シッテムの箱 議事録閲覧システム`;
+  document.title = preview ? title : ARCHIVE_TITLE;
   const canonical =
     document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]') ??
     document.createElement("link");
