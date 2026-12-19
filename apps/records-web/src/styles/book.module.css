@@ -1,21 +1,25 @@
-/* 認証の表紙と扉、ログイン前から読める公開案内に共通の装丁。 */
+/* 認証の表紙、公開案内、ユーザー情報の見開きに共通の装丁。 */
 @property --records-book-light {
   syntax: "<percentage>";
   inherits: false;
   initial-value: 100%;
 }
 
-.binding {
-  container: book / inline-size;
-  line-break: strict;
-  --records-book-light: 100%;
+.binding,
+.coverMaterial {
   --cover-title: #f4f8ff;
-  --book-ease: cubic-bezier(0.3, 0.04, 0.36, 1);
   --cover: #194672;
   --spine: #0c3257;
   /* 短い演出の途中で布目や印が遅れて現れないよう、両方の原図をCSSと一緒に届ける。 */
   --cloth: url("../assets/bookcloth.svg?inline");
   --foil: var(--records-book-foil);
+}
+
+.binding {
+  container: book / inline-size;
+  line-break: strict;
+  --records-book-light: 100%;
+  --book-ease: cubic-bezier(0.3, 0.04, 0.36, 1);
   --navy: var(--records-book-navy);
   --action: color-mix(in srgb, var(--navy) var(--records-book-light), #a7ebfa);
   --action-label: color-mix(in srgb, #fff var(--records-book-light), var(--records-on-accent));
@@ -30,6 +34,10 @@
 
 :global(:root[data-theme="dark"]) .binding {
   --records-book-light: 0%;
+}
+
+:global(:root[data-theme="dark"]) .binding,
+:global(:root[data-theme="dark"]) .coverMaterial {
   --cover-title: #cceaf3;
   --cover: #132e4a;
   --spine: #0c2438;

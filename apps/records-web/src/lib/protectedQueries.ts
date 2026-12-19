@@ -1,6 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 const PROTECTED_QUERIES = new Set([
+  "account",
   "records",
   "record",
   "rankings",

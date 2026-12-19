@@ -898,6 +898,17 @@ async function mockAnonymousSession(page: Page): Promise<void> {
   );
 }
 
+function accountTrigger(page: Page) {
+  return page.getByLabel(/^アカウントメニュー/u).filter({ visible: true });
+}
+
+function accountAction(page: Page, name: "ログアウト" | "ユーザー情報") {
+  return page
+    .getByRole("button", { name, exact: true })
+    .or(page.getByRole("menuitem", { name, exact: true }))
+    .filter({ visible: true });
+}
+
 async function mockAuthenticatedApi(
   page: Page,
   recordDetail: (typeof detail | typeof detailWithAffection) & {
@@ -1080,22 +1091,200 @@ test("composite voting exposes both scores accessibly", async ({ page }, testInf
   await page.locator("#votes-title").scrollIntoViewIfNeeded();
 });
 
+test("the account button keeps early keyboard input and its popup follows the desktop breakpoint @desktop", async ({
+  page,
+}) => {
+  const { promise: loading, resolve: finish } = Promise.withResolvers<void>();
+  await mockAuthenticatedApi(page);
+  await page.route("**/assets/AccountMenu-*.js", async (route) => {
+    await loading;
+    await route.continue();
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const trigger = accountTrigger(page);
+  try {
+    await expect(trigger).toHaveAttribute("aria-busy", "true");
+    await trigger.press("Enter");
+  } finally {
+    finish();
+  }
+  await expect(accountAction(page, "ユーザー情報")).toBeFocused();
+  await page.setViewportSize({ width: 767, height: 740 });
+  await expect(page.getByRole("menu", { name: "アカウント操作" })).toHaveCount(0);
+  await trigger.click();
+  await expect(accountAction(page, "ログアウト")).toBeVisible();
+  await page.setViewportSize({ width: 768, height: 740 });
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await page.setViewportSize({ width: 767, height: 740 });
+  await expect(accountAction(page, "ログアウト")).toBeHidden();
+});
+
+test("user info opens from the account menu without leaving the filtered archive", async ({
+  page,
+  isMobile,
+}) => {
+  const displayName = "朝凪 しおり";
+  const username = "shiori.books";
+  const names = { username, globalName: "しおり", guildNickname: displayName };
+  const policyViolations: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("Content Security Policy")) policyViolations.push(message.type());
+  });
+  await page.route("/", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), "content-security-policy": PRODUCTION_CSP },
+    });
+  });
+  await mockAuthenticatedApi(page, detail, false, displayName);
+  let views = 0;
+  await page.route("**/api/v1/session?contract=account-v1", (route) => {
+    views++;
+    return route.fulfill({
+      json: {
+        schemaVersion: 1,
+        authenticated: true,
+        isAdmin: false,
+        csrfToken: "csrf-token",
+        user: { displayName, avatar: placeholder(displayName, "cyan") },
+        discordProfile: {
+          guildVerifiedAt: "2026-12-19T09:42:00Z",
+          names: views === 1 ? names : null,
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const search = page.getByRole("searchbox");
+  await search.fill("休日");
+  const trigger = accountTrigger(page);
+  const option = accountAction(page, "ユーザー情報");
+  const logout = accountAction(page, "ログアウト");
+  const dialog = page.getByRole("dialog", { name: "ユーザー情報" });
+  await trigger.press("Enter");
+  if (isMobile) {
+    await page.keyboard.press("Tab");
+  } else {
+    await expect(option).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(logout).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+  }
+  await expect(option).toBeFocused();
+  await expect(option).toHaveAttribute("aria-haspopup", "dialog");
+  expect(views).toBe(0);
+  await page.keyboard.press("Enter");
+  const close = dialog.getByRole("button", { name: "閉じる" });
+  await expect(close).toBeFocused();
+  await expect(option).toBeHidden();
+  await expect(dialog).toHaveCSS("transition-duration", "0s");
+  await expect(dialog.locator("dd")).toHaveText(["@" + username, "しおり", displayName]);
+  await expect(dialog.locator("time")).toHaveText("2026年12月19日 18:42");
+  expect(views).toBe(1);
+  await page.keyboard.press("Tab");
+  await expect(dialog.locator("summary")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toContainText("最長90日間");
+  await expect(dialog.getByRole("link", { name: "プライバシーポリシー" })).toHaveAttribute(
+    "href",
+    "/privacy-policy",
+  );
+  expect((await new AxeBuilder({ page }).include("dialog[open]").analyze()).violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(page.getByText("@" + username, { exact: true })).toHaveCount(0);
+  await expect(search).toHaveValue("休日");
+
+  await trigger.click();
+  await option.click();
+  await expect(dialog).toContainText("名前の詳細は次のログインから表示されます");
+  await expect(dialog).not.toContainText(username);
+  await expect(dialog.locator("details")).not.toHaveAttribute("open");
+  expect(views).toBe(2);
+  await page.mouse.click(3, 3);
+  await expect(trigger).toBeFocused();
+  await expect(dialog).toBeHidden();
+  await expect(search).toHaveValue("休日");
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(
+    username,
+  );
+  expect(policyViolations).toEqual([]);
+});
+
+test("user info retries without signing out and distinguishes unset Discord names @desktop", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const displayName = "shiori.books";
+  await mockAuthenticatedApi(page, detail, false, displayName);
+  let first = true;
+  await page.route("**/api/v1/session?contract=account-v1", (route) => {
+    if (first) {
+      first = false;
+      return route.fulfill({ status: 503, json: {} });
+    }
+    return route.fulfill({
+      json: {
+        schemaVersion: 1,
+        authenticated: true,
+        csrfToken: "csrf-token",
+        user: { displayName, avatar: placeholder(displayName, "cyan") },
+        discordProfile: {
+          guildVerifiedAt: "2026-12-19T09:42:00Z",
+          names: { username: displayName, globalName: null, guildNickname: null },
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const trigger = accountTrigger(page);
+  await trigger.click();
+  await accountAction(page, "ユーザー情報").click();
+  const dialog = page.getByRole("dialog", { name: "ユーザー情報" });
+  await expect(dialog.getByRole("alert")).toContainText("取得できませんでした");
+  await dialog.getByRole("button", { name: "再読み込み" }).click();
+  await expect(dialog.locator("dd")).toHaveText(["@shiori.books", "未設定", "未設定"]);
+  await dialog.getByRole("button", { name: "閉じる" }).click();
+  await expect(trigger).toBeFocused();
+});
+
+test("the end of the account menu is reachable inside a short viewport at 200% text @mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockAuthenticatedApi(page, detail, false, "放課後の図書室で本を読む先生ArchiveReadingClub");
+  await page.goto("/");
+  const trigger = accountTrigger(page);
+  await expect(trigger).toBeVisible();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await trigger.click();
+  const panel = page.getByRole("navigation", { name: "アカウント操作" }).locator("..");
+  await panel.evaluate(async (el) => {
+    await document.fonts.ready;
+    el.scrollTop = el.scrollHeight;
+  });
+  const exit = accountAction(page, "ログアウト");
+  await expect(exit).toBeInViewport({ ratio: 1 });
+  expect(await exit.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
+});
+
 test("authenticated member can browse the completed archive", async ({ page }) => {
   await mockAuthenticatedApi(page);
   await page.goto("/");
 
   const recordsHeading = page.getByRole("heading", { name: "議論の記録" });
   await expect(recordsHeading).toBeVisible();
-  if (test.info().project.name === "mobile-chromium") {
-    await page.getByLabel("アカウントメニュー", { exact: true }).click();
-  }
-  const logoff = page.getByRole("button", { name: "ログアウト" });
+  await accountTrigger(page).click();
+  const logoff = accountAction(page, "ログアウト");
   const logoffBox = await logoff.boundingBox();
   expect(logoffBox).not.toBeNull();
   expect(logoffBox!.height).toBeGreaterThanOrEqual(44);
-  if (test.info().project.name === "mobile-chromium") {
-    await page.keyboard.press("Escape");
-  }
+  await page.keyboard.press("Escape");
+  await expect(logoff).toBeHidden();
   const card = page.getByRole("article");
   await expect(card).toContainText(detail.question);
   await expect(card.getByText("2026年8月15日 15:00")).toHaveAttribute(
@@ -1512,10 +1701,8 @@ test("the book opens on login and closes on logout without moving the seal or gr
   await checkGreeting("ログインしました", "Welcome, Sensei.");
   await expect(page.getByRole("heading", { name: "議論の記録", exact: true })).toBeVisible();
 
-  if (await page.getByLabel("アカウントメニュー", { exact: true }).isVisible()) {
-    await page.getByLabel("アカウントメニュー", { exact: true }).click();
-  }
-  await page.getByRole("button", { name: "ログアウト" }).first().press("Enter");
+  await accountTrigger(page).press("Enter");
+  await accountAction(page, "ログアウト").press("Enter");
   await checkGreeting("ログアウトしました", "Goodbye, Sensei.");
   await expect(page.getByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible();
   await expect(page.getByRole("main", { name: "ログアウトしました" })).toHaveCount(0);
@@ -2628,10 +2815,8 @@ test("reduced motion skips the long login and logoff transitions", async ({ page
     "animation-name",
     "none",
   );
-  if (await page.getByLabel("アカウントメニュー", { exact: true }).isVisible()) {
-    await page.getByLabel("アカウントメニュー", { exact: true }).click();
-  }
-  await page.getByRole("button", { name: "ログアウト" }).first().click();
+  await accountTrigger(page).click();
+  await accountAction(page, "ログアウト").click();
   await expect(page.getByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible({
     timeout: 1_000,
   });
@@ -3032,7 +3217,7 @@ test("navigation keeps its surface, selected style and link positions across pag
     const about = menu.getByRole("button", { name: "システム構成" });
     await expect(about).toHaveAttribute("aria-haspopup", "dialog");
     await expect(about.locator('svg[aria-hidden="true"]')).toBeVisible();
-    await expect(nav.getByRole("button", { name: "ログアウト" })).toBeInViewport({ ratio: 1 });
+    await expect(accountTrigger(page)).toBeInViewport({ ratio: 1 });
   }
   const initial = await appearance();
   for (const path of ["/momotalk", "/memorial", "/insights", "/"]) {
@@ -3077,15 +3262,19 @@ test("sidebar keeps long names readable and logout reachable at large text sizes
   await page.goto("/");
   const sidebar = page.getByRole("complementary", { name: "主要ナビゲーション" });
   const name = sidebar.getByText(displayName, { exact: true });
-  const logout = sidebar.getByRole("button", { name: "ログアウト", exact: true });
+  const trigger = accountTrigger(page);
+  const logout = accountAction(page, "ログアウト");
   await expect(name).toBeVisible();
   await page.setViewportSize({ width: 960, height: 540 });
   await sidebar.getByRole("button", { name: "システム構成" }).press("Tab");
   await expect(sidebar.getByRole("switch")).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(logout).toBeFocused();
-  await expect(logout).toBeInViewport({ ratio: 1 });
+  await expect(trigger).toBeFocused();
   await expect(name).toBeInViewport({ ratio: 1 });
+  await trigger.press("Enter");
+  await expect(logout).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
 
   const title = sidebar.getByText("シッテムの箱", { exact: true });
   const heading = page.getByRole("heading", { name: "議論の記録", level: 1 });
@@ -3100,12 +3289,14 @@ test("sidebar keeps long names readable and logout reachable at large text sizes
         await document.fonts.ready;
       }, size);
       await sidebar.getByRole("switch", { name: "ダークモード" }).press("Tab");
-      await expect(logout).toBeFocused();
-      await expect(logout).toBeInViewport({ ratio: 1 });
+      await expect(trigger).toBeFocused();
+      await expect(trigger).toBeInViewport({ ratio: 1 });
       await expect(name).toBeInViewport({ ratio: 1 });
+      await trigger.press("Enter");
+      await expect(logout).toBeInViewport({ ratio: 1 });
       const user = await name.boundingBox();
       const exit = await logout.boundingBox();
-      expect(exit!.y).toBeGreaterThanOrEqual(user!.y + user!.height);
+      expect(exit!.y + exit!.height).toBeLessThanOrEqual(user!.y);
       if (size === "100%") {
         const rail = await sidebar.boundingBox();
         const textStart = (await title.boundingBox())!.x;
@@ -3119,11 +3310,13 @@ test("sidebar keeps long names readable and logout reachable at large text sizes
         const actualGap = (await heading.boundingBox())!.x - rail!.x - rail!.width;
         expect(actualGap).toBeCloseTo(gap - scrollbar / 2, 0);
       }
-      for (const target of [sidebar, name, logout]) {
+      for (const target of [sidebar, name, trigger, logout]) {
         const overflow = await target.evaluate((el) => el.scrollWidth - el.clientWidth);
         expect(overflow, `sidebar at ${width}px, ${size}`).toBeLessThanOrEqual(1);
       }
       expect(await name.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
     }
   }
 });
@@ -3287,7 +3480,10 @@ test("Memorial opens the seal even with reduced motion and fits enlarged names @
   await entry.evaluate((dialog) => {
     for (const animation of dialog.getAnimations({ subtree: true })) {
       animation.pause();
-      animation.currentTime = 1800;
+      // 入室確認の待ち時間で開封の長さが変わるため、同じ進捗で比較する。
+      const duration = animation.effect?.getComputedTiming().duration;
+      if (typeof duration !== "number" || duration <= 0) throw new Error("Missing entry animation");
+      animation.currentTime = duration * 0.6;
     }
   });
   await expect(page).toHaveScreenshot("records-memorial-entry.png", {
@@ -4828,13 +5024,8 @@ test("logout preserves the current page on failure and suppresses duplicate retr
   });
   await page.goto("/");
   await page.getByRole("searchbox", { name: "フリーワード検索" }).fill("休日");
-  if (testInfo.project.name === "mobile-chromium") {
-    await page.getByLabel("アカウントメニュー", { exact: true }).click();
-  }
-  await page
-    .getByRole("button", { name: "ログアウト", exact: true })
-    .filter({ visible: true })
-    .click();
+  await accountTrigger(page).click();
+  await accountAction(page, "ログアウト").click();
   await expect(page.getByRole("alert")).toContainText("ログアウトできませんでした");
   await expect(page.getByRole("searchbox", { name: "フリーワード検索" })).toHaveValue("休日");
   const retry = page.getByRole("button", { name: "もう一度ログアウト" });

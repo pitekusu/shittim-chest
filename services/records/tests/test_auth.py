@@ -227,6 +227,10 @@ def test_callback_claims_once_and_stores_only_hashed_session_values() -> None:
     stored = store.sessions[session_hash(SESSION_KEY, raw_session)]
     assert stored.requester_key == expected_requester
     assert stored.display_name == "Guild Nickname"
+    assert stored.encrypted_names is not None
+    assert stored.encrypted_names not in repr(stored)
+    for private in (raw_session, raw_csrf, USER_ID, "username", "Global Name", "Guild Nickname"):
+        assert private not in stored.encrypted_names
     assert stored.csrf_hash == csrf_hash(SESSION_KEY, raw_csrf)
     assert stored.avatar_asset_key == f"requesters/{expected_requester}/avatar.webp"
     assert avatars.objects[stored.avatar_asset_key] == b"webp"

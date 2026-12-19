@@ -1513,6 +1513,17 @@
           "title": "Csrftoken",
           "type": "string"
         },
+        "discordProfile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiscordProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "isAdmin": {
           "default": false,
           "title": "Isadmin",
@@ -2291,6 +2302,80 @@
         "question"
       ],
       "title": "DebateStartRequest",
+      "type": "object"
+    },
+    "DiscordNames": {
+      "additionalProperties": false,
+      "description": "The three names from one login, never a shared requester profile.",
+      "properties": {
+        "globalName": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Globalname"
+        },
+        "guildNickname": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Guildnickname"
+        },
+        "username": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "globalName",
+        "guildNickname"
+      ],
+      "title": "DiscordNames",
+      "type": "object"
+    },
+    "DiscordProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "guildVerifiedAt": {
+          "format": "date-time",
+          "title": "Guildverifiedat",
+          "type": "string"
+        },
+        "names": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiscordNames"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "guildVerifiedAt",
+        "names"
+      ],
+      "title": "DiscordProfile",
       "type": "object"
     },
     "ErrorBody": {

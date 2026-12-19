@@ -79,19 +79,18 @@ function AuthenticatedRoutes({
   const [startupArchiveKey] = useState(() => (location.pathname === "/" ? location.key : null));
   const startupArchive = location.key === startupArchiveKey && location.pathname === "/";
   const { csrfToken } = session;
-  const [gallerySession, setGallerySession] = useState({ csrfToken, scope: 0 });
-  if (gallerySession.csrfToken !== csrfToken) {
-    setGallerySession({ csrfToken, scope: gallerySession.scope + 1 });
+  const [login, setLogin] = useState({ csrfToken, scope: 0 });
+  if (login.csrfToken !== csrfToken) {
+    setLogin({ csrfToken, scope: login.scope + 1 });
   }
   useEffect(() => {
     const filter = {
       queryKey: ["gallery"],
-      predicate: ({ queryKey }: { queryKey: readonly unknown[] }) =>
-        queryKey[1] !== gallerySession.scope,
+      predicate: ({ queryKey }: { queryKey: readonly unknown[] }) => queryKey[1] !== login.scope,
     };
     void client.cancelQueries(filter);
     client.removeQueries(filter);
-  }, [client, gallerySession.scope]);
+  }, [client, login.scope]);
   const prefetchedArchive = useRef(false);
   useEffect(() => {
     if (!startupArchive || prefetchedArchive.current) return;
@@ -113,10 +112,7 @@ function AuthenticatedRoutes({
       <Route path="/records/:recordId" element={<RecordDetail />} />
       <Route path="/insights" element={<RankingsPage />} />
       <Route path="/momotalk" element={<MomotalkPage />} />
-      <Route
-        path="/gallery/:cardId?"
-        element={<GalleryPage key={gallerySession.scope} scope={gallerySession.scope} />}
-      />
+      <Route path="/gallery/:cardId?" element={<GalleryPage scope={login.scope} />} />
       <Route
         path="/memorial"
         element={<MemorialPage csrfToken={session.csrfToken} requester={session.user} />}
@@ -144,6 +140,8 @@ function AuthenticatedRoutes({
 
   return (
     <Layout
+      key={login.scope}
+      csrfToken={csrfToken}
       displayName={session.user.displayName}
       avatar={session.user.avatar}
       onLogout={onLogout}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import traceback
+from dataclasses import replace
 from typing import Any, cast
 from urllib.parse import parse_qs, urlsplit
 
@@ -18,6 +19,7 @@ from shittim_records.auth import (
     AuthFailure,
     DiscordTokens,
     RecordsOAuthConfig,
+    SessionRecord,
 )
 from shittim_records.auth_adapters import (
     MAX_AVATAR_BYTES,
@@ -53,6 +55,10 @@ class FakeDynamo:
     def __init__(self, item: dict[str, Any] | None = None) -> None:
         self.item = item
         self.updated = 0
+        self.writes: list[dict[str, Any]] = []
+
+    def transact_write_items(self, **kwargs: Any) -> None:
+        self.writes = [entry["Put"]["Item"] for entry in kwargs["TransactItems"]]
 
     def get_item(self, **kwargs: Any) -> dict[str, Any]:
         assert kwargs["ConsistentRead"] is True
@@ -418,6 +424,38 @@ def test_avatar_store_limits_prefix_size_and_presign_ttl() -> None:
             object_key="requesters/opaque/avatar.webp",
             body=b"x" * (MAX_AVATAR_BYTES + 1),
         )
+
+
+def test_private_names_belong_only_to_the_browser_session() -> None:
+    client = FakeDynamo()
+    store = DynamoAuthStore(cast(Any, client), "sessions")
+    session = SessionRecord(
+        requester_key="requester",
+        display_name="議事録の名前",
+        avatar_asset_key=None,
+        csrf_hash="csrf",
+        guild_verified_at="2026-08-17T00:00:00+00:00",
+        expires_at=200,
+        encrypted_names="opaque-payload",
+    )
+    store.create_session(session_hash="opaque", session=session)
+    saved, profile = client.writes
+    assert unmarshal_item(profile) == {
+        "PK": "PROFILE#REQUESTER",
+        "SK": "requester",
+        "schema_version": 1,
+        "record_type": "requester_profile",
+        "display_name": session.display_name,
+        "avatar_asset_key": None,
+        "updated_at": session.guild_verified_at,
+    }
+    client.item = saved
+    assert store.get_session(session_hash="opaque") == session
+    del saved["encrypted_names"]
+    assert store.get_session(session_hash="opaque") == replace(session, encrypted_names=None)
+    saved["encrypted_names"] = {"M": {}}
+    with pytest.raises(AuthFailure, match="session_record_invalid"):
+        store.get_session(session_hash="opaque")
 
 
 def test_session_record_roundtrip_rejects_private_key_shape() -> None:

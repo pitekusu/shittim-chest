@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   RECORD_ID,
+  authenticatedSession,
   costsResponse as fixtureCostsResponse,
   listResponse,
   placeholder,
@@ -24,7 +25,7 @@ import { getAdminStatus, refreshAdminStatus } from "./adminStatus";
 import { getRecord } from "./recordDetail";
 import { getRecords, searchRecords } from "./recordList";
 import { getRankings } from "./rankings";
-import { getSession } from "./session";
+import { getDiscordProfile, getSession } from "./session";
 import type { AffectionRankingsResponse } from "./types";
 
 it("validates the content-free sync index and rejects extra private fields", () => {
@@ -261,6 +262,44 @@ describe("Records API endpoint validation", () => {
       "/api/v1/session?contract=admin-v1",
       expect.objectContaining({ credentials: "same-origin" }),
     );
+  });
+
+  it("requests only this login's Discord names and keeps them separate from session state", async () => {
+    const session = authenticatedSession();
+    const discordProfile = {
+      guildVerifiedAt: "2026-12-19T09:42:00Z",
+      names: { username: "shiori.books", globalName: "しおり", guildNickname: null },
+    };
+    const controller = new AbortController();
+    const mock = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", mock);
+    const read = () => getDiscordProfile(session.csrfToken, controller.signal);
+    mock.mockResolvedValueOnce(response({ ...session, discordProfile }));
+    await expect(read()).resolves.toEqual(discordProfile);
+    expect(mock).toHaveBeenCalledWith(
+      "/api/v1/session?contract=account-v1",
+      expect.objectContaining({
+        cache: "no-store",
+        credentials: "same-origin",
+        signal: controller.signal,
+      }),
+    );
+    for (const invalid of [
+      { ...session, discordProfile, csrfToken: "changed" },
+      { schemaVersion: 1, authenticated: false, user: null, csrfToken: null },
+    ]) {
+      mock.mockResolvedValueOnce(response(invalid));
+      await expect(read()).rejects.toMatchObject({ status: 401, code: "AUTHENTICATION_REQUIRED" });
+    }
+    for (const invalid of [
+      undefined,
+      { ...discordProfile, guildVerifiedAt: "not a date" },
+      { ...discordProfile, names: { username: "shiori.books" } },
+      { ...discordProfile, names: { ...discordProfile.names, userId: "private" } },
+    ]) {
+      mock.mockResolvedValueOnce(response({ ...session, discordProfile: invalid }));
+      await expect(read()).rejects.toMatchObject({ code: "INVALID_API_RESPONSE" });
+    }
   });
 
   it("applies record invariants after record-detail schema validation", async () => {

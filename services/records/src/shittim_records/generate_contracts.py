@@ -687,7 +687,7 @@ def build_openapi() -> dict[str, Any]:
                         _parameter(
                             "contract",
                             "query",
-                            {"type": "string", "enum": ["admin-v1"]},
+                            {"type": "string", "enum": ["admin-v1", "account-v1"]},
                         )
                     ],
                     "responses": {
