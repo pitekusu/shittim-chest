@@ -1,6 +1,4 @@
 .login {
-  --action: color-mix(in srgb, var(--navy) var(--records-book-light), #a7ebfa);
-  --action-label: color-mix(in srgb, #fff var(--records-book-light), var(--records-on-accent));
   --fade: 680ms var(--book-ease);
 }
 

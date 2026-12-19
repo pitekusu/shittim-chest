@@ -1,4 +1,4 @@
-/* ログイン前の表紙と、認証後の扉にだけ使う装丁。 */
+/* 認証の表紙と扉、ログイン前から読める公開案内に共通の装丁。 */
 @property --records-book-light {
   syntax: "<percentage>";
   inherits: false;
@@ -17,6 +17,8 @@
   --cloth: url("../assets/bookcloth.svg?inline");
   --foil: #a7ebfb;
   --navy: #123d68;
+  --action: color-mix(in srgb, var(--navy) var(--records-book-light), #a7ebfa);
+  --action-label: color-mix(in srgb, #fff var(--records-book-light), var(--records-on-accent));
   --paper: color-mix(in srgb, #fdfbf6 var(--records-book-light), #0e1c29);
   color: var(--records-ink-900);
   background: var(--paper);
