@@ -15,11 +15,15 @@
   --spine: #0c3257;
   /* 短い演出の途中で布目や印が遅れて現れないよう、両方の原図をCSSと一緒に届ける。 */
   --cloth: url("../assets/bookcloth.svg?inline");
-  --foil: #a7ebfb;
-  --navy: #123d68;
+  --foil: var(--records-book-foil);
+  --navy: var(--records-book-navy);
   --action: color-mix(in srgb, var(--navy) var(--records-book-light), #a7ebfa);
   --action-label: color-mix(in srgb, #fff var(--records-book-light), var(--records-on-accent));
-  --paper: color-mix(in srgb, #fdfbf6 var(--records-book-light), #0e1c29);
+  --paper: color-mix(
+    in srgb,
+    var(--records-book-paper-light) var(--records-book-light),
+    var(--records-book-paper-dark)
+  );
   color: var(--records-ink-900);
   background: var(--paper);
 }

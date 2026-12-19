@@ -72,9 +72,26 @@
     linear-gradient(145deg, #f5fbff, #edfaff 54%, #f9f3ff);
   --records-transition-background: linear-gradient(145deg, #f5fbff, #dff8fb);
   --records-sidebar-background: var(--records-ice-50);
-  --records-archive-background: #f4fbff;
-  --records-archive-spine: max(46px, 2.6rem);
+  /* 表紙を開いたときの紙と印を、そのまま目次にも使う。 */
+  --records-book-paper-light: #fdfbf6;
+  --records-book-paper-dark: #0e1c29;
+  --records-book-navy: #123d68;
+  --records-book-foil: #a7ebfb;
+  --records-archive-background: var(--records-book-paper-light);
+  --records-archive-seal: var(--records-book-navy);
+  --records-archive-spine: 6px;
   --records-archive-rail: #123557;
+  --records-archive-width: clamp(248px, 15vw, 288px);
+  --records-gallery-max: 1984px;
+  --records-momotalk-max: 1800px;
+  /* 図鑑の幅を確保できるまでは左に寄せ、それ以降は見開きと一緒に中央へ。 */
+  --records-archive-offset: max(
+    0px,
+    min(
+      100vw - var(--records-archive-width) - var(--records-gallery-max),
+      (100vw - var(--records-archive-width) - var(--records-momotalk-max)) / 2
+    )
+  );
   --records-panel-border: rgb(255 255 255 / 92%);
   --records-panel-border-soft: rgb(255 255 255 / 90%);
   --records-control-background: rgb(255 255 255 / 86%);
@@ -126,7 +143,8 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --records-ice-50: #071724;
-  --records-archive-background: #081a28;
+  --records-archive-background: var(--records-book-paper-dark);
+  --records-archive-seal: var(--records-book-foil);
   --records-archive-rail: #193655;
   --records-cyan-100: #123b49;
   --records-cyan-500: #62dbea;

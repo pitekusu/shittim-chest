@@ -8,12 +8,7 @@
 
 .transition {
   position: relative;
-  --seal: var(--navy);
   --leaf-delay: 84ms;
-}
-
-:global(:root[data-theme="dark"]) .transition {
-  --seal: var(--foil);
 }
 
 .sheet {
@@ -31,6 +26,7 @@
 /* 記録庫の左端の背は、入退室のどちらでも同じ位置に残す。 */
 @media (width > 767px) {
   .sheet {
+    margin-inline: var(--records-archive-offset);
     border-inline-start: var(--records-archive-spine) solid var(--records-archive-rail);
   }
 }
@@ -38,7 +34,7 @@
 .imprint {
   inline-size: var(--imprint-width);
   margin-block-end: calc(var(--imprint-width) * 0.14);
-  color: var(--seal);
+  color: var(--records-archive-seal);
 }
 
 .greeting {
