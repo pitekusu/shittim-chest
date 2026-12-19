@@ -86,6 +86,21 @@ function renderManager(canWrite = true): QueryClient {
   return client;
 }
 
+// jsdom has the dialog element but not the top-layer API. Real focus trapping
+// and Escape are covered in Playwright.
+function openHistory() {
+  const dialog = screen.getByRole("dialog", { hidden: true }) as HTMLDialogElement;
+  dialog.showModal = () => {
+    dialog.open = true;
+  };
+  dialog.close = () => {
+    dialog.open = false;
+    dialog.dispatchEvent(new Event("close"));
+  };
+  fireEvent.click(screen.getByRole("button", { name: "変更履歴を開く" }));
+  expect(screen.getByRole("dialog", { name: "変更履歴" })).toBeVisible();
+}
+
 function requestPath(input: RequestInfo | URL): string {
   return typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
 }
@@ -228,18 +243,20 @@ describe("AdminPromptManager", () => {
     const requests = installApi();
     renderManager(false);
 
-    expect(await screen.findByRole("heading", { name: "プロンプト参照" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "プロンプト参照" })).toBeVisible();
     expect(screen.getByText("閲覧専用です。変更の反映と復元は管理者が行えます。")).toBeVisible();
     expect(await screen.findByLabelText("システムプロンプト")).toHaveAttribute("readonly");
+    expect(screen.queryByRole("complementary", { name: "反映する内容" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "変更を反映" })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "現在の設定を管理版として登録" }),
     ).not.toBeInTheDocument();
+    openHistory();
     const previous = await screen.findByText(PREVIOUS_REVISION, { selector: "strong" });
     fireEvent.click(previous.closest("details")!.querySelector("summary")!);
     expect(previous).toBeVisible();
     expect(screen.queryByRole("button", { name: "復元" })).not.toBeInTheDocument();
-    expect(screen.getByText("使用中")).toBeVisible();
+    expect(screen.getByText("現在の版")).toBeVisible();
     expect(screen.queryByRole("button", { name: "内容を見る" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "変更点を見る" }));
@@ -261,9 +278,10 @@ describe("AdminPromptManager", () => {
     ).toBe(false);
   });
 
-  it("focuses the full-width comparison and returns focus to its history action", async () => {
+  it("focuses the comparison and returns to the same revision in the history dialog", async () => {
     const requests = installApi();
     renderManager(false);
+    openHistory();
     const trigger = await screen.findByRole("button", { name: "変更点を見る" });
     trigger.focus();
     fireEvent.click(trigger);
@@ -271,12 +289,14 @@ describe("AdminPromptManager", () => {
     const comparison = await screen.findByRole("region", { name: "変更点の比較" });
     expect(within(comparison).getByRole("heading", { name: "変更点の比較" })).toHaveFocus();
     expect(trigger).toHaveAttribute("aria-pressed", "true");
+    expect(trigger).toHaveAccessibleDescription("2026年8月28日 12:00");
+    expect(screen.getAllByRole("heading", { name: "2026年8月" })).toHaveLength(1);
     expect(
-      within(screen.getByRole("region", { name: "変更履歴" })).queryByRole("region", {
+      within(screen.getByRole("region", { name: "版の一覧" })).queryByRole("region", {
         name: "変更点の比較",
       }),
     ).not.toBeInTheDocument();
-    fireEvent.click(within(comparison).getByRole("button", { name: "閉じる" }));
+    fireEvent.click(screen.getByRole("button", { name: "一覧に戻る" }));
     expect(trigger).toHaveFocus();
     expect(trigger).toHaveAttribute("aria-pressed", "false");
     expect(
@@ -364,6 +384,57 @@ describe("AdminPromptManager", () => {
     expect(screen.getByRole("button", { name: "変更を反映" })).toBeEnabled();
   });
 
+  it("reviews all changed prompts, preserves raw text, and removes reverted entries", async () => {
+    const requests = installApi();
+    renderManager();
+    const edit = await screen.findByRole("tab", { name: "事前調査AI" });
+    fireEvent.click(edit);
+    const moderator = screen.getByRole("textbox", { name: "事前調査AIプロンプト" });
+    const literal = '<img src="/preview">を原文のまま扱う。';
+    fireEvent.change(moderator, {
+      target: { value: `${PROMPTS.moderator}\r\n${literal}\n\n追加の注意点` },
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "プラナ" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "プラナのプロンプト" }), {
+      target: { value: "別の案を調べます。" },
+    });
+
+    const review = within(screen.getByRole("complementary", { name: "反映する内容" }));
+    expect(review.getByText("未保存 2件")).toBeVisible();
+    expect(review.getByText("追加した行（抜粋）")).toBeVisible();
+    expect(review.getByText("削除 0行 追加 3行")).toBeVisible();
+    expect(review.getByText("削除 1行 追加 1行")).toBeVisible();
+    expect(review.getByText(literal)).toBeVisible();
+    expect(review.queryByRole("img")).not.toBeInTheDocument();
+    expect(review.getByText("（空行）")).toBeVisible();
+    expect(review.queryByText("追加の注意点")).not.toBeInTheDocument();
+    fireEvent.click(review.getAllByText("変更前と比べる")[0]);
+    expect(await review.findByText("追加の注意点")).toBeVisible();
+    expect(review.getByText("追加 4行目")).toBeVisible();
+
+    fireEvent.click(edit);
+    fireEvent.change(moderator, { target: { value: PROMPTS.moderator } });
+    expect(review.getByText("未保存 1件")).toBeVisible();
+    expect(review.queryByText("事前調査AI")).not.toBeInTheDocument();
+    expect(requests.some(({ init }) => init?.method === "POST")).toBe(false);
+  });
+
+  it("does not split a grapheme at the excerpt boundary or show a diff for invalid input", async () => {
+    installApi();
+    renderManager();
+    fireEvent.click(await screen.findByRole("tab", { name: "アロナ" }));
+    const field = screen.getByRole("textbox", { name: "アロナのプロンプト" });
+    const prefix = "記".repeat(59) + "👩‍🎓";
+    fireEvent.change(field, { target: { value: prefix + "が読む。" } });
+    const review = within(screen.getByRole("complementary", { name: "反映する内容" }));
+    expect(review.getByText(prefix + "…")).toBeVisible();
+    fireEvent.change(field, { target: { value: "あ".repeat(1167) } });
+    expect(review.getByText("要修正")).toBeVisible();
+    expect(review.queryByText("変更前と比べる")).not.toBeInTheDocument();
+    expect(field).toHaveAccessibleDescription(/上限を1バイト超えています/);
+    expect(review.getByRole("button", { name: "変更を反映" })).toBeDisabled();
+  });
+
   it("enforces the UTF-8 byte limit after LF and NFC normalization", async () => {
     const requests = installApi();
     renderManager();
@@ -406,13 +477,14 @@ describe("AdminPromptManager", () => {
     const requests = installApi();
     const client = renderManager();
 
+    openHistory();
     await screen.findByText(PREVIOUS_REVISION, { selector: "strong" });
     expect(requests.some(({ path }) => path.endsWith(`/revisions/${PREVIOUS_REVISION}`))).toBe(
       false,
     );
     const activeRow = screen.getByText(CURRENT_REVISION, { selector: "strong" }).closest("li");
     expect(activeRow).not.toBeNull();
-    expect(within(activeRow!).getByText("使用中")).toBeVisible();
+    expect(within(activeRow!).getByText("現在の版")).toBeVisible();
     expect(within(activeRow!).queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "内容を見る" })).not.toBeInTheDocument();
 
@@ -448,6 +520,8 @@ describe("AdminPromptManager", () => {
     });
     expect(await screen.findByText(/を復元版として保存しました/)).toBeVisible();
     expect(screen.queryByRole("region", { name: "変更点の比較" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText(/を復元版として保存しました/).closest("output")).toHaveFocus();
     expect(client.getQueryData(["admin", "prompt-revision", PREVIOUS_REVISION])).toBeUndefined();
   });
 
@@ -457,6 +531,7 @@ describe("AdminPromptManager", () => {
       olderPrompts: { ...PROMPTS, system: "ふたつ前の共通指示" },
     });
     renderManager();
+    openHistory();
     const previous = await screen.findByText(PREVIOUS_REVISION, { selector: "strong" });
     const older = screen.getByText(OLDER_REVISION_SUMMARY.revision, { selector: "strong" });
     const restore = within(previous.closest("li")!).getByRole("button", { name: "復元" });
@@ -480,7 +555,7 @@ describe("AdminPromptManager", () => {
     fireEvent.click(restore);
     expect(await screen.findByLabelText(/復元用確認文字列/)).toHaveValue("");
     expect(screen.getByRole("button", { name: "新しい版として復元" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
+    fireEvent.click(screen.getByRole("button", { name: "一覧に戻る" }));
     expect(restore).toHaveFocus();
     expect(requests.some(({ path }) => path.endsWith("/rollback"))).toBe(false);
   });

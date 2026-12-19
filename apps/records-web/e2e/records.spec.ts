@@ -4203,14 +4203,19 @@ test("prompt management is read-only for a non-admin member @desktop", async ({ 
 
   await page.goto("/admin/prompts");
 
-  await expect(page.getByRole("heading", { name: "プロンプト参照" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "プロンプト参照" })).toBeVisible();
   await expect(page.getByText(/閲覧専用です。/u)).toBeVisible();
   await expect(page.getByLabel("システムプロンプト")).not.toBeEditable();
   await expect(page.getByRole("button", { name: "変更を反映" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "復元" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "内容を見る" })).toHaveCount(0);
-  await expect(page.getByText("使用中", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "変更点を見る" }).first()).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "反映する内容" })).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByRole("button", { name: "変更履歴を開く" }).click();
+  await expect(page.getByText("現在の版", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "復元" })).toHaveCount(0);
+  await page.getByRole("button", { name: "変更点を見る" }).click();
+  await expect(page.getByRole("table", { name: "選択した版から現在の版への行差分" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "この版を復元" })).toHaveCount(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
@@ -4666,7 +4671,7 @@ test("prompt management keeps the selected draft visible from wide screens to en
   await mockAuthenticatedApi(page, detail, true);
   await page.goto("/admin/prompts");
   const tabs = page.getByRole("tablist");
-  await expect(tabs).toHaveAttribute("aria-orientation", "vertical");
+  await expect(tabs).toHaveAttribute("data-orientation", "horizontal");
   await page.getByRole("tab", { name: "システム" }).press("ArrowDown");
   await page.getByLabel("事前調査AIプロンプト").fill("開館時間と閲覧席数を確認します。");
   await page.getByRole("tab", { name: "事前調査AI" }).press("ArrowRight");
@@ -4691,7 +4696,10 @@ test("prompt management keeps the selected draft visible from wide screens to en
   await editor.fill(draft);
   await editor.blur();
   await expect(arona).toHaveAccessibleName("アロナ 未保存");
-  await expect(page.getByText(/未保存の変更 2件/)).toBeVisible();
+  const review = page.getByRole("complementary", { name: "反映する内容" });
+  await expect(review.getByText("未保存 2件")).toBeVisible();
+  await expect(review.getByRole("heading", { level: 3 })).toHaveText(["事前調査AI", "アロナ"]);
+  await expect(review.getByText("開館時間と閲覧席数を確認します。")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await expect(page).toHaveScreenshot("admin-prompts-wide-light.png", {
     animations: "disabled",
@@ -4707,7 +4715,7 @@ test("prompt management keeps the selected draft visible from wide screens to en
     "\n~~~";
   await editor.fill(longDraft);
   await page.setViewportSize({ width: 2560, height: 1440 });
-  await expect(tabs).toHaveAttribute("aria-orientation", "vertical");
+  await expect(tabs).toHaveAttribute("data-orientation", "horizontal");
   expect(await editor.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await arona.press("End");
   const last = page.getByRole("tab", { name: "安倍晋三AI" });
@@ -4729,7 +4737,10 @@ test("prompt management keeps the selected draft visible from wide screens to en
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
     ).toBeLessThanOrEqual(1);
   }
+  const history = page.getByRole("button", { name: "変更履歴を開く" });
+  await history.click();
   const trigger = page.getByRole("button", { name: "変更点を見る" }).first();
+  await expect(trigger).toHaveAccessibleDescription("2026年8月28日 12:17");
   await trigger.click();
   const comparison = page.getByRole("region", { name: "変更点の比較" });
   await expect(comparison.getByRole("heading", { name: "変更点の比較" })).toBeFocused();
@@ -4738,12 +4749,122 @@ test("prompt management keeps the selected draft visible from wide screens to en
     await line.evaluate((el) => el.clientWidth / parseFloat(getComputedStyle(el).fontSize)),
   ).toBeGreaterThan(6);
   await comparison.getByRole("button", { name: "この版を復元" }).click();
-  await expect(comparison.getByRole("heading", { name: "新しい版として復元します" })).toBeFocused();
-  await expect(comparison.getByText("未保存の変更は復元した内容に置き換わります。")).toBeVisible();
-  await comparison.getByRole("button", { name: "キャンセル" }).click();
-  await comparison.getByRole("button", { name: "閉じる" }).click();
+  const cancel = comparison.getByRole("button", { name: "キャンセル" });
+  await expect(cancel).toBeFocused();
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  await expect(cancel).toHaveAccessibleDescription("未保存の変更は失われます。");
+  await cancel.press("Enter");
+  await expect(comparison.getByRole("heading", { name: "変更点の比較" })).toBeFocused();
+  await page.getByRole("button", { name: "一覧に戻る" }).click();
   await expect(trigger).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(history).toBeFocused();
   await expect(editor).toHaveValue(longDraft);
+});
+
+test("prompt review keeps the disclosure in place while reading all changed lines", async ({
+  page,
+}, testInfo) => {
+  const desktop = testInfo.project.name === "desktop-chromium";
+  await page.setViewportSize(desktop ? { width: 1440, height: 720 } : { width: 390, height: 844 });
+  await mockAuthenticatedApi(page, detail, true);
+  await page.goto("/admin/prompts");
+  const lines = [
+    "学園図書館の開館時間と利用人数について、平日と土曜日の記録を見比べてください。",
+    "調査の期間と根拠となる資料を明記し、不明な項目は不明と伝えてください。",
+    "資料の発行日も添えてください。",
+  ];
+  for (const name of ["事前調査AI", "アロナ", "プラナ"]) {
+    await page.getByRole("tab", { name }).click();
+    await page.getByRole("tabpanel").getByRole("textbox").fill(lines.join("\n"));
+  }
+  const review = page.getByRole("complementary", { name: "反映する内容" });
+  const first = review.getByRole("listitem").first();
+  if (!desktop) {
+    const tabs = page.getByRole("tablist");
+    expect(await tabs.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(tabs.getByRole("tab", { name: "安倍晋三AI" })).toBeInViewport({ ratio: 1 });
+  }
+  const toggle = first.locator("summary");
+  await expect(toggle).toHaveAccessibleName("事前調査AIの変更前と比べる");
+  const initial = await toggle.evaluate((el) => {
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "start", behavior: "instant" });
+    return el.getBoundingClientRect().top;
+  });
+  for (const expanded of [true, false]) {
+    await page.keyboard.press("Enter");
+    await expect(first.getByText(lines[2])).toBeVisible({ visible: expanded });
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toBeInViewport({ ratio: 1 });
+    expect(await toggle.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(initial, 0);
+  }
+
+  const field = page.getByLabel("プラナのプロンプト");
+  await field.fill("あ".repeat(1167));
+  await page.getByRole("tab", { name: "事前調査AI" }).click();
+  await review.getByRole("button", { name: "プラナの入力を修正" }).click();
+  await expect(field).toBeFocused();
+  await expect(page.getByRole("tab", { name: "プラナ 要修正" })).toBeInViewport({ ratio: 1 });
+  await expect(field).toHaveAccessibleDescription(/上限を1バイト超えています/);
+});
+
+test("prompt history reports a delayed rollback failure and keeps retries safe after Escape @desktop", async ({
+  page,
+}) => {
+  await mockAuthenticatedApi(page, detail, true);
+  const response = Promise.withResolvers<void>();
+  const attempts: (string | undefined)[] = [];
+  const failedWrite = {
+    status: 500,
+    json: {
+      error: {
+        code: "INTERNAL_ERROR",
+        message: "処理に失敗しました。",
+        requestId: "test-request",
+      },
+    },
+  };
+  await page.route("**/api/v1/admin/prompts/apply", (route) => route.fulfill(failedWrite));
+  await page.route("**/api/v1/admin/prompts/rollback", async (route) => {
+    attempts.push(route.request().headers()["x-idempotency-key"]);
+    if (attempts.length > 1) return route.fallback();
+    await response.promise;
+    await route.fulfill(failedWrite);
+  });
+  await page.goto("/admin/prompts");
+  await page.getByRole("tab", { name: "プラナ" }).click();
+  const field = page.getByLabel("プラナのプロンプト");
+  const draft = "図書室の席数を曜日ごとに比べます。";
+  await field.fill(draft);
+  const failedApply = page.getByText("変更を保存できませんでした", { exact: true });
+  await page.getByRole("button", { name: "変更を反映" }).click();
+  await expect(failedApply).toBeVisible();
+  const opener = page.getByRole("button", { name: "変更履歴を開く" });
+  await opener.click();
+  await page.getByRole("button", { name: "復元", exact: true }).click();
+  await page.getByRole("button", { name: "新しい版として復元" }).click();
+  try {
+    await expect(page.getByRole("button", { name: "復元しています" })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(opener).toBeFocused();
+    await expect(page.getByText("復元しています", { exact: true })).toBeVisible();
+    await expect(failedApply).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "変更を反映" })).toBeDisabled();
+  } finally {
+    response.resolve();
+  }
+  await expect(page.getByText("復元できませんでした", { exact: true })).toBeVisible();
+  await expect(field).toHaveValue(draft);
+  await expect(page.getByRole("button", { name: "変更を反映" })).toBeEnabled();
+  expect(attempts.length).toBe(1);
+
+  await opener.click();
+  await page.getByRole("button", { name: "復元", exact: true }).click();
+  await page.getByRole("button", { name: "新しい版として復元" }).click();
+  await expect(page.getByText(/を復元版として保存しました/)).toBeVisible();
+  expect(attempts.length).toBe(2);
+  expect(Boolean(attempts[0]) && attempts[0] === attempts[1]).toBe(true);
 });
 
 test("prompt management supports safe editing, history, and responsive layout", async ({
@@ -4783,13 +4904,16 @@ test("prompt management supports safe editing, history, and responsive layout", 
     expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.clientWidth);
   }
 
-  const previousRevision = page.locator("li", {
+  await page.getByRole("button", { name: "変更履歴を開く" }).click();
+  const history = page.getByRole("dialog", { name: "変更履歴" });
+  await expect(history).toBeVisible();
+  const previousRevision = history.locator("li", {
     has: page.locator("strong", { hasText: previousPromptRevision }),
   });
-  const activeRevision = page.locator("li", {
+  const activeRevision = history.locator("li", {
     has: page.locator("strong", { hasText: activePromptRevision }),
   });
-  await expect(activeRevision.getByText("使用中", { exact: true })).toBeVisible();
+  await expect(activeRevision.getByText("現在の版", { exact: true })).toBeVisible();
   await activeRevision.locator("summary").click();
   await expect(activeRevision.getByText(activePromptRevision, { exact: true })).toBeVisible();
   await expect(activeRevision.getByText("aaaaaaaaaaaa")).toBeVisible();
@@ -4823,6 +4947,8 @@ test("prompt management supports safe editing, history, and responsive layout", 
       maxDiffPixelRatio: 0.003,
     });
   }
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await history.getByRole("button", { name: "履歴を閉じる" }).click();
   await page.getByRole("tab", { name: "システム" }).click();
   await page
     .getByLabel("システムプロンプト")

@@ -252,7 +252,8 @@ describe("AdminPage", () => {
 
     expect(screen.getByRole("heading", { name: "プロンプト管理" })).toBeVisible();
     expect(screen.getByRole("region", { name: "プロンプト編集" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "変更履歴" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "変更履歴を開く" })).toBeVisible();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(
       expect.arrayContaining([

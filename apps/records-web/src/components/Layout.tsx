@@ -149,7 +149,8 @@ export function Layout({
   const inMemorial = useMatch("/memorial") !== null;
   const inMomotalk = useMatch("/momotalk") !== null;
   const inGallery = useMatch("/gallery/:cardId?") !== null;
-  const reading = inMemorial || inMomotalk || inGallery;
+  const inPrompts = useMatch("/admin/prompts") !== null;
+  const reading = inMemorial || inMomotalk || inGallery || inPrompts;
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const accountTrigger = useRef<HTMLButtonElement>(null);
   const mobile = useSyncExternalStore(
