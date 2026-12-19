@@ -58,7 +58,6 @@ export default defineConfig({
           "src/components/VoteGraph.tsx",
           "src/routes/RecordsHome.tsx",
           "src/routes/MemorialPage.tsx",
-          "src/components/AdminPromptManager.tsx",
         ],
         rules: { "react/set-state-in-effect": "off" },
       },
