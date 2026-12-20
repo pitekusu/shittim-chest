@@ -7,6 +7,11 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
+    updatedAt: "2026-12-21T01:41:09+09:00",
+    summary:
+      "メモリアルロビーで、封書を開いて記念画像と手紙を一緒に楽しめるようにしました。過去の思い出は縦の一覧から相手・完成年月・回数で探せます。",
+  },
+  {
     updatedAt: "2026-12-21T01:36:11+09:00",
     summary:
       "「シッテムの箱の装丁」で、封筒やアイコンに使う円形の「S」を紺地と生成りで見比べ、原図と小型版を保存できるようにしました。",

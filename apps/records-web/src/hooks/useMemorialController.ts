@@ -59,7 +59,7 @@ export function memorialActionMessage(error: unknown): string {
   return known[error.code] ?? error.message;
 }
 
-export function useMemorialController(csrfToken: string) {
+export function useMemorialController(csrfToken: string, showEarlier: boolean) {
   const client = useQueryClient();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -180,7 +180,10 @@ export function useMemorialController(csrfToken: string) {
       selectedMemorySummary?.generatedAt ?? null,
     ],
     queryFn: ({ signal }) => getMemorialMemory(selectedMemorySummary!, signal),
-    enabled: selectedMemorySummary !== null,
+    // 写真の準備中は、履歴を開いて初めて過去作品の署名付きURLを発行する。
+    enabled:
+      selectedMemorySummary !== null &&
+      (showEarlier || stateQuery.data?.state === "ready" || stateQuery.data?.state === "locked"),
   });
   useAuthenticationRecovery(memoryQuery.error);
 
@@ -378,10 +381,7 @@ export function useMemorialController(csrfToken: string) {
   const actionPending = generation.isPending || retryGeneration.isPending || reset.isPending;
   const busy = actionPending || state?.state === "queued" || state?.state === "generating";
   const canSelectFile = state?.state === "unlocked" || state?.state === "failed";
-  const selectedFileLabel =
-    selectedFile === null
-      ? "画像をドロップ、またはファイルを選択"
-      : `${selectedFile.name} · ${formatImageSize(selectedFile.size)}`;
+  const selectedFileSize = selectedFile === null ? "" : formatImageSize(selectedFile.size);
 
   const actionsBlocked = actionPending || stateQuery.isError;
 
@@ -432,7 +432,7 @@ export function useMemorialController(csrfToken: string) {
     cancelStateRefresh,
     memoryQuery,
     selectedFile,
-    selectedFileLabel,
+    selectedFileSize,
     fileError,
     actionError,
     dragging,
