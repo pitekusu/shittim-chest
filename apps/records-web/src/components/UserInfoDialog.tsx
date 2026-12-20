@@ -28,7 +28,7 @@ export function UserInfoDialog({
   const close = () => dialogRef.current?.close();
   return (
     <dialog
-      className={styles.dialog}
+      className={`${styles.dialog} ${book.volume}`}
       ref={dialogRef}
       aria-labelledby="user-info-title"
       closedby="any"

@@ -1,7 +1,7 @@
 .page {
   --gutter: clamp(20px, 2.2cqi, 36px);
   --row-gap: clamp(18px, 1.8cqi, 22px);
-  --paper: #fff;
+  --paper: var(--records-reading-surface);
   --bubble: #fff;
   --masthead: #f35d80;
   --selected: #ffebf1;

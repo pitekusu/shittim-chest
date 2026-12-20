@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type PropsWithChildr
 import { Link, NavLink, useLocation, useMatch } from "react-router-dom";
 
 import type { AvatarRef } from "../api/types";
+import book from "../styles/book.module.css";
 import commonStyles from "../styles/common.module.css";
 import styles from "../styles/layout.module.css";
 import type { Theme } from "../theme";
@@ -217,12 +218,14 @@ export function Layout({
   }, []);
   return (
     <div
-      className={styles.appShell}
+      className={inPrompts ? `${styles.appShell} ${book.volume}` : styles.appShell}
       data-reading={reading || undefined}
       data-gallery={inGallery || undefined}
       data-momotalk={inMomotalk || undefined}
     >
-      {!reading && <div className={commonStyles.backgroundGrid} aria-hidden="true" />}
+      {!reading && theme === "dark" && (
+        <div className={commonStyles.backgroundGrid} aria-hidden="true" />
+      )}
       <header className={styles.mobileHeader}>
         <Link className={styles.mobileBrand} to="/">
           <BrandMark compact />
@@ -324,7 +327,7 @@ export function Layout({
           </section>
         </nav>
 
-        <div className={styles.sidebarFooter}>
+        <div className={`${styles.sidebarFooter} ${styles.bookControls}`}>
           <ThemeSwitch theme={theme} onToggle={onThemeToggle} />
           {!mobile && (
             <SidebarAccount

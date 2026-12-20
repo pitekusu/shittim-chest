@@ -165,7 +165,7 @@
   margin-bottom: var(--records-space-6);
 }
 
-.pageHeader::before {
+:global(:root[data-theme="dark"]) .pageHeader::before {
   position: absolute;
   z-index: -1;
   inset: -18px -16px;
@@ -175,7 +175,7 @@
   pointer-events: none;
 }
 
-.pageHeader::after {
+:global(:root[data-theme="dark"]) .pageHeader::after {
   position: absolute;
   z-index: -1;
   top: -8px;
