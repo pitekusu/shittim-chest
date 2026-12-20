@@ -5,12 +5,17 @@ import { BookCover } from "../components/Brand";
 import { ThemeSwitch } from "../components/Layout";
 import { isLoginDestination, setLoginTransitionPending } from "../lib/authTransition";
 import book from "../styles/book.module.css";
+import layout from "../styles/layout.module.css";
 import styles from "../styles/login.module.css";
 import type { Theme } from "../theme";
 
 export function SessionPending() {
   return (
-    <main className={book.binding} aria-labelledby="login-title" aria-busy="true">
+    <main
+      className={`${book.binding} ${book.volume}`}
+      aria-labelledby="login-title"
+      aria-busy="true"
+    >
       <div className={book.spread}>
         <BookCover titleId="login-title" />
         <div className={styles.entry}>
@@ -52,10 +57,13 @@ export function LoginPage({
   const startPath = `/api/v1/auth/discord/start?returnTo=${encodeURIComponent(returnTo)}`;
 
   return (
-    <main className={`${book.binding} ${styles.login}`} aria-labelledby="login-title">
+    <main
+      className={`${book.binding} ${book.volume} ${styles.login}`}
+      aria-labelledby="login-title"
+    >
       <div className={book.spread}>
         <BookCover titleId="login-title" />
-        <div className={styles.appearance}>
+        <div className={`${styles.appearance} ${layout.bookControls}`}>
           <ThemeSwitch compact theme={theme} onToggle={onThemeToggle} />
         </div>
         <div className={styles.entry}>

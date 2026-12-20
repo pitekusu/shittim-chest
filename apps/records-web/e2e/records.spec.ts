@@ -1119,22 +1119,114 @@ test("the account button keeps early keyboard input and its popup follows the de
   await expect(accountAction(page, "ログアウト")).toBeHidden();
 });
 
-test("the account menu follows the sidebar theme @desktop", async ({ page }) => {
+test("light mode carries the login cover and paper through navigation and system information", async ({
+  page,
+  isMobile,
+}) => {
+  await mockAnonymousSession(page);
+  await page.goto("/login");
+  // SessionPending also has a cover. Wait until the login page has replaced it.
+  await expect(page.getByRole("link", { name: "Discordでログイン" })).toBeVisible();
+  const cover = page.getByRole("main").locator('div > span[aria-hidden="true"] > span:first-child');
+  const weave = await cover.evaluate((el) => getComputedStyle(el).backgroundImage);
+  expect(weave).toContain("image/svg+xml");
+  // The login background uses color-mix() for the theme transition, so compare its sRGB bytes.
+  const paper = await page.getByRole("main").evaluate((main) => {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.fillStyle = getComputedStyle(main).backgroundColor;
+    ctx.fillRect(0, 0, 1, 1);
+    const [red, green, blue] = ctx.getImageData(0, 0, 1, 1).data;
+    return `rgb(${red}, ${green}, ${blue})`;
+  });
+  expect(paper).toBe("rgb(253, 251, 246)");
+
+  await page.unroute("**/api/v1/session?*");
+  await mockAuthenticatedApi(page);
+  await page.goto("/");
+  const navigation = isMobile
+    ? page.getByRole("banner")
+    : page.getByRole("complementary", { name: "主要ナビゲーション" });
+  await expect(navigation).toHaveCSS("background-image", weave);
+  const shell = page.getByRole("main").locator("..");
+  await expect(shell).toHaveCSS("background-color", paper);
+  await expect(shell).toHaveCSS("background-image", "none");
+  if (isMobile) {
+    const bottom = page.getByRole("navigation", { name: "モバイルナビゲーション" });
+    await expect(bottom).toHaveCSS("background-image", weave);
+    await expect(bottom).toHaveCSS("background-color", "rgb(25, 70, 114)");
+    await page.getByLabel("アカウントメニュー", { exact: true }).click();
+  }
+  await page.getByRole("button", { name: "システム構成", exact: true }).click();
+  const heading = page.getByRole("heading", { name: "シッテムの箱について" });
+  await expect(heading).toHaveCSS("color", "rgb(244, 248, 255)");
+  const book = heading.locator(isMobile ? ".." : "../..");
+  await expect
+    .poll(() => book.evaluate((el) => getComputedStyle(el).backgroundImage))
+    .toContain(weave);
+  if (!isMobile) {
+    await expect(page.getByRole("tablist", { name: "システム構成" })).toHaveCSS(
+      "background-color",
+      paper,
+    );
+    await expect(page.getByRole("region", { name: "AIモデル" })).toHaveCSS(
+      "color",
+      "rgb(244, 248, 255)",
+    );
+  }
+  await page.emulateMedia({ contrast: "more" });
+  await expect(heading).toHaveCSS("color", "rgb(23, 50, 77)");
+  await page.keyboard.press("Escape");
+  await expect(navigation).toHaveCSS("background-image", "none");
+  await expect(navigation).toHaveCSS("box-shadow", "none");
+});
+
+test("the sidebar uses the theme's cover and keeps the account menu on paper @desktop", async ({
+  page,
+}) => {
   await mockAuthenticatedApi(page);
   await page.goto("/");
   const sidebar = page.getByRole("complementary", { name: "主要ナビゲーション" });
   const menu = page.getByRole("menu", { name: "アカウント操作" });
+  const cover = sidebar.getByRole("link", { name: "シッテムの箱 議事録" });
+  const paper = "rgb(253, 251, 246)";
+  const ink = "rgb(23, 50, 77)";
   for (const theme of ["light", "dark"]) {
     if (theme === "dark") await sidebar.getByRole("switch").click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(sidebar).toHaveCSS(
+      "background-color",
+      theme === "dark" ? "rgb(35, 56, 85)" : "rgb(25, 70, 114)",
+    );
+    await expect(sidebar).not.toHaveCSS("background-image", "none");
+    await expect(sidebar).not.toHaveCSS("box-shadow", "none");
+    await expect(sidebar).toHaveCSS(
+      "color",
+      theme === "dark" ? "rgb(203, 217, 230)" : "rgb(219, 231, 242)",
+    );
+    await expect(cover.getByText("シッテムの箱")).toHaveCSS(
+      "color",
+      theme === "dark" ? "rgb(246, 241, 229)" : "rgb(244, 248, 255)",
+    );
+    const current = sidebar.locator("nav [aria-current]");
+    await expect(current).toHaveCSS("color", "rgb(255, 241, 207)");
+    expect(await current.evaluate((el) => getComputedStyle(el, "::selection").color)).toBe(
+      theme === "dark" ? "rgb(234, 248, 255)" : ink,
+    );
+    const info = sidebar.getByRole("button", { name: "システム構成", exact: true });
+    await info.hover();
+    const highlight = await info.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await accountTrigger(page).press("Shift+Tab");
+    const toggle = sidebar.getByRole("switch");
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveCSS("background-color", highlight);
+    await expect(toggle).toHaveCSS("outline-color", "rgb(167, 235, 251)");
     await accountTrigger(page).press("Enter");
     await expect(accountAction(page, "ユーザー情報")).toBeFocused();
-    const paper = await sidebar.evaluate((element) => {
-      const { backgroundColor, color } = getComputedStyle(element);
-      return { backgroundColor, color };
-    });
-    await expect(menu).toHaveCSS("background-color", paper.backgroundColor);
-    await expect(accountAction(page, "ログアウト")).toHaveCSS("color", paper.color);
+    await expect(menu).toHaveCSS("background-color", theme === "dark" ? "rgb(14, 28, 41)" : paper);
+    await expect(accountAction(page, "ログアウト")).toHaveCSS(
+      "color",
+      theme === "dark" ? "rgb(234, 248, 255)" : ink,
+    );
     expect((await new AxeBuilder({ page }).include('[role="menu"]').analyze()).violations).toEqual(
       [],
     );
@@ -4723,6 +4815,12 @@ test("prompt management keeps the selected draft visible from wide screens to en
   await expect(review.getByText("未保存 2件")).toBeVisible();
   await expect(review.getByRole("heading", { level: 3 })).toHaveText(["事前調査AI", "アロナ"]);
   await expect(review.getByText("開館時間と閲覧席数を確認します。")).toBeVisible();
+  await expect(editor).toHaveCSS("background-color", "rgb(253, 251, 246)");
+  await expect(review).toHaveCSS("background-color", "rgb(25, 70, 114)");
+  await expect(review.getByRole("button", { name: "変更を反映" })).toHaveCSS(
+    "background-color",
+    "rgb(236, 223, 196)",
+  );
   await page.evaluate(() => document.fonts.ready);
   await expect(page).toHaveScreenshot("admin-prompts-wide-light.png", {
     animations: "disabled",
@@ -4785,6 +4883,12 @@ test("prompt management keeps the selected draft visible from wide screens to en
   await expect(editor).toHaveValue(longDraft);
 });
 
+async function expectFlatPromptReview(review: Locator) {
+  await expect(review).toHaveCSS("background-image", /image\/svg\+xml/u);
+  await expect(review).toHaveCSS("border-block-start-width", "1px");
+  await expect(review).toHaveCSS("box-shadow", "none");
+}
+
 test("prompt review keeps the disclosure in place while reading all changed lines", async ({
   page,
 }, testInfo) => {
@@ -4802,6 +4906,7 @@ test("prompt review keeps the disclosure in place while reading all changed line
     await page.getByRole("tabpanel").getByRole("textbox").fill(lines.join("\n"));
   }
   const review = page.getByRole("complementary", { name: "反映する内容" });
+  await expectFlatPromptReview(review);
   const first = review.getByRole("listitem").first();
   if (!desktop) {
     const tabs = page.getByRole("tablist");
@@ -4905,7 +5010,11 @@ test("prompt management supports safe editing, history, and responsive layout", 
   await expect(page.getByRole("tab")).toHaveCount(5);
   await expect(page.getByLabel("システムプロンプト")).toHaveValue(adminPromptValues.system);
   await expect(page.getByRole("tabpanel").getByText(/\/ 3,500 バイト/u)).toBeVisible();
-  await expect(page.getByRole("button", { name: "変更を反映" })).toBeDisabled();
+  await expectFlatPromptReview(page.getByRole("complementary", { name: "反映する内容" }));
+  const apply = page.getByRole("button", { name: "変更を反映" });
+  const ivory = "rgb(236, 223, 196)";
+  await expect(apply).toBeDisabled();
+  await expect(apply).not.toHaveCSS("background-color", ivory);
   await expect(
     page
       .getByRole("region", { name: "現在の設定" })
@@ -4977,9 +5086,11 @@ test("prompt management supports safe editing, history, and responsive layout", 
     .getByLabel("システムプロンプト")
     .fill(`${adminPromptValues.system}\n公開前に出力を再検証してください。`);
   await expect(page.getByText("システムプロンプトが変更されます。")).toBeVisible();
-  await expect(page.getByRole("button", { name: "変更を反映" })).toBeDisabled();
+  await expect(apply).toBeDisabled();
   await page.getByLabel(/変更用確認文字列/u).fill("APPLY SYSTEM PROMPT");
-  await expect(page.getByRole("button", { name: "変更を反映" })).toBeEnabled();
+  await expect(apply).toBeEnabled();
+  await expect(apply).toHaveCSS("background-color", ivory);
+  await expect(apply).toHaveCSS("color", "rgb(26, 50, 74)");
   expect(
     await page.evaluate(() =>
       [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((key) =>
@@ -5411,6 +5522,37 @@ for (const conflict of [false, true]) {
     expect(reads).toBe(3);
   });
 }
+
+test("dark dialogs remove texture and keep an opaque backdrop for accessibility preferences @desktop", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.addInitScript(() => localStorage.setItem("shittim-records-theme-v1", "dark"));
+  await mockAuthenticatedApi(page, detail, true);
+  const cdp = await page.context().newCDPSession(page);
+  await page.goto("/admin/prompts");
+  for (const preference of [
+    { name: "prefers-reduced-transparency", value: "reduce" },
+    { name: "prefers-contrast", value: "more" },
+    { name: "forced-colors", value: "active" },
+  ]) {
+    await cdp.send("Emulation.setEmulatedMedia", { features: [preference] });
+    for (const name of ["変更履歴を開く", "システム構成"]) {
+      await page.getByRole("button", { name, exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await expect(dialog).toHaveCSS("background-image", "none");
+      await expect(dialog).toHaveCSS("box-shadow", "none");
+      const backdrop = await dialog.evaluate((element) => {
+        const css = getComputedStyle(element, "::backdrop");
+        return [css.backgroundColor, css.opacity, css.backdropFilter];
+      });
+      expect(backdrop).toEqual([expect.stringMatching(/^rgb\(/u), "1", "none"]);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    }
+  }
+});
 
 test("accessibility preferences keep account surfaces opaque and keyboard actions still @desktop", async ({
   page,

@@ -37,6 +37,56 @@
   --error: #ff9fb7;
 }
 
+@media not ((forced-colors: active) or (prefers-contrast: more) or (prefers-reduced-transparency: reduce)) {
+  /* 原稿は紙、反映前の差分は平らな紺布に置く。確認用の入力欄と履歴には布の配色を渡さない。 */
+  :global(:root[data-theme="light"]) .review {
+    --records-ink-600: var(--records-book-muted);
+    --records-focus: var(--records-book-foil);
+    --ink: var(--records-book-title);
+    --muted: var(--records-ink-600);
+    --accent: var(--records-book-foil);
+    --on-accent: var(--book-label);
+    --warning: #ffce82;
+    --error: #ffbbc7;
+    --wash: var(--records-book-spine);
+    color: var(--ink);
+  }
+
+  :global(:root[data-theme="dark"]) .paper {
+    --navy: #c2d4e5;
+    --on-accent: var(--book-label);
+    --warning: #e9bb80;
+    --rule: var(--records-line);
+    --edge: var(--records-line-strong);
+    --records-cyan-100: color-mix(in srgb, var(--records-persona-cyan) 14%, var(--paper));
+    --records-pink-100: color-mix(in srgb, var(--records-persona-pink) 14%, var(--paper));
+    --records-lavender-100: color-mix(in srgb, var(--records-persona-lavender) 15%, var(--paper));
+  }
+
+  .paper .review {
+    --rule: rgb(232 228 218 / 21%);
+    /* 無地の3px罫を1pxに細めた分、布目と見出しの起点を2px下げる。 */
+    background: var(--records-book-cover) var(--records-book-cloth) 0 2px;
+    border-block-start: 1px solid #6683a0;
+    padding-block-start: calc(var(--review-inset) + 2px);
+  }
+
+  .review .primary:enabled,
+  :global(:root[data-theme="dark"]) .primary:enabled {
+    background: var(--book-action);
+    border-color: var(--book-action);
+    box-shadow: var(--book-action-shadow);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .review .primary:enabled:hover,
+    :global(:root[data-theme="dark"]) .primary:enabled:hover {
+      background: var(--records-book-action-hover);
+      border-color: var(--records-book-action-hover);
+    }
+  }
+}
+
 .paper :where(h1, h2, h3, p, ul, ol, dl, dd, pre) {
   margin: 0;
 }
@@ -45,6 +95,7 @@
   padding: 0;
 }
 .paper :where(h1, h2, h3) {
+  color: var(--book-heading, inherit);
   font-weight: 700;
   line-height: 1.5;
   text-wrap: balance;
@@ -402,9 +453,10 @@
 
 /* Keep the pending changes distinct from the saved revision comparison. */
 .review {
+  --review-inset: var(--records-space-8);
   background: var(--records-archive-background);
   border-block-start: 3px solid var(--navy);
-  padding: var(--records-space-8);
+  padding: var(--review-inset);
 }
 .reviewHeading {
   align-items: baseline;
@@ -529,13 +581,13 @@
   background: var(--paper);
   color: var(--ink);
   font: inherit;
-  box-shadow: 0 18px 48px rgb(3 21 41 / 14%);
+  box-shadow: var(--book-shadow, 0 18px 48px rgb(3 21 41 / 14%));
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-padding-block-start: 4.25rem;
 }
 .historyDialog::backdrop {
-  background: rgb(4 25 45 / 56%);
+  background: var(--book-backdrop, rgb(4 25 45 / 56%));
 }
 :global(html):has(.historyDialog[open]) {
   overflow: hidden;
@@ -969,7 +1021,7 @@
     margin-inline: auto;
   }
   .review {
-    padding: var(--records-space-6);
+    --review-inset: var(--records-space-6);
   }
   .checkLink {
     display: none;
@@ -1037,7 +1089,7 @@
     padding-block: var(--records-space-3);
   }
   .review {
-    padding: var(--gap);
+    --review-inset: var(--gap);
   }
   .delta .line {
     grid-template-columns: minmax(0, 1fr);
@@ -1058,8 +1110,8 @@
     display: none;
   }
   .review {
-    padding-inline: 0;
-    background: none;
+    /* 文字の位置は動かさず、確認欄の地だけ画面の端まで伸ばす。 */
+    margin-inline: calc(-1 * var(--gap));
   }
   .line {
     grid-template-columns: minmax(0, 1fr);

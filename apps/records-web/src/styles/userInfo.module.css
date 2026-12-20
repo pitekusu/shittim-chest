@@ -17,7 +17,7 @@
   border-radius: 5px 9px 9px 5px;
   color: var(--records-ink-900);
   background: var(--records-archive-background);
-  box-shadow: 0 20px 55px rgb(1 12 30 / 20%);
+  box-shadow: var(--book-shadow, 0 20px 55px rgb(1 12 30 / 20%));
   font-size: var(--records-type-control);
   line-height: 1.65;
   line-break: strict;
@@ -29,10 +29,43 @@
   overflow: hidden;
 }
 .dialog::backdrop {
-  background: rgb(10 30 49 / 52%);
+  background: var(--book-backdrop, rgb(10 30 49 / 52%));
 }
 :global(:root[data-theme="dark"]) .dialog::backdrop {
-  background: rgb(0 9 18 / 69%);
+  background: var(--book-backdrop, rgb(0 9 18 / 69%));
+}
+@media not ((forced-colors: active) or (prefers-contrast: more) or (prefers-reduced-transparency: reduce)) {
+  /* この見開きは背が右に来るので、入口の綴じ目を左右反転する。 */
+  :global(:root[data-theme="light"]) .dialog {
+    --cover-shadow:
+      inset -1px 0 rgb(255 255 255 / 18%), inset -6px 0 6px rgb(1 24 51 / 18%),
+      var(--records-book-shadow);
+    --cover-bottom: var(--records-book-bottom-shadow);
+  }
+  :global(:root[data-theme="light"]) .cover h2 {
+    position: relative;
+  }
+  /* wbr を挟む和文の読み上げを分断しないよう、罫だけを字面の外に置く。 */
+  :global(:root[data-theme="light"]) .cover h2::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto calc(100% + 0.7em);
+    width: 3em;
+    height: 1px;
+    background: var(--records-book-edge);
+  }
+  @container profile (width < 48em) {
+    :global(:root[data-theme="light"]) .cover h2::after {
+      inset: calc(100% + 5px) 44px auto 0;
+      width: auto;
+    }
+  }
+  :global(:root[data-theme="dark"]) .dialog {
+    --rule: 1px solid var(--records-line);
+    --cover-shadow: inset -1px 0 rgb(235 230 221 / 13%), inset -9px 0 12px -6px rgb(7 10 17 / 50%);
+    --cover-bottom: inset 0 -1px var(--records-book-spine);
+    --avatar-halo: #e4dccb;
+  }
 }
 .dialog :is(h2, h3, p, dd, dl) {
   margin: 0;
@@ -64,6 +97,7 @@
   padding: 36px 31px 31px 39px;
   gap: 38px;
   border-inline-end: 5px solid var(--spine);
+  box-shadow: var(--cover-shadow, none);
 }
 .cover h2 {
   font-size: 1.3125rem;
@@ -98,7 +132,7 @@
   width: 96px;
   height: 96px;
   border: 0;
-  box-shadow: 0 0 0 3px var(--records-book-paper-light);
+  box-shadow: 0 0 0 3px var(--avatar-halo, var(--records-book-paper-light));
 }
 .name {
   display: grid;
@@ -145,6 +179,7 @@
   margin-block-end: 22px;
 }
 .page h3 {
+  color: var(--book-heading, inherit);
   font-size: 1.25rem;
   letter-spacing: 0.01em;
 }
@@ -281,7 +316,7 @@
     text-underline-offset: 0.28em;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) and (not (prefers-contrast: more)) and (not (prefers-reduced-transparency: reduce)) {
   .dialog[data-pointer="true"][open] {
     transition:
       opacity var(--records-popup-enter-duration) var(--records-ease-out),
@@ -312,6 +347,7 @@
     padding: 19px var(--inset) 24px;
     gap: 19px;
     border: 0;
+    box-shadow: var(--cover-bottom, none);
   }
   .cover::before {
     inset-block-start: 18px;

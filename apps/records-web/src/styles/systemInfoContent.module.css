@@ -1,7 +1,7 @@
 .tabs {
   display: contents;
 }
-/* Text always sits on unshaded paper. The fold stays in the inner margins. */
+/* 折り目の影を余白に収め、見開きの左面だけ布の上の文字色にする。 */
 .overview > div:first-child,
 .historyTitle,
 .history .events:first-of-type {
@@ -13,6 +13,22 @@
 .history .events + .events,
 .pagination {
   background: var(--info-right) content-box;
+}
+@media not ((forced-colors: active) or (prefers-contrast: more) or (prefers-reduced-transparency: reduce)) {
+  :global(:root[data-theme="light"])
+    dialog:not([data-compact])
+    :is(.overview > div:first-child, .historyTitle, .history .events:first-of-type) {
+    --records-ink-900: var(--records-book-title);
+    --records-ink-600: var(--records-book-muted);
+    --records-link: var(--records-book-foil);
+    --records-focus: var(--records-book-foil);
+    --info-rule: rgb(222 229 238 / 27%);
+    --info-heading-rule: var(--records-book-muted);
+    color: var(--records-ink-900);
+  }
+  dialog:not([data-compact]) .repository img {
+    filter: brightness(0) invert(1);
+  }
 }
 .tabList {
   display: flex;
@@ -460,6 +476,10 @@ time.adoption {
   column-gap: 12px;
   justify-content: space-between;
   font-size: var(--records-type-control);
+}
+/* 題字の下に落ちる影を左右の余白からタブの中央までつなぐ。 */
+:global(:root[data-theme="light"]) [data-compact] .tabList {
+  background: none;
 }
 [data-compact] .tabList button {
   min-height: 52px;

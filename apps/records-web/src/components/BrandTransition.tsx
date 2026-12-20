@@ -49,7 +49,7 @@ export function BrandTransition({
 
   return (
     <main
-      className={`${book.binding} ${styles.transition}`}
+      className={`${book.binding} ${book.volume} ${styles.transition}`}
       data-session={action}
       data-still={still || undefined}
       aria-label={result}

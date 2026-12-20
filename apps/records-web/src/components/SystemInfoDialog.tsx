@@ -1,5 +1,6 @@
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
+import book from "../styles/book.module.css";
 import common from "../styles/common.module.css";
 import styles from "../styles/systemInfo.module.css";
 import { ArchiveSeal } from "./Brand";
@@ -66,7 +67,7 @@ export function SystemInfoDialog({
   return (
     <dialog
       ref={dialogRef}
-      className={styles.dialog}
+      className={`${styles.dialog} ${book.volume}`}
       data-layout={layout}
       data-compact={compact ? "" : undefined}
       closedby="any"

@@ -18,9 +18,9 @@
   overflow: hidden;
   border: 0;
   border-radius: 4px;
-  background: var(--records-archive-rail) url("../assets/bookcloth.svg?inline");
+  background: var(--records-archive-rail) var(--records-book-cloth);
   color: var(--records-ink-900);
-  box-shadow: 0 16px 48px rgb(5 20 34 / 19%);
+  box-shadow: var(--book-shadow, 0 16px 48px rgb(5 20 34 / 19%));
   font: inherit;
   font-variant-numeric: tabular-nums;
   line-height: 1.6;
@@ -36,16 +36,20 @@
   backdrop-filter: blur(2px);
 }
 :global(:root[data-theme="dark"]) .dialog::backdrop {
-  background: rgb(3 12 22 / 74%);
+  background: var(--book-backdrop, rgb(3 12 22 / 74%));
+}
+.dialog :is(h2, h3) {
+  color: var(--book-heading, inherit);
 }
 
 /* The heading and close control stay in the grid while the tab panels load. */
 .book {
+  --info-top: clamp(24px, 3dvh, 36px);
   display: grid;
   grid-template-columns: var(--info-fold) minmax(0, 1fr) auto;
   grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
-  padding-top: clamp(24px, 3dvh, 36px);
+  padding-top: var(--info-top);
   background:
     linear-gradient(
       90deg,
@@ -56,6 +60,55 @@
       transparent calc(var(--info-fold) + 12px)
     ),
     linear-gradient(to right, var(--info-left) var(--info-fold), var(--info-right) var(--info-fold));
+}
+@media not ((forced-colors: active) or (prefers-contrast: more) or (prefers-reduced-transparency: reduce)) {
+  /* 見開きは左全面が表紙。一列では題字と印の範囲に収める。 */
+  :global(:root[data-theme="light"]) .heading {
+    --records-archive-seal: var(--records-book-foil);
+    color: var(--records-book-title);
+  }
+  :global(:root[data-theme="light"]) .dialog:not([data-compact]) .notice {
+    --records-link: var(--records-book-foil);
+    --records-focus: var(--records-book-foil);
+    color: var(--records-book-title);
+  }
+  :global(:root[data-theme="light"]) .dialog[data-compact] .close {
+    --records-focus: var(--records-book-foil);
+    --records-link: var(--records-book-foil);
+    color: var(--records-book-title);
+    outline-offset: -3px;
+  }
+  :global(:root[data-theme="dark"]) .dialog {
+    --info-rule: rgb(232 228 218 / 21%);
+    --info-heading-rule: #8d897f;
+  }
+  .dialog:not([data-compact]) {
+    --info-left: transparent;
+  }
+  .dialog:not([data-compact]) .book {
+    background:
+      linear-gradient(
+        90deg,
+        transparent calc(var(--info-fold) - 20px),
+        rgb(0 4 12 / 24%) calc(var(--info-fold) - 1px),
+        var(--records-book-spine) calc(var(--info-fold) - 1px) var(--info-fold),
+        rgb(0 4 12 / 13%) var(--info-fold),
+        transparent calc(var(--info-fold) + 14px)
+      ),
+      linear-gradient(90deg, transparent var(--info-fold), var(--info-right) var(--info-fold)),
+      var(--records-book-cover) var(--records-book-cloth);
+  }
+  /* 一列では題字と印の2行に布を敷く。閉じるボタンと題字の行を共有する。 */
+  .dialog[data-compact] .heading {
+    display: grid;
+    grid-area: 1 / 1 / 3 / -1;
+    grid-template: subgrid / subgrid;
+    gap: 0;
+    margin-block-start: calc(-1 * var(--info-top));
+    padding: var(--info-top) 0 0;
+    background: var(--records-book-cover) var(--records-book-cloth);
+    box-shadow: var(--records-book-bottom-shadow);
+  }
 }
 .notice {
   grid-area: -2 / 1;
@@ -155,7 +208,7 @@
     height: calc(100dvh - 2rem);
   }
   .book {
-    padding-top: var(--records-space-field);
+    --info-top: var(--records-space-field);
   }
   .heading {
     gap: 22px;
@@ -175,13 +228,10 @@
   background: var(--records-archive-background);
 }
 .dialog[data-compact] .book {
+  --info-top: var(--records-space-field);
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto auto auto minmax(0, 1fr);
-  padding-top: var(--records-space-field);
   background: none;
-}
-.dialog[data-compact] .heading {
-  display: contents;
 }
 .dialog[data-compact] .notice {
   grid-column: 1 / -1;
@@ -221,7 +271,7 @@
   }
 }
 .dialog:is([data-layout="short"], [data-layout="landscape"]) .book {
-  padding-top: var(--records-space-caption);
+  --info-top: var(--records-space-caption);
 }
 .dialog:is([data-layout="short"], [data-layout="landscape"]) .seal {
   display: none;
@@ -233,11 +283,25 @@
   height: auto;
   min-height: 100%;
 }
+@media (forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .dialog[data-compact] .heading {
+    display: contents;
+  }
+}
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .dialog {
     --info-rule: var(--records-ink-600);
     --info-heading-rule: var(--records-ink-900);
     box-shadow: none;
+  }
+  /* 面の境はぼかさずに1pxの実線だけを残す。 */
+  .dialog:not([data-compact]) .book {
+    background: linear-gradient(
+      90deg,
+      var(--info-left) calc(var(--info-fold) - 1px),
+      var(--info-rule) calc(var(--info-fold) - 1px) var(--info-fold),
+      var(--info-right) var(--info-fold)
+    );
   }
   .dialog::backdrop {
     background: #10283a;

@@ -1,5 +1,5 @@
 .paper {
-  --sheet-paper: #f7f8f3;
+  --sheet-paper: var(--records-reading-surface);
   --sheet-ink: #172944;
   --sheet-muted: #485b70;
   --sheet-gold: #805611;

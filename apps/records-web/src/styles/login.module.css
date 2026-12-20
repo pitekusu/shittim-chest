@@ -1,5 +1,16 @@
 .login {
   --fade: 680ms var(--book-ease);
+  --button-hover: color-mix(in srgb, var(--action) 85%, var(--records-persona-cyan));
+}
+
+@media not ((forced-colors: active) or (prefers-contrast: more) or (prefers-reduced-transparency: reduce)) {
+  .login {
+    --button-hover: color-mix(
+      in srgb,
+      color-mix(in srgb, var(--navy) 85%, var(--records-persona-cyan)) var(--records-book-light),
+      var(--records-book-action-hover)
+    );
+  }
 }
 
 :global(:root[data-theme="dark"]) .login {
@@ -51,7 +62,11 @@
   border-radius: 3px;
   color: var(--action-label);
   --button: var(--action);
+  --button-edge: transparent;
   background: var(--button);
+  box-shadow:
+    inset 0 0 0 1px var(--button-edge),
+    var(--book-action-shadow, 0 0 transparent);
   font-size: clamp(var(--records-type-reading), 4.85cqi, 1.3rem);
   font-weight: 700;
   line-height: 1.6;
@@ -61,6 +76,10 @@
   text-decoration: none;
   word-break: keep-all;
   touch-action: manipulation;
+}
+
+:global(:root[data-theme="dark"]) .action {
+  --button-edge: var(--button);
 }
 
 .action::before {
@@ -119,7 +138,9 @@
   .action {
     --on-button: contrast-color(var(--button));
     color: color-mix(in srgb, var(--action-label), var(--on-button) var(--contrast));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, transparent, var(--on-paper) var(--contrast));
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--button-edge), var(--on-paper) var(--contrast)),
+      var(--book-action-shadow, 0 0 transparent);
   }
 
   /* Chrome 145・Firefox 144用。各配色で黒と白のコントラストが逆転するOKLCHの明度。 */
@@ -141,7 +162,8 @@
   }
 
   .action:hover {
-    --button: color-mix(in srgb, var(--action) 85%, var(--records-persona-cyan));
+    --button: var(--button-hover);
+    --book-action-shadow: 0 0 transparent;
   }
 }
 
@@ -169,7 +191,7 @@
     z-index: 1;
     align-self: center;
     margin-block-end: 0;
-    color: #fff;
+    color: var(--cover-title-compact, #fff);
   }
 
   .entry {
