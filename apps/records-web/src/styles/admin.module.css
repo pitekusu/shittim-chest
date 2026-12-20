@@ -2,20 +2,17 @@
   --admin-panel-marker: 1;
   --admin-font-numeric: "LINE Seed JP", "Hiragino Sans", "Yu Gothic UI", sans-serif;
   --admin-severity-high: #9c4d28;
-  --admin-severity-medium: #765900;
   min-width: 0;
   font-family: var(--admin-font-numeric);
 }
 
 :global(:root[data-theme="dark"]) .adminPage {
   --admin-severity-high: #f2a279;
-  --admin-severity-medium: #e2c061;
 }
 
 .metricGrid,
 .readinessGrid,
 .storageOverview,
-.requestSummary,
 .severityGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -27,15 +24,13 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
 }
 
-.translationCacheGrid,
-.requestSummary {
+.translationCacheGrid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .metricItem,
 .readinessGrid > div,
-.storageOverview > div,
-.requestSummary > div {
+.storageOverview > div {
   padding-top: 10px;
   border-top: 1px solid var(--status-rule);
 }
@@ -54,7 +49,6 @@
 .readinessGrid dt,
 .readinessGrid span,
 .storageOverview dt,
-.requestSummary dt,
 .inlineFacts dt,
 .nextTaskImageLink > div > span,
 .alternateImageTagLabel,
@@ -69,7 +63,6 @@
 .metricItem dd,
 .readinessGrid dd,
 .storageOverview dd,
-.requestSummary dd,
 .inspectorScanMeta dd,
 .packageCard dd {
   margin: 4px 0 0;
@@ -80,7 +73,6 @@
 
 .readinessGrid strong,
 .storageOverview dd:not(.metricNote),
-.requestSummary dd,
 .severityGrid dd {
   font-size: 1.25rem;
   font-weight: 800;
@@ -146,6 +138,7 @@
 }
 
 .nextTaskEcrLink {
+  min-height: 44px;
   display: inline-flex;
   width: fit-content;
   align-items: center;
@@ -158,10 +151,14 @@
 .nextTaskImageTagScroller,
 .tableScroller {
   min-width: 0;
+  position: relative;
   overflow-x: auto;
-  scrollbar-color: var(--records-ink-600) transparent;
+  scrollbar-color: var(--records-ink-600) var(--status-paper);
 }
 
+.adminPage .tableScroller:focus-visible {
+  outline-offset: 0;
+}
 .resourceTable {
   width: 100%;
   border-collapse: collapse;
@@ -173,7 +170,8 @@
 .resourceTable caption {
   padding: 0 0 8px;
   background: var(--status-inset);
-  color: var(--records-ink-600);
+  font-weight: 700;
+  color: var(--records-ink-900);
   font-size: var(--status-meta);
   text-align: left;
 }
@@ -186,7 +184,7 @@
 }
 
 .resourceTable thead th {
-  border-top: 1px solid var(--status-rule);
+  border-block: 1px solid var(--edge);
   font-size: var(--status-meta);
   color: var(--records-ink-600);
 }
@@ -199,13 +197,12 @@
   width: 38%;
 }
 
-:is(.periodTable, .queueTable) :is(th, td):not(:first-child) {
+:is(.periodTable, .queueTable) :where(th, td):not(:first-child) {
   text-align: right;
 }
 
 .queueKind,
-.queueAlert,
-.resourceSubtext {
+.queueAlert {
   display: block;
   margin-top: 3px;
   font-size: var(--status-meta);
@@ -220,12 +217,14 @@
 .queueAlert,
 .queueTable [data-alert="true"] td,
 .queueTable td[data-alert="true"],
-.requestSummary [data-alert="true"] dd,
 .periodTable [data-alert="true"] {
   color: var(--critical);
   font-weight: 800;
 }
 
+.metricNote {
+  max-inline-size: 48ic;
+}
 .metricNote,
 .storageOverview dd.metricNote,
 .noCriticalFindings,
@@ -261,35 +260,108 @@
 .periodSelector {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  gap: 8px 20px;
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
-
 .periodSelector legend {
-  margin-bottom: 6px;
+  float: left;
+  line-height: 44px;
+  margin: 0 10px 0 0;
   padding: 0;
-  font-size: var(--status-meta);
-  color: var(--records-ink-600);
+  color: var(--ink);
+  font-weight: 700;
 }
-
-.periodSelector button {
-  padding: 8px 14px;
-  border: 1px solid var(--records-ink-600);
-  border-radius: 6px;
-  color: var(--records-ink-900);
-  background: var(--status-paper);
+.periodSelector label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 9px;
+  padding-inline: 6px;
+  color: var(--ink);
   cursor: pointer;
+}
+.periodSelector label:has(:checked) {
+  color: var(--accent);
+  font-weight: 700;
+}
+.periodSelector input {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+  min-width: 0;
+  min-height: 0;
+  cursor: pointer;
+  margin: 0;
+  flex-shrink: 0;
+}
+.periodSelector label:has(:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.adminPage .periodSelector input:focus-visible {
+  outline: none;
+}
+.periodTable thead th {
+  background: var(--wash);
+  color: var(--ink);
   font-size: var(--status-body);
 }
-
-.periodSelector button[aria-pressed="true"] {
-  border-color: var(--records-ink-900);
-  background: var(--records-ink-900);
-  color: var(--status-paper);
-  font-weight: 800;
+.periodTable th[scope="row"] {
+  text-wrap: balance;
+  white-space: normal;
+}
+@supports (word-break: auto-phrase) {
+  .periodTable th[scope="row"] {
+    word-break: auto-phrase;
+  }
+}
+.periodTable td.live {
+  color: var(--muted);
+  font-size: var(--status-meta);
+  white-space: normal;
+}
+.periodTable .totals {
+  border-bottom: 1px solid var(--edge);
+  font-weight: 700;
+}
+.totals .notTotalled {
+  font-weight: 400;
+  color: var(--muted);
+}
+@container metrics (width > 44rem) {
+  .periodTable th[scope="row"] {
+    min-width: 12rem;
+  }
+  .periodTable td:not(.live) {
+    width: 12%;
+    min-width: 5rem;
+  }
+  .periodTable td.live,
+  .periodTable thead th:nth-child(2) {
+    width: 18%;
+    text-align: start;
+  }
+  .periodTable .totals td:not(.notTotalled) {
+    font-size: var(--status-title);
+  }
+}
+@container metrics (44rem < width <= 53rem) {
+  .periodTable td:not(.live) {
+    min-width: 0;
+  }
+  .periodTable th[scope="row"] {
+    min-width: 7.5rem;
+  }
+  .periodTable :is(th, td) {
+    padding-inline: 6px;
+  }
+  .periodTable td.live {
+    min-width: 8rem;
+  }
 }
 
 .ecrTable {
@@ -384,6 +456,7 @@
 }
 
 .inspectorImageHeader h4 {
+  font-size: var(--status-body);
   margin: 4px 0 0;
 }
 
@@ -397,18 +470,14 @@
 .severityGrid {
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--edge);
 }
-
 .severityGrid > div {
-  border-top: 3px solid currentColor;
-  padding-top: 6px;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
 }
-
-.severityGrid dt {
-  font-size: var(--status-meta);
-  font-weight: 700;
-}
-
 .severityGrid dd {
   margin: 0;
 }
@@ -423,24 +492,15 @@
   color: var(--admin-severity-high);
 }
 
-.severityGrid [data-severity="medium"] {
-  color: var(--admin-severity-medium);
+.severityGrid [data-severity][data-zero] {
+  color: var(--muted);
 }
-
-.severityGrid [data-severity="low"] {
-  color: var(--records-cyan-ink);
-}
-
-.severityGrid [data-severity="untriaged"] {
-  color: var(--unknown);
-}
-
 .findingCards {
   background: var(--status-paper);
 }
 
 .findingCard {
-  padding: clamp(12px, 2vw, 20px);
+  padding-block: clamp(12px, 2cqi, 20px);
   border-top: 1px solid var(--status-rule);
 }
 
@@ -453,14 +513,15 @@
 
 .findingHeader h5 {
   margin: 2px 0 0;
-  font-size: var(--status-title);
+  font-size: var(--status-body);
+  font-family: var(--records-font-mono, monospace);
   overflow-wrap: anywhere;
 }
 
 .severityBadge,
 .fixBadge {
-  font-size: var(--status-meta);
-  font-weight: 800;
+  font-size: var(--status-body);
+  font-weight: 700;
 }
 
 .severityBadge {
@@ -473,8 +534,9 @@
 }
 
 .findingSummary {
+  max-inline-size: 48ic;
   margin: 0;
-  font-size: var(--status-body);
+  font-size: var(--records-type-reading);
   line-height: 1.75;
 }
 
@@ -515,22 +577,37 @@
   font-size: 0.78rem;
 }
 
+[data-status] .panelState,
 .statusLoading {
   display: grid;
-  padding: 32px 12px;
-  justify-items: center;
-  background: var(--status-inset);
+  padding: var(--records-space-8) 0;
+  place-items: start;
+  text-align: start;
 }
-
+[data-status] .panelState strong {
+  font-size: var(--section);
+  color: var(--ink);
+}
+[data-status] .panelState span {
+  margin-block-start: 10px;
+  font-size: var(--status-body);
+  max-width: 44ic;
+}
+[data-status] .panelState button {
+  border-radius: 3px;
+  color: var(--label);
+  background: var(--action);
+  padding: 8px 18px;
+  min-height: 44px;
+  margin-block-start: 22px;
+  border: none;
+}
 .statusLoadingContent {
   display: grid;
   gap: 8px;
-  justify-items: center;
-  font-size: var(--status-body);
+  width: min(100%, 32rem);
   line-height: 1.65;
-  text-align: center;
 }
-
 .statusLoadingContent strong {
   font-size: var(--status-title);
 }
@@ -576,7 +653,7 @@
   }
 }
 
-@container (max-width: 44rem) {
+@container metrics (width <= 44rem) {
   :is(.queueTable, .periodTable),
   :is(.queueTable, .periodTable) :is(caption, tbody) {
     display: block;
@@ -619,12 +696,45 @@
   }
 
   :is(.queueTable, .periodTable) td::before {
-    content: attr(data-label);
+    content: attr(data-label) / "";
     display: block;
     margin-bottom: 2px;
     color: var(--records-ink-600);
     font-size: var(--status-meta);
     font-weight: 400;
+  }
+
+  .periodTable tr {
+    padding-inline: 4px;
+    row-gap: 4px;
+  }
+  .periodTable .totals {
+    border-block: 1px solid var(--edge);
+    background: var(--wash);
+  }
+  .apiTable .notTotalled {
+    display: none;
+  }
+  .periodTable td.live {
+    display: flex;
+    align-items: baseline;
+    gap: 2px 12px;
+    flex-wrap: wrap;
+    grid-column: 1/-1;
+  }
+  .periodTable td.live::before {
+    margin: 0;
+  }
+
+  /* API は件数3列と応答時間2列。 */
+  .apiTable tr {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .apiTable td:not(.live) {
+    grid-column: span 2;
+  }
+  .apiTable td:nth-last-child(-n + 2) {
+    grid-column: span 3;
   }
 
   .nextTaskImage,
@@ -644,21 +754,20 @@
   }
 }
 
-@container (max-width: 30rem) {
+@container metrics (width < 32rem) {
+  .severityGrid > div {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .severityGrid dt {
+    font-size: var(--status-meta);
+  }
+}
+@container metrics (width <= 30rem) {
   .nextTaskImageLink,
   .translationCacheGrid {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
-  }
-
-  .periodSelector button {
-    flex: 1;
-    padding-inline: 4px;
-  }
-
-  .requestSummary {
-    grid-template-columns: 1.4fr 1fr 1fr;
-    gap: 8px;
   }
 
   .findingHeader {
@@ -671,25 +780,44 @@
   }
 }
 
-@container (max-width: 24rem) {
-  :is(.queueTable, .periodTable) tr {
+@container metrics (width < 27rem) {
+  .periodSelector {
+    column-gap: 12px;
+    row-gap: 0;
+  }
+  .periodSelector legend {
+    float: none;
+    line-height: 1.5;
+    margin: 0;
+  }
+  .periodSelector label {
+    padding-inline: 0;
+  }
+}
+@container metrics (width <= 24rem) {
+  .queueTable tr,
+  .periodTable:not(.apiTable) tr {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .packageCard,
-  .requestSummary {
+  .packageCard {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .requestSummary > div {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    padding-top: 4px;
   }
 }
 
+@media (forced-colors: active) {
+  .periodSelector label:has(:focus-visible) {
+    outline-color: Highlight;
+  }
+}
 @media (hover: hover) and (pointer: fine) {
+  [data-status] .panelState button:hover {
+    background: var(--hover);
+  }
+  .periodSelector label:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.22em;
+  }
   .nextTaskEcrLink:hover,
   .serviceDisclosure > summary:hover,
   .findingDisclosure > summary:hover {
@@ -697,7 +825,7 @@
   }
 
   .resourceTable tbody tr:not([data-alert="true"], [data-next-task-image="true"]):hover {
-    background: var(--status-inset);
+    background: var(--wash);
   }
 }
 

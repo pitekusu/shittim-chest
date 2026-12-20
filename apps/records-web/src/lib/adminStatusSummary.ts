@@ -1,7 +1,53 @@
-import type { AdminStatusResponse } from "../api/types";
+import type {
+  AdminAlarmCode,
+  AdminHealthState,
+  AdminService,
+  AdminStatusResponse,
+} from "../api/types";
 
 type StatusSection = AdminStatusResponse["sections"][number];
 type MetricValues = ReadonlyMap<string, StatusSection["metrics"][number]["value"]>;
+
+export const SERVICE_PRESENTATION: Readonly<
+  Record<AdminService, { readonly name: string; readonly purpose: string }>
+> = {
+  ecs: { name: "ECS", purpose: "コンテナ実行基盤" },
+  ecr: { name: "ECR", purpose: "コンテナイメージ" },
+  inspector: { name: "Inspector", purpose: "脆弱性検査" },
+  s3: { name: "S3", purpose: "オブジェクト保管" },
+  dynamodb: { name: "DynamoDB", purpose: "データストア" },
+  lambda: { name: "Lambda", purpose: "サーバーレス処理" },
+  cloudfront: { name: "CloudFront", purpose: "Web配信" },
+  sqs: { name: "SQS", purpose: "非同期処理・失敗イベント" },
+  apigateway: { name: "API Gateway", purpose: "APIの受付" },
+  eventbridge: { name: "EventBridge", purpose: "定期・イベント配信" },
+  cloudformation: { name: "CloudFormation", purpose: "スタック管理" },
+  sns: { name: "SNS", purpose: "運用通知" },
+  ssm: { name: "Parameter Store", purpose: "設定の管理" },
+  cost_governance: { name: "Cost Management", purpose: "予算・異常検知" },
+  signer: { name: "Signer", purpose: "コンテナ署名" },
+  external: { name: "External APIs", purpose: "外部集計" },
+};
+
+export const HEALTH_LABELS: Readonly<Record<AdminHealthState, string>> = {
+  healthy: "正常",
+  warning: "注意",
+  critical: "異常",
+  unknown: "未確認",
+};
+
+export const ALARM_LABELS: Readonly<Record<AdminAlarmCode, string>> = {
+  "bot-not-ready": "Discord Botの準備未完了",
+  "heartbeat-stale": "Runtime heartbeatの停止",
+  "ingress-runtime-mismatch": "受付待ちとRuntime起動状態の不一致",
+  "idle-still-running": "待機中Runtimeの停止遅延",
+  "reconciler-failure": "Runtime調整処理の失敗",
+  "status-publish-failure": "Discord状態通知の失敗",
+  "outbox-backlog": "送信待ちイベントの滞留",
+  "dynamo-db-throttle": "DynamoDBのスロットリング",
+};
+
+export const HEALTH_ORDER = ["critical", "warning", "unknown", "healthy"] as const;
 
 export const SQS_QUEUES = [
   {

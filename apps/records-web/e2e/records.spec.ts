@@ -4374,6 +4374,8 @@ test("service status page presents localized visual status @desktop", async ({ p
   await expect(heading).toHaveText("サービス状態確認");
   await expect(heading).toHaveCSS("font-family", /^"LINE Seed JP"/u);
   await expect(page.getByRole("heading", { name: /システム全体/ })).toBeVisible();
+  const overview = page.getByRole("region", { name: "システム全体" });
+  await expect(overview).toContainText("全16サービスのうち要確認3件");
   const attention = page.getByRole("region", { name: /^要確認/ });
   const healthy = page.getByRole("region", { name: /^正常なサービス/ });
   const closedService = 'button[id^="admin-service-"][aria-expanded="false"]';
@@ -4480,20 +4482,17 @@ test("service status page presents localized visual status @desktop", async ({ p
   await expect(translationCache).toContainText("翻訳キャッシュ件数2");
   await expect(translationCache).toContainText("未翻訳件数0");
   await expect(translationCache).toContainText("最終翻訳日時2026年8月29日 11:07");
-  await expect(page.getByRole("region", { name: "Lambda関数状態" })).toBeVisible();
-  await expect(
-    page
-      .locator("#admin-detail-lambda")
-      .getByRole("rowheader", { name: /^シッテムの箱の充電切れ通知/ }),
-  ).toContainText("稼働中 · 更新 正常");
-  await expect(
-    page.locator("#admin-detail-lambda").getByRole("rowheader", { name: /^生徒名簿の更新通知/ }),
-  ).toContainText("稼働中 · 更新 正常");
-  await expect(
-    page
-      .locator("#admin-detail-lambda")
-      .getByRole("rowheader", { name: /^Android議論受付・進捗API/ }),
-  ).toContainText("稼働中 · 更新 正常");
+  const lambda = page.getByRole("region", { name: "Lambda関数状態" });
+  await expect(lambda).toBeVisible();
+  await expect(lambda.getByRole("columnheader", { name: "稼働・更新" })).toBeVisible();
+  for (const name of [
+    /^シッテムの箱の充電切れ通知/,
+    /^生徒名簿の更新通知/,
+    /^Android議論受付・進捗API/,
+  ]) {
+    const row = lambda.getByRole("row", { name });
+    await expect(row.getByRole("cell").first()).toHaveText("稼働中・正常");
+  }
   await expect(page.getByRole("region", { name: "API Gateway状態" })).toBeVisible();
   await expect(page.getByRole("region", { name: "定期実行とイベント配信" })).toBeVisible();
   await expect(
@@ -4550,12 +4549,12 @@ test("service status page presents localized visual status @desktop", async ({ p
   await page.getByText("テーブル状態・保護設定を確認", { exact: true }).click();
   await page
     .locator("#admin-detail-lambda")
-    .getByRole("button", { name: "直近24時間", exact: true })
+    .getByRole("radio", { name: "直近24時間", exact: true })
     .click();
   await expect(page.getByRole("table", { name: "直近24時間のLambda指標" })).toBeVisible();
   await page
     .locator("#admin-detail-apigateway")
-    .getByRole("button", { name: "直近24時間", exact: true })
+    .getByRole("radio", { name: "直近24時間", exact: true })
     .click();
   await expect(page.getByRole("table", { name: "直近24時間のAPI指標" })).toBeVisible();
   await heading.focus();
@@ -4623,12 +4622,15 @@ test("service status deep links and selected periods survive regrouping on refre
   await expect(api).toBeInViewport();
   await expect(api).toContainText("正常");
   const apiDetail = page.locator("#admin-detail-apigateway");
-  await apiDetail.getByRole("button", { name: "直近24時間" }).click();
+  await apiDetail.getByRole("radio", { name: "直近24時間" }).click();
   await expandServiceDetails(page, ["lambda"]);
   const dailyLambda = page.getByRole("table", { name: "直近24時間のLambda指標" });
   await expect(dailyLambda).toBeVisible();
-  await expect(dailyLambda.getByRole("rowheader").first()).toContainText("管理状態API");
-  await page.locator("#admin-detail-lambda").getByRole("button", { name: "直近1時間" }).click();
+  await expect(dailyLambda.getByRole("rowheader").first()).toHaveText("合計");
+  await expect(dailyLambda.getByRole("rowheader").nth(1)).toContainText("管理状態API");
+  const lambda = page.locator("#admin-detail-lambda");
+  await lambda.getByRole("radio", { name: "直近24時間" }).press("ArrowLeft");
+  await expect(lambda.getByRole("radio", { name: "直近1時間" })).toBeChecked();
   const lambdaTable = page.getByRole("table", { name: "直近1時間のLambda指標" });
   const apiTable = page.getByRole("table", { name: "直近24時間のAPI指標" });
   await expect(lambdaTable).toBeVisible();
@@ -4637,6 +4639,9 @@ test("service status deep links and selected periods survive regrouping on refre
   const attention = page.getByRole("region", { name: /^要確認/ });
   await expect(attention.locator("#admin-service-apigateway")).toContainText("注意");
   await expect(attention.locator("#admin-service-sns")).toContainText("未確認");
+  await expect(page.getByRole("region", { name: "システム全体" })).toContainText(
+    "全16サービスのうち要確認6件",
+  );
   await expect(attention.locator("#admin-service-cloudformation")).toContainText(
     "8スタックの状態を取得しました。うち7件はドリフト未検査です。",
   );
@@ -4712,13 +4717,55 @@ test("service status shows student gacha readiness and unfinished jobs to member
   await expect(assets).toContainText("参照肖像B未登録");
   const api = page.locator("#admin-detail-apigateway");
   await expect(api).toContainText("生徒ガチャのDiscord受付ルート登録済み");
-  await expect(api).toContainText("リクエスト合計32");
+  await expect(api.getByRole("row", { name: /^合計/ }).getByRole("cell").first()).toHaveText("32");
   const settings = page.locator("#admin-detail-ssm");
   await expect(settings).toContainText("生徒ガチャの受付設定無効");
   await expect(settings).toContainText("生徒ガチャのDiscord署名検証キー登録済み");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
   );
+});
+
+test("service status keeps the empty notice and enlarged count legible @mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockAuthenticatedApi(page);
+  await page.route("**/api/v1/admin/status", (route) =>
+    route.fulfill({
+      json: {
+        ...adminStatus,
+        overall: { state: "unknown", criticalAlarms: 0, warningAlarms: 0, partial: true },
+        sections: [],
+      },
+    }),
+  );
+  await page.route("**/api/v1/admin/status/refresh", (route) =>
+    route.fulfill({ json: adminStatus }),
+  );
+  await page.goto("/admin");
+  const overview = page.getByRole("region", { name: "システム全体" });
+  const notice = overview.getByText(/表示できるサービス情報がありません/);
+  await expect(notice).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const verdict = await overview.getByRole("heading", { name: "システム全体" }).boundingBox();
+  expect((await notice.boundingBox())!.y).toBeGreaterThanOrEqual(verdict!.y + verdict!.height);
+  await page.getByRole("button", { name: "状態を更新" }).click();
+  await expect(overview).toContainText("全16サービスのうち要確認3件");
+  const count = overview.getByText("要確認", { exact: true });
+  await expect(count).toBeVisible();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await page.evaluate(() => document.fonts.ready);
+  const circle = await overview
+    .locator("svg")
+    .filter({ has: page.locator("circle[data-state]") })
+    .boundingBox();
+  const label = await count.boundingBox();
+  expect(label!.width).toBeLessThan(circle!.width * 0.75);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
 test("service status page contains wide status tables on mobile @mobile", async ({ page }) => {
@@ -4755,12 +4802,12 @@ test("service status page contains wide status tables on mobile @mobile", async 
   for (const service of ["lambda", "apigateway"]) {
     const periodButton = page
       .locator(`#admin-detail-${service}`)
-      .getByRole("button", { name: "直近24時間", exact: true });
+      .getByRole("radio", { name: "直近24時間", exact: true });
     const table = page.locator(`#admin-detail-${service}`).getByRole("table").first();
     expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await periodButton.focus();
-    await page.keyboard.press("Enter");
-    await expect(periodButton).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Space");
+    await expect(periodButton).toBeChecked();
   }
   const viewport = await page.evaluate(() => ({
     clientWidth: document.documentElement.clientWidth,

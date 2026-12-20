@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-20T18:22:05+09:00",
+    updatedAt: "2026-12-20T22:08:19+09:00",
+    summary:
+      "サービス状態確認に、要確認の件数と内訳がひと目で分かる円グラフを加えました。広い画面では全体の状態と各サービスの詳細を並べて確認できます。",
+  },
+  {
+    updatedAt: "2026-12-20T18:59:14+09:00",
     summary:
       "プロンプト管理の原稿欄で、スクロール位置を紙面になじむ青灰のつまみで示すようにしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50609744923",
   },
   {
     updatedAt: "2026-12-20T18:01:37+09:00",

@@ -183,17 +183,17 @@ describe("AdminPage", () => {
       screen.getByRole("table", { name: "直近1時間のAPI指標" }).closest("article")!,
     );
     expect(within(hourLambda).getByRole("row", { name: /^認証API/ })).toHaveTextContent("3");
-    fireEvent.click(lambda.getByRole("button", { name: "直近24時間" }));
-    expect(lambda.getByRole("button", { name: "直近24時間" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    fireEvent.click(lambda.getByRole("radio", { name: "直近24時間" }));
+    expect(lambda.getByRole("radio", { name: "直近24時間" })).toBeChecked();
+    const totals = lambda.getByRole("row", { name: /^合計/ });
+    expect(within(totals).getAllByText("未取得")).toHaveLength(3);
+    expect(within(totals).getByText("合計対象外")).toBeInTheDocument();
     const dayRow = lambda.getByRole("row", { name: /^認証API/ });
     expect(dayRow).toHaveTextContent("123");
     expect(dayRow).toHaveTextContent("45 ms");
     expect(within(dayRow).getByText("2")).toHaveAttribute("data-alert", "true");
     expect(api.getByRole("table", { name: "直近1時間のAPI指標" })).toBeVisible();
-    fireEvent.click(api.getByRole("button", { name: "直近24時間" }));
+    fireEvent.click(api.getByRole("radio", { name: "直近24時間" }));
     expect(api.getByRole("table", { name: "直近24時間のAPI指標" })).toHaveTextContent("456");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -324,7 +324,7 @@ describe("AdminPage", () => {
     };
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(partial)));
     renderAdmin();
-    expect(await screen.findByText("CloudFormationに未確認の項目があります。")).toBeVisible();
+    expect(await screen.findByText("CloudFormationの一部が未確認です。")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /^CloudFormation/ }));
     const stacks = within(screen.getByRole("region", { name: "CloudFormation Stack状態" }));
     expect(stacks.getByRole("row", { name: /^討論Runtime/ })).toHaveTextContent("更新完了検査中");
@@ -346,6 +346,7 @@ describe("AdminPage", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderAdmin();
     expect(await screen.findByText(/表示できるサービス情報がありません/)).toBeVisible();
+    expect(screen.queryByText("全0サービス")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: /^正常なサービス/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "状態を更新" }));
     const dynamo = await screen.findByRole("button", { name: /^DynamoDB/ });
@@ -378,9 +379,89 @@ describe("AdminPage", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "状態を更新" }));
     expect(await screen.findByText("状態を更新できませんでした")).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("前回の取得結果を表示しています。");
     expect(ecs).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("Scale-to-Zeroで待機しています。")).toBeVisible();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the refresh button focused and announces a single result on repeated activation", async () => {
+    const pending = Promise.withResolvers<Response>();
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(response(statusResponse))
+      .mockReturnValue(pending.promise);
+    vi.stubGlobal("fetch", fetchMock);
+    renderAdmin();
+    await screen.findByRole("region", { name: "システム全体" });
+    const refresh = screen.getByRole("button", { name: "状態を更新" });
+    refresh.focus();
+    fireEvent.click(refresh);
+    fireEvent.click(refresh);
+    await waitFor(() => expect(refresh).toHaveAttribute("aria-disabled", "true"));
+    expect(refresh).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent("最新のAWS状態を確認しています。");
+    fireEvent.click(refresh);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    pending.resolve(
+      response({
+        ...statusResponse,
+        generatedAt: "2026-08-24T15:03:00Z",
+        expiresAt: "2026-08-24T15:04:00Z",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "更新が完了しました。00:03取得、システム全体は注意です。",
+      ),
+    );
+    expect(screen.getByText("2026年8月25日")).toBeVisible();
+    expect(refresh).toHaveFocus();
+    expect(refresh).not.toHaveAttribute("aria-disabled");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("orders reasons by urgency without counting alarm causes as additional services", async () => {
+    const snapshot: AdminStatusResponse = {
+      ...statusResponse,
+      overall: {
+        ...statusResponse.overall,
+        state: "critical",
+        activeAlarms: [
+          { code: "dynamo-db-throttle", severity: "warning", service: "dynamodb" },
+          { code: "heartbeat-stale", severity: "critical", service: "ecs" },
+          { code: "bot-not-ready", severity: "critical", service: "ecs" },
+        ],
+        criticalAlarms: 1,
+      },
+      sections: statusResponse.sections.map((section) =>
+        section.service === "ecs"
+          ? { ...section, state: "critical", summary: "稼働確認信号が途絶えています。" }
+          : section,
+      ),
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(snapshot)));
+    renderAdmin();
+    const overview = await screen.findByRole("region", { name: "システム全体" });
+    expect(overview).toHaveTextContent("全3サービスのうち要確認2件");
+    const alarms = within(overview).getByRole("region", { name: "複合アラーム" });
+    expect(alarms).toHaveTextContent("重大アラーム1件警告アラーム1件");
+    expect(alarms).toHaveTextContent("確認できた原因 3件");
+    expect(
+      within(alarms)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href")),
+    ).toEqual([
+      "/admin#admin-service-ecs",
+      "/admin#admin-service-ecs",
+      "/admin#admin-service-dynamodb",
+    ]);
+    const issues = screen.getByRole("region", { name: /^要確認/ });
+    expect(
+      within(issues)
+        .getAllByRole("button")
+        .map((button) => button.id),
+    ).toEqual(["admin-service-ecs", "admin-service-inspector"]);
   });
 
   it("keeps alarm counts separate from service states when only alarm collection is partial", async () => {
@@ -395,9 +476,14 @@ describe("AdminPage", () => {
     );
     renderAdmin();
     const overview = within(await screen.findByRole("region", { name: "システム全体" }));
+    expect(overview.getByText("全2サービス", { exact: false })).toHaveTextContent(
+      "全2サービスのうち要確認0件",
+    );
     expect(overview.getByText("注意", { selector: "strong" })).toBeVisible();
     expect(overview.getByText("正常", { selector: "dt" }).parentElement).toHaveTextContent("正常2");
-    expect(overview.getByText("警告アラーム").parentElement).toHaveTextContent("警告アラーム0");
+    expect(overview.getByText("警告", { selector: "dt" }).parentElement).toHaveTextContent(
+      "警告アラーム0件",
+    );
     expect(overview.getByText(/一部の情報/)).toBeVisible();
     expect(screen.queryByRole("region", { name: /^要確認/ })).not.toBeInTheDocument();
   });
@@ -415,7 +501,7 @@ describe("AdminPage", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderAdmin();
     const retry = await screen.findByRole("button", { name: "もう一度試す" });
-    expect(screen.getByRole("button", { name: "状態を更新" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "状態を更新" })).not.toBeInTheDocument();
     fireEvent.click(retry);
     const overview = within(await screen.findByRole("region", { name: "システム全体" }));
     expect(overview.getByText("正常", { selector: "strong" })).toBeVisible();
