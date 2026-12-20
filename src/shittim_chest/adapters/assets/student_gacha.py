@@ -24,6 +24,7 @@ from shittim_chest.adapters.assets.student_gacha_schools import (
     SCHOOL_CATALOG_MAX_BYTES,
     school_branding,
 )
+from shittim_chest.adapters.assets.student_gacha_text import new_badge
 from shittim_chest.application.student_gacha_models import (
     GACHA_APNG_FRAME_DURATIONS,
     GACHA_LEGACY_APNG_FRAME_DURATIONS,
@@ -129,9 +130,9 @@ class StudentGachaMedia:
         )
 
     async def save_moderation(
-        self, draw_id: str, *, performer: ParticipantSlot
+        self, draw_id: str, *, performer: ParticipantSlot, first_acquisition: bool = False
     ) -> StoredGachaImage:
-        return await asyncio.to_thread(self._save_moderation, draw_id, performer)
+        return await asyncio.to_thread(self._save_moderation, draw_id, performer, first_acquisition)
 
     async def moderation_image(self, performer: ParticipantSlot) -> bytes:
         return await asyncio.to_thread(_moderation_image, performer)
@@ -199,8 +200,20 @@ class StudentGachaMedia:
         except BotoCoreError, ClientError:
             raise GachaGenerationFailure("gacha_media_unavailable") from None
 
-    def _save_moderation(self, draw_id: str, performer: ParticipantSlot) -> StoredGachaImage:
-        return self._save(draw_id, _moderation_image(performer), image_format=GachaImageFormat.PNG)
+    def _save_moderation(
+        self, draw_id: str, performer: ParticipantSlot, first_acquisition: bool
+    ) -> StoredGachaImage:
+        content = _moderation_image(performer)
+        if first_acquisition:
+            try:
+                with Image.open(io.BytesIO(content), formats=["PNG"]) as card, io.BytesIO() as out:
+                    stamped = card.convert("RGBA")
+                    stamped.alpha_composite(new_badge(), dest=(40, 36))
+                    stamped.save(out, "PNG")
+                    content = out.getvalue()
+            except OSError, ValueError:
+                raise GachaGenerationFailure("gacha_card_render_failed") from None
+        return self._save(draw_id, content, image_format=GachaImageFormat.PNG)
 
     def _save(
         self, draw_id: str, content: bytes, *, image_format: GachaImageFormat

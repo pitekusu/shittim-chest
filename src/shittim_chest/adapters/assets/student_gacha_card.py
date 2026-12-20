@@ -20,6 +20,7 @@ from shittim_chest.adapters.assets.student_gacha import (
     validate_gacha_result,
 )
 from shittim_chest.adapters.assets.student_gacha_matte import GachaChromaFailure, key_gacha_frames
+from shittim_chest.adapters.assets.student_gacha_text import font_bytes, new_badge
 from shittim_chest.application.student_gacha_models import (
     GACHA_APNG_FRAME_COUNT,
     GACHA_GIF_SIZE,
@@ -103,6 +104,7 @@ def render_card(
     *,
     key_color: str,
     school_branding: SchoolBranding | None = None,
+    first_acquisition: bool = False,
 ) -> bytes:
     """Composite keyed animation frames over a static background and fixed text panels."""
     art_frames = _read_art_frames(art)
@@ -112,9 +114,10 @@ def render_card(
         raise GachaGenerationFailure(str(error)) from None
     try:
         background = _card_background(presentation.student.rarity)
-        panels = _card_panels(presentation, teacher, school_branding).resize(
-            GACHA_GIF_SIZE, Image.Resampling.LANCZOS
-        )
+        panels = _card_panels(presentation, teacher, school_branding)
+        if first_acquisition:
+            panels.alpha_composite(new_badge(), dest=(121, 478))
+        panels = panels.resize(GACHA_GIF_SIZE, Image.Resampling.LANCZOS)
         frames = [_compose_frame(actor, background, panels).convert("RGB") for actor in actors]
         # Reuse pixels under translucent borders and shadows as well as opaque panel pixels.
         panel_mask = panels.getchannel("A").point(lambda alpha: 255 if alpha else 0, mode="1")
@@ -343,16 +346,6 @@ def _star(x: int, y: int, *, radius: int) -> list[tuple[float, float]]:
     return points
 
 
-@cache
-def _font_bytes(bold: bool) -> bytes:
-    weight = "Bold" if bold else "Regular"
-    return (
-        files("shittim_chest.adapters.assets")
-        .joinpath(f"fonts/LINESeedJP-{weight}.woff2")
-        .read_bytes()
-    )
-
-
 def _label(
     draw: ImageDraw.ImageDraw,
     xy: tuple[int, int],
@@ -364,9 +357,9 @@ def _label(
     bold: bool = False,
     center: bool = False,
 ) -> None:
-    font_bytes = _font_bytes(bold)
-    font = ImageFont.truetype(io.BytesIO(font_bytes), size)
+    source = font_bytes(bold)
+    font = ImageFont.truetype(io.BytesIO(source), size)
     while font.getlength(text) > width and size > 8:
         size -= 1
-        font = ImageFont.truetype(io.BytesIO(font_bytes), size)
+        font = ImageFont.truetype(io.BytesIO(source), size)
     draw.text(xy, text, fill=color, font=font, anchor="mt" if center else "lt")

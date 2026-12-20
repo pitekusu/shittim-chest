@@ -26,6 +26,7 @@ from shittim_chest.application.student_gacha_models import (
     revenge_result_id,
     student_gacha_image_key,
 )
+from shittim_chest.application.student_gacha_state import GachaAcquisitionPending
 from shittim_chest.domain import PARTICIPANTS
 
 if TYPE_CHECKING:
@@ -85,7 +86,7 @@ class _Media(Protocol):
     async def school_branding(self, school: str) -> SchoolBranding: ...
     async def save(self, draw_id: str, apng: bytes) -> StoredGachaImage: ...
     async def save_moderation(
-        self, draw_id: str, *, performer: ParticipantSlot
+        self, draw_id: str, *, performer: ParticipantSlot, first_acquisition: bool
     ) -> StoredGachaImage: ...
     async def moderation_image(self, performer: ParticipantSlot) -> bytes: ...
     async def load(self, stored: StoredGachaImage) -> bytes: ...
@@ -109,6 +110,7 @@ class _Generator(Protocol):
         costume_reference: bytes,
         school_branding: SchoolBranding,
         expression: GachaExpression,
+        first_acquisition: bool,
     ) -> bytes: ...
 
 
@@ -536,11 +538,21 @@ class StudentGachaWorker:
                 costume_reference=costume_reference,
                 school_branding=school_branding,
                 expression=_required(job.expression),
+                first_acquisition=job.first_acquisition,
             )
             if job.revenge_attempt is not None:
                 job = await self._checkpoint(job, revenge_save_sha256=sha256(apng).hexdigest())
             stored = await self._media.save(_result_id(job), apng)
             return await self._checkpoint(job, stored=stored, teacher_name=None)
+        except GachaAcquisitionPending:
+            # Yield the queue for delivery recovery without starting an image call. If the
+            # earlier card remains parked, do not hold the runtime open indefinitely.
+            if job.attempts >= _DRAW_ATTEMPTS and job.revenge_attempt is None:
+                return await self._checkpoint(
+                    job, failure_code="gacha_acquisition_pending", teacher_name=None
+                )
+            await self._reschedule_draw(job, ambiguous=True)
+            return None
         except GachaGenerationFailure as error:
             _LOGGER.warning(
                 "student_gacha_generation_failed offer_id=%s reason_code=%s",
@@ -631,7 +643,11 @@ class StudentGachaWorker:
         ).hex
         image = await self._media.find(award_id)
         if image is None:
-            image = await self._media.save_moderation(award_id, performer=_required(job.performer))
+            image = await self._media.save_moderation(
+                award_id,
+                performer=_required(job.performer),
+                first_acquisition=job.first_acquisition,
+            )
         if image.image_format is not GachaImageFormat.PNG:
             raise GachaGenerationFailure("gacha_moderation_image_invalid")
         content = await self._media.load(image)
