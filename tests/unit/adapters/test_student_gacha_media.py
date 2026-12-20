@@ -14,7 +14,7 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 from botocore.response import StreamingBody
 from botocore.stub import Stubber
-from PIL import Image
+from PIL import Image, ImageChops
 
 from shittim_chest.adapters.assets.student_gacha import (
     _ASSET_DIGESTS,
@@ -169,6 +169,28 @@ async def test_save_reconciles_lost_put_response_and_loads_verified_version() ->
     assert client.put_object.call_args.kwargs["ContentType"] == "image/apng"
     assert await media.load(stored) == apng
     assert client.get_object.call_args.kwargs["VersionId"] == "original-version"
+
+
+@pytest.mark.asyncio
+async def test_first_moderation_award_has_badge_but_revenge_failure_does_not() -> None:
+    client = Mock()
+    client.head_object.side_effect = _missing_object()
+    client.put_object.return_value = {"VersionId": "moderation-version"}
+    media = StudentGachaMedia(client, bucket_name="private-media")
+    performer = ParticipantSlot.PARTICIPANT_A
+    await media.save_moderation(_DRAW_ID, performer=performer, first_acquisition=True)
+    award = client.put_object.call_args.kwargs["Body"]
+    fallback = await media.moderation_image(performer)
+    with Image.open(io.BytesIO(award)) as card, Image.open(io.BytesIO(fallback)) as original:
+        diff = ImageChops.difference(card.convert("RGB"), original.convert("RGB"))
+        region = (40, 36, 122, 71)
+        colors = card.convert("RGB").crop(region).get_flattened_data()
+        assert any(
+            isinstance(c, tuple) and c[0] > 220 and c[1] > 200 and c[2] < 100 for c in colors
+        )
+        assert diff.getbbox() is not None
+        diff.paste(0, region)
+        assert diff.getbbox() is None
 
 
 @pytest.mark.asyncio

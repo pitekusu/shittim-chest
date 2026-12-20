@@ -329,6 +329,7 @@ async def test_render_uses_costume_image_and_selected_performer_expression(
         costume_reference=costume_reference,
         school_branding=_SCHOOL_BRANDING,
         expression=expression,
+        first_acquisition=True,
     )
 
     edit.assert_awaited_once()
@@ -386,6 +387,7 @@ async def test_render_uses_costume_image_and_selected_performer_expression(
         _TEACHER,
         school_branding=_SCHOOL_BRANDING,
         key_color=key_color,
+        first_acquisition=True,
     )
     assert result == b"card"
 

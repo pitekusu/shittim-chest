@@ -127,6 +127,41 @@ def test_transparent_provider_gif_renders_card_and_discord_attachment() -> None:
                 assert image.info["duration"] == duration
 
 
+def test_new_badge_only_changes_the_area_above_the_name_on_every_frame() -> None:
+    art = _gif()
+    presentation = _presentation(3)
+    first = render_card(art, presentation, "先生", key_color=_KEY_COLOR, first_acquisition=True)
+    duplicate = render_card(art, presentation, "先生", key_color=_KEY_COLOR)
+    region = (68, 296, 124, 323)
+    with (
+        Image.open(BytesIO(first)) as card,
+        Image.open(BytesIO(duplicate)) as previous,
+        Image.open(BytesIO(encode_gacha_discord_webp(first))) as discord,
+    ):
+        badge = card.crop(region)
+        # Antialiasing blends the small letters with the outline at the final resolution.
+        colors = [color for color in badge.get_flattened_data() if isinstance(color, tuple)]
+        yellow_right = max(
+            region[0] + i % badge.width
+            for i, (r, g, b) in enumerate(colors)
+            if r > 220 and g > 200 and b < 100
+        )
+        # The last letter ends between the second star's center and its right tip.
+        assert 115 < yellow_right < 124
+        assert any(r < 65 and g < 80 and 50 < b < 115 for r, g, b in colors)
+        for index, duration in enumerate(GACHA_APNG_FRAME_DURATIONS):
+            for image in (card, previous, discord):
+                image.seek(index)
+                image.load()
+                assert image.info["duration"] == duration
+            assert card.crop(region).tobytes() == badge.tobytes()
+            assert ImageChops.difference(card, discord.convert("RGB")).getbbox() is None
+            diff = ImageChops.difference(card.convert("RGB"), previous.convert("RGB"))
+            assert diff.getbbox() is not None
+            diff.paste(0, region)
+            assert diff.getbbox() is None
+
+
 def test_animated_card_freezes_both_panels_while_the_art_moves() -> None:
     with BytesIO() as output:
         Image.new("RGBA", (48, 48), "#66b4dfbb").save(output, "PNG")

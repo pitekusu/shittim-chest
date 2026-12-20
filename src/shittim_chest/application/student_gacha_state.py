@@ -7,6 +7,8 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from shittim_chest.application.ports import RepositoryConflict
+
 if TYPE_CHECKING:
     from shittim_chest.application.student_gacha_models import (
         GachaExpression,
@@ -15,6 +17,10 @@ if TYPE_CHECKING:
         Student,
     )
     from shittim_chest.domain import ParticipantSlot
+
+
+class GachaAcquisitionPending(RepositoryConflict):
+    """An earlier draw is still settling the guild's first card for this outfit."""
 
 
 class GachaJobKind(StrEnum):
@@ -53,6 +59,7 @@ class GachaJob:
     expression: GachaExpression | None = None
     presentation: GachaPresentation | None = field(default=None, repr=False)
     paid_started: bool = False
+    first_acquisition: bool = False
     stored: StoredGachaImage | None = field(default=None, repr=False)
     loading_message_id: str | None = field(default=None, repr=False)
     loading_publication_id: str | None = None

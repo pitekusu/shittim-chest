@@ -4,7 +4,7 @@ aliases:
 tags: [project, shittim-chest, github, ci-cd, detailed-design]
 status: current
 created: 2026-07-16
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # GitHub・CI-CD詳細設計
@@ -472,6 +472,15 @@ PR #943の[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/
 Criticalと修正可能なHighは0組。事前承認に基づき、修正版のないHigh 17組（9 CVE、影響あり9組・調査中8組）を
 実測config `sha256:4a871297d7c7f61a5bb712a8782c7402c31c0edf66022baee6cda35027954a29` に限り、従来の2026年12月21日09:00（日本時間）まで受容する。
 各パッケージの根拠と再評価条件は `security/container-risk-acceptance.json` に記録する。
+
+PR #958の[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/50560995298/artifacts/17338264296)と
+[Grype原本・VEX適用後の結果](https://github.com/pitekusu/shittim-chest/actions/runs/50560995298/artifacts/17338119923)をPR #943と照合した。
+97パッケージの版は同じで、TLS検査60件が成功した。Grype 0.122.1の12月19日版DBではSQLiteのHigh 2組とMedium 2組が加わり、全体で91組となった。
+新たなHighはSQLite FTS5の[CVE-2026-154739](https://security-tracker.debian.org/tracker/CVE-2026-154739)と[CVE-2026-154740](https://security-tracker.debian.org/tracker/CVE-2026-154740)。
+署名付きVEXは影響ありとし、修正版の記載はない。Coreでは利用者提供のSQLやSQLiteファイルを処理する経路を確認していない。
+Criticalと修正可能なHighは0組。事前承認に基づき、修正版のないHigh 19組（11 CVE、影響あり11組・調査中8組）を
+実測config `sha256:f23fb9f278c416810ec149d154269a140392b789d1af5377449a88c83bb81dfb` に限り、従来の2026年12月21日09:00（日本時間）まで受容する。
+修正版の公開、VEX判定・検出内容・入力経路の変更、期限到達で再評価する。
 
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。

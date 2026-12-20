@@ -318,6 +318,7 @@ class OpenAIStudentGacha:
         costume_reference: bytes,
         school_branding: SchoolBranding,
         expression: GachaExpression | None = None,
+        first_acquisition: bool = False,
     ) -> bytes:
         """Render once with SDK retries disabled. The name only enters local composition."""
         teacher = normalize_teacher_name(teacher_name)
@@ -414,6 +415,7 @@ class OpenAIStudentGacha:
             teacher,
             school_branding=school_branding,
             key_color=key_color,
+            first_acquisition=first_acquisition,
         )
 
 

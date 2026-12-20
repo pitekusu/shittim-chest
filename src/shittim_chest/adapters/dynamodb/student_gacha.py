@@ -39,7 +39,12 @@ from shittim_chest.application.student_gacha_models import (
     revenge_result_id,
     student_gacha_image_key,
 )
-from shittim_chest.application.student_gacha_state import GachaJob, GachaJobKind, GachaOffer
+from shittim_chest.application.student_gacha_state import (
+    GachaAcquisitionPending,
+    GachaJob,
+    GachaJobKind,
+    GachaOffer,
+)
 from shittim_chest.domain import ParticipantSlot
 
 if TYPE_CHECKING:
@@ -375,6 +380,7 @@ class DynamoDbStudentGachaRepository:
             expression=_expression(offer),
             presentation=_presentation(offer),
             paid_started=paid_started,
+            first_acquisition=_first_acquisition(offer),
             stored=stored,
             loading_message_id=_optional_text(offer, "loading_message_id"),
             loading_publication_id=_optional_text(offer, "loading_publication_id"),
@@ -396,6 +402,7 @@ class DynamoDbStudentGachaRepository:
             "parked_job_created_at",
             "parked_after_message_id",
             "parked_paid_started",
+            "first_acquisition",
             "parked_teacher_name",
             "loading_message_id",
             "loading_publication_id",
@@ -527,6 +534,7 @@ class DynamoDbStudentGachaRepository:
             expression=_expression(offer),
             presentation=_presentation(offer),
             paid_started="stored" in offer,
+            first_acquisition=_first_acquisition(offer),
             stored=_stored(offer),
             result_after_message_id=result_after_message_id,
             created_at=at,
@@ -679,6 +687,8 @@ class DynamoDbStudentGachaRepository:
                     updated.student.name, excluded=updated.revenge_attempt is not None
                 )
             )
+            # Fence the first card together with the paid call, before rendering any pixels.
+            updated = self._reserve_first_acquisition(updated, actions)
         if (
             updated.failure_code == GACHA_SEXUAL_MODERATION_BLOCKED
             and expected.failure_code != GACHA_SEXUAL_MODERATION_BLOCKED
@@ -730,6 +740,68 @@ class DynamoDbStudentGachaRepository:
         actions.append(self._replace(_serialize_job(expected), _serialize_job(updated)))
         self._transact(*actions)
         return updated
+
+    def _reserve_first_acquisition(
+        self, job: GachaJob, actions: list[TransactWriteItemTypeDef]
+    ) -> GachaJob:
+        key = _acquisition_key(job)
+        existing = self._get(key)
+        if existing is not None:
+            if existing.get("state") == "pending":
+                # A saved reveal may still be waiting for Discord or for receipt recovery.
+                raise GachaAcquisitionPending
+            if existing.get("state") != "acquired":
+                raise RepositoryConflict("invalid gacha acquisition state")
+            return job
+
+        # Lazily index pre-existing results. A filtered Query may have empty intermediate pages.
+        pages = self._client.get_paginator("query").paginate(
+            TableName=self._table_name,
+            ConsistentRead=True,
+            KeyConditionExpression="PK=:pk AND begins_with(SK, :prefix)",
+            FilterExpression="#student.#name=:name",
+            ExpressionAttributeNames={"#student": "student", "#name": "name"},
+            ExpressionAttributeValues=marshal_item(
+                {":pk": f"GACHA#GUILD#{job.guild_id}", ":prefix": "RESULT#", ":name": key["SK"]}
+            ),
+            Select="COUNT",
+        )
+        if any(page["Count"] for page in pages):
+            actions.append(self._put_new({**key, "state": "acquired"}))
+            return job
+        actions.append(
+            self._put_new({**key, "state": "pending", "offer_id": _require_id(job.offer_id)})
+        )
+        return replace(job, first_acquisition=True)
+
+    def _settle_acquisition(
+        self, job: GachaJob, *, acquired: bool
+    ) -> tuple[TransactWriteItemTypeDef, ...]:
+        if not job.first_acquisition:
+            return ()
+        key = _acquisition_key(job)
+        owner = marshal_item({":offer": _require_id(job.offer_id)})
+        if acquired:
+            return (
+                {
+                    "Put": {
+                        "TableName": self._table_name,
+                        "Item": marshal_item({**key, "state": "acquired"}),
+                        "ConditionExpression": "offer_id=:offer",
+                        "ExpressionAttributeValues": owner,
+                    }
+                },
+            )
+        return (
+            {
+                "Delete": {
+                    "TableName": self._table_name,
+                    "Key": marshal_item(key),
+                    "ConditionExpression": "offer_id=:offer",
+                    "ExpressionAttributeValues": owner,
+                }
+            },
+        )
 
     def _check_costume_exclusion(self, name: str, *, excluded: bool) -> TransactWriteItemTypeDef:
         condition: ConditionCheckTypeDef = {
@@ -792,6 +864,7 @@ class DynamoDbStudentGachaRepository:
             student=None,
             presentation=None,
             paid_started=False,
+            first_acquisition=False,
             failure_code=None,
             stored=None,
             loading_message_id=None if moderated else expected.loading_message_id,
@@ -821,6 +894,7 @@ class DynamoDbStudentGachaRepository:
             self._replace(offer, updated),
             *self._move_job(expected, pending),
             *award,
+            *self._settle_acquisition(expected, acquired=moderated),
         )
 
     def _secondary_result_actions(
@@ -896,6 +970,7 @@ class DynamoDbStudentGachaRepository:
             student=None,
             presentation=None,
             paid_started=False,
+            first_acquisition=False,
             failure_code=None,
             loading_message_id=None,
             loading_publication_id=None,
@@ -909,7 +984,11 @@ class DynamoDbStudentGachaRepository:
         updated = {**offer}
         for key in ("student", "presentation", "stored"):
             updated.pop(key, None)
-        self._transact(self._replace(offer, updated), *self._move_job(expected, pending))
+        self._transact(
+            self._replace(offer, updated),
+            *self._move_job(expected, pending),
+            *self._settle_acquisition(expected, acquired=False),
+        )
 
     def _finish(
         self,
@@ -980,6 +1059,12 @@ class DynamoDbStudentGachaRepository:
             updated = {**offer}
             del updated["draw_job_id"]
             updated.update(_serialize_selection(expected))
+            if expected.first_acquisition:
+                if park or (reopen and expected.stored is not None):
+                    updated["first_acquisition"] = True
+                else:
+                    updated.pop("first_acquisition", None)
+                    actions.extend(self._settle_acquisition(expected, acquired=not special))
             if reopen or park:
                 updated["state"] = "open"
                 updated["result_channel_id"] = expected.channel_id
@@ -1331,6 +1416,16 @@ def _costume_exclusion_key(costume: str) -> DynamoItem:
     return {"PK": _COSTUME_EXCLUSIONS, "SK": costume}
 
 
+def _acquisition_key(job: GachaJob) -> DynamoItem:
+    if job.student is None:
+        raise ValueError("gacha acquisition requires a student")
+    return {"PK": f"GACHA#ACQUISITION#{job.guild_id}", "SK": job.student.name}
+
+
+def _first_acquisition(item: DynamoItem) -> bool:
+    return "first_acquisition" in item and _bool(item, "first_acquisition")
+
+
 def _job_key(job_id: str) -> DynamoItem:
     return {"PK": f"GACHA#JOB#{job_id}", "SK": "META"}
 
@@ -1410,6 +1505,8 @@ def _serialize_job(job: GachaJob) -> DynamoItem:
         item["performer_ticket"] = True
     if job.promoted:
         item["promoted"] = True
+    if job.first_acquisition:
+        item["first_acquisition"] = True
     return item
 
 
@@ -1430,6 +1527,7 @@ def _deserialize_job(job_id: str, item: DynamoItem) -> GachaJob:
         expression=_expression(item),
         presentation=_presentation(item),
         paid_started=_bool(item, "paid_started"),
+        first_acquisition=_first_acquisition(item),
         stored=_stored(item),
         loading_message_id=_optional_text(item, "loading_message_id"),
         loading_publication_id=_optional_text(item, "loading_publication_id"),

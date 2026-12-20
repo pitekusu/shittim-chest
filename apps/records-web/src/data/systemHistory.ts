@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-20T02:38:59+09:00",
+    updatedAt: "2026-12-20T09:31:44+09:00",
+    summary:
+      "生徒募集でサーバーの図鑑に初めて加わる生徒や衣装の画像に「New」が付きます。DiscordでもWeb・Androidの生徒図鑑でも確認できます。",
+  },
+  {
+    updatedAt: "2026-12-20T03:01:19+09:00",
     summary:
       "Web版の左下にある「ユーザー情報」「ログアウト」のメニューが、ライトモードとダークモードに合わせて色を切り替えるようになりました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50519901657",
   },
   {
     updatedAt: "2026-12-20T02:25:15+09:00",
