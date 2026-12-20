@@ -151,7 +151,8 @@ export function Layout({
   const inMomotalk = useMatch("/momotalk") !== null;
   const inGallery = useMatch("/gallery/:cardId?") !== null;
   const inPrompts = useMatch("/admin/prompts") !== null;
-  const reading = inMemorial || inMomotalk || inGallery || inPrompts;
+  const inStatus = useMatch("/admin") !== null;
+  const reading = inMemorial || inMomotalk || inGallery || inPrompts || inStatus;
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const accountTrigger = useRef<HTMLButtonElement>(null);
   const mobile = useSyncExternalStore(
@@ -218,8 +219,9 @@ export function Layout({
   }, []);
   return (
     <div
-      className={inPrompts ? `${styles.appShell} ${book.volume}` : styles.appShell}
+      className={inPrompts || inStatus ? `${styles.appShell} ${book.volume}` : styles.appShell}
       data-reading={reading || undefined}
+      data-status={inStatus || undefined}
       data-gallery={inGallery || undefined}
       data-momotalk={inMomotalk || undefined}
     >

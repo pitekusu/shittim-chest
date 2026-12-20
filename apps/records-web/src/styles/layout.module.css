@@ -908,6 +908,10 @@
   width: min(100%, var(--records-gallery-max));
 }
 
+.appShell[data-status] .mainContent {
+  width: min(100%, 112.5rem);
+}
+
 /* The list and transcript scroll independently. Reserve the actual height of both
    mobile bars, including safe areas and wrapping labels, before sizing the page. */
 .appShell[data-momotalk] {
