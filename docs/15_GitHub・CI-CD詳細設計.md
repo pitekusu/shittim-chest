@@ -157,8 +157,8 @@ uv run --project services/records --frozen python -m services.records.tools.prof
 
 「システム構成」がWebの外から読むCoreのPythonロック、CDKの依存定義、コンテナポリシーとモデル設定の変更もRecords WebのCI対象とする。
 Records WebのビルドはCI・Records Releaseとも、Webプロジェクト内で`pnpm run build`を実行する。
-3つのHTMLが共通で読み込む初期モジュールをRolldownの [`$initial` タグ](https://rolldown.rs/reference/TypeAlias.CodeSplittingGroup) でまとめる。各画面の動的importは分離したまま、初回のJavaScript転送量とファイル数を抑える。
-フォント原本・分割WOFF2・生成CSSのchecksum、Vite+ build、遅延ルートの所有境界と各HTML入口の初期static import closureのgzip上限、公開2ページの初期HTMLメタデータを一括して検証し、直接`vp build`だけを実行して前後の検証を省かない。
+4つのHTMLが共通で読み込む初期モジュールをRolldownの [`$initial` タグ](https://rolldown.rs/reference/TypeAlias.CodeSplittingGroup) でまとめる。各画面の動的importは分離したまま、初回のJavaScript転送量とファイル数を抑える。
+フォント原本・分割WOFF2・生成CSSのchecksum、Vite+ build、遅延ルートの所有境界と各HTML入口の初期static import closureのgzip上限、公開3ページの初期HTMLメタデータを一括して検証し、直接`vp build`だけを実行して前後の検証を省かない。
 
 Records CIは[Chromium Headless Shell](https://playwright.dev/docs/browsers#chromium-headless-shell)を`--only-shell`で導入し、デスクトップとモバイルを合わせて3 workerで試験する。
 CIではtraceの収録を無効にする。Playwrightが失敗した場合だけ、`test-results`内の`*-actual.png`・`*-expected.png`・`*-diff.png`を固定したupload-artifact Actionで7日保持する。
@@ -554,9 +554,9 @@ CDKを介さず変更セットを直接実行するため、CDKメタデータ�
 
 Webは配信直前にZIPの署名/ハッシュと固定SyftによるSBOMハッシュを再検証する。
 CI用の`records-code-splitting.json`はbuild出力に保持してJS予算・ルート分割を検証し、公開用ZIPからだけ除外する。
-公開ポリシーと削除申請の固定2 HTMLも同じ署名済みZIPから配信し、通常入口・App Linksファイルと合わせてキャッシュ無効化と前版復元へ含める。公開HTMLの前版がない初回の復元は、認証・スクリプト・外部リンクを含まない固定の準備中HTMLへ置換する。通常入口の前版の有無によらず、公開ページではセッション照会を発生させない。既存の読込・書込権限で対応し、公開2 HTMLの削除権限は追加しない。
-公開ZIPには `index.html`、ハッシュ付き `assets/`、`.well-known/assetlinks.json`、プライバシーポリシー・削除申請のHTMLを含める。
-ハッシュ付きアセットを先に配置し、`index.html` を最後に更新する。CloudFrontでは通常入口、App Linksファイル、公開2ページの経路を無効化する。
+ポリシー・削除申請・デザインシステムの固定3 HTMLも同じ署名済みZIPから配信し、通常入口・App Linksファイルと合わせてキャッシュ無効化と前版復元へ含める。公開HTMLの前版がない初回の復元は、認証・スクリプト・外部リンクを含まない固定の準備中HTMLへ置換する。通常入口の前版の有無によらず、公開ページではセッション照会を発生させない。既存の読込・書込権限で対応し、公開3 HTMLの削除権限は追加しない。
+公開ZIPには `index.html`、ハッシュ付き `assets/`、`.well-known/assetlinks.json`、プライバシーポリシー・削除申請・デザインシステムのHTMLを含める。
+ハッシュ付きアセットを先に配置し、`index.html` を最後に更新する。CloudFrontでは通常入口、App Linksファイル、公開3ページの経路を無効化する。公開ページは末尾なし・末尾 `/`・末尾 `/index.html` の計9経路を無効化・スモーク・復元の対象とする。
 過去のハッシュ付きアセットは即削除しない。公開後のスモークが失敗した場合は、直前のバージョン付き
 `index.html`を戻して再無効化する。回復はLambdaエイリアス、S3オブジェクトバージョン、
 CloudFront無効化を使い、Archiveや親愛度レコードを削除しない。

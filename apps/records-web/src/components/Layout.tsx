@@ -38,7 +38,7 @@ function MoonIcon() {
   );
 }
 
-const destinations = [
+export const destinations = [
   { to: "/", icon: "records", label: "議論の記録", short: "記録" },
   { to: "/insights", icon: "insights", label: "いろいろな記録", short: "いろいろ" },
   { to: "/momotalk", icon: "momotalk", label: "モモトーク", short: "モモトーク" },
@@ -60,7 +60,7 @@ const iconPaths = {
   about: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v5m0-9v.3",
 };
 
-function NavigationIcon({ kind }: { readonly kind: keyof typeof iconPaths }) {
+export function NavigationIcon({ kind }: { readonly kind: keyof typeof iconPaths }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className={styles.navigationIcon}>
       <path d={iconPaths[kind]} />

@@ -9,7 +9,9 @@
   unicode-range: U+0020-007e;
 }
 
-:root {
+/* 公開見本で明暗を同時に組む。ルート以外では見本の範囲だけを切り替える。 */
+:root,
+[data-records-palette] {
   font-family: "LINE Seed JP", "Hiragino Sans", "Yu Gothic UI", sans-serif;
   color-scheme: light;
   font-synthesis: none;
@@ -144,7 +146,8 @@
   --records-theme-icon: #486b7e;
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+[data-records-palette="dark"] {
   color-scheme: dark;
   --records-ice-50: #071724;
   --records-book-cover: #233855;
@@ -299,7 +302,9 @@ summary {
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :root,
-  :root[data-theme="dark"] {
+  [data-records-palette],
+  :root[data-theme="dark"],
+  [data-records-palette="dark"] {
     --records-book-fine-cloth: none;
     --records-book-cloth: none;
     --records-book-seam: none;
@@ -310,7 +315,9 @@ summary {
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root,
-  :root[data-theme="dark"] {
+  [data-records-palette],
+  :root[data-theme="dark"],
+  [data-records-palette="dark"] {
     --records-panel-background: var(--records-surface-strong);
     --records-reading-surface: var(--records-surface-strong);
     --records-panel-accent-line: var(--records-line-strong);
@@ -328,7 +335,8 @@ summary {
     --records-ranking-label-surface: var(--records-surface-strong);
   }
 
-  :root {
+  :root,
+  [data-records-palette] {
     --records-surface: #fff;
     --records-surface-strong: #fff;
     --records-archive-background: #fff;
@@ -341,7 +349,8 @@ summary {
     --records-panel-border: #506b81;
     --records-panel-border-soft: #506b81;
   }
-  :root[data-theme="dark"] {
+  :root[data-theme="dark"],
+  [data-records-palette="dark"] {
     --records-surface: #0b1f2f;
     --records-surface-strong: #122c40;
     --records-archive-background: #081b2a;

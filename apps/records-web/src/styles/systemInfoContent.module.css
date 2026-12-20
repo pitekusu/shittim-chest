@@ -262,6 +262,20 @@ time.adoption {
   filter: brightness(0) invert(1);
 }
 
+.panel .designLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: var(--records-space-caption);
+  font-size: var(--records-type-caption);
+  text-decoration: underline;
+  text-underline-offset: 0.23em;
+}
+.designLink .icon {
+  width: 16px;
+  height: 16px;
+}
+
 .references a {
   display: flex;
   align-items: center;

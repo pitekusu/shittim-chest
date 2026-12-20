@@ -45,6 +45,12 @@ function checkPreview(document) {
 
 const pages = [
   {
+    path: "/design-system",
+    title: "デザインシステム | シッテムの箱",
+    description:
+      "紺の布表紙とアカシアの蔵書印。シッテムの箱の装丁を新旧の画面や書体と配色の見本で紹介します。",
+  },
+  {
     path: "/privacy-policy",
     title: "プライバシーポリシー | シッテムの箱",
     description: "シッテムの箱の情報の取扱いと問い合わせ窓口。",
@@ -94,4 +100,4 @@ assert.equal(
   `${origin}/`,
 );
 index.close();
-console.log("Verified initial metadata for both public HTML pages without JavaScript");
+console.log("Verified initial metadata for all public HTML pages without JavaScript");

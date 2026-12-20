@@ -1,0 +1,402 @@
+import { useLayoutEffect, useRef, useState } from "react";
+
+import voting from "../assets/design/voting.webp";
+import { Avatar } from "../components/Avatar";
+import { ArchiveSeal, BookSignature } from "../components/Brand";
+import { destinations, NavigationIcon } from "../components/Layout";
+import detail from "../styles/detail.module.css";
+import { systemInfo } from "../systemInfo";
+import { Photograph } from "./Photograph";
+import { options, records, speakers } from "./examples";
+import guide from "./guide.module.css";
+import styles from "./plates.module.css";
+
+const source = systemInfo.repositoryUrl + "/blob/" + (systemInfo.sourceSha || "main") + "/";
+
+export function Brand() {
+  const [clearance, setClearance] = useState(false);
+  return (
+    <>
+      <p>
+        「シッテム」の名から木の絵が生まれました。シッテムはアカシア材の呼び名の一つです。議事録に押す蔵書印にはその木陰に集まる3人を描きました。
+      </p>
+      <figure className={guide.block}>
+        <div className={styles.drawing} data-guides={clearance}>
+          <div className={styles.stamp}>
+            <ArchiveSeal className={styles.print} />
+            <div className={styles.measure} aria-hidden="true">
+              <span>66</span>
+              <span>47</span>
+            </div>
+          </div>
+          <div className={styles.legend}>
+            <svg viewBox="0 0 300 50" aria-hidden="true">
+              <path d="M137 0V8L50 37V50M163 0V50M190 0V8L252 37V50" />
+            </svg>
+            <div>
+              <strong>アロナ</strong>
+              <strong>安倍晋三</strong>
+              <strong>プラナ</strong>
+            </div>
+          </div>
+        </div>
+        <div className={styles.figureEnd}>
+          <figcaption>図 03　中央で右上の枝を指しているのは安倍晋三です。</figcaption>
+          <button
+            type="button"
+            className={guide.button}
+            aria-pressed={clearance}
+            onClick={() => setClearance(!clearance)}
+          >
+            余白と比率
+          </button>
+        </div>
+      </figure>
+      <div className={guide.split}>
+        <div className={styles.signatures}>
+          <BookSignature />
+          <div>
+            シッテムの箱 <span>議事録</span>
+          </div>
+        </div>
+        <div>
+          <h3>英字の最後になぜArchive？</h3>
+          <p>
+            議論を後から読み返せる記録庫だからです。表紙には「シッテムの箱
+            議事録」と書いて印の隣に英字を二段で添えます。和文の題名がすぐ近くにあれば印だけでも使います。
+          </p>
+        </div>
+      </div>
+      <details>
+        <summary>どこまで小さくできる？</summary>
+        <div className={styles.scale}>
+          {[54, 96, 216].map((width) => (
+            <div key={width}>
+              <ArchiveSeal className={styles.print} />
+              <span>{width}px</span>
+            </div>
+          ))}
+        </div>
+        <p>
+          印の幅が54pxだと見分けられるのは樹形と人の並びぐらいです。ふだんは84〜112pxが目安。髪や指先まで見せたいときは216px以上を使います。幅が54pxを切るときは名前だけを残します。
+        </p>
+        <p>
+          縦横の比率は横66に対して縦47です。外側には幅の約6分の1の余白を取ります。明るい紙には濃紺の印。紺布や暗い紙には水色の印を一色で押します。
+        </p>
+        <p>
+          英字の上段はDelogyの標準の太さで字間は0.044emです。下段は字の大きさが上段の86％で字間は0.165em。二段の間は上段の0.32emで周りに1em空けます。
+        </p>
+      </details>
+    </>
+  );
+}
+
+export function LayoutExample() {
+  const [narrow, setNarrow] = useState(false);
+  const [dimensions, setDimensions] = useState("");
+  const grid = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // 段組みの切替条件は議論詳細のCSSに任せ、実際に確保できた幅と列数を示す。
+    const observer = new ResizeObserver(([entry]) => {
+      const { gridTemplateColumns, columnGap } = getComputedStyle(entry.target);
+      const count = gridTemplateColumns.split(" ").length;
+      const gap = count > 1 ? "　間隔" + columnGap : "";
+      setDimensions(Math.round(entry.contentRect.width) + "px　" + count + "列" + gap);
+    });
+    observer.observe(grid.current!);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <>
+      <p>
+        図書室に置く本を一冊選びます。最初の案と話し合った後の案を見比べたい。そこで横に人を並べて同じ段階の発言が一列にそろうようにしました。
+      </p>
+      <figure className={guide.block}>
+        <fieldset
+          className={`${guide.controls} ${styles.widthControls}`}
+          aria-label="意見を並べる幅"
+        >
+          <button
+            type="button"
+            className={guide.button}
+            aria-pressed={!narrow}
+            onClick={() => setNarrow(false)}
+          >
+            紙幅いっぱい
+          </button>
+          <button
+            type="button"
+            className={guide.button}
+            aria-pressed={narrow}
+            onClick={() => setNarrow(true)}
+          >
+            スマホ幅
+          </button>
+        </fieldset>
+        <div className={styles.opinions} data-narrow={narrow}>
+          <div className={detail.recordDocument}>
+            <div className={styles.dimension}>{dimensions}</div>
+            <div className={detail.opinionGrid} ref={grid}>
+              {speakers.map((person, i) => (
+                <article key={person.color} className={detail.opinionCard}>
+                  <header>
+                    <Avatar avatar={options[i].avatar} />
+                    <h3>{person.name}</h3>
+                  </header>
+                  <div>
+                    <h4>初回意見</h4>
+                    <strong>{person.initial}</strong>
+                  </div>
+                  <div className={detail.finalProposal}>
+                    <h4>最終案</h4>
+                    <strong>{person.final}</strong>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </div>
+        <figcaption>
+          図 08　{records[0].title}
+          　実際の段組みに短い見本を入れています。本文の幅が900pxに届かないときは一人ずつ縦に並びます。
+        </figcaption>
+      </figure>
+      <div className={guide.split}>
+        <div>
+          <h3>何と何を離すか</h3>
+          <p>
+            補足はすぐそばに8px。欄どうしなら16px。話が変わるところはもっと広く空けます。見開きの左右を一緒に置けないときは表紙を上に移して本文の幅を確保します。
+          </p>
+        </div>
+        <figure>
+          <div className={styles.ruler} aria-label="余白の寸法">
+            {[1, 2, 3, 4, 6, 8].map((step) => (
+              <div key={step}>
+                <span>{4 * step}px</span>
+                <i style={{ width: `var(--records-space-${step})` }} />
+                <span>{step === 2 ? "注釈" : step === 4 ? "欄の間" : ""}</span>
+              </div>
+            ))}
+          </div>
+          <figcaption>図 09　濃い部分が実寸です。4pxがひと目盛り。</figcaption>
+        </figure>
+      </div>
+      <details>
+        <summary>議事録の段組みと余白</summary>
+        <p>
+          検索結果の一覧は中身の幅が650px以上で2列です。詳細画面の意見欄は900px以上で3列。意見の間は20pxで内側には24px取ります。端末の種類よりも目次などを除いた後に残る幅で決まります。
+        </p>
+      </details>
+    </>
+  );
+}
+
+export function Icons() {
+  const [show, setShow] = useState(true);
+  return (
+    <>
+      <p>
+        吹き出しなら会話を想像できます。でも本が重なった絵はどうでしょう。スマホの下に並ぶ5つの絵には短い名前も付けました。
+      </p>
+      <figure className={guide.block}>
+        <div className={styles.navigation} data-labels={show}>
+          {destinations.map(({ icon, short }) => (
+            <span key={icon}>
+              <NavigationIcon kind={icon} />
+              <span>{short}</span>
+            </span>
+          ))}
+        </div>
+        <div className={styles.figureEnd}>
+          <figcaption>図 10　議事録の下にある5つの行き先。名前を隠して見比べられます。</figcaption>
+          <button type="button" className={guide.button} onClick={() => setShow(!show)}>
+            {show ? "名前を隠す" : "名前を表示"}
+          </button>
+        </div>
+      </figure>
+      <div className={guide.split}>
+        <figure>
+          <div className={styles.gridIcon} aria-hidden="true">
+            <NavigationIcon kind="gallery" />
+          </div>
+          <figcaption>
+            図
+            11　生徒図鑑の絵を拡大。24四方の中に太さ1.65の線を引きます。角と線の端は丸くしています。
+          </figcaption>
+        </figure>
+        <ul className={styles.index}>
+          {destinations.map(({ icon, label }) => (
+            <li key={icon}>
+              <NavigationIcon kind={icon} />
+              {label}
+              <span>20px</span>
+            </li>
+          ))}
+          <li>
+            <NavigationIcon kind="about" />
+            システム構成<span>17px</span>
+          </li>
+        </ul>
+      </div>
+    </>
+  );
+}
+
+export function Platforms() {
+  const [index, setIndex] = useState(1);
+  const person = speakers[index];
+  return (
+    <>
+      <p>
+        図書室の本を選んだ3人がそれぞれ一票ずつ入れます。誰から誰への一票か。どうしてその本を選んだか。画面が違ってもこの二つは追えるようにしています。
+      </p>
+      <figure className={`${guide.block} ${styles.graph}`}>
+        <h3>Webは矢印をたどる</h3>
+        <Photograph
+          title="投票結果　Web版"
+          src={voting}
+          width={1120}
+          height={401}
+          alt="アロナがプラナに一票。プラナと安倍晋三AIがアロナに一票ずつ。"
+        />
+        <figcaption>
+          図
+          13　Webの投票図。点から矢印へ読むと投票先がわかります。下の見本で投票した人を選んでください。
+        </figcaption>
+      </figure>
+      <fieldset className={guide.controls} aria-label="投票した人">
+        {speakers.map(({ name }, i) => (
+          <button
+            type="button"
+            key={name}
+            className={guide.button}
+            aria-pressed={index === i}
+            onClick={() => setIndex(i)}
+          >
+            {name}
+          </button>
+        ))}
+      </fieldset>
+      <output className={styles.verdict}>
+        {person.name} → {person.vote}　{person.reason}
+      </output>
+      <div className={guide.split}>
+        <div>
+          <h3>Androidは名前をタップ</h3>
+          <fieldset className={styles.triangle} aria-label="Androidの投票者">
+            {speakers.map(({ name }, i) => (
+              <button
+                type="button"
+                key={name}
+                aria-pressed={index === i}
+                onClick={() => setIndex(i)}
+              >
+                {name}
+              </button>
+            ))}
+          </fieldset>
+          <div className={styles.bottomSheet}>
+            <strong>
+              {person.name} → {person.vote}
+            </strong>
+            <br />
+            {person.reason}
+          </div>
+          <p>
+            3人で投票したときは三角形に配置します。名前に触れると画面の下から理由の欄が出てきます。
+          </p>
+        </div>
+        <div>
+          <h3>Discordは投稿を追う</h3>
+          <div className={styles.post}>
+            <strong>{person.name}</strong>
+            <b>投票</b>
+            <b>投票先</b>
+            <div>{person.vote}</div>
+            <b>理由</b>
+            <div>{person.reason}</div>
+          </div>
+          <p>
+            全員の票がそろってから一人ずつ順番に投稿します。文字の大きさや色はDiscord側で変わるので見出しと引用で区切ります。
+          </p>
+        </div>
+      </div>
+      <p className={guide.caption}>
+        AndroidとDiscordは情報の並び方を示した略図です。票と理由はこの本のための架空の例です。
+      </p>
+    </>
+  );
+}
+
+export function Colophon() {
+  return (
+    <>
+      <p>シッテムの箱の装丁　初版</p>
+      <p>
+        最終更新　<time dateTime="2026-12-20">2026年12月20日</time>
+      </p>
+      <dl className={styles.credits}>
+        <div>
+          <dt>和文と数字</dt>
+          <dd>
+            LINE Seed JP　Regular／Bold／ExtraBold
+            <br />
+            <a href={source + "apps/records-web/third_party/line-seed/OFL.txt"}>
+              SIL Open Font License 1.1
+            </a>
+          </dd>
+        </div>
+        <div>
+          <dt>英字の題字</dt>
+          <dd>
+            Delogy Regular　Rasul Hasan
+            <br />
+            <a href="https://befonts.com/delogy-typeface.html" rel="noreferrer">
+              配布元と利用条件
+            </a>
+            （商用利用可）
+          </dd>
+        </div>
+        <div>
+          <dt>図案と織り</dt>
+          <dd>
+            シッテムの箱
+            <div className={styles.creditLinks}>
+              <a href={source + "apps/records-web/src/assets/acacia.svg"}>蔵書印の原図</a>
+              <a href={source + "apps/records-web/src/assets/bookcloth.svg"}>明るい紺布</a>
+              <a href={source + "apps/records-web/src/assets/bookcloth-navy.svg"}>暗い紺布</a>
+            </div>
+          </dd>
+        </div>
+        <div>
+          <dt>アイコンと図版</dt>
+          <dd>
+            議事録Web版の
+            <a href={source + "apps/records-web/src/components/Layout.tsx"}>
+              ナビゲーション用の線画
+            </a>
+            。掲載した画面は各時期の表示試験用の画像と復元した画面です。
+          </dd>
+        </div>
+        <div>
+          <dt>利用条件</dt>
+          <dd className={styles.creditLinks}>
+            <a href={source + "LICENSE-SCOPE.md"}>コードのMITライセンスと対象範囲</a>
+            <a href={source + "apps/records-web/THIRD_PARTY_NOTICES.md"}>同梱素材のクレジット</a>
+          </dd>
+        </div>
+      </dl>
+      <h3>装丁の記録</h3>
+      <ul className={guide.ruleList}>
+        <li>
+          <strong>2026年12月19日</strong>
+          アカシアの印と布表紙が登場。和文と英字の組み方や3人の目印を共通の決まりにしました。
+        </li>
+        <li>
+          <strong>2026年12月20日</strong>
+          明暗それぞれの布と紙の使い方をそろえました。見本と昔の画面をまとめてこの本に収録しました。
+        </li>
+      </ul>
+    </>
+  );
+}

@@ -12,6 +12,7 @@ export interface GuardChunk {
 export const HTML_ENTRY_FILES = [
   "privacy-policy/index.html",
   "data-deletion/index.html",
+  "design-system/index.html",
   "index.html",
 ] as const;
 
@@ -22,6 +23,10 @@ function htmlEntryFile(chunk: GuardChunk): string | undefined {
 }
 
 const ROUTES = {
+  DesignSystemPage: {
+    facade: "/src/routes/DesignSystemPage.tsx",
+    ownedModules: ["/src/design/chapters.ts", "/src/design/history.ts"],
+  },
   GalleryPage: {
     facade: "/src/routes/GalleryPage.tsx",
     ownedModules: [

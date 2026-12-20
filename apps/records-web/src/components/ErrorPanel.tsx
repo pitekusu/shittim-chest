@@ -5,8 +5,10 @@ export function ErrorPanel({
   message,
   requestId,
   onRetry,
+  titleAs: Heading = "h1",
 }: {
   readonly title: string;
+  readonly titleAs?: "h1" | "h3";
   readonly message: string;
   readonly requestId?: string;
   readonly onRetry?: () => void;
@@ -16,7 +18,7 @@ export function ErrorPanel({
       <span className={styles.errorRing} aria-hidden="true">
         !
       </span>
-      <h1 tabIndex={-1}>{title}</h1>
+      <Heading tabIndex={-1}>{title}</Heading>
       <p>{message}</p>
       {requestId && <p className={styles.requestId}>照会ID: {requestId}</p>}
       {onRetry && (

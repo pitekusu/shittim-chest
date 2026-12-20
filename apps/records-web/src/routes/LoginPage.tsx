@@ -92,9 +92,10 @@ export function LoginPage({
               <path d="M2 12h19m-7-7 7 7-7 7" stroke="currentColor" strokeWidth="1.75" />
             </svg>
           </a>
-          <nav className={styles.policies} aria-label="プライバシーとデータ削除">
+          <nav className={styles.policies} aria-label="公開資料">
             <Link to="/privacy-policy">プライバシーポリシー</Link>
             <Link to="/data-deletion">データ削除の申請</Link>
+            <Link to="/design-system">デザインシステム</Link>
           </nav>
         </div>
       </div>

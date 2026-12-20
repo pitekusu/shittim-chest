@@ -68,6 +68,7 @@ const entries = [
   "index.html",
   "privacy-policy/index.html",
   "data-deletion/index.html",
+  "design-system/index.html",
   "src/lib/pageMetadata.ts",
 ];
 const updates = await Promise.all(

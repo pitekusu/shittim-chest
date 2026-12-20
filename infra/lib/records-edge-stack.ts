@@ -23,7 +23,8 @@ const SPA_REWRITE_CODE = `function handler(event) {
     return request;
   }
   if (uri === "/privacy-policy" || uri === "/privacy-policy/" ||
-      uri === "/data-deletion" || uri === "/data-deletion/") {
+      uri === "/data-deletion" || uri === "/data-deletion/" ||
+      uri === "/design-system" || uri === "/design-system/") {
     request.uri = (uri.charAt(uri.length - 1) === "/" ? uri.slice(0, -1) : uri) + "/index.html";
     return request;
   }

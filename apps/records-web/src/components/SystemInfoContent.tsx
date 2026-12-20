@@ -235,7 +235,17 @@ function SourceAndBuild({ onFocus }: { readonly onFocus?: () => void }) {
     <section aria-labelledby="source-build-title">
       <div className={styles.sectionTitle}>
         <h3 id="source-build-title">ソースとビルド</h3>
-        <span id="source-build-link-hint">新しいタブで開く</span>
+        <span id="source-build-link-hint" className={common.visuallyHidden}>
+          新しいタブで開く
+        </span>
+        <a
+          className={styles.designLink}
+          href="/design-system"
+          {...external}
+          aria-describedby="source-build-link-hint"
+        >
+          デザインシステム <Icon kind="external" />
+        </a>
       </div>
       <div className={styles.references}>
         <a
