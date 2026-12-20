@@ -27,12 +27,11 @@ export function Motion() {
   }, []);
 
   useLayoutEffect(() => {
-    if (reduce || !sheet.current) return;
+    if (reduce || play.count === 0 || !sheet.current) return;
     // 実際の紙の順序と間隔は共通CSSで決まる。見本では退室の挨拶を待つ時間だけ飛ばす。
     const turns = sheet.current.getAnimations({ subtree: true });
     const start = Math.min(...turns.map((a) => a.effect?.getTiming().delay ?? 0));
     for (const animation of turns) {
-      if (play.count === 0) animation.pause();
       animation.currentTime = start;
       animation.playbackRate = speed;
     }
@@ -47,6 +46,7 @@ export function Motion() {
         <div
           className={`${book.binding} ${book.volume} ${transition.transition} ${styles.stage}`}
           data-session={play.action}
+          data-idle={play.count === 0 || undefined}
           data-still={reduce || undefined}
           aria-hidden="true"
         >
@@ -98,7 +98,7 @@ export function Motion() {
               disabled={forced}
               onClick={() => {
                 setStill(!still);
-                setPlay({ ...play, count: 0 });
+                setPlay({ count: 0, action: "login" });
               }}
             >
               動きを減らす

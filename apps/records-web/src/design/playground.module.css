@@ -100,7 +100,7 @@
 }
 .alphabet span:first-child {
   font-family: var(--records-font-display);
-  font-size: clamp(1.35rem, 4.5cqi, 2.625rem);
+  font-size: min(14cqi, clamp(1.35rem, 4.5cqi, 2.625rem));
   text-transform: uppercase;
   color: var(--records-archive-seal);
   letter-spacing: 0.04em;
@@ -207,6 +207,14 @@
   border: 1px solid var(--records-ink-600);
   overflow: clip;
 }
+.stage[data-idle] span:not(:empty) > span {
+  animation: none;
+  opacity: 1;
+}
+.stage[data-idle] span:not(:empty) > span::before {
+  animation: none;
+  opacity: 0;
+}
 .message {
   display: grid;
   place-items: center;
@@ -215,7 +223,6 @@
   font-weight: 700;
   letter-spacing: 0.17em;
 }
-.stage > div[aria-hidden],
 .stage > div:last-child {
   min-block-size: 0;
 }

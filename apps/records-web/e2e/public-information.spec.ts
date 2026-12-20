@@ -157,7 +157,11 @@ test("the contact section stays reachable after increasing text size @desktop", 
     window.scrollBy(0, window.innerHeight);
   });
   await expect(contact).toBeInViewport({ ratio: 1 });
+  const reference = contact.locator("..");
+  await expect(reference).toHaveCSS("position", "sticky");
   await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  // ResizeObserverが拡大後の高さを測り終える前にフォーカスを移さない。
+  await expect(reference).toHaveCSS("position", "static");
   await address.focus();
   await page.keyboard.press("Tab");
   await expect(deletion).toBeFocused();
@@ -181,6 +185,11 @@ test("the login screen offers the public pages without changing protected routes
   );
   await page.goto("/records/" + "r".repeat(43));
   await expect(page).toHaveURL(/\/login$/);
+  await page.getByRole("link", { name: "デザインシステム" }).click();
+  await expect(page).toHaveURL(/\/design-system$/u);
+  await expect(page.getByRole("heading", { name: "シッテムの箱の装丁" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/login$/u);
   await page.getByRole("link", { name: "プライバシーポリシー" }).click();
   await expect(
     page.getByRole("heading", { name: "プライバシーポリシー", exact: true }),

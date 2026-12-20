@@ -18,11 +18,12 @@ type Pigment = (typeof pigments)[number][0];
 
 export function readPalette(paper: HTMLElement, volume: HTMLElement) {
   const read = (element: HTMLElement, token: Pigment) => {
-    const hex = getComputedStyle(element)
+    const raw = getComputedStyle(element)
       .getPropertyValue("--records-" + token)
       .trim()
       .toUpperCase();
-    // 未知の形式を黒に変換して比を過大表示しない。
+    // 高コントラスト時の白などは3桁の短縮形。未知の形式は黒として扱わない。
+    const hex = raw.replace(/^#([\dA-F])([\dA-F])([\dA-F])$/, "#$1$1$2$2$3$3");
     if (!/^#[\dA-F]{6}$/.test(hex)) return null;
     const rgb = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
     const [r, g, b] = rgb.map((channel) => {

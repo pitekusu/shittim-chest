@@ -116,16 +116,19 @@ function useChapter() {
   const { hash, key } = useLocation();
   const navigation = useNavigationType();
   const [current, setCurrent] = useState(0);
+  const previousHash = useRef(hash);
   useLayoutEffect(() => {
     const chapter = chapters.find(({ id }) => hash === `#${id}`);
     if (chapter) {
       const heading = document.getElementById(chapter.id);
       heading?.scrollIntoView({ behavior: "instant" });
       heading?.focus({ preventScroll: true });
-    } else if (navigation === "PUSH") {
-      window.scrollTo(0, 0);
+    } else if (navigation === "PUSH" || previousHash.current) {
+      // 戻る操作ではブラウザーが復元するスクロール位置を保つ。
+      if (navigation === "PUSH") window.scrollTo(0, 0);
       document.getElementById("guide-title")?.focus({ preventScroll: true });
     }
+    previousHash.current = hash;
   }, [hash, key, navigation]);
   useEffect(() => {
     const headings = chapters.map(({ id }) => document.getElementById(id));
@@ -133,7 +136,9 @@ function useChapter() {
     const update = () => {
       const bottom =
         window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
-      const edge = Math.min(220, window.innerHeight * 0.35);
+      // 文字拡大時も固定目次の下に着いた見出しを現在地として扱う。
+      const margin = Number.parseFloat(getComputedStyle(headings[0]!).scrollMarginTop);
+      const edge = Math.max(margin + 1, Math.min(220, window.innerHeight * 0.35));
       const index = headings.findLastIndex((el) => el && el.getBoundingClientRect().top <= edge);
       setCurrent(bottom ? chapters.length - 1 : Math.max(0, index));
       frame = 0;
@@ -192,7 +197,11 @@ export default function DesignSystemPage({
             type="button"
             className={styles.menu}
             aria-haspopup="dialog"
-            onClick={() => dialog.current?.showModal()}
+            onClick={() => {
+              const drawer = dialog.current;
+              drawer?.showModal();
+              drawer?.querySelector<HTMLAnchorElement>("a[aria-current]")?.focus();
+            }}
           >
             <span aria-hidden="true">
               {numberOf(current)} / {chapters.length}

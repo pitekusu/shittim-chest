@@ -10,7 +10,7 @@ export const chapters = [
   { id: "icons", label: "アイコン", title: "この絵だけで行き先がわかる？" },
   { id: "components", label: "操作の見本", title: "議事録を一件探してみよう" },
   { id: "motion", label: "本を開く動き", title: "紙がめくれるところをスローで" },
-  { id: "accessibility", label: "アクセシビリティ", title: "マウスを置いて使ってみる" },
+  { id: "accessibility", label: "アクセシビリティ", title: "マウスなしでしおりを挟む" },
   { id: "platforms", label: "3つの媒体", title: "同じ一票をどこで見る？" },
   { id: "colophon", label: "奥付", title: "この本に使ったもの" },
 ] as const;

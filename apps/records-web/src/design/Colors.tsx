@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 
 import { ArchiveSeal } from "../components/Brand";
 import book from "../styles/book.module.css";
@@ -22,7 +23,7 @@ function InkSample({ theme, palette }: { readonly theme: Theme; readonly palette
       <div className={styles.paper}>
         <small>9月30日　図書委員</small>
         <strong>図書室に新しく置く本を一冊選ぶなら？</strong>
-        <span>記録を読む →</span>
+        <Link to="#components">記録の見本へ →</Link>
       </div>
       <dl className={styles.ratios}>
         <div>

@@ -25,7 +25,7 @@ function htmlEntryFile(chunk: GuardChunk): string | undefined {
 const ROUTES = {
   DesignSystemPage: {
     facade: "/src/routes/DesignSystemPage.tsx",
-    ownedModules: ["/src/design/chapters.ts"],
+    ownedModules: ["/src/design/chapters.ts", "/src/design/history.ts"],
   },
   GalleryPage: {
     facade: "/src/routes/GalleryPage.tsx",

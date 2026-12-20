@@ -383,7 +383,7 @@
   letter-spacing: 0.2em;
 }
 .bookSeal {
-  width: 40cqi;
+  width: max(54px, 40cqi);
   margin-block: 7cqi 10cqi;
   color: var(--records-book-foil);
 }
@@ -582,6 +582,10 @@
   .index:has(.menu) {
     position: static;
   }
+  .chapter h2,
+  .guide :where(:focus-visible) {
+    scroll-margin-block-start: 1rem;
+  }
 }
 @media (forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   .volume,
@@ -616,6 +620,56 @@
   }
   .guide {
     --design-rule: CanvasText;
+  }
+  /* 画面の配色に従う。見本の色は色票だけに残す。 */
+  :global(:root[data-theme])
+    .guide
+    :is(
+      aside,
+      dialog,
+      h1,
+      h2,
+      h3,
+      p,
+      dt,
+      dd,
+      figcaption,
+      span,
+      small,
+      strong,
+      output,
+      label,
+      code,
+      summary,
+      li,
+      div
+    ) {
+    color: CanvasText;
+    color-scheme: inherit;
+  }
+  :global(:root[data-theme]) .guide :is(a, a span, summary) {
+    color: LinkText;
+  }
+  :global(:root[data-theme]) .guide :is(button, button span) {
+    color: ButtonText;
+  }
+  :global(:root[data-theme])
+    .guide
+    :is(button[aria-pressed="true"], button[aria-selected="true"], [aria-current]) {
+    text-decoration: underline;
+    text-decoration-thickness: 3px;
+  }
+  :global(:root[data-theme]) .guide button:disabled {
+    color: GrayText;
+  }
+  .guide :focus-visible {
+    outline-color: Highlight;
+  }
+  .guide :where(button) {
+    border: 1px solid ButtonText;
+  }
+  .toc [aria-current]::before {
+    background: CanvasText;
   }
 }
 @media print {

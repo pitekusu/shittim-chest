@@ -12,7 +12,7 @@ const root = "/workspace/apps/records-web";
 
 function canonicalChunks(): GuardChunk[] {
   const routeModules = {
-    DesignSystemPage: ["design/chapters.ts"],
+    DesignSystemPage: ["design/chapters.ts", "design/history.ts"],
     RecordsHome: [
       "generated/record-list-response-validator.mjs",
       "generated/record-requesters-response-validator.mjs",
@@ -128,7 +128,7 @@ describe("code splitting module ownership", () => {
     "AdminPromptsPage",
     "MemorialPage",
     "MomotalkPage",
-  ])("rejects a %s validator hoisted into the initial entry", (route) => {
+  ])("rejects a module owned by %s hoisted into the initial entry", (route) => {
     const chunks = canonicalChunks();
     const owner = chunks.find((chunk) => chunk.fileName === `assets/${route}.js`)!;
     chunks[0]!.moduleIds.push(owner.moduleIds.splice(1, 1)[0]!);

@@ -227,11 +227,12 @@
 .timeline p {
   font-size: var(--records-type-control);
 }
-.timeline img,
-.timeline i {
-  max-height: none;
+.timeline .zoom {
+  --photo-ratio: 16/9;
+}
+.timeline img {
   width: 100%;
-  aspect-ratio: 16/9;
+  aspect-ratio: var(--photo-ratio);
   object-fit: cover;
   object-position: top;
 }
@@ -299,6 +300,6 @@
   }
 }
 
-.timeline .zoom i {
-  aspect-ratio: 16/9 !important;
+.tabs ~ [data-ending-style] {
+  display: none;
 }

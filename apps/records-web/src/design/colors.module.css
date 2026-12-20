@@ -30,7 +30,10 @@
 .paper strong {
   font-size: clamp(1rem, 2.5cqi, 1.3rem);
 }
-.paper span {
+.paper a {
+  width: fit-content;
+  min-height: 44px;
+  align-content: center;
   color: var(--records-link);
   font-weight: 700;
 }

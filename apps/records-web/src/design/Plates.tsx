@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import voting from "../assets/design/voting.webp";
 import { Avatar } from "../components/Avatar";
@@ -6,6 +6,7 @@ import { ArchiveSeal, BookSignature } from "../components/Brand";
 import { destinations, NavigationIcon } from "../components/Layout";
 import detail from "../styles/detail.module.css";
 import { systemInfo } from "../systemInfo";
+import { Photograph } from "./Photograph";
 import { options, records, speakers } from "./examples";
 import guide from "./guide.module.css";
 import styles from "./plates.module.css";
@@ -92,13 +93,29 @@ export function Brand() {
 
 export function LayoutExample() {
   const [narrow, setNarrow] = useState(false);
+  const [dimensions, setDimensions] = useState("");
+  const grid = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // 段組みの切替条件は議論詳細のCSSに任せ、実際に確保できた幅と列数を示す。
+    const observer = new ResizeObserver(([entry]) => {
+      const { gridTemplateColumns, columnGap } = getComputedStyle(entry.target);
+      const count = gridTemplateColumns.split(" ").length;
+      const gap = count > 1 ? "　間隔" + columnGap : "";
+      setDimensions(Math.round(entry.contentRect.width) + "px　" + count + "列" + gap);
+    });
+    observer.observe(grid.current!);
+    return () => observer.disconnect();
+  }, []);
   return (
     <>
       <p>
         図書室に置く本を一冊選びます。最初の案と話し合った後の案を見比べたい。そこで横に人を並べて同じ段階の発言が一列にそろうようにしました。
       </p>
       <figure className={guide.block}>
-        <fieldset className={guide.controls} aria-label="意見を並べる幅">
+        <fieldset
+          className={`${guide.controls} ${styles.widthControls}`}
+          aria-label="意見を並べる幅"
+        >
           <button
             type="button"
             className={guide.button}
@@ -118,11 +135,8 @@ export function LayoutExample() {
         </fieldset>
         <div className={styles.opinions} data-narrow={narrow}>
           <div className={detail.recordDocument}>
-            <div className={styles.dimension} aria-hidden="true">
-              <span>3列</span>
-              <span>1列</span>
-            </div>
-            <div className={detail.opinionGrid}>
+            <div className={styles.dimension}>{dimensions}</div>
+            <div className={detail.opinionGrid} ref={grid}>
               {speakers.map((person, i) => (
                 <article key={person.color} className={detail.opinionCard}>
                   <header>
@@ -195,13 +209,8 @@ export function Icons() {
         </div>
         <div className={styles.figureEnd}>
           <figcaption>図 10　議事録の下にある5つの行き先。名前を隠して見比べられます。</figcaption>
-          <button
-            type="button"
-            className={guide.button}
-            aria-pressed={show}
-            onClick={() => setShow(!show)}
-          >
-            名前を表示
+          <button type="button" className={guide.button} onClick={() => setShow(!show)}>
+            {show ? "名前を隠す" : "名前を表示"}
           </button>
         </div>
       </figure>
@@ -241,15 +250,13 @@ export function Platforms() {
       <p>
         図書室の本を選んだ3人がそれぞれ一票ずつ入れます。誰から誰への一票か。どうしてその本を選んだか。画面が違ってもこの二つは追えるようにしています。
       </p>
-      <figure className={guide.block}>
+      <figure className={`${guide.block} ${styles.graph}`}>
         <h3>Webは矢印をたどる</h3>
-        <img
-          className={styles.graph}
+        <Photograph
+          title="投票結果　Web版"
           src={voting}
           width={1120}
           height={401}
-          loading="lazy"
-          decoding="async"
           alt="アロナがプラナに一票。プラナと安倍晋三AIがアロナに一票ずつ。"
         />
         <figcaption>
@@ -276,13 +283,18 @@ export function Platforms() {
       <div className={guide.split}>
         <div>
           <h3>Androidは名前をタップ</h3>
-          <div className={styles.triangle} aria-hidden="true">
+          <fieldset className={styles.triangle} aria-label="Androidの投票者">
             {speakers.map(({ name }, i) => (
-              <span key={name} data-picked={index === i}>
+              <button
+                type="button"
+                key={name}
+                aria-pressed={index === i}
+                onClick={() => setIndex(i)}
+              >
                 {name}
-              </span>
+              </button>
             ))}
-          </div>
+          </fieldset>
           <div className={styles.bottomSheet}>
             <strong>
               {person.name} → {person.vote}
@@ -348,10 +360,12 @@ export function Colophon() {
         <div>
           <dt>図案と織り</dt>
           <dd>
-            シッテムの箱　
-            <a href={source + "apps/records-web/src/assets/acacia.svg"}>蔵書印の原図</a>　
-            <a href={source + "apps/records-web/src/assets/bookcloth.svg"}>明るい紺布</a>　
-            <a href={source + "apps/records-web/src/assets/bookcloth-navy.svg"}>暗い紺布</a>
+            シッテムの箱
+            <div className={styles.creditLinks}>
+              <a href={source + "apps/records-web/src/assets/acacia.svg"}>蔵書印の原図</a>
+              <a href={source + "apps/records-web/src/assets/bookcloth.svg"}>明るい紺布</a>
+              <a href={source + "apps/records-web/src/assets/bookcloth-navy.svg"}>暗い紺布</a>
+            </div>
           </dd>
         </div>
         <div>
@@ -366,8 +380,8 @@ export function Colophon() {
         </div>
         <div>
           <dt>利用条件</dt>
-          <dd>
-            <a href={source + "LICENSE-SCOPE.md"}>コードのMITライセンスと対象範囲</a>　
+          <dd className={styles.creditLinks}>
+            <a href={source + "LICENSE-SCOPE.md"}>コードのMITライセンスと対象範囲</a>
             <a href={source + "apps/records-web/THIRD_PARTY_NOTICES.md"}>同梱素材のクレジット</a>
           </dd>
         </div>

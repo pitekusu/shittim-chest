@@ -6,7 +6,7 @@ export const speakers = [
     initial: "図鑑を選ぶ",
     final: "草花の図鑑",
     vote: "プラナ",
-    reason: "休み時間に一話ずつ読めるから。",
+    reason: "短い時間で読めるから。",
   },
   {
     name: "プラナ",
@@ -22,7 +22,7 @@ export const speakers = [
     initial: "地元の歴史を知る",
     final: "郷土史",
     vote: "アロナ",
-    reason: "学校の近くでも草花を探せるから。",
+    reason: "授業にも役立つから。",
   },
 ] as const;
 
