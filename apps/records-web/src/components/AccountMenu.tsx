@@ -3,6 +3,7 @@ import { Menu } from "@base-ui/react/menu";
 import { useLayoutEffect, useState, type ReactElement, type RefObject } from "react";
 
 import styles from "../styles/accountMenu.module.css";
+import book from "../styles/book.module.css";
 import { AccountIcon } from "./AccountIcon";
 
 interface AccountMenuProps {
@@ -49,7 +50,7 @@ export default function AccountMenu({
           >
             <Menu.Popup
               aria-label="アカウント操作"
-              className={styles.popup}
+              className={`${styles.popup} ${book.menuPaper}`}
               data-pointer={pointer || undefined}
               finalFocus={() => !dialog.current?.open}
             >

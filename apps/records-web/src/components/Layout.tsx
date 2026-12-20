@@ -243,7 +243,7 @@ export function Layout({
             <Avatar avatar={avatar} />
             <span aria-hidden="true">···</span>
           </summary>
-          <div className={styles.accountMenuPanel}>
+          <div className={`${styles.accountMenuPanel} ${book.menuPaper} ${styles.bookControls}`}>
             <p className={styles.accountMenuName}>
               <bdi>{displayName}</bdi>
             </p>

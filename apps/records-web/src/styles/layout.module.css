@@ -721,7 +721,7 @@
     font-weight: 800;
   }
   .accountMenuPanel {
-    --divider: 1px solid color-mix(in srgb, var(--records-ink-600) 26%, transparent);
+    --divider: 1px solid var(--menu-divider);
     /* 文字拡大で折り返したヘッダーを基準に、最下段のログアウトまで画面内に収める。 */
     position: absolute;
     top: calc(100% - 2px);
@@ -735,7 +735,6 @@
     overscroll-behavior: contain;
     border: 1px solid color-mix(in srgb, var(--records-ink-600) 40%, transparent);
     border-radius: 6px;
-    background: var(--records-archive-background);
     box-shadow: 0 8px 28px rgb(4 20 37 / 16%);
   }
   .accountMenuName {
@@ -783,8 +782,9 @@
   .accountMenuPanel :focus-visible {
     outline-offset: -3px;
   }
-  .accountMenuPanel nav :is(a, button):focus-visible {
-    background: var(--records-cyan-100);
+  .accountMenuPanel nav :is(a, button):focus-visible,
+  .mobileLogout:focus-visible {
+    background: var(--menu-highlight);
   }
   .accountMenuPanel :is(nav, .mobileLogout) svg {
     flex: none;

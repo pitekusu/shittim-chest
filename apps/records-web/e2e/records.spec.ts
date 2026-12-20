@@ -1221,11 +1221,15 @@ test("the sidebar uses the theme's cover and keeps the account menu on paper @de
     await expect(toggle).toHaveCSS("background-color", highlight);
     await expect(toggle).toHaveCSS("outline-color", "rgb(167, 235, 251)");
     await accountTrigger(page).press("Enter");
-    await expect(accountAction(page, "ユーザー情報")).toBeFocused();
-    await expect(menu).toHaveCSS("background-color", theme === "dark" ? "rgb(14, 28, 41)" : paper);
+    const profile = accountAction(page, "ユーザー情報");
+    const accent = theme === "dark" ? "rgb(169, 203, 229)" : "rgb(33, 110, 135)";
+    await expect(profile).toBeFocused();
+    await expect(profile).toHaveCSS("outline-color", accent);
+    await expect(profile.locator("svg")).toHaveCSS("color", accent);
+    await expect(menu).toHaveCSS("background-color", theme === "dark" ? "rgb(30, 34, 40)" : paper);
     await expect(accountAction(page, "ログアウト")).toHaveCSS(
       "color",
-      theme === "dark" ? "rgb(234, 248, 255)" : ink,
+      theme === "dark" ? "rgb(243, 239, 231)" : ink,
     );
     expect((await new AxeBuilder({ page }).include('[role="menu"]').analyze()).violations).toEqual(
       [],
@@ -1739,6 +1743,8 @@ test("manual theme survives reload and logoff while the mobile switch stays usab
   await page.getByLabel("アカウントメニュー", { exact: true }).click();
   const accountMenu = page.getByRole("navigation", { name: "アカウント操作" }).locator("..");
   const mobileSwitch = accountMenu.getByRole("switch", { name: "ダークモード" });
+  await expect(accountMenu).toHaveCSS("background-color", "rgb(30, 34, 40)");
+  await expect(accountAction(page, "ログアウト")).toHaveCSS("color", "rgb(243, 239, 231)");
   await expect(mobileSwitch).toBeVisible();
   expect((await mobileSwitch.boundingBox())?.height).toBeGreaterThanOrEqual(48);
   await expect(mobileSwitch).toHaveAttribute("aria-checked", "true");
@@ -1760,6 +1766,7 @@ test("manual theme survives reload and logoff while the mobile switch stays usab
 test("the book opens on login and closes on logout without moving the seal or greeting", async ({
   page,
 }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
   await mockAuthenticatedApi(page);
   await page.addInitScript(() =>
     sessionStorage.setItem("shittim-records-login-transition", "pending"),
@@ -1774,6 +1781,10 @@ test("the book opens on login and closes on logout without moving the seal or gr
     await expect(transition.getByRole("status")).toHaveText(result);
     await expect(page.getByRole("article")).toHaveCount(0);
     await expect(transition.locator("a, button, [tabindex], svg")).toHaveCount(0);
+    // The shadow follows the last moving sheet. The stationary frame crosses the seal.
+    const leaves = transition.locator('div[aria-hidden="true"] > span[aria-hidden="true"]');
+    await expect(leaves).toHaveCSS("box-shadow", "none");
+    await expect(leaves.locator("span").last()).not.toHaveCSS("box-shadow", "none");
     const motion = await transition.evaluate((main) => {
       const heading = main.querySelector("h1");
       const seal = heading?.previousElementSibling;
