@@ -425,6 +425,55 @@
   font-size: var(--reading);
   line-break: strict;
 }
+/* 原稿の行長とドラッグ範囲を保ち、標準のスクロールバーの内側にだけ罫を引く。 */
+@media (hover: hover) and (pointer: fine) {
+  .manuscript textarea {
+    --scroll-thumb: color-mix(in srgb, var(--navy) 70%, var(--paper));
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .manuscript textarea {
+      scrollbar-color: var(--scroll-thumb) var(--paper);
+    }
+  }
+  .manuscript textarea::-webkit-scrollbar,
+  .manuscript textarea::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  .manuscript textarea::-webkit-scrollbar-track,
+  .manuscript textarea::-webkit-scrollbar-thumb {
+    color: var(--rule);
+    background: linear-gradient(currentColor 0 0) center / var(--scroll-stroke, 1px)
+      calc(100% - 10px) no-repeat;
+  }
+  .manuscript textarea::-webkit-scrollbar-thumb {
+    --scroll-stroke: 5px;
+    min-height: 44px;
+    color: var(--scroll-thumb);
+  }
+  .manuscript textarea::-webkit-scrollbar-thumb:hover {
+    --scroll-stroke: 7px;
+    color: var(--accent);
+  }
+  .manuscript textarea::-webkit-scrollbar-thumb:active {
+    color: var(--navy);
+  }
+  /* Chromiumでは切替時にスクロールバー自体の指定を外すと、つまみが消える。 */
+  @media (prefers-contrast: more), (forced-colors: active) {
+    .manuscript textarea {
+      scrollbar-color: auto;
+    }
+    .manuscript textarea::-webkit-scrollbar-track {
+      background: none;
+    }
+    .manuscript textarea::-webkit-scrollbar-thumb {
+      background: CanvasText;
+      border: 3px solid Canvas;
+    }
+    .manuscript textarea::-webkit-scrollbar-thumb:hover {
+      background: Highlight;
+    }
+  }
+}
 .manuscript textarea:read-only {
   border-color: var(--rule);
 }
