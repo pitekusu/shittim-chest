@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-20T17:02:37+09:00",
+    updatedAt: "2026-12-20T18:22:05+09:00",
+    summary:
+      "プロンプト管理の原稿欄で、スクロール位置を紙面になじむ青灰のつまみで示すようにしました。",
+  },
+  {
+    updatedAt: "2026-12-20T18:01:37+09:00",
     summary:
       "ログイン画面とシステム構成から「シッテムの箱の装丁」を開けます。新旧の画面を見比べたり書体や配色を試したりできます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50604032523",
   },
   {
     updatedAt: "2026-12-20T16:57:35+09:00",

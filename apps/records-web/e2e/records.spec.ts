@@ -4899,6 +4899,61 @@ test("prompt management keeps the selected draft visible from wide screens to en
   await expect(editor).toHaveValue(longDraft);
 });
 
+test("prompt scrollbars keep the full drag area beside the manuscript @desktop", async ({
+  playwright,
+  baseURL,
+}) => {
+  const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  try {
+    for (const colorScheme of ["light", "dark"] as const) {
+      const page = await browser.newPage({
+        baseURL,
+        colorScheme,
+        reducedMotion: "reduce",
+        viewport: { width: 1920, height: 1080 },
+      });
+      await mockAuthenticatedApi(page, detail, true);
+      await page.goto("/admin/prompts");
+      await page.getByRole("tab", { name: "アロナ" }).click();
+      const editor = page.getByLabel("アロナのプロンプト");
+      await editor.fill("図書室の開室時間を確認します。\n".repeat(40));
+      await editor.blur();
+      await page.evaluate(() => document.fonts.ready);
+
+      const clip = await editor.evaluate((el: HTMLTextAreaElement) => {
+        el.scrollTop = 0;
+        const { right, top, height } = el.getBoundingClientRect();
+        const width = el.offsetWidth - el.clientWidth;
+        return { x: Math.round(right) - width, y: Math.round(top), width, height };
+      });
+      expect(clip.width).toBeGreaterThan(0);
+      await expect(page).toHaveScreenshot(`prompt-scrollbar-${colorScheme}.png`, { clip });
+
+      // Grab the transparent margin, outside the painted stroke.
+      await page.mouse.move(clip.x + 2, clip.y + 40);
+      await page.mouse.down();
+      await page.mouse.move(clip.x + 2, clip.y + 140, { steps: 5 });
+      await page.mouse.up();
+      await expect.poll(() => editor.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      await page.emulateMedia({ forcedColors: "active" });
+      const contrast = await editor.evaluate((el: HTMLTextAreaElement) => {
+        const thumb = getComputedStyle(el, "::-webkit-scrollbar-thumb");
+        return {
+          width: el.offsetWidth - el.clientWidth,
+          color: thumb.backgroundColor,
+          paper: getComputedStyle(el).backgroundColor,
+        };
+      });
+      expect(contrast.width).toBe(clip.width);
+      expect(contrast.color).not.toBe(contrast.paper);
+      expect(contrast.color).not.toBe("rgba(0, 0, 0, 0)");
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 async function expectFlatPromptReview(review: Locator) {
   await expect(review).toHaveCSS("background-image", /image\/svg\+xml/u);
   await expect(review).toHaveCSS("border-block-start-width", "1px");
