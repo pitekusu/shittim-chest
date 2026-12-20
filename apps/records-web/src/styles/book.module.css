@@ -47,7 +47,8 @@
 }
 
 /* 表紙から本文まで同じ墨色の紙を使う。ログインの補間には明暗両方の終点が必要。 */
-@media not ((forced-colors: active) or (prefers-contrast: more) or (prefers-reduced-transparency: reduce)) {
+/* 未対応の透明度設定を否定しても真にはならない。無地の配色と装飾の条件を分ける。 */
+@media not ((forced-colors: active) or (prefers-contrast: more)) {
   .volume {
     --records-book-paper-dark: #1e2228;
     --book-action: var(--records-book-action);
@@ -72,6 +73,12 @@
     );
     --records-avatar-border: var(--records-archive-rail);
     --book-heading: #faf6ec;
+  }
+}
+
+@media not ((forced-colors: active) or (prefers-contrast: more) or (prefers-reduced-transparency: reduce)) {
+  :global(:root[data-theme="dark"]) .volume,
+  :global([data-records-palette="dark"]) .volume {
     --book-shadow:
       0 0 0 1px rgb(207 204 197 / 18%), 0 2px 4px rgb(3 8 14 / 24%),
       0 16px 38px -9px rgb(6 8 13 / 62%);

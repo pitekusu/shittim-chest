@@ -3676,9 +3676,8 @@ async function expectMemorialEntry(page: Page) {
   const transition = page.getByLabel("メモリアルロビーへログインしています");
   await expect(transition).toBeVisible();
   await expect(transition).toHaveAttribute("aria-busy", "true");
-  await expect(transition).not.toHaveCSS("animation-name", "none");
-  await expect(transition).toHaveCSS("animation-duration", "3s");
-  await expect(transition.getByRole("heading", { name: "閲覧者" })).toBeVisible();
+  await expect(transition.locator('[data-open="true"]')).toBeVisible();
+  await expect(transition.getByRole("heading", { name: /閲覧者\s*さんへ/u })).toBeVisible();
   await expect(transition).toHaveCount(0, { timeout: 5_000 });
 }
 
@@ -3695,11 +3694,9 @@ test("unlocked Memorial plays the three-second entry before opening creation @de
   await expect(lobbyHeading).toBeFocused();
   await expect(lobbyHeading).toHaveCSS("outline-style", "none");
 
-  await expect(
-    page.getByRole("heading", { name: "アロナとのメモリアルロビーが解放されました" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "アロナとの思い出" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "ふたりの一枚をつくる" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /画像をドロップ/u })).toBeVisible();
+  await expect(page.getByRole("button", { name: /画像を選択/u })).toBeVisible();
   await expect(page.getByText("1回目", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "親愛度をリセット", exact: true })).toBeDisabled();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -3721,14 +3718,15 @@ test("Memorial keeps the envelope sealed through a slow lookup and only plays th
   await expect(entry).toBeVisible();
   await page.clock.fastForward(9_000);
   await expect(entry).toBeFocused();
-  await expect(entry.locator('svg[viewBox="0 0 480 320"]')).toBeVisible();
+  await expect(entry.getByText("入室を確認しています")).toBeVisible();
   await expect(entry.getByText(/アロナ/u)).toHaveCount(0);
-  await expect(entry.locator('svg[viewBox="0 0 480 240"]')).toHaveCount(0);
+  await expect(entry.locator("[data-open]")).toHaveCount(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
   lookup.resolve();
   const opening = page.getByRole("dialog", { name: "メモリアルロビーへログインしています" });
-  await expect(opening.locator('svg[viewBox="0 0 480 240"]')).toHaveCSS("animation-duration", "1s");
+  await expect(opening.locator('[data-open="true"]')).toBeVisible();
+  expect(await opening.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
   await page.clock.fastForward(1_000);
   await expect(page.getByRole("heading", { name: "メモリアルロビー", exact: true })).toBeFocused();
 });
@@ -3750,17 +3748,15 @@ test("Memorial opens the seal even with reduced motion and fits enlarged names @
       return entry.isVisible();
     })
     .toBe(true);
-  await expect(entry).toHaveCSS("animation-duration", "3s");
+  await expect(entry.locator('[data-open="true"]')).toBeVisible();
+  const signature = entry.locator('[data-open] [lang="en"]');
+  await expect(signature).toHaveText("Shittim Chest Archive");
+  await expect(signature).toHaveCSS("text-transform", "uppercase");
+  const stamp = entry.locator("[data-open] img");
+  await expect(stamp).toBeVisible();
+  expect(await stamp.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+  expect(await entry.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
   await page.evaluate(() => document.fonts.ready);
-  await entry.evaluate((dialog) => {
-    for (const animation of dialog.getAnimations({ subtree: true })) {
-      animation.pause();
-      // 入室確認の待ち時間で開封の長さが変わるため、同じ進捗で比較する。
-      const duration = animation.effect?.getComputedTiming().duration;
-      if (typeof duration !== "number" || duration <= 0) throw new Error("Missing entry animation");
-      animation.currentTime = duration * 0.6;
-    }
-  });
   await expect(page).toHaveScreenshot("records-memorial-entry.png", {
     animations: "allow",
     maxDiffPixels: 20,
@@ -3776,7 +3772,7 @@ test("Memorial opens the seal even with reduced motion and fits enlarged names @
   }
 });
 
-test("Memorial retains its decorated unlock panel across themes and viewports @desktop", async ({
+test("Memorial shows its participant and upload instructions across themes and viewports @desktop", async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -3784,7 +3780,7 @@ test("Memorial retains its decorated unlock panel across themes and viewports @d
   await mockAuthenticatedApi(page);
   await page.route("**/api/v1/memorial", (route) => route.fulfill({ json: memorialUnlocked }));
   await page.goto("/memorial");
-  const panel = page.getByRole("region", { name: "アロナとのメモリアルロビーが解放されました" });
+  const panel = page.getByRole("region", { name: "アロナとの思い出" });
   await expect(panel).toBeVisible();
   for (const theme of ["light", "dark"]) {
     if (theme === "dark") await page.getByRole("switch", { name: "ダークモード" }).click();
@@ -3840,10 +3836,9 @@ test("Memorial previews an image under production CSP and queues generation once
   );
   await mockAuthenticatedApi(page);
   await page.route("**/api/v1/memorial", (route) => route.fulfill({ json: memorialUnlocked }));
-  // Synthetic 160 x 120 landscape, with no user-supplied image data.
-  const source = Buffer.from(
-    "iVBORw0KGgoAAAANSUhEUgAAAKAAAAB4CAIAAAD6wG44AAAB5klEQVR4nO3R4U0DQQwF4RSWZugjSlPUQgG0kAbCj0NCOkVAdu21MzfSFODn7/T+eTNwp/ILLDWB4QkMT2B4AsMTGJ7A8ASGJzA8geEJDE9geALDExiewPAEzur+8fZ7a84QOL4/aVcyCxzcU7oLjAUOa4B2AbPAMU3q5hkLHJPA5EJ0k4wFni1QN8NY4NkEJheuG24s8FQCwxMYnsDwBIYnMDyB4QkMT2B4AsMTmF9nXYEDEphfW12Bw+qpK3BYAvNrqCtwfH1otwSOr4+uwImV024JDE9geALDExiewPAEhicwPIHhCQxPYHgCwxMYnsDwBIYnMDyB4QkMT2B4AsMTGJ7A8ASGJzA8geGlAJ+vl+HKPwIrDHgGVey8ZoEzXMWuB17mKvNS4CpXpdOBy0VlzgIuV1Q6C7icTebJztfLY+ByKpnnabf2wOU8MkfR7oHLSWSOpf0BLmeQOYP2G7j8+zIn0R4OGMb8z72HAwYwP7X0oMAvyjyw8dDAL8Q8vE7g7syTuwRuKh01R+B2zLFDBO4inXS/wMXY2TcLPFhb0V0CwxMYnsDwBIYnMDyB4QkMT2B4AsMTGJ7A8ASGJzA8geEJDE9geALDExiewPAEhicwPIHhCQxPYHgCwxMYnsDwBIb3BeSb7U0kGuAAAAAAAElFTkSuQmCC",
-    "base64",
+  // Use the same local portrait as the studio preview. No private uploads or generated scenes.
+  const source = readFileSync(
+    new URL("../scripts/og-image-assets/participant-a.webp", import.meta.url),
   );
   const sha256Hex = createHash("sha256").update(source).digest("hex");
   const sha256Base64 = createHash("sha256").update(source).digest("base64");
@@ -3855,7 +3850,7 @@ test("Memorial previews an image under production CSP and queues generation once
     expect(route.request().postDataJSON()).toEqual({
       schemaVersion: 1,
       expectedCycle: 1,
-      contentType: "image/png",
+      contentType: "image/webp",
       sizeBytes: source.length,
       sha256: sha256Hex,
     });
@@ -3868,7 +3863,7 @@ test("Memorial previews an image under production CSP and queues generation once
         expiresAt: "2026-09-03T03:14:00Z",
         fields: {
           key: "source/opaque-key",
-          "Content-Type": "image/png",
+          "Content-Type": "image/webp",
           "x-amz-checksum-sha256": sha256Base64,
           "x-amz-algorithm": "AWS4-HMAC-SHA256",
           "x-amz-credential": "credential/scope",
@@ -3905,17 +3900,17 @@ test("Memorial previews an image under production CSP and queues generation once
   await expect(preview).toHaveCount(0);
   await expect(page.getByRole("button", { name: "生成前の確認に進む" })).toBeDisabled();
   await page.getByLabel("メモリアル用の画像を選択").setInputFiles({
-    name: "synthetic-landscape.png",
-    mimeType: "image/png",
+    name: "放課後の写真.webp",
+    mimeType: "image/webp",
     buffer: source,
   });
   await expect(preview).toBeVisible();
   await expect(preview).toHaveAttribute(
     "src",
-    `data:image/png;base64,${source.toString("base64")}`,
+    `data:image/webp;base64,${source.toString("base64")}`,
   );
-  await expect(preview).toHaveJSProperty("naturalWidth", 160);
-  await expect(preview).toHaveJSProperty("naturalHeight", 120);
+  await expect(preview).toHaveJSProperty("naturalWidth", 256);
+  await expect(preview).toHaveJSProperty("naturalHeight", 256);
   await expect(page.getByRole("button", { name: "親愛度をリセット", exact: true })).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
@@ -3931,7 +3926,7 @@ test("Memorial previews an image under production CSP and queues generation once
     fullPage: testInfo.project.name !== "mobile-chromium",
   });
   await page.getByRole("button", { name: "生成前の確認に進む" }).click();
-  const dialog = page.getByRole("dialog", { name: "思い出を一度だけ生成します。" });
+  const dialog = page.getByRole("dialog", { name: "アロナとの思い出を生成しますか？" });
   await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
   for (let press = 0; press < 3; press += 1) await page.keyboard.press("Enter");
   expect(operations).toEqual([]);
@@ -3939,16 +3934,16 @@ test("Memorial previews an image under production CSP and queues generation once
   await page.getByRole("button", { name: "生成前の確認に進む" }).click();
   await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
   await expect(dialog).toContainText(
-    "このメモリアルロビーで生成できるアロナとの思い出は一度だけです。",
+    "1回目に生成できるのは一度だけです。画像は後から変更できません。",
   );
   await expect(dialog.locator("strong")).toHaveText("一度だけ");
-  await expect(dialog).toContainText("選んだ画像がアロナとの思い出の生成に使用されます。");
+  await expect(dialog).toContainText("選んだ画像を記念画像の生成に使います。");
   await expect(dialog).not.toContainText("思い出を語る文章を生成します。");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await expect(page).toHaveScreenshot("records-memorial-generation-confirmation.png", {
     animations: "disabled",
   });
-  await dialog.getByRole("button", { name: "理解して生成する" }).click();
+  await dialog.getByRole("button", { name: "一度だけ生成する" }).click();
 
   await expect(page.getByText("メモリアル生成を受け付けました")).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "メモリアル生成の進捗" })).not.toHaveAttribute(
@@ -4038,7 +4033,10 @@ test("queued Memorial can resend an existing request after reload", async ({ pag
   await resend.click();
   await expect(page.getByText("ふたりの思い出をつくっています")).toBeVisible();
   await expect(page.getByText("3分程度", { exact: true })).toBeVisible();
-  await expect(page.getByText("3 / 4 工程", { exact: true })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "メモリアル生成の進捗" })).toHaveAttribute(
+    "aria-valuetext",
+    /^3 \/ 4 工程/u,
+  );
   await expect(page.getByRole("listitem").filter({ hasText: "思い出生成" })).toHaveAttribute(
     "aria-current",
     "step",
@@ -4111,7 +4109,7 @@ test("Memorial image failure reloads only the signed image and keeps the story",
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("ready Memorial opens on the artwork and reflows long stories across history tabs @desktop", async ({
+test("ready Memorial opens on the artwork and reflows long stories across a vertical history @desktop", async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
@@ -4153,14 +4151,21 @@ test("ready Memorial opens on the artwork and reflows long stories across histor
   );
 
   await page.goto("/memorial");
-  const latest = page.getByRole("tab", { name: /^3回目 安倍晋三AI/u });
-  const first = page.getByRole("tab", { name: /^1回目 アロナ/u });
-  const panel = page.getByRole("tabpanel");
+  const panel = page.getByRole("region", { name: "3回目、安倍晋三AIとの思い出" });
   const artwork = panel.getByRole("img", { name: "安倍晋三AIとのメモリアルロビー" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(latest).toHaveAttribute("aria-selected", "true");
   await expect(artwork).toHaveJSProperty("naturalWidth", 1920);
-  await expect(panel).toContainText(narrative);
+  const letter = panel.locator("article p").filter({ hasText: "図書館" }).locator("..");
+  expect(await letter.innerText()).toBe(narrative);
+  await expect(
+    panel.getByRole("navigation", { name: "メモリアル履歴" }).locator('[aria-current="true"]'),
+  ).toContainText("安倍晋三AI");
+  await panel.getByRole("button", { name: "拡大", exact: true }).click();
+  const viewer = page.getByRole("dialog", { name: "記念画像の拡大表示" });
+  await expect(viewer.getByRole("button", { name: "閉じる" })).toBeFocused();
+  await expect(viewer.getByRole("img")).toHaveAttribute("src", memorialMemory.image.url);
+  await page.keyboard.press("Escape");
+  await expect(panel.getByRole("button", { name: "拡大", exact: true })).toBeFocused();
 
   for (const [width, height] of [
     [1920, 1080],
@@ -4181,13 +4186,16 @@ test("ready Memorial opens on the artwork and reflows long stories across histor
     }
   }
 
-  await latest.press("Home");
-  await expect(first).toBeFocused();
-  await expect(first).toBeInViewport();
-  await expect(panel.getByRole("img", { name: memorialMemory.image.alt })).toBeVisible();
-  await first.press("End");
-  await expect(latest).toBeFocused();
-  await expect(latest).toBeInViewport();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "100%";
+  });
+  await page.getByRole("button", { name: /一覧から探す/u }).click();
+  const list = page.getByRole("dialog", { name: "これまでの思い出" });
+  await list.getByRole("button", { name: /^1回目.*アロナ/u }).click();
+  await expect(page.getByRole("region", { name: "1回目、アロナとの思い出" })).toBeFocused();
+  await expect(page.getByRole("img", { name: memorialMemory.image.alt })).toBeVisible();
+  await page.getByRole("button", { name: "最新へ" }).click();
+  await expect(panel).toBeFocused();
   await expect(artwork).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
@@ -4226,6 +4234,7 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
     });
   });
   // The real S3 response uses attachment for both the embedded image and download.
+  // Playwright capture of participant-a.webp fitted inside a transparent 1920×1080 frame.
   const imageBytes = readFileSync(new URL("./fixtures/memorial-keepsake.png", import.meta.url));
   await page.route(`${MEMORIAL_MEDIA_ORIGIN}/**`, (route) =>
     route.fulfill({
@@ -4273,7 +4282,9 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
   expect(memoryReads).toBe(2);
   await expect(page).toHaveURL(/\/memorial$/u);
   await expect(page.getByText(memorialMemory.narrative)).toBeVisible();
-  await expect(page.getByRole("tab", { name: /^1回目 アロナ/u })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "アロナからの手紙" })).toBeVisible();
+  await expect(page.getByText("1回目", { exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "メモリアル履歴" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "親愛度をリセット", exact: true })).toBeEnabled();
   await expect(artwork).toHaveAccessibleDescription("THE SHITTIM CHEST、2026年9月3日 12:04 達成");
   const sidebar = page.locator('aside[aria-label="主要ナビゲーション"]');
@@ -4321,12 +4332,154 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
   await expect(page.getByRole("heading", { name: "メモリアルロビー", exact: true })).toBeFocused();
   await expect(
     page.getByRole("heading", {
-      name: "次のメモリアルロビーはまだ開放されていません",
+      name: "2回目の解放条件",
     }),
   ).toBeVisible();
-  await expect(page.getByText(/これまでの思い出はいつでも閲覧できます/u)).toBeVisible();
-  await expect(page.getByText("2回目", { exact: true })).toBeVisible();
+  await expect(page.getByText(/誰か1人との親愛度が再び/u)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "アロナからの手紙" })).toBeVisible();
   await expect(page.getByRole("img", { name: "アロナとのメモリアルロビー" })).toBeVisible();
+});
+
+test("Memorial finds one of 30 letters without sideways scrolling or fetching the letters in between @desktop", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
+  await mockAuthenticatedApi(page);
+  const memories = Array.from({ length: 30 }, (_, i) => {
+    const date = Date.UTC(2025, 11, 31 + i * 6, 16);
+    return {
+      cycle: i + 1,
+      participant: participants[i % 3].slot,
+      unlockedAt: new Date(date - 180000).toISOString(),
+      generatedAt: new Date(date).toISOString(),
+    };
+  });
+  const latest = memories.at(-1)!;
+  await page.route("**/api/v1/memorial", (route) =>
+    route.fulfill({
+      json: {
+        ...memorialReady,
+        cycle: latest.cycle,
+        resetCount: latest.cycle - 1,
+        latestReadyCycle: latest.cycle,
+        unlockedParticipant: latest.participant,
+        unlockedAt: latest.unlockedAt,
+        memories,
+      },
+    }),
+  );
+  const reads: number[] = [];
+  await page.route("**/api/v1/memorial/memories/*", (route) => {
+    const cycle = Number(new URL(route.request().url()).pathname.split("/").at(-1));
+    reads.push(cycle);
+    const name = participants[(cycle - 1) % 3].displayName;
+    return route.fulfill({
+      json: {
+        ...memorialMemory,
+        ...memories[cycle - 1],
+        image: { ...memorialMemory.image, alt: name + "との記念画像" },
+        narrative: cycle + "回目の図書室の思い出です。",
+      },
+    });
+  });
+  await page.route(memorialMemory.image.url, (route) =>
+    route.fulfill({ path: "scripts/og-image-assets/participant-a.webp" }),
+  );
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/memorial");
+  await expect(page.getByText("30回目の図書室の思い出です。")).toBeVisible();
+  const shell = page.locator("[data-memorial]");
+  await expect(shell).toHaveCSS("background-color", "rgb(30, 34, 40)");
+  await expect(page.getByText("30回目の図書室の思い出です。")).toHaveCSS(
+    "color",
+    "rgb(243, 239, 231)",
+  );
+  const history = page.getByRole("navigation", { name: "メモリアル履歴" });
+  const open = history.getByRole("button", { name: /一覧から探す.*全30件/u });
+  const dialog = page.getByRole("dialog", { name: "これまでの思い出" });
+  const rows = dialog.getByRole("listitem").getByRole("button");
+  for (const [width, height] of [
+    [1920, 1080],
+    [2560, 1440],
+    [390, 844],
+    [320, 800],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const wide = width > 1000;
+    await expect(history.getByRole("listitem")).toHaveCount(wide ? 3 : 0);
+    expect(await history.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await open.click();
+    await expect(rows).toHaveCount(30);
+    await expect(dialog.getByRole("button", { name: "閉じる" })).toBeFocused();
+    expect(
+      await dialog.evaluate((el) =>
+        [el, ...el.querySelectorAll("ol,li")].every(
+          (item) => item.scrollWidth <= item.clientWidth + 1,
+        ),
+      ),
+    ).toBe(true);
+    await rows.first().press("End");
+    await expect(rows.last()).toBeFocused();
+    await expect(rows.last()).toBeInViewport({ ratio: 1 });
+    await rows.last().press("Home");
+    await expect(rows.first()).toBeFocused();
+    await rows.first().press("ArrowDown");
+    await expect(rows.nth(1)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(open).toBeFocused();
+  }
+  await open.click();
+  await dialog.getByRole("button", { name: "古い順にする" }).click();
+  await expect(rows.first()).toContainText("1回目");
+  await dialog.getByLabel("相手").selectOption({ label: "アロナ" });
+  await dialog.getByLabel("完成年月").selectOption({ label: "2026年1月" });
+  const cycle = dialog.getByLabel("回数");
+  const before = await cycle.boundingBox();
+  await cycle.fill("２");
+  await expect(dialog.getByText("条件に合う思い出はありません。")).toBeVisible();
+  await cycle.press("Enter");
+  await expect(dialog).toBeVisible();
+  await cycle.fill("１");
+  await expect(rows).toHaveCount(1);
+  await expect(dialog.getByRole("button", { name: "新しい順にする" })).toBeDisabled();
+  expect(await cycle.boundingBox()).toEqual(before);
+  expect(reads).toEqual([30]);
+  await cycle.press("Enter");
+  await expect(page.getByText("1回目の図書室の思い出です。")).toBeVisible();
+  expect(reads).toEqual([30, 1]);
+  await expect(page.getByRole("region", { name: "1回目、アロナとの思い出" })).toBeFocused();
+  await open.click();
+  await expect(cycle).toHaveValue("１");
+  await expect(rows.first()).toHaveAttribute("aria-current", "true");
+  await dialog.getByRole("button", { name: "条件をクリア" }).click();
+  await expect(rows).toHaveCount(30);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await history.getByRole("button", { name: "最新へ" }).click();
+  await expect(page.getByText("30回目の図書室の思い出です。")).toBeVisible();
+  expect(reads.every((i) => i === 1 || i === 30)).toBe(true);
+
+  // The filter labels take a second line at large text sizes. Avoid a second
+  // scrollport hiding the first or last focused row inside the dialog.
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  for (const size of [
+    { width: 1280, height: 900 },
+    { width: 320, height: 568 },
+  ]) {
+    await page.setViewportSize(size);
+    await open.click();
+    await expect(dialog.getByRole("button", { name: "閉じる" })).toBeFocused();
+    await expect(dialog.getByRole("heading")).toBeInViewport({ ratio: 1 });
+    await rows.first().press("End");
+    await expect(rows.last()).toBeFocused();
+    await expect(rows.last()).toBeInViewport({ ratio: 1 });
+    await rows.last().press("Home");
+    await expect(rows.first()).toBeFocused();
+    await expect(rows.first()).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(open).toBeFocused();
+  }
 });
 
 test("prompt management is read-only for a non-admin member @desktop", async ({ page }) => {

@@ -215,7 +215,7 @@ function selectImage(source: File): HTMLInputElement {
 
 function confirmGeneration(): void {
   fireEvent.click(screen.getByRole("button", { name: "生成前の確認に進む" }));
-  fireEvent.click(screen.getByRole("button", { name: "理解して生成する" }));
+  fireEvent.click(screen.getByRole("button", { name: "一度だけ生成する" }));
 }
 
 function confirmReset(): void {
@@ -304,14 +304,14 @@ describe("MemorialPage", () => {
     const { client } = await enterMemorial(unlockedState());
     selectImage(new File([Uint8Array.of(1)], "selected.png", { type: "image/png" }));
     fireEvent.click(screen.getByRole("button", { name: "生成前の確認に進む" }), { detail: 1 });
-    const dialog = screen.getByRole("dialog", { name: "思い出を一度だけ生成します。" });
+    const dialog = screen.getByRole("dialog", { name: "アロナとの思い出を生成しますか？" });
     expect(dialog).toHaveAttribute("data-pointer-initiated", "true");
     expect(within(dialog).getByRole("button", { name: "キャンセル" })).toHaveFocus();
     getStateMock.mockRejectedValueOnce(new Error("offline"));
     await act(async () => {
       await client.invalidateQueries({ queryKey: ["memorial"], exact: true });
     });
-    const confirm = within(dialog).getByRole("button", { name: "理解して生成する" });
+    const confirm = within(dialog).getByRole("button", { name: "一度だけ生成する" });
     await waitFor(() => expect(confirm).toBeDisabled());
     fireEvent.click(confirm);
     expect(prepareUploadMock).not.toHaveBeenCalled();
@@ -374,7 +374,7 @@ describe("MemorialPage", () => {
         false,
       );
       expect(transition).toHaveAttribute("open");
-      expect(screen.getByRole("heading", { name: "先生" })).toBeVisible();
+      expect(screen.getByRole("heading", { name: /先生\s*さんへ/u })).toBeVisible();
 
       await act(async () => vi.advanceTimersByTime(2_999));
       expect(transition).toBeInTheDocument();
@@ -395,7 +395,7 @@ describe("MemorialPage", () => {
     const entry = screen.getByRole("dialog", { name: "メモリアルロビーの入室を確認しています" });
     expect(entry).toHaveFocus();
     expect(within(entry).getByRole("heading")).not.toHaveAttribute("tabindex");
-    expect(entry.querySelector('svg[viewBox="0 0 480 240"]')).toBeNull();
+    expect(entry.querySelector("[data-open]")).toBeNull();
     expect(screen.queryByText("思い出を確認しています")).not.toBeInTheDocument();
     expect(screen.queryByText(/アロナ/u)).not.toBeInTheDocument();
   });
@@ -501,12 +501,15 @@ describe("MemorialPage", () => {
     await finishEntry();
 
     expect(screen.getByText(message)).toBeVisible();
-    expect(screen.getByText(`${state === "queued" ? 2 : 3} / 4 工程`)).toBeVisible();
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuetext",
+      `${state === "queued" ? 2 : 3} / 4 工程：${message}`,
+    );
     expect(screen.getByText("3分程度")).toBeVisible();
     const steps = within(screen.getByRole("list", { name: "生成の工程" })).getAllByRole("listitem");
     expect(steps[state === "queued" ? 1 : 2]).toHaveAttribute("aria-current", "step");
-    expect(steps[state === "queued" ? 1 : 2]).not.toHaveAttribute("data-complete", "true");
-    expect(steps[0]).toHaveAttribute("data-complete", "true");
+    expect(steps[state === "queued" ? 1 : 2]).not.toHaveAttribute("data-done", "true");
+    expect(steps[0]).toHaveAttribute("data-done", "true");
     expect(screen.getByRole("progressbar", { name: "メモリアル生成の進捗" })).not.toHaveAttribute(
       "value",
     );
@@ -522,16 +525,12 @@ describe("MemorialPage", () => {
     queueGenerationMock.mockResolvedValue(unlockedState("queued"));
     await enterMemorial(state);
 
-    expect(
-      screen.getByRole("heading", { name: "アロナとのメモリアルロビーが解放されました" }),
-    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "アロナとの思い出" })).toBeVisible();
     const input = screen.getByLabelText("メモリアル用の画像を選択");
     const generateButton = screen.getByRole("button", { name: "生成前の確認に進む" });
     expect(input).toHaveAttribute("accept", "image/jpeg,image/png,image/webp");
-    expect(input).toHaveAttribute("tabindex", "-1");
-    expect(
-      screen.getByRole("button", { name: /画像をドロップ、またはファイルを選択/ }),
-    ).toBeEnabled();
+    expect(input).toHaveAttribute("hidden");
+    expect(screen.getByRole("button", { name: /画像を選択/ })).toBeEnabled();
     expect(generateButton).toBeDisabled();
 
     fireEvent.change(input, {
@@ -547,21 +546,19 @@ describe("MemorialPage", () => {
     generateButton.focus();
     fireEvent.click(generateButton);
 
-    const dialog = screen.getByRole("dialog", { name: "思い出を一度だけ生成します。" });
+    const dialog = screen.getByRole("dialog", { name: "アロナとの思い出を生成しますか？" });
     expect(within(dialog).getByRole("button", { name: "キャンセル" })).toHaveFocus();
     expect(dialog).toHaveTextContent(
-      "このメモリアルロビーで生成できるアロナとの思い出は一度だけです。",
+      "1回目に生成できるのは一度だけです。画像は後から変更できません。",
     );
     expect(within(dialog).getByText("一度だけ", { selector: "strong" })).toBeVisible();
-    expect(
-      within(dialog).getByText("選んだ画像がアロナとの思い出の生成に使用されます。"),
-    ).toBeVisible();
+    expect(within(dialog).getByText("選んだ画像を記念画像の生成に使います。")).toBeVisible();
     fireEvent(dialog, new Event("cancel", { bubbles: false, cancelable: true }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(generateButton).toHaveFocus();
     fireEvent.click(generateButton);
     fireEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "理解して生成する" }),
+      within(screen.getByRole("dialog")).getByRole("button", { name: "一度だけ生成する" }),
     );
 
     await waitFor(() => expect(queueGenerationMock).toHaveBeenCalledTimes(1));
@@ -690,7 +687,7 @@ describe("MemorialPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "画像を選び直す" }));
     expect(input).toBeEnabled();
     expect(input).toHaveValue("");
-    expect(screen.getByText("画像をドロップ、またはファイルを選択")).toBeVisible();
+    expect(screen.getByText("画像を選択")).toBeVisible();
     expect(screen.getByRole("button", { name: "生成前の確認に進む" })).toBeDisabled();
     expect(screen.queryByRole("img", { name: "選択した画像のプレビュー" })).not.toBeInTheDocument();
 
@@ -728,7 +725,7 @@ describe("MemorialPage", () => {
     expect(await screen.findByText("2回目")).toBeVisible();
     await waitFor(() => expect(input).toBeEnabled());
     expect(input).toHaveValue("");
-    expect(screen.getByText("画像をドロップ、またはファイルを選択")).toBeVisible();
+    expect(screen.getByText("画像を選択")).toBeVisible();
     expect(screen.queryByRole("button", { name: "生成準備を再試行" })).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(
@@ -764,7 +761,7 @@ describe("MemorialPage", () => {
     await waitFor(() => expect(input).toBeEnabled());
     expect(queueGenerationMock).not.toHaveBeenCalled();
     expect(input).toHaveValue("");
-    expect(screen.getByText("画像をドロップ、またはファイルを選択")).toBeVisible();
+    expect(screen.getByText("画像を選択")).toBeVisible();
     expect(screen.queryByRole("button", { name: /再試行/u })).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -850,7 +847,7 @@ describe("MemorialPage", () => {
   it("clears the picker after a dropped image replaces its selection", async () => {
     await enterMemorial(unlockedState());
 
-    const dropZone = screen.getByRole("button", { name: /画像をドロップ/u });
+    const dropZone = screen.getByRole("button", { name: /画像を選択/u });
     const picked = new File([Uint8Array.of(1)], "picked.png", { type: "image/png" });
     const input = selectImage(picked);
     expect(await screen.findByRole("img", { name: "選択した画像のプレビュー" })).toHaveAttribute(
@@ -1106,9 +1103,9 @@ describe("MemorialPage", () => {
     resetButton.focus();
     fireEvent.click(resetButton);
     const dialog = screen.getByRole("dialog", { name: "親愛度をリセットしますか？" });
-    expect(within(dialog).getByText("3人の親愛度をすべて500点に戻します。")).toBeVisible();
-    expect(within(dialog).getByText(/もう一度誰かとの親愛度を1000点/)).toBeVisible();
-    expect(within(dialog).getByText("これまでに生成したメモリアルは残ります。")).toBeVisible();
+    expect(dialog).toHaveTextContent("3人の親愛度をすべて500点に戻します。");
+    expect(within(dialog).getByText(/もう一度誰かとの親愛度を1,000点/)).toBeVisible();
+    expect(dialog).toHaveTextContent("これまでの思い出は残ります。");
     fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
     expect(resetButton).toHaveFocus();
     expect(resetMock).not.toHaveBeenCalled();
@@ -1140,11 +1137,10 @@ describe("MemorialPage", () => {
     expect(screen.getByRole("heading", { name: "メモリアルロビー" })).toHaveFocus();
     expect(
       await screen.findByRole("heading", {
-        name: "次のメモリアルロビーはまだ開放されていません",
+        name: "2回目の解放条件",
       }),
     ).toBeVisible();
-    expect(screen.getByText("2回目")).toBeVisible();
-    expect(screen.getByRole("heading", { name: "ふたりの思い出" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "アロナからの手紙" })).toBeVisible();
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["affection-rankings"] });
     expect(screen.queryByLabelText("メモリアル用の画像を選択")).not.toBeInTheDocument();
   });
@@ -1172,7 +1168,7 @@ describe("MemorialPage", () => {
 
     expect(
       await screen.findByRole("heading", {
-        name: "次のメモリアルロビーはまだ開放されていません",
+        name: "3回目の解放条件",
       }),
     ).toBeVisible();
     expect(client.getQueryData<MemorialStateResponse>(["memorial"])).toEqual(next);
@@ -1258,7 +1254,7 @@ describe("MemorialPage", () => {
 
     expect(
       await screen.findByRole("heading", {
-        name: "次のメモリアルロビーはまだ開放されていません",
+        name: "2回目の解放条件",
       }),
     ).toBeVisible();
     expect(client.getQueryData<MemorialStateResponse>(["memorial"])).toEqual(progressed);
@@ -1305,16 +1301,16 @@ describe("MemorialPage", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "次のメモリアルロビーはまだ開放されていません",
+        name: "2回目の解放条件",
       }),
     ).toBeVisible();
-    expect(screen.getByText(/これまでの思い出はいつでも閲覧できます/u)).toBeVisible();
-    expect(screen.getByRole("heading", { name: "ふたりの思い出" })).toBeVisible();
+    expect(screen.getByText(/誰か1人との親愛度が再び/u)).toBeVisible();
+    expect(screen.getByRole("heading", { name: "アロナからの手紙" })).toBeVisible();
     expect(screen.queryByLabelText("メモリアル用の画像を選択")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "親愛度をリセット" })).not.toBeInTheDocument();
   });
 
-  it("loads the latest ready memory and switches owner-only history tabs", async () => {
+  it("loads the latest ready memory and switches owner-only history on request", async () => {
     vi.when(getMemoryMock, { onUnmatched: "throw" })
       .calledWith(MEMORY_SUMMARIES[0]!, expect.any(AbortSignal))
       .thenResolve(memory(1))
@@ -1323,49 +1319,111 @@ describe("MemorialPage", () => {
     await enterMemorial(readyState());
 
     expect(await screen.findByRole("heading", { name: "メモリアルロビー" })).toBeVisible();
-    expect(screen.getByRole("progressbar", { name: "メモリアル生成の進捗" })).toHaveAttribute(
-      "value",
-      "100",
-    );
+    expect(screen.getByText("メモリアルが完成しました")).toBeInTheDocument();
     const latestImage = await screen.findByRole("img", { name: "プラナとのメモリアルロビー" });
     expect(latestImage).toHaveAttribute("width", "1920");
     expect(latestImage).toHaveAttribute("height", "1080");
     expect(latestImage).toHaveAttribute("referrerpolicy", "no-referrer");
     expect(screen.queryByText(/1920\s*×\s*1080/u)).not.toBeInTheDocument();
     expect(screen.getByText("プラナとの思い出です。")).toBeVisible();
-    const tabs = screen.getAllByRole("tab");
-    expect(tabs).toHaveLength(2);
-    expect(tabs[0]).toHaveTextContent("1回目");
-    expect(tabs[1]).toHaveTextContent("2回目");
-    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
-    expect(tabs[1]).toHaveAttribute("tabindex", "0");
-    expect(tabs[0]).toHaveAttribute("tabindex", "-1");
-    expect(tabs[1]).toHaveAttribute("aria-controls", "memorial-memory-panel");
-    expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", tabs[1]!.id);
-
-    fireEvent.keyDown(tabs[1]!, { key: "ArrowRight" });
-
+    const history = screen.getByRole("navigation", { name: "メモリアル履歴" });
+    expect(within(history).getAllByRole("listitem")).toHaveLength(2);
+    expect(history.querySelector('[aria-current="true"]')).toHaveTextContent("2回目プラナ");
+    const older = within(history).getByRole("button", { name: /^1回目.*アロナ/u });
+    older.focus();
+    expect(getMemoryMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(older);
     expect(await screen.findByRole("img", { name: "アロナとのメモリアルロビー" })).toBeVisible();
     expect(getMemoryMock).toHaveBeenNthCalledWith(1, MEMORY_SUMMARIES[1], expect.any(AbortSignal));
     expect(getMemoryMock).toHaveBeenNthCalledWith(2, MEMORY_SUMMARIES[0], expect.any(AbortSignal));
-    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
-    expect(tabs[0]).toHaveAttribute("tabindex", "0");
-    expect(tabs[1]).toHaveAttribute("tabindex", "-1");
-    expect(tabs[0]).toHaveFocus();
-    expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", tabs[0]!.id);
+    expect(history.querySelector('[aria-current="true"]')).toHaveTextContent("1回目アロナ");
+    expect(screen.getByRole("region", { name: "1回目、アロナとの思い出" })).toHaveFocus();
+    fireEvent.click(within(history).getByRole("button", { name: "最新へ" }));
+    expect(await screen.findByRole("img", { name: "プラナとのメモリアルロビー" })).toBeVisible();
+    expect(history.querySelector('[aria-current="true"]')).toHaveTextContent("2回目プラナ");
+  });
 
-    fireEvent.keyDown(tabs[0]!, { key: "ArrowLeft" });
-    expect(tabs[1]).toHaveFocus();
-    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
-
-    fireEvent.keyDown(tabs[1]!, { key: "Home" });
-    expect(tabs[0]).toHaveFocus();
-    fireEvent.keyDown(tabs[0]!, { key: "End" });
-    expect(tabs[1]).toHaveFocus();
-    fireEvent.keyDown(tabs[1]!, { key: "ArrowUp" });
-    expect(tabs[0]).toHaveFocus();
-    fireEvent.keyDown(tabs[0]!, { key: "ArrowDown" });
-    expect(tabs[1]).toHaveFocus();
+  it("finds an older cycle across 30 summaries without reading unselected letters", async ({
+    onTestFinished,
+  }) => {
+    // jsdom lacks these DOM methods. The browser test exercises native focus and scrolling.
+    onTestFinished(() => {
+      Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+      Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+    });
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.setAttribute("open", "");
+      },
+    });
+    Object.defineProperty(HTMLDialogElement.prototype, "close", {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.removeAttribute("open");
+      },
+    });
+    const memories = Array.from({ length: 30 }, (_, index) => ({
+      ...MEMORY_SUMMARIES[index % 2]!,
+      cycle: index + 1,
+      generatedAt: new Date(Date.UTC(2025, 11, 31 + index * 6, 16)).toISOString(),
+    }));
+    const latest = memories.at(-1)!;
+    getMemoryMock.mockImplementation((summary) =>
+      Promise.resolve({ ...memory(summary.cycle === 1 ? 1 : 2), ...summary }),
+    );
+    await enterMemorial({
+      ...readyState(),
+      memories,
+      cycle: 30,
+      resetCount: 29,
+      latestReadyCycle: 30,
+      unlockedAt: latest.unlockedAt,
+    });
+    const open = screen.getByRole("button", { name: /一覧から探す.*30件/u });
+    fireEvent.click(open);
+    const list = within(screen.getByRole("dialog", { name: "これまでの思い出" }));
+    const rows = within(list.getByRole("list")).getAllByRole("button");
+    expect(rows).toHaveLength(30);
+    rows[0]!.focus();
+    fireEvent.keyDown(rows[0]!, { key: "End" });
+    expect(rows[29]).toHaveFocus();
+    fireEvent.keyDown(rows[29]!, { key: "ArrowUp" });
+    expect(rows[28]).toHaveFocus();
+    fireEvent.keyDown(rows[28]!, { key: "Home" });
+    expect(rows[0]).toHaveFocus();
+    fireEvent.keyDown(rows[0]!, { key: "ArrowDown" });
+    expect(rows[1]).toHaveFocus();
+    fireEvent.click(list.getByRole("button", { name: "古い順にする" }));
+    expect(within(list.getByRole("list")).getAllByRole("button")[0]).toHaveTextContent(
+      "1回目アロナ",
+    );
+    fireEvent.change(list.getByLabelText("完成年月"), { target: { value: "2026年1月" } });
+    fireEvent.change(list.getByLabelText("相手"), { target: { value: "participant-b" } });
+    fireEvent.change(list.getByLabelText("回数"), { target: { value: "１" } });
+    expect(list.getByText("条件に合う思い出はありません。")).toBeVisible();
+    expect(list.getByRole("button", { name: "新しい順にする" })).toBeDisabled();
+    fireEvent.keyDown(list.getByLabelText("回数"), { key: "Enter" });
+    expect(list.getByLabelText("回数")).toBeVisible();
+    fireEvent.change(list.getByLabelText("相手"), { target: { value: "participant-a" } });
+    expect(list.getAllByRole("listitem")).toHaveLength(1);
+    expect(getMemoryMock).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(list.getByLabelText("回数"), { key: "Enter", isComposing: true });
+    expect(list.getByRole("button", { name: /^1回目.*アロナ/u })).toBeVisible();
+    fireEvent.keyDown(list.getByLabelText("回数"), { key: "Enter" });
+    await waitFor(() => expect(getMemoryMock).toHaveBeenCalledTimes(2));
+    expect(getMemoryMock).toHaveBeenLastCalledWith(memories[0], expect.any(AbortSignal));
+    expect(screen.getByRole("region", { name: "1回目、アロナとの思い出" })).toHaveFocus();
+    fireEvent.click(open);
+    const reopened = within(screen.getByRole("dialog", { name: "これまでの思い出" }));
+    expect(reopened.getByLabelText("回数")).toHaveValue("１");
+    expect(reopened.getByRole("button", { name: /^1回目.*表示中/u })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    fireEvent.click(reopened.getByRole("button", { name: "条件をクリア" }));
+    expect(reopened.getAllByRole("listitem")).toHaveLength(30);
+    expect(getMemoryMock).toHaveBeenCalledTimes(2);
   });
 
   it("refreshes an owner's selected image URL before downloading without regenerating", async () => {
@@ -1427,6 +1485,8 @@ describe("MemorialPage", () => {
     };
     getMemoryMock.mockImplementation((summary) => Promise.resolve(memory(summary.cycle as 1 | 2)));
     const { client } = await enterMemorial(generatingCycleTwo);
+    expect(getMemoryMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("これまでの思い出"));
 
     expect(await screen.findByRole("img", { name: "アロナとのメモリアルロビー" })).toBeVisible();
     await act(async () => client.setQueryData(["memorial"], readyState()));
@@ -1451,7 +1511,7 @@ describe("MemorialPage", () => {
 
     const retry = await screen.findByRole("button", { name: "もう一度読み込む" });
     expect(screen.getByRole("alert")).toHaveTextContent("思い出を読み込めませんでした。");
-    expect(screen.getByRole("heading", { name: "ふたりの思い出" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "プラナからの手紙" })).toBeVisible();
     fireEvent.click(retry);
 
     expect(await screen.findByRole("img", { name: "プラナとのメモリアルロビー" })).toBeVisible();
@@ -1506,7 +1566,11 @@ describe("MemorialPage", () => {
     getMemoryMock.mockReturnValueOnce(pending.promise);
     fireEvent.click(screen.getByRole("button", { name: "画像を再取得" }));
     await waitFor(() => expect(getMemoryMock).toHaveBeenCalledTimes(2));
-    fireEvent.click(screen.getAllByRole("tab")[0]!);
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "メモリアル履歴" })).getByRole("button", {
+        name: /^1回目.*アロナ/u,
+      }),
+    );
     expect(await screen.findByRole("img", { name: "アロナとのメモリアルロビー" })).toBeVisible();
     await act(async () => pending.resolve(memory(2)));
     expect(screen.getByRole("img", { name: "アロナとのメモリアルロビー" })).toBeVisible();

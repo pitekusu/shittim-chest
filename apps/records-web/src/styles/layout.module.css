@@ -893,6 +893,48 @@
   --records-panel-background: var(--records-cyan-100);
 }
 
+/* ログインと同じ明度を1か所で補間する。紙と本文の独立したフェードは避ける。 */
+.appShell[data-memorial] {
+  transition: none;
+}
+@supports (color: contrast-color(white)) {
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) and (prefers-contrast: no-preference) and (prefers-reduced-transparency: no-preference) {
+    .appShell[data-memorial] {
+      --records-book-light: 100%;
+      --sheet: color-mix(
+        in srgb,
+        var(--records-book-paper-light) var(--records-book-light),
+        var(--records-book-paper-dark)
+      );
+      --legible: contrast-color(var(--sheet));
+      --strength: min(100%, (100% - var(--records-book-light)) * 8);
+      --paper-link: color-mix(in srgb, var(--records-link), var(--legible) var(--strength));
+      --paper-heading: color-mix(
+        in srgb,
+        var(--book-heading, var(--records-ink-900)),
+        var(--legible) var(--strength)
+      );
+      --primary-fill: color-mix(
+        in srgb,
+        var(--records-book-navy) var(--records-book-light),
+        var(--records-book-action)
+      );
+      --primary-hover: color-mix(
+        in srgb,
+        #0b3054 var(--records-book-light),
+        var(--records-book-action-hover)
+      );
+      background-color: var(--sheet);
+      transition: --records-book-light 680ms cubic-bezier(0.3, 0.04, 0.36, 1);
+    }
+    :global(:root[data-theme="dark"]) .appShell[data-memorial] {
+      --records-book-light: 0%;
+      --strength: min(100%, var(--records-book-light) * 8);
+      transition: --records-book-light 480ms ease-in-out;
+    }
+  }
+}
+
 /* Match Base UI's scroll lock so opening a filter doesn't resize vw-based columns. */
 :global(html):has(.appShell[data-gallery]) {
   scrollbar-gutter: stable;

@@ -219,9 +219,12 @@ export function Layout({
   }, []);
   return (
     <div
-      className={inPrompts || inStatus ? `${styles.appShell} ${book.volume}` : styles.appShell}
+      className={
+        inPrompts || inStatus || inMemorial ? `${styles.appShell} ${book.volume}` : styles.appShell
+      }
       data-reading={reading || undefined}
       data-status={inStatus || undefined}
+      data-memorial={inMemorial || undefined}
       data-gallery={inGallery || undefined}
       data-momotalk={inMomotalk || undefined}
     >
