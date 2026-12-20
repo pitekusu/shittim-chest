@@ -1,12 +1,14 @@
 .drawing {
+  --stamp-width: min(70cqi, 29rem);
+  --clearance: calc(var(--stamp-width) / 6);
   position: relative;
-  padding-block: clamp(2.75rem, 8cqi, 5.5rem) 1.5rem;
+  padding-block: calc(var(--clearance) + 1rem) 1.5rem;
   background: var(--design-wash);
 }
 .stamp,
 .legend {
   position: relative;
-  width: min(73%, 29rem);
+  width: var(--stamp-width);
   margin: auto;
 }
 .print {
@@ -22,30 +24,32 @@
   position: absolute;
   inset: 0;
   outline: 1px dashed var(--records-ink-600);
-  font-size: var(--records-type-caption);
+  font-size: min(var(--records-type-caption), 6.6cqi);
+  line-height: 1.1;
 }
 .measure::before {
   content: "";
   position: absolute;
-  inset: -23.4% -16.666%;
+  inset: calc(-1 * var(--clearance));
   border: 1px solid var(--design-rule);
 }
 .measure span:first-child {
   position: absolute;
-  bottom: 100%;
+  top: calc(-0.5 * var(--clearance));
   left: 50%;
-  translate: -50% -20%;
+  translate: -50% -50%;
 }
 .measure span:last-child {
   white-space: nowrap;
   position: absolute;
-  left: 100%;
+  left: calc(100% + var(--clearance) / 2);
   top: 50%;
-  translate: 50% -50%;
+  translate: -50% -50%;
 }
 .legend svg {
   display: block;
-  width: 100%;
+  margin: auto;
+  width: var(--stamp-width);
   fill: none;
   stroke: var(--records-link);
   stroke-width: 0.85;
@@ -370,10 +374,6 @@
 @container manuscript (width < 30rem) {
   .legend {
     width: 88%;
-  }
-  .legend svg {
-    width: 83%;
-    margin: auto;
   }
   .navigation > span {
     font-size: 0.75rem;

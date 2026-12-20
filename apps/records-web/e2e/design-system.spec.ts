@@ -61,6 +61,18 @@ test("public chapters open directly with metadata and browser history", async ({
   await expect(heading(page, "brand")).toBeInViewport({ ratio: 1 });
   await page.reload();
   await expect(heading(page, "brand")).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.getByRole("button", { name: "余白と比率" }).click();
+  const diagram = page.locator('[data-guides="true"]');
+  const bounds = await diagram.getByText("66", { exact: true }).evaluate((label) => {
+    const print = label.parentElement!;
+    const { width, top, bottom } = print.getBoundingClientRect();
+    const gap = -Number.parseFloat(getComputedStyle(print, "::before").top);
+    return { width, top: top - gap, bottom: bottom + gap, gap };
+  });
+  expect(bounds.gap).toBeCloseTo(bounds.width / 6, 1);
+  expect(bounds.top).toBeGreaterThan((await diagram.boundingBox())!.y);
+  expect(bounds.bottom).toBeLessThan((await diagram.getByText("アロナ").boundingBox())!.y);
   await go(page, "colors");
   await go(page, "motion");
   await page.goBack();

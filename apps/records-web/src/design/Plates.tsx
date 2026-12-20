@@ -30,8 +30,8 @@ export function Brand() {
             </div>
           </div>
           <div className={styles.legend}>
-            <svg viewBox="0 0 300 40" aria-hidden="true">
-              <path d="M137 0V8L50 29V40M163 0V40M190 0V8L252 29V40" />
+            <svg viewBox="0 0 300 50" aria-hidden="true">
+              <path d="M137 0V8L50 37V50M163 0V50M190 0V8L252 37V50" />
             </svg>
             <div>
               <strong>アロナ</strong>
