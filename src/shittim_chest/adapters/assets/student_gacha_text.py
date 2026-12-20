@@ -24,4 +24,4 @@ def new_badge() -> Image.Image:
     badge = badge.transform(
         badge.size, Image.Transform.AFFINE, (1, 0.18, -11, 0, 1, 0), Image.Resampling.BICUBIC
     )
-    return badge.crop(badge.getbbox()).resize((208, 88), Image.Resampling.LANCZOS)
+    return badge.crop(badge.getbbox()).resize((82, 35), Image.Resampling.LANCZOS)

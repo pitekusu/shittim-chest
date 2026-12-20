@@ -116,7 +116,8 @@ def render_card(
         background = _card_background(presentation.student.rarity)
         panels = _card_panels(presentation, teacher, school_branding)
         if first_acquisition:
-            panels.alpha_composite(new_badge(), dest=(121, 478))
+            # End just past the middle star in the three-star layout.
+            panels.alpha_composite(new_badge(), dest=(128, 524))
         panels = panels.resize(GACHA_GIF_SIZE, Image.Resampling.LANCZOS)
         frames = [_compose_frame(actor, background, panels).convert("RGB") for actor in actors]
         # Reuse pixels under translucent borders and shadows as well as opaque panel pixels.

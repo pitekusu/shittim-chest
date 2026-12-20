@@ -183,9 +183,13 @@ async def test_first_moderation_award_has_badge_but_revenge_failure_does_not() -
     fallback = await media.moderation_image(performer)
     with Image.open(io.BytesIO(award)) as card, Image.open(io.BytesIO(fallback)) as original:
         diff = ImageChops.difference(card.convert("RGB"), original.convert("RGB"))
-        assert (255, 235, 50) in card.convert("RGB").crop((40, 36, 248, 124)).get_flattened_data()
+        region = (40, 36, 122, 71)
+        colors = card.convert("RGB").crop(region).get_flattened_data()
+        assert any(
+            isinstance(c, tuple) and c[0] > 220 and c[1] > 200 and c[2] < 100 for c in colors
+        )
         assert diff.getbbox() is not None
-        diff.paste(0, (40, 36, 248, 124))
+        diff.paste(0, region)
         assert diff.getbbox() is None
 
 

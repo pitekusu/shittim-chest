@@ -129,18 +129,26 @@ def test_transparent_provider_gif_renders_card_and_discord_attachment() -> None:
 
 def test_new_badge_only_changes_the_area_above_the_name_on_every_frame() -> None:
     art = _gif()
-    presentation = _presentation(4)
+    presentation = _presentation(3)
     first = render_card(art, presentation, "先生", key_color=_KEY_COLOR, first_acquisition=True)
     duplicate = render_card(art, presentation, "先生", key_color=_KEY_COLOR)
-    region = (65, 268, 195, 325)
+    region = (68, 296, 124, 323)
     with (
         Image.open(BytesIO(first)) as card,
         Image.open(BytesIO(duplicate)) as previous,
         Image.open(BytesIO(encode_gacha_discord_webp(first))) as discord,
     ):
         badge = card.crop(region)
-        colors = set(badge.get_flattened_data())
-        assert (255, 235, 50) in colors and (32, 51, 81) in colors
+        # Antialiasing blends the small letters with the outline at the final resolution.
+        colors = [color for color in badge.get_flattened_data() if isinstance(color, tuple)]
+        yellow_right = max(
+            region[0] + i % badge.width
+            for i, (r, g, b) in enumerate(colors)
+            if r > 220 and g > 200 and b < 100
+        )
+        # The last letter ends between the second star's center and its right tip.
+        assert 115 < yellow_right < 124
+        assert any(r < 65 and g < 80 and 50 < b < 115 for r, g, b in colors)
         for index, duration in enumerate(GACHA_APNG_FRAME_DURATIONS):
             for image in (card, previous, discord):
                 image.seek(index)
