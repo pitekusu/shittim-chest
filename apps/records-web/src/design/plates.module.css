@@ -148,6 +148,34 @@
 .scale .print {
   margin-bottom: 1.5rem;
 }
+.roundMarks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--design-gap);
+  margin-block: var(--design-gap) var(--records-space-field);
+  text-align: center;
+}
+.roundMarks img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+.roundMarks strong {
+  color: var(--records-ink-900);
+  font-size: var(--records-type-control);
+}
+.roundMarks figcaption div {
+  display: flex;
+  justify-content: center;
+  gap: var(--records-space-6);
+  flex-wrap: wrap;
+}
+.roundMarks a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 .opinions {
   margin: 1rem auto 0;
   max-width: 100%;

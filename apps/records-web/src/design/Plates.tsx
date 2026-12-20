@@ -1,6 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import voting from "../assets/design/voting.webp";
+import ivoryMark from "../assets/shittim-s/ivory.svg?no-inline";
+import navyMark from "../assets/shittim-s/navy.svg?no-inline";
+import ivorySeal from "../assets/shittim-s/seal-ivory.svg?no-inline";
+import navySeal from "../assets/shittim-s/seal-navy.svg?no-inline";
 import { Avatar } from "../components/Avatar";
 import { ArchiveSeal, BookSignature } from "../components/Brand";
 import { destinations, NavigationIcon } from "../components/Layout";
@@ -12,6 +16,11 @@ import guide from "./guide.module.css";
 import styles from "./plates.module.css";
 
 const source = systemInfo.repositoryUrl + "/blob/" + (systemInfo.sourceSha || "main") + "/";
+
+const roundMarks = [
+  { id: "navy", name: "紺地に水色の箔", original: navyMark, small: navySeal },
+  { id: "ivory", name: "生成りに濃紺", original: ivoryMark, small: ivorySeal },
+];
 
 export function Brand() {
   const [clearance, setClearance] = useState(false);
@@ -87,6 +96,39 @@ export function Brand() {
           英字の上段はDelogyの標準の太さで字間は0.044emです。下段は字の大きさが上段の86％で字間は0.165em。二段の間は上段の0.32emで周りに1em空けます。
         </p>
       </details>
+      <h3 className={guide.block}>封筒とアイコンの「S」</h3>
+      <p>
+        表紙の英字からShittimの頭文字を取り、右上に索引と同じ三色の線を添えました。メモリアルロビーの封蝋と、DiscordとAndroidのアイコンに使います。
+      </p>
+      <div className={styles.roundMarks}>
+        {roundMarks.map(({ id, name, original, small }) => (
+          <figure key={id}>
+            <img src={original} width={176} height={176} alt={name + "の円形ロゴ"} />
+            <figcaption>
+              <strong>{name}</strong>
+              <div>
+                <a
+                  href={original}
+                  download={"shittim-s-" + id + ".svg"}
+                  aria-label={name + "の原図を保存（SVG）"}
+                >
+                  原図を保存
+                </a>
+                <a
+                  href={small}
+                  download={"seal-" + id + ".svg"}
+                  aria-label={name + "の小型版を保存（SVG）"}
+                >
+                  小型版を保存
+                </a>
+              </div>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+      <p className={guide.caption}>
+        封筒を開くと、便箋の手前の封蝋に紺地の「S」が現れます。小型版は小さく表示しても三色が見えるように、罫線を太くして「S」を少し大きくしました。
+      </p>
     </>
   );
 }
@@ -333,7 +375,7 @@ export function Colophon() {
     <>
       <p>シッテムの箱の装丁　初版</p>
       <p>
-        最終更新　<time dateTime="2026-12-20">2026年12月20日</time>
+        最終更新　<time dateTime="2026-12-21">2026年12月21日</time>
       </p>
       <dl className={styles.credits}>
         <div>
@@ -395,6 +437,10 @@ export function Colophon() {
         <li>
           <strong>2026年12月20日</strong>
           明暗それぞれの布と紙の使い方をそろえました。見本と昔の画面をまとめてこの本に収録しました。
+        </li>
+        <li>
+          <strong>2026年12月21日</strong>
+          封筒やアイコンに使う円形の「S」を、紺地と生成りの二つの配色で加えました。
         </li>
       </ul>
     </>

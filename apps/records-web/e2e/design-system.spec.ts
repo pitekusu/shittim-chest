@@ -88,6 +88,27 @@ test("public chapters open directly with metadata and browser history", async ({
   expect(network).toEqual([]);
 });
 
+test("the brand chapter offers both S marks at original and small sizes", async ({ page }) => {
+  const network = await book(page, path + "#brand");
+  for (const [id, name] of [
+    ["navy", "紺地に水色の箔"],
+    ["ivory", "生成りに濃紺"],
+  ] as const) {
+    const image = page.getByRole("img", { name: name + "の円形ロゴ" });
+    await expect(image).toHaveJSProperty("naturalWidth", 1024);
+    for (const [label, prefix] of [
+      ["原図", "shittim-s-"],
+      ["小型版", "seal-"],
+    ]) {
+      const link = page.getByRole("link", { name: name + "の" + label + "を保存（SVG）" });
+      const download = page.waitForEvent("download");
+      await link.click();
+      expect((await download).suggestedFilename()).toBe(prefix + id + ".svg");
+    }
+  }
+  expect(network).toEqual([]);
+});
+
 test("cover and current chapter survive history and a short viewport", async ({
   page,
   isMobile,
