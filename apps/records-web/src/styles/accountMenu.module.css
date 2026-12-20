@@ -12,8 +12,6 @@
   padding: var(--records-space-2);
   border: 1px solid color-mix(in srgb, var(--records-ink-600) 75%, transparent);
   border-radius: 4px;
-  color: var(--records-ink-900);
-  background: var(--records-archive-background);
   box-shadow: var(--records-shadow-soft);
   font-size: var(--records-type-control);
   line-height: 1.5;
@@ -36,13 +34,15 @@
 }
 .separator {
   height: 1px;
-  background: color-mix(in srgb, var(--records-ink-600) 26%, transparent);
+  background: var(--menu-divider);
   margin: 3px 14px;
 }
 .action[data-highlighted],
 .action:active {
-  background: var(--records-cyan-100);
+  background: var(--menu-highlight);
   color: var(--records-link);
+  text-decoration: underline;
+  text-underline-offset: 0.28em;
 }
 .popup:focus-visible,
 .action:focus-visible {

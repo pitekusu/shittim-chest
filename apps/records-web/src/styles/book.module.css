@@ -84,10 +84,34 @@
     --compact-seam: inset 1px 0 rgb(203 225 247 / 14%);
     --compact-shadow: var(--records-book-bottom-shadow);
   }
+
+  :global(:root[data-theme="dark"]) .menuPaper {
+    --menu-divider: var(--records-line);
+    --menu-highlight: color-mix(in srgb, var(--records-link) 10%, var(--records-reading-surface));
+    --records-theme-row: transparent;
+    --records-theme-border: var(--records-line);
+    border-color: var(--records-line-strong);
+  }
 }
 
-/* 構成・ユーザー情報はダイアログ自体、変更履歴はその親が見開きになる。 */
+/* 左ナビではポータルに描画するため、親画面に依存せずメニュー自身で紙と文字の色を揃える。 */
+.menuPaper {
+  composes: volume;
+  --records-focus: var(--records-link);
+  --menu-divider: color-mix(in srgb, var(--records-ink-600) 26%, transparent);
+  --menu-highlight: var(--records-cyan-100);
+  background: var(--records-archive-background);
+  color: var(--records-ink-900);
+}
+
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .volume.menuPaper {
+    --menu-divider: var(--records-line);
+    border-color: var(--records-line-strong);
+    box-shadow: none;
+  }
+
+  /* 構成・ユーザー情報はダイアログ自体、変更履歴はその親が見開きになる。 */
   :is(dialog.volume, .volume dialog) {
     --book-shadow: none;
     --book-backdrop: #10283a;
@@ -165,7 +189,6 @@
 
 .leaves {
   isolation: isolate;
-  box-shadow: var(--binding-shadow, none);
 }
 
 .leaves > span {
@@ -178,6 +201,11 @@
   border-inline-start: var(--spine-width) solid var(--spine);
   background: var(--cover) var(--cloth);
   box-shadow: var(--records-book-seam);
+}
+
+/* 影は索引の下に置き、最後の紙と一緒に開いて挨拶の上に残さない。 */
+.leaves > :last-child {
+  box-shadow: var(--binding-shadow, none);
 }
 
 .leaves > span::after {
@@ -344,12 +372,12 @@
     padding: var(--margin) var(--gutter) 0 calc(var(--gutter) - 10px);
   }
 
-  .leaves {
-    box-shadow: var(--compact-shadow, none);
-  }
-
   .leaves > :first-child {
     box-shadow: var(--compact-seam, none);
+  }
+
+  .leaves > :last-child {
+    box-shadow: var(--compact-shadow, none);
   }
 
   .index {
