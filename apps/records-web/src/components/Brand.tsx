@@ -15,6 +15,15 @@ export function BookIndex({ className }: { readonly className: string }) {
   );
 }
 
+export function BookSignature() {
+  return (
+    <p className={book.signature} lang="en">
+      <ArchiveSeal className={book.imprint} />
+      <span>Shittim Chest</span> <span>Archive</span>
+    </p>
+  );
+}
+
 export function BookCover({
   titleId,
   leavesClassName = "",
@@ -30,10 +39,7 @@ export function BookCover({
         <Title id={titleId} className={book.title}>
           シッテムの箱 <span>議事録</span>
         </Title>
-        <p className={book.signature} lang="en">
-          <ArchiveSeal className={book.imprint} />
-          <span>Shittim Chest</span> <span>Archive</span>
-        </p>
+        <BookSignature />
       </header>
     </>
   );

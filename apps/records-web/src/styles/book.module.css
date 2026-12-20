@@ -54,7 +54,8 @@
     --book-label: var(--records-book-on-action);
   }
 
-  :global(:root[data-theme="dark"]) .volume {
+  :global(:root[data-theme="dark"]) .volume,
+  :global([data-records-palette="dark"]) .volume {
     --records-archive-background: var(--records-book-paper-dark);
     --records-reading-surface: var(--records-book-paper-dark);
     --records-archive-rail: #344963;

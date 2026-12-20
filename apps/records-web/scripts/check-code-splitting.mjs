@@ -6,6 +6,7 @@ import { HTML_ENTRY_FILES, staticClosure } from "./code-splitting-guard.ts";
 
 const outputDirectory = new URL("../dist/", import.meta.url);
 const expectedRoutes = [
+  "DesignSystemPage",
   "RecordsHome",
   "RecordDetail",
   "RankingsPage",
@@ -133,6 +134,7 @@ function assertExclusiveAssets(contents, marker, permittedRoutes, kind) {
   }
 }
 
+assertExclusiveAssets(styles, "--design-rule", ["DesignSystemPage"], "css");
 assertExclusiveAssets(javascript, "vote-graph", ["RecordDetail"], "javascript");
 assertExclusiveAssets(styles, "--vote-line", ["RecordDetail"], "css");
 assertExclusiveAssets(

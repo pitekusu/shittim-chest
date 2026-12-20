@@ -12,6 +12,7 @@ const root = "/workspace/apps/records-web";
 
 function canonicalChunks(): GuardChunk[] {
   const routeModules = {
+    DesignSystemPage: ["design/chapters.ts"],
     RecordsHome: [
       "generated/record-list-response-validator.mjs",
       "generated/record-requesters-response-validator.mjs",
@@ -75,7 +76,7 @@ function canonicalChunks(): GuardChunk[] {
       isEntry: false,
       moduleIds: [`${root}/src/generated/admin-status-response-validator.mjs`],
     },
-    ...["privacy-policy", "data-deletion"].map((page) => ({
+    ...["privacy-policy", "data-deletion", "design-system"].map((page) => ({
       facadeModuleId: `${root}/${page}/index.html`,
       fileName: `assets/${page}.js`,
       imports: ["assets/index.js"],
@@ -90,10 +91,13 @@ describe("code splitting module ownership", () => {
     expect(() => assertCodeSplittingModuleOwnership(canonicalChunks())).not.toThrow();
   });
 
-  test.each(["privacy-policy", "data-deletion"])("rejects a missing %s entry", (page) => {
-    const chunks = canonicalChunks().filter((chunk) => chunk.fileName !== `assets/${page}.js`);
-    expect(() => assertCodeSplittingModuleOwnership(chunks)).toThrow("entry_count");
-  });
+  test.each(["privacy-policy", "data-deletion", "design-system"])(
+    "rejects a missing %s entry",
+    (page) => {
+      const chunks = canonicalChunks().filter((chunk) => chunk.fileName !== `assets/${page}.js`);
+      expect(() => assertCodeSplittingModuleOwnership(chunks)).toThrow("entry_count");
+    },
+  );
 
   test("rejects an unexpected HTML entry", () => {
     const chunks = canonicalChunks();
@@ -107,7 +111,7 @@ describe("code splitting module ownership", () => {
     expect(() => assertCodeSplittingModuleOwnership(chunks)).toThrow("unexpected_entry");
   });
 
-  test.each(["privacy-policy", "data-deletion"])(
+  test.each(["privacy-policy", "data-deletion", "design-system"])(
     "rejects a private validator in the %s initial closure",
     (page) => {
       const chunks = canonicalChunks();
@@ -118,18 +122,21 @@ describe("code splitting module ownership", () => {
     },
   );
 
-  test.each(["RecordsHome", "AdminPromptsPage", "MemorialPage", "MomotalkPage"])(
-    "rejects a %s validator hoisted into the initial entry",
-    (route) => {
-      const chunks = canonicalChunks();
-      const owner = chunks.find((chunk) => chunk.fileName === `assets/${route}.js`)!;
-      chunks[0]!.moduleIds.push(owner.moduleIds.splice(1, 1)[0]!);
+  test.each([
+    "DesignSystemPage",
+    "RecordsHome",
+    "AdminPromptsPage",
+    "MemorialPage",
+    "MomotalkPage",
+  ])("rejects a %s validator hoisted into the initial entry", (route) => {
+    const chunks = canonicalChunks();
+    const owner = chunks.find((chunk) => chunk.fileName === `assets/${route}.js`)!;
+    chunks[0]!.moduleIds.push(owner.moduleIds.splice(1, 1)[0]!);
 
-      expect(() => assertCodeSplittingModuleOwnership(chunks)).toThrow(
-        "code_splitting_module_graph_wrong_owner",
-      );
-    },
-  );
+    expect(() => assertCodeSplittingModuleOwnership(chunks)).toThrow(
+      "code_splitting_module_graph_wrong_owner",
+    );
+  });
 
   test("rejects VoteGraph shared with an unrelated route", () => {
     const chunks = canonicalChunks();
@@ -140,9 +147,11 @@ describe("code splitting module ownership", () => {
       isEntry: false,
       moduleIds: [`${root}/src/components/VoteGraph.tsx`],
     });
-    chunks[2]?.moduleIds.pop();
-    chunks[1]?.imports.push("assets/shared-vote-graph.js");
-    chunks[2]?.imports.push("assets/shared-vote-graph.js");
+    const detail = chunks.find((chunk) => chunk.fileName === "assets/RecordDetail.js")!;
+    const unrelated = chunks.find((chunk) => chunk.fileName === "assets/RecordsHome.js")!;
+    detail.moduleIds.pop();
+    unrelated.imports.push("assets/shared-vote-graph.js");
+    detail.imports.push("assets/shared-vote-graph.js");
 
     expect(() => assertCodeSplittingModuleOwnership(chunks)).toThrow(
       "code_splitting_module_graph_shared_route_module",

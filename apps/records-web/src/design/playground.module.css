@@ -1,0 +1,305 @@
+.typeCase {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--design-gap);
+}
+.specimen {
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--records-book-title);
+  background: var(--records-book-cover) var(--records-book-cloth);
+  font-size: clamp(1.25rem, 2.7cqi, 2rem);
+  letter-spacing: 0.08em;
+  line-height: 1.6;
+  padding: 1.5rem 1rem;
+  min-height: 16em;
+  min-width: 0;
+}
+.specimen span {
+  word-break: normal;
+  white-space: pre-wrap;
+  text-wrap: wrap;
+  direction: ltr;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.specimen[data-vertical="true"] span {
+  writing-mode: vertical-rl;
+  max-inline-size: 16em;
+  max-block-size: none;
+}
+.adjust {
+  display: grid;
+  gap: var(--records-space-field);
+}
+.adjust label {
+  font-weight: 700;
+}
+.adjust input {
+  width: 100%;
+  border-radius: 3px;
+  border: 1px solid var(--records-ink-600);
+  display: block;
+  margin-top: var(--records-space-caption);
+  padding: 0.75rem;
+  font-weight: 400;
+  background: var(--records-reading-surface);
+}
+.adjust > button {
+  justify-self: start;
+}
+.types {
+  margin-block-start: var(--records-space-section);
+}
+.types > div {
+  display: grid;
+  grid-template-columns: minmax(12rem, 0.6fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: var(--records-space-field);
+  padding-block: 1.1rem;
+  border-block-end: 1px solid var(--design-rule);
+}
+.types dt {
+  color: var(--records-ink-600);
+}
+.types small {
+  display: block;
+  font-size: var(--records-type-caption);
+  font-variant-numeric: tabular-nums;
+}
+.types [data-type="title"] {
+  font-size: var(--records-type-title);
+  font-weight: 700;
+  line-height: 1.45;
+}
+.types [data-type="section"] {
+  font-size: var(--records-type-section);
+  font-weight: 700;
+  line-height: 1.5;
+}
+.types [data-type="reading"] {
+  font-size: var(--records-type-reading);
+  line-height: 1.85;
+}
+.types [data-type="control"] {
+  font-size: var(--records-type-control);
+  font-weight: 700;
+  line-height: 1.65;
+}
+.types [data-type="caption"] {
+  font-size: var(--records-type-caption);
+  line-height: 1.65;
+  color: var(--records-ink-600);
+}
+.alphabet {
+  display: grid;
+  gap: 1rem;
+  font-size: 1.3rem;
+}
+.alphabet span:first-child {
+  font-family: var(--records-font-display);
+  font-size: clamp(1.35rem, 4.5cqi, 2.625rem);
+  text-transform: uppercase;
+  color: var(--records-archive-seal);
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+}
+.search,
+.keyboard {
+  border-block: 1px solid var(--design-rule);
+  padding-block: 1.5rem;
+}
+.filters.filters {
+  display: grid;
+  padding: 0;
+  grid-template-columns: minmax(0, 1.5fr) minmax(12rem, 1fr);
+  background: none;
+  box-shadow: none;
+  border: 0;
+  gap: var(--records-space-field);
+}
+.filters.filters :is(input, button) {
+  border-color: var(--records-ink-600);
+  font-size: 1rem;
+  min-width: 0;
+}
+.filters.filters input::placeholder {
+  color: var(--records-ink-600);
+}
+.filters.filters > * {
+  font-size: var(--records-type-caption);
+  min-width: 0;
+}
+.caseControls,
+.transport {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem 1.5rem;
+  margin-block-start: 1.25rem;
+}
+.caseControls button {
+  text-decoration: none;
+  font-weight: 400;
+}
+.caseControls [aria-pressed="true"] {
+  text-decoration: underline;
+  font-weight: 700;
+}
+.results {
+  margin-bottom: 1.5rem;
+}
+.results > :is(section, div) {
+  margin: 1rem auto;
+  gap: 1rem;
+  border: 1px solid var(--records-ink-600);
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  backdrop-filter: none;
+}
+.results h3 {
+  font-size: var(--records-type-control);
+  margin: 0;
+}
+.results :disabled {
+  cursor: wait;
+}
+.records {
+  list-style: none;
+  padding: 0;
+}
+.records li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 1.2rem;
+  border-top: 1px solid var(--design-rule);
+}
+.records li > div {
+  display: grid;
+  gap: 0.35rem;
+}
+.records small {
+  color: var(--records-ink-600);
+  font-size: var(--records-type-caption);
+}
+.records button {
+  flex: none;
+  border-color: var(--records-ink-600);
+}
+.recordDialog {
+  width: min(100%, 35rem);
+}
+.result {
+  display: block;
+  margin-block: 0.75rem;
+  font-size: var(--records-type-control);
+}
+.search > button:disabled {
+  cursor: default;
+}
+.stage {
+  height: clamp(14rem, 40cqi, 30rem);
+  border: 1px solid var(--records-ink-600);
+  overflow: clip;
+}
+.message {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  font-size: var(--records-type-title);
+  font-weight: 700;
+  letter-spacing: 0.17em;
+}
+.stage > div[aria-hidden],
+.stage > div:last-child {
+  min-block-size: 0;
+}
+.transport {
+  justify-content: space-between;
+}
+@container book (width <=55rem) {
+  .stage > div:last-child {
+    grid-template-rows: 0 40% 60%;
+  }
+}
+.keyboard {
+  margin-block: var(--records-space-section);
+}
+.largeText {
+  margin-top: 1rem;
+  padding: clamp(1rem, 4cqi, 3rem);
+  background: var(--design-wash);
+  display: grid;
+  justify-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1em;
+  position: relative;
+}
+.largeText button {
+  font-size: inherit;
+}
+.largeText[data-marked="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  inline-size: 6px;
+  background: var(--records-link);
+}
+@container manuscript (width<40rem) {
+  .typeCase,
+  .types > div,
+  .filters.filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .typeCase {
+    gap: 1rem;
+  }
+  .types > div {
+    gap: 0.4rem;
+  }
+  .types dt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: var(--records-type-caption);
+  }
+  .records li {
+    flex-wrap: wrap;
+  }
+  .records button {
+    padding: 0.5rem 1.1rem;
+  }
+  .caseControls {
+    gap: 0.45rem 1rem;
+  }
+}
+@container manuscript (width<22rem) {
+  .specimen {
+    font-size: 1rem;
+  }
+  .specimen[data-vertical="true"] span {
+    max-inline-size: 24em;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .caseControls button:hover {
+    text-decoration: underline;
+  }
+}
+@media (forced-colors: active) {
+  .specimen,
+  .largeText {
+    border: 1px solid;
+  }
+}
+
+.filters.filters::before {
+  content: none;
+}

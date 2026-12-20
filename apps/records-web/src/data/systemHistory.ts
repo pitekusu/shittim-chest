@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-20T16:30:01+09:00",
+    updatedAt: "2026-12-20T17:02:37+09:00",
+    summary:
+      "ログイン画面とシステム構成から「シッテムの箱の装丁」を開けます。新旧の画面を見比べたり書体や配色を試したりできます。",
+  },
+  {
+    updatedAt: "2026-12-20T16:57:35+09:00",
     summary:
       "ダークモードで入退室の挨拶に影が残る不具合を直し、アカウントメニューの色をユーザー情報の紙面に揃えました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50598356237",
   },
   {
     updatedAt: "2026-12-20T16:13:19+09:00",

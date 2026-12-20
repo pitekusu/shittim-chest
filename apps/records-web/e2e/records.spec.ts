@@ -2487,6 +2487,7 @@ test("keyboard login preserves the requested record and theme", async ({ page })
     login,
     page.getByRole("link", { name: "プライバシーポリシー" }),
     page.getByRole("link", { name: "データ削除の申請" }),
+    page.getByRole("link", { name: "デザインシステム" }),
   ]) {
     await page.keyboard.press("Tab");
     await expect(link).toBeFocused();
@@ -3267,14 +3268,18 @@ test("system configuration opens from navigation and browses dated version histo
     route.fulfill({ contentType: "text/html", body: "<title>GitHub</title>" }),
   );
   const sourceLinks = source.getByRole("link");
-  await expect(sourceLinks).toHaveCount(3);
+  await expect(sourceLinks).toHaveCount(4);
+  await expect(source.getByRole("link", { name: "デザインシステム" })).toHaveAttribute(
+    "href",
+    "/design-system",
+  );
   const originalUrl = page.url();
   for (const link of await sourceLinks.all()) {
     const destination = await link.getAttribute("href");
     const opened = context.waitForEvent("page");
     await link.click();
     const externalPage = await opened;
-    await expect(externalPage).toHaveURL(destination!);
+    await expect(externalPage).toHaveURL(new URL(destination!, originalUrl).href);
     expect(await externalPage.evaluate(() => window.opener === null)).toBe(true);
     await externalPage.close();
     await expect(page).toHaveURL(originalUrl);

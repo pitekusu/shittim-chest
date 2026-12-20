@@ -49,6 +49,7 @@ const AdminPromptsPage = lazyRoute(() => import("./routes/AdminPromptsPage"));
 const MemorialPage = lazyRoute(() => import("./routes/MemorialPage"));
 const MomotalkPage = lazyRoute(() => import("./routes/MomotalkPage"));
 const GalleryPage = lazyRoute(() => import("./routes/GalleryPage"));
+const DesignSystemPage = lazy(() => import("./routes/DesignSystemPage"));
 const PublicInformationPage = lazy(() => import("./routes/PublicInformationPage"));
 
 const anonymousSession: SessionResponse = {
@@ -261,6 +262,11 @@ function ApplicationRoutes({
   );
 }
 
+function DesignSystemAlias() {
+  const { hash } = useLocation();
+  return <Navigate to={{ pathname: "/design-system", hash }} replace />;
+}
+
 export function App(): React.JSX.Element {
   const { theme, toggleTheme } = useRecordsTheme();
   const [client] = useState(
@@ -275,6 +281,17 @@ export function App(): React.JSX.Element {
       <RecordsArchiveProvider>
         <BrowserRouter>
           <Routes>
+            <Route path="/design-system/index.html" element={<DesignSystemAlias />} />
+            <Route
+              path="/design-system"
+              element={
+                <RouteChunkBoundary>
+                  <Suspense fallback={<RouteLoadingFallback />}>
+                    <DesignSystemPage theme={theme} onThemeToggle={toggleTheme} />
+                  </Suspense>
+                </RouteChunkBoundary>
+              }
+            />
             <Route
               path="/privacy-policy/index.html"
               element={<Navigate to="/privacy-policy" replace />}

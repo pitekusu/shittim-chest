@@ -1,0 +1,241 @@
+.sample {
+  display: grid;
+  grid-template-columns: 30% 1fr;
+  border: 1px solid var(--records-ink-600);
+  background: var(--records-reading-surface);
+  color: var(--records-ink-900);
+}
+.cover {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  background: var(--records-book-cover) var(--records-book-cloth);
+  color: var(--records-book-title);
+  box-shadow: var(--records-book-seam);
+  padding: var(--records-space-6) 0;
+  gap: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+.imprint {
+  width: min(66%, 96px);
+  color: var(--records-book-foil);
+}
+.paper {
+  padding: clamp(1rem, 2.4cqi, 2rem);
+  display: grid;
+  align-content: center;
+  gap: 0.6rem;
+}
+.paper strong {
+  font-size: clamp(1rem, 2.5cqi, 1.3rem);
+}
+.paper span {
+  color: var(--records-link);
+  font-weight: 700;
+}
+.paper small,
+.ratios {
+  color: var(--records-ink-600);
+  font-size: var(--records-type-caption);
+}
+.ratios {
+  grid-column: 1/-1;
+  padding: var(--records-space-4);
+  border-top: 1px solid var(--records-ink-600);
+}
+.ratios > div,
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25em 0.75em;
+  align-items: center;
+}
+.ratios > div + div {
+  margin-top: 0.45rem;
+}
+.ratios dd {
+  color: var(--records-ink-900);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.heading {
+  margin-bottom: 0.8rem;
+}
+.heading h3 {
+  margin: 0;
+}
+.swatches {
+  margin-top: 1.2rem;
+}
+.row,
+.columns {
+  display: grid;
+  grid-template-columns: minmax(8rem, 0.9fr) repeat(2, minmax(0, 1fr));
+  gap: var(--records-space-field);
+  align-items: center;
+  border-bottom: 1px solid var(--design-rule);
+  padding-block: 0.55rem;
+}
+.columns {
+  color: var(--records-ink-600);
+  font-size: var(--records-type-caption);
+  font-weight: 700;
+}
+.swatch button {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem 1rem;
+  flex-wrap: wrap;
+  background: none;
+  border: none;
+  padding: 0;
+  max-width: 100%;
+  text-align: start;
+}
+.swatch button > span {
+  display: block;
+  flex: none;
+  inline-size: clamp(2.75rem, 6cqi, 5.5rem);
+  block-size: 2.75rem;
+  border: 1px solid var(--design-rule);
+}
+.swatch code {
+  font-size: var(--records-type-caption);
+  user-select: all;
+  text-decoration: underline;
+  text-underline-offset: 0.28em;
+}
+.swatch output:not(:empty) {
+  display: block;
+  color: var(--records-link);
+  font-size: var(--records-type-caption);
+  margin-top: 0.45rem;
+}
+.clothSamples {
+  margin-top: var(--records-space-4);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--records-space-field);
+}
+.weave {
+  background-color: var(--records-book-cover);
+  overflow: hidden;
+  height: clamp(9rem, 20cqi, 17rem);
+  margin-bottom: var(--records-space-3);
+}
+.weave > div {
+  height: 100%;
+  background-image: var(--records-book-cloth);
+  transform-origin: 0 0;
+}
+.seam {
+  display: grid;
+  grid-template-columns: 61% minmax(0, 1fr);
+  border: 1px solid var(--design-rule);
+  font-size: var(--records-type-caption);
+}
+.seam > div:first-child {
+  background: var(--records-book-cover) var(--records-book-cloth);
+  color: var(--records-book-text);
+  border-inline-start: 0.75rem solid var(--records-book-spine);
+  box-shadow: var(--records-book-seam), var(--records-book-shadow);
+  padding-block: 1.75rem;
+}
+.seam > div:last-child {
+  padding: 1.75rem 15%;
+  color: var(--records-ink-600);
+}
+.seam i {
+  display: block;
+  border-bottom: 1px solid var(--design-rule);
+  margin-top: 1.8rem;
+}
+.seam > div:first-child > * {
+  display: block;
+  padding-inline: clamp(2rem, 4cqi, 3.25rem) 0.5rem;
+}
+.seam strong {
+  position: relative;
+  color: var(--records-book-current);
+  margin-block: 1.5rem 0.8rem;
+  font-size: var(--records-type-control);
+}
+.seam strong::before {
+  position: absolute;
+  content: "";
+  inset: 0.3em auto auto 0;
+  background: var(--records-book-marker);
+  inline-size: 1.4rem;
+  block-size: 1em;
+  clip-path: polygon(0 0, 100% 0, 75% 50%, 100% 100%, 0 100%);
+}
+@container manuscript (width<42rem) {
+  .swatch button {
+    gap: 0.35rem 0.6rem;
+  }
+  .row,
+  .columns {
+    grid-template-columns: 6rem repeat(2, minmax(0, 1fr));
+  }
+  .cover {
+    justify-content: center;
+  }
+}
+@container manuscript (width<31rem) {
+  .swatch button,
+  .swatch button > span {
+    width: 100%;
+  }
+  .row,
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem 1rem;
+  }
+  .row strong {
+    grid-column: 1/-1;
+  }
+  .columns span:first-child {
+    display: none;
+  }
+  .columns {
+    position: sticky;
+    top: 4rem;
+    z-index: 1;
+    background: var(--records-reading-surface);
+  }
+  .clothSamples {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container manuscript (width<20rem) {
+  .sample {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cover {
+    flex-direction: row;
+  }
+  .imprint {
+    width: 54px;
+  }
+  .columns {
+    position: static;
+  }
+}
+@media (forced-colors: active) {
+  .swatch button > span {
+    forced-color-adjust: none;
+  }
+  .seam strong {
+    text-decoration: underline;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .swatch button:hover {
+    color: var(--records-link);
+  }
+  .swatch button:hover code {
+    text-decoration-thickness: 2px;
+  }
+}
