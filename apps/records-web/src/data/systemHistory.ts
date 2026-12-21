@@ -11,6 +11,10 @@ export const systemHistory: readonly SystemHistoryEntry[] = [
     summary: "Androidのアプリアイコンと起動画面を、Web版と同じ生成りに濃紺の「S」に変更しました。",
   },
   {
+    updatedAt: "2026-12-21T19:46:47+09:00",
+    summary: "メモリアルロビーの入室画面から上の見出しを外し、封書と宛名、案内を中央に揃えました。",
+  },
+  {
     updatedAt: "2026-12-21T19:41:36+09:00",
     summary: "Web版のタブのアイコンを、生成りの地に濃紺の「S」を描いたライト版に変更しました。",
     sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50781174887",
