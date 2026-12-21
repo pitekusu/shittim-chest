@@ -7,7 +7,7 @@
   <string name="about_technology_tab">技術構成</string>
   <string name="about_technologies">Androidの技術構成</string>
   <string name="about_github">GitHub</string>
-  <string name="about_adopted">採用日（日本時間）</string>
+  <string name="about_adopted">採用日</string>
   <string name="about_unknown">採用日不明</string>
   <string name="about_source_build">ソースとビルド</string>
   <string name="about_open_browser">ブラウザで開く</string>
@@ -20,7 +20,7 @@
   <string name="about_latest">最新の更新</string>
   <string name="about_history">更新履歴</string>
   <string name="about_version_history">バージョン履歴</string>
-  <string name="about_time">更新日時（日本時間）</string>
+  <string name="about_time">更新日時</string>
   <string name="about_all_months">すべての月</string>
   <string name="about_month">%1$d年%2$d月</string>
   <string name="about_deployed">配信完了</string>

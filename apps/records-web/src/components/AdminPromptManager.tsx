@@ -48,7 +48,7 @@ function CurrentSettings({ editor }: { readonly editor: AdminPromptEditor }) {
           <div className={styles.savedAt}>
             {current.createdAt && (
               <time dateTime={current.createdAt}>
-                {formatCompletedDateTime(current.createdAt)} <span>保存（日本時間）</span>
+                {formatCompletedDateTime(current.createdAt)} <span>保存</span>
               </time>
             )}
             <strong data-state={applicationState}>

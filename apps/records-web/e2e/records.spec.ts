@@ -3146,6 +3146,7 @@ test("system configuration opens from navigation and browses dated version histo
   await expect(overview).toHaveAttribute("aria-selected", "true");
   const latest = dialog.getByRole("region", { name: "最近の変更" });
   await expect(latest.getByRole("heading", { name: "最近の変更" })).toBeVisible();
+  await expect(dialog).not.toContainText("日本時間");
   await expectSystemInfoToFit(dialog);
   const { components } = readSystemInfo();
   const models = dialog.getByRole("region", { name: "AIモデル" });
@@ -3308,6 +3309,7 @@ test("system configuration opens from navigation and browses dated version histo
   await history.click();
   await expect(history).toHaveAttribute("aria-selected", "true");
   await expect(dialog.getByRole("heading", { name: "更新履歴" })).toBeVisible();
+  await expect(dialog).not.toContainText("日本時間");
   expect(await header.boundingBox()).toEqual(headerBounds);
   await expectSystemInfoToFit(dialog);
   const dates = dialog.getByRole("tabpanel", { name: "更新履歴" }).locator("time[datetime]");

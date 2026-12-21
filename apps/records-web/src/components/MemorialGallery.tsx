@@ -281,7 +281,7 @@ export function MemorialGallery({
                   {month}
                   {day}
                 </span>{" "}
-                <span>{time}（日本時間）完成</span>
+                <span>{time} 完成</span>
               </time>
             </p>
           </header>

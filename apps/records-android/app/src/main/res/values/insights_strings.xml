@@ -63,7 +63,7 @@
   <string name="insights_cost_total">概算合計</string>
   <string name="insights_cost_partial">一部集計中</string>
   <string name="insights_yen">%1$s 円</string>
-  <string name="insights_cost_range">%1$s 〜 %2$s（日本時間）</string>
+  <string name="insights_cost_range">%1$s 〜 %2$s</string>
   <string name="insights_cost_breakdown">費用の内訳</string>
   <string name="insights_cost_fargate">Fargate</string>
   <string name="insights_cost_lambda">Lambda</string>

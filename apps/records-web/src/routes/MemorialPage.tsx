@@ -27,7 +27,7 @@ function UnlockedDate({ value }: { readonly value: string }) {
           {month}
           {day}
         </span>{" "}
-        <span>{time}（日本時間）解放</span>
+        <span>{time} 解放</span>
       </time>
     </p>
   );

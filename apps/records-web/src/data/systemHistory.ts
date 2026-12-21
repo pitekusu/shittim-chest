@@ -7,6 +7,10 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
+    updatedAt: "2026-12-22T01:10:29+09:00",
+    summary: "Web版とAndroid版で、日時や集計期間に添えていたタイムゾーンの注記を省きました。",
+  },
+  {
     updatedAt: "2026-12-22T01:01:42+09:00",
     summary:
       "Web版のメモリアルロビーで、目次から紺の表紙が広がり、封を開くと便箋が舞い上がるようにしました。封蝋の「S」も型押しに変えました。",

@@ -42,7 +42,7 @@ function MemoryRow({
         <span className={common.sr}>完成日 </span>
         {month}
         {day}
-        <span className={common.sr}> {time}（日本時間）</span>
+        <span className={common.sr}> {time}</span>
       </time>
       {active ? (
         <span className={styles.mark}>
