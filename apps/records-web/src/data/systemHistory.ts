@@ -7,18 +7,25 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-21T22:55:22+09:00",
+    updatedAt: "2026-12-21T23:33:11+09:00",
+    summary:
+      "Web版で議事録を開く間は、水色、ピンク、紫のしおりが順に動きます。ログイン画面ではランダムに選んだ1枚が顔を出します。",
+  },
+  {
+    updatedAt: "2026-12-21T23:32:33+09:00",
     summary:
       "Web版と配信基盤の型定義をES2026にそろえ、画像ビューアの型検査とAndroid版の詳細画面の検証を強化しました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50821388974",
+  },
+  {
+    updatedAt: "2026-12-21T23:32:33+09:00",
+    summary: "Androidのアプリアイコンと起動画面を、Web版と同じ生成りに濃紺の「S」に変更しました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50821388974",
   },
   {
     updatedAt: "2026-12-21T20:30:26+09:00",
     summary: "メモリアルロビーの入室画面から上の見出しを外し、封書と宛名、案内を中央に揃えました。",
     sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50789497929",
-  },
-  {
-    updatedAt: "2026-12-21T19:50:05+09:00",
-    summary: "Androidのアプリアイコンと起動画面を、Web版と同じ生成りに濃紺の「S」に変更しました。",
   },
   {
     updatedAt: "2026-12-21T19:41:36+09:00",

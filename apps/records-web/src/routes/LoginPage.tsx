@@ -17,11 +17,11 @@ export function SessionPending() {
       aria-busy="true"
     >
       <div className={book.spread}>
-        <BookCover titleId="login-title" />
+        <BookCover titleId="login-title" bookmarks="wave" />
         <div className={styles.entry}>
           <p className={styles.pending}>
             <output>
-              記録庫を
+              議事録を
               <wbr />
               開いています
             </output>
@@ -62,7 +62,7 @@ export function LoginPage({
       aria-labelledby="login-title"
     >
       <div className={book.spread}>
-        <BookCover titleId="login-title" />
+        <BookCover titleId="login-title" bookmarks="idle" />
         <div className={`${styles.appearance} ${layout.bookControls}`}>
           <ThemeSwitch compact theme={theme} onToggle={onThemeToggle} />
         </div>

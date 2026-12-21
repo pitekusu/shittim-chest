@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import book from "../styles/book.module.css";
 import styles from "../styles/common.module.css";
 
@@ -5,12 +7,27 @@ export function ArchiveSeal({ className }: { readonly className: string }) {
   return <span className={`${book.seal} ${className}`} aria-hidden="true" />;
 }
 
-export function BookIndex({ className }: { readonly className: string }) {
+export function BookIndex({
+  className,
+  idle = false,
+}: {
+  readonly className: string;
+  readonly idle?: boolean;
+}) {
+  const [active, setActive] = useState(() => (idle ? Math.floor(Math.random() * 3) : -1));
   return (
     <span className={`${book.index} ${className}`} aria-hidden="true">
-      <span />
-      <span />
-      <span />
+      {[0, 1, 2].map((index) => (
+        <span
+          key={index}
+          className={active === index ? book.peek : undefined}
+          onAnimationEnd={
+            active === index
+              ? () => setActive((index + 1 + Math.floor(Math.random() * 2)) % 3)
+              : undefined
+          }
+        />
+      ))}
     </span>
   );
 }
@@ -27,14 +44,19 @@ export function BookSignature() {
 export function BookCover({
   titleId,
   leavesClassName = "",
+  bookmarks,
 }: {
   readonly titleId?: string;
   readonly leavesClassName?: string;
+  readonly bookmarks?: "wave" | "idle";
 }) {
   const Title = titleId ? "h1" : "span";
   return (
     <>
-      <BookIndex className={`${book.leaves} ${leavesClassName}`} />
+      <BookIndex
+        className={`${book.leaves} ${leavesClassName} ${bookmarks ? book.bookmarks : ""}`}
+        idle={bookmarks === "idle"}
+      />
       <header className={book.cover}>
         <Title id={titleId} className={book.title}>
           シッテムの箱 <span>議事録</span>

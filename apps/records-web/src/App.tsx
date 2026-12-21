@@ -221,7 +221,7 @@ function ApplicationRoutes({
     return (
       <main className={authStyles.errorShell}>
         <ErrorPanel
-          title="記録庫へ接続できません"
+          title="議事録に接続できません"
           message={error?.message ?? "しばらくしてから、もう一度お試しください。"}
           requestId={error?.requestId}
           onRetry={() => void session.refetch()}

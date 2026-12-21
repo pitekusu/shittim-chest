@@ -1,4 +1,4 @@
-/* 認証の表紙、公開案内、記録庫の見開きに共通の装丁。 */
+/* 認証の表紙、公開案内、議事録の見開きに共通の装丁。 */
 @property --records-book-light {
   syntax: "<percentage>";
   inherits: false;
@@ -305,17 +305,32 @@
   }
 }
 
+/* 表紙の小口には、紙と組み紐を含む64×115のしおりを縦に3枚並べた原図を使う。
+   引っ込める16pxと同じ幅を表紙の下に隠し、紙の繊維や結び目は伸縮させない。 */
+.leaves.bookmarks > span::after {
+  width: calc(var(--tab) * 64 / 115);
+  height: var(--tab);
+  border-radius: 0;
+  background: url("../assets/bookmarks.png?inline") 0 calc(var(--order) * 50%) / 100% 300% no-repeat;
+  transform-origin: top left;
+  transform: translateX(-25%);
+  clip-path: inset(0 0 0 25%);
+}
+
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .leaves.bookmarks > span::after {
+    background: linear-gradient(var(--accent) 0 0) left / 53.125% 100% no-repeat;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  /* 通信が続く間だけ、小口の索引が順に少し覗く。 */
-  .binding[aria-busy="true"] .leaves > span::after {
-    --peek: 4px 0;
-    animation: check 1.8s ease-in-out calc(240ms + var(--order) * 120ms) infinite;
+  .binding[aria-busy="true"] .bookmarks > span::after {
+    animation: bookmarkWave 1.5s ease-in-out calc(240ms + var(--order) * 250ms) infinite;
   }
 
-  @container book (width <= 55rem) {
-    .binding[aria-busy="true"] .leaves > span::after {
-      --peek: 0 4px;
-    }
+  /* 1秒で戻ったら次の1枚を選ぶ。待ち時間はCSSに任せてタイマーを残さない。 */
+  .bookmarks > .peek::after {
+    animation: bookmarkPeek 1s ease-in-out 1s;
   }
 
   .cover {
@@ -329,13 +344,23 @@
   }
 }
 
-@keyframes check {
-  16% {
-    translate: var(--peek);
+@keyframes bookmarkPeek {
+  50% {
+    transform: translateX(0);
+    clip-path: inset(0);
+  }
+}
+
+@keyframes bookmarkWave {
+  33.333% {
+    transform: translateX(0);
+    clip-path: inset(0);
   }
 
-  32% {
-    translate: none;
+  66.667%,
+  100% {
+    transform: translateX(-25%);
+    clip-path: inset(0 0 0 25%);
   }
 }
 
@@ -398,6 +423,12 @@
     width: var(--tab);
     height: 8px;
     border-radius: 0;
+  }
+
+  .leaves.bookmarks > span::after {
+    inset: 100% auto auto
+      calc(100% - var(--gutter) - (2 - var(--order)) * (var(--tab) + var(--gap)));
+    rotate: 90deg;
   }
 
   .signature {
