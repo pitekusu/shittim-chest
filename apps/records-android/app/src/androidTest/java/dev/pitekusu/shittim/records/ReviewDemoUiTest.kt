@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -36,10 +37,7 @@ class ReviewDemoUiTest {
 
   @Test fun reviewerCanBrowseImagesAndCreateResultAfterLeavingProgress() {
     enter()
-    val firstCard = "journal-card-${DemoFixtures.records.first().entry.recordId}"
-    compose.waitUntil(10_000) { compose.onAllNodesWithTag(firstCard).fetchSemanticsNodes().isNotEmpty() }
-    compose.onNodeWithTag(firstCard).performScrollTo().performClick()
-    compose.waitUntil(10_000) { compose.onAllNodesWithTag("detail-question-open").fetchSemanticsNodes().isNotEmpty() }
+    openFirstDemoRecord()
     compose.onNodeWithTag("detail-question-open").performClick()
     compose.onNodeWithTag("attachment-0").performClick()
     compose.onNodeWithTag("attachment-viewer").assertIsDisplayed()
@@ -95,6 +93,7 @@ class ReviewDemoUiTest {
     compose.onNodeWithTag("debate-question").assertTextContains(nextQuestion)
 
     back()
+    compose.waitUntil(10_000) { compose.onNodeWithTag("debate-compose-open").isDisplayed() }
     compose.onNodeWithTag("debate-compose-open").performClick()
     compose.waitUntil(10_000) { compose.onAllNodesWithTag("debate-question").fetchSemanticsNodes().isNotEmpty() }
     compose.onNodeWithTag("debate-question").assertTextContains(nextQuestion)
@@ -125,9 +124,7 @@ class ReviewDemoUiTest {
 
   @Test fun nativeInsightsUsesFictionalDataKeepsTabsOnRotationAndReturnsToTheSameDetail() {
     enter()
-    val question = DemoFixtures.records.first().entry.questionPreview
-    compose.onNodeWithText(question).performScrollTo().performClick()
-    compose.waitUntil(10_000) { compose.onAllNodesWithTag("detail-question-open").fetchSemanticsNodes().isNotEmpty() }
+    openFirstDemoRecord()
     compose.onNodeWithTag("records-menu-open").performClick()
     compose.onNodeWithTag("menu-debate-compose-open").assertDoesNotExist()
     compose.onNodeWithTag("insights-open").performScrollTo().performClick()
@@ -148,9 +145,7 @@ class ReviewDemoUiTest {
 
   @Test fun nativeMomotalkKeepsTheRoomOnRotationAndBackReturnsThroughTheRoomList() {
     enter()
-    val question = DemoFixtures.records.first().entry.questionPreview
-    compose.onNodeWithText(question).performScrollTo().performClick()
-    compose.waitUntil(10_000) { compose.onAllNodesWithTag("detail-question-open").fetchSemanticsNodes().isNotEmpty() }
+    openFirstDemoRecord()
     compose.onNodeWithTag("records-menu-open").performClick()
     compose.onNodeWithTag("momotalk-open").performScrollTo().performClick()
     val detail = requireNotNull(momotalkSampleState().detail.data)
@@ -183,6 +178,16 @@ class ReviewDemoUiTest {
     compose.waitUntil(10_000) { compose.onAllNodesWithTag("review-demo-enter").fetchSemanticsNodes().isNotEmpty() }
     compose.onNodeWithTag("review-demo-enter").performScrollTo().performClick()
     compose.waitUntil(15_000) { compose.onAllNodesWithTag("review-demo-banner").fetchSemanticsNodes().isNotEmpty() }
+  }
+
+  private fun openFirstDemoRecord() {
+    // The demo banner can appear before Paging delivers the first card.
+    val entry = DemoFixtures.records.first().entry
+    val firstCard = "journal-card-${entry.recordId}"
+    compose.waitUntil(10_000) { compose.onAllNodesWithTag(firstCard).fetchSemanticsNodes().isNotEmpty() }
+    compose.onNodeWithTag(firstCard).performScrollTo().assertIsDisplayed()
+    compose.onNodeWithText(entry.questionPreview).performClick()
+    compose.waitUntil(10_000) { compose.onAllNodesWithTag("detail-question-open").fetchSemanticsNodes().isNotEmpty() }
   }
 
   private fun back() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }

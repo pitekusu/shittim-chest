@@ -140,9 +140,13 @@ class RecordJournalVisualTest {
     compose.onNodeWithTag(lastTag).performScrollTo().assertIsDisplayed().assertIsNotSelected()
     val card = compose.onNodeWithTag(lastTag).fetchSemanticsNode().boundsInRoot
     val toolbar = compose.onNodeWithTag("records-query-toolbar").fetchSemanticsNode().boundsInRoot
-    val debate = compose.onNodeWithTag("debate-compose-open").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-    assertTrue("Starting a debate must be a larger independent action above the search tools",
-      debate.height > toolbar.height && debate.bottom < toolbar.top)
+    val action = compose.onNodeWithTag("debate-compose-open").assertIsDisplayed().fetchSemanticsNode()
+    val debate = action.boundsInRoot
+    with(action.layoutInfo.density) {
+      assertEquals(64.dp.toPx(), debate.width, 1f)
+      assertEquals(64.dp.toPx(), debate.height, 1f)
+      assertEquals("Leave room between the debate action and search tools", 16.dp.toPx(), toolbar.top - debate.bottom, 1f)
+    }
     assertTrue("The final card must scroll clear of both floating actions", card.bottom <= debate.top)
     compose.runOnIdle { window.value = DpSize(1000.dp, 700.dp) }
     val listPane = compose.onNodeWithTag("records-list-pane").fetchSemanticsNode().boundsInRoot
