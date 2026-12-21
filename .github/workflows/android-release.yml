@@ -103,7 +103,7 @@ jobs:
           python3 -m tools.configure_build_tls --java
           --output "${RUNNER_TEMP}/shittim-tls" --github-env "${GITHUB_ENV}"
       - name: Validate the Wrapper without restoring build caches
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
       - name: Install the compile SDK and build tools
@@ -167,7 +167,7 @@ jobs:
           create_credentials_file: true
           export_environment_variables: true
       - name: Upload the verified AAB to the closed track with the maintained Action
-        uses: r0adkll/upload-google-play@a13fb0ea2a7709e4834ad769971ef3df3479ca41 # master (v1.1.5 + dependency updates)
+        uses: r0adkll/upload-google-play@c7576f6fe7e467d708efffc1bb8b6c4744e06e95 # master (v1.1.5 + dependency updates)
         with:
           serviceAccountJson: ${{ steps.play-auth.outputs.credentials_file_path }}
           packageName: dev.pitekusu.shittim.records

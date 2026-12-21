@@ -3718,6 +3718,7 @@ test("Memorial keeps the envelope sealed through a slow lookup and only plays th
   await expect(entry).toBeVisible();
   await page.clock.fastForward(9_000);
   await expect(entry).toBeFocused();
+  await expect(entry.getByText("メモリアルロビー", { exact: true })).toHaveCount(0);
   await expect(entry.getByText("入室を確認しています")).toBeVisible();
   await expect(entry.getByText(/アロナ/u)).toHaveCount(0);
   await expect(entry.locator("[data-open]")).toHaveCount(0);
@@ -3749,6 +3750,7 @@ test("Memorial opens the seal even with reduced motion and fits enlarged names @
     })
     .toBe(true);
   await expect(entry.locator('[data-open="true"]')).toBeVisible();
+  await expect(entry.getByText("メモリアルロビー", { exact: true })).toHaveCount(0);
   const signature = entry.locator('[data-open] [lang="en"]');
   await expect(signature).toHaveText("Shittim Chest Archive");
   await expect(signature).toHaveCSS("text-transform", "uppercase");
@@ -4330,12 +4332,19 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
   }
   await expect(completed).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "メモリアルロビー", exact: true })).toBeFocused();
-  await expect(
-    page.getByRole("heading", {
-      name: "2回目の解放条件",
-    }),
-  ).toBeVisible();
-  await expect(page.getByText(/誰か1人との親愛度が再び/u)).toBeVisible();
+  const condition = page.getByRole("heading", { name: "2回目の解放条件" });
+  const explanation = page.getByText(/誰か1人との親愛度が再び/u);
+  await expect(condition).toBeVisible();
+  await expect(explanation).toBeVisible();
+  const titleBox = (await condition.boundingBox())!;
+  const textBox = (await explanation.boundingBox())!;
+  if (testInfo.project.name === "desktop-chromium") {
+    const titleCenter = titleBox.y + titleBox.height / 2;
+    const textCenter = textBox.y + textBox.height / 2;
+    expect(Math.abs(titleCenter - textCenter)).toBeLessThan(1);
+  } else {
+    expect(textBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
+  }
   await expect(page.getByRole("heading", { name: "アロナからの手紙" })).toBeVisible();
   await expect(page.getByRole("img", { name: "アロナとのメモリアルロビー" })).toBeVisible();
 });
