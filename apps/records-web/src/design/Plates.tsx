@@ -98,7 +98,7 @@ export function Brand() {
       </details>
       <h3 className={guide.block}>封筒とアイコンの「S」</h3>
       <p>
-        表紙の英字からShittimの頭文字を取り、右上に索引と同じ三色の線を添えました。メモリアルロビーの封蝋と、DiscordとAndroidのアイコンに使います。
+        表紙の英字からShittimの頭文字を取り、右上に索引と同じ三色の線を添えました。メモリアルロビーの封蝋や、Web・Discord・Androidのアイコンに使います。
       </p>
       <div className={styles.roundMarks}>
         {roundMarks.map(({ id, name, original, small }) => (
@@ -127,7 +127,7 @@ export function Brand() {
         ))}
       </div>
       <p className={guide.caption}>
-        封筒を開くと、便箋の手前の封蝋に紺地の「S」が現れます。小型版は小さく表示しても三色が見えるように、罫線を太くして「S」を少し大きくしました。
+        封筒の封蝋には紺地、ブラウザーのタブには生成りの小型版を使います。小さくても三色が見えるように、罫線を太くして「S」を少し大きくしました。
       </p>
     </>
   );
