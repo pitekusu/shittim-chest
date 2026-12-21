@@ -189,8 +189,8 @@ function renderMemorial(state?: MemorialStateResponse, client = createClient()) 
 }
 
 async function finishEntry(): Promise<void> {
-  await act(async () => vi.advanceTimersByTimeAsync(3_000));
-  expect(screen.getByRole("heading", { name: "メモリアルロビー" })).toBeVisible();
+  await act(async () => vi.advanceTimersByTimeAsync(5_000));
+  expect(screen.getByRole("heading", { name: "メモリアルロビー" })).toHaveFocus();
 }
 
 async function enterMemorial(state = unlockedState(), client = createClient()) {
@@ -358,9 +358,12 @@ describe("MemorialPage", () => {
     expect(screen.queryByRole("button", { name: "親愛度をリセット" })).not.toBeInTheDocument();
   });
 
-  it.each([false, true])(
-    "keeps the entry active for exactly three seconds with reduced motion = %s",
-    async (reducedMotion) => {
+  it.each([
+    [false, 5_000],
+    [true, 3_000],
+  ] as const)(
+    "keeps the lobby inert with reduced motion = %s for %i ms on direct entry",
+    async (reducedMotion, duration) => {
       mockMediaQuery("(prefers-reduced-motion: reduce)", reducedMotion);
       vi.useFakeTimers();
       renderMemorial(unlockedState());
@@ -376,16 +379,31 @@ describe("MemorialPage", () => {
       expect(transition).toHaveAttribute("open");
       expect(screen.getByRole("heading", { name: /先生\s*さんへ/u })).toBeVisible();
 
-      await act(async () => vi.advanceTimersByTime(2_999));
+      const lobby = screen.getByRole("heading", { name: "メモリアルロビー" });
+      expect(lobby.closest("[inert]")).not.toBeNull();
+      await act(async () => vi.advanceTimersByTime(duration - 1));
       expect(transition).toBeInTheDocument();
       await act(async () => vi.advanceTimersByTime(1));
 
       expect(transition).not.toBeInTheDocument();
       const heading = screen.getByRole("heading", { name: "メモリアルロビー" });
+      expect(heading).toBe(lobby);
+      expect(heading.closest("[inert]")).toBeNull();
       expect(heading).toBeVisible();
       expect(heading).toHaveFocus();
     },
   );
+
+  it("releases the lobby without replaying the envelope when motion is reduced during the slide", async () => {
+    const motion = mockMediaQuery("(prefers-reduced-motion: reduce)", false);
+    vi.useFakeTimers();
+    renderMemorial(unlockedState());
+    await act(async () => vi.advanceTimersByTime(3_700));
+    expect(screen.getByRole("dialog")).toHaveFocus();
+    act(() => motion.change(true));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "メモリアルロビー" })).toHaveFocus();
+  });
 
   it("keeps the envelope sealed without targeting a temporary heading while checking admission", () => {
     getStateMock.mockReturnValue(new Promise<MemorialStateResponse>(() => undefined));
@@ -401,11 +419,14 @@ describe("MemorialPage", () => {
   });
 
   it.each([
-    [1_500, 1_500],
-    [9_000, 1_000],
-  ])(
-    "includes a %i ms state lookup in the entrance and leaves %i ms to open",
-    async (lookUp, remaining) => {
+    [1_500, 5_000, false],
+    [9_000, 5_000, false],
+    [1_500, 1_500, true],
+    [9_000, 1_000, true],
+  ] as const)(
+    "after a %i ms lookup leaves %i ms to open with reduced motion = %s",
+    async (lookUp, remaining, reducedMotion) => {
+      mockMediaQuery("(prefers-reduced-motion: reduce)", reducedMotion);
       vi.useFakeTimers();
       getStateMock.mockReturnValue(new Promise<MemorialStateResponse>(() => undefined));
       const { client } = renderMemorial();
@@ -455,7 +476,7 @@ describe("MemorialPage", () => {
     const { client } = renderMemorial(unlockedState());
 
     const transition = screen.getByLabelText("メモリアルロビーへログインしています");
-    await act(async () => vi.advanceTimersByTime(2_999));
+    await act(async () => vi.advanceTimersByTime(4_999));
 
     await act(async () => {
       client.setQueryData(["memorial"], {

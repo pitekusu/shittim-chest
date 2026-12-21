@@ -34,7 +34,11 @@ interface RouteChunkBoundaryState {
 }
 
 export class RouteChunkBoundary extends Component<
-  PropsWithChildren<{ readonly prepare?: boolean; readonly fallback?: React.ReactNode }>,
+  PropsWithChildren<{
+    readonly prepare?: boolean;
+    readonly fallback?: React.ReactNode;
+    readonly onError?: () => void;
+  }>,
   RouteChunkBoundaryState
 > {
   public override state: RouteChunkBoundaryState = { failed: false };
@@ -45,6 +49,7 @@ export class RouteChunkBoundary extends Component<
 
   public override componentDidCatch(_error: Error, _info: ErrorInfo): void {
     // The route and exception may contain private content. Keep this boundary content-free.
+    this.props.onError?.();
   }
 
   public override render(): React.ReactNode {

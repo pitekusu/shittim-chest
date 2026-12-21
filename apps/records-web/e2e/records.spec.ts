@@ -3693,10 +3693,124 @@ async function expectMemorialEntry(page: Page) {
   await expect(transition).toHaveAttribute("aria-busy", "true");
   await expect(transition.locator('[data-open="true"]')).toBeVisible();
   await expect(transition.getByRole("heading", { name: /閲覧者\s*さんへ/u })).toBeVisible();
-  await expect(transition).toHaveCount(0, { timeout: 5_000 });
+  await expect(transition).toHaveCount(0, { timeout: 6_000 });
 }
 
-test("unlocked Memorial plays the three-second entry before opening creation @desktop", async ({
+test("Memorial keeps the previous page under the closing cover and reveals the live lobby", async ({
+  page,
+  isMobile,
+}) => {
+  await mockAuthenticatedApi(page);
+  await page.route("**/api/v1/memorial", (route) => route.fulfill({ json: memorialUnlocked }));
+  await page.goto("/");
+  const archive = page.locator("[data-archive-ready]");
+  await expect(archive).toBeVisible();
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+  const nav = page.locator(isMobile ? "nav[data-mobile-bar]" : "[data-archive-sidebar]");
+  await nav.locator('a[href="/memorial"]').click();
+  await expect(page).toHaveURL(/\/memorial$/u);
+  const entry = page.locator("dialog[data-arriving]");
+  await expect(entry).toBeFocused();
+  await expect(archive).toBeAttached();
+  await expect(entry.locator("[data-open]")).toHaveCount(0);
+
+  // Seek CSS independently from the admission timer. No wall-clock assumptions
+  // about the runner or about how quickly it can load the lazy route.
+  const sample = (ms: number) =>
+    page.evaluate((time) => {
+      const cover = document.querySelector<HTMLElement>("[data-memorial-cover]")!;
+      for (const animation of document.getAnimations()) {
+        animation.pause();
+        animation.currentTime = time;
+      }
+      const sidebar = document.querySelector("[data-archive-sidebar]")!;
+      const mobileLink = document.querySelector("nav[data-mobile-bar] a")!;
+      const note = document.querySelector("[data-open] [data-memorial-note]");
+      return {
+        edge: cover.firstElementChild!.getBoundingClientRect().right,
+        dock: sidebar.getBoundingClientRect().right,
+        menu: sidebar.getBoundingClientRect().width
+          ? 1 - Number(getComputedStyle(cover).opacity)
+          : Number(getComputedStyle(mobileLink).opacity),
+        paper: Number(getComputedStyle(cover.nextElementSibling!).opacity),
+        bottom: note?.getBoundingClientRect().bottom,
+        right: note?.getBoundingClientRect().right,
+        width: document.documentElement.clientWidth,
+      };
+    }, ms);
+
+  const closing = await sample(1_000);
+  expect(closing.menu).toBeCloseTo(0);
+  expect(closing.edge).toBeGreaterThan(closing.dock);
+  expect(closing.edge).toBeLessThan(closing.width);
+  expect(closing.paper).toBe(0);
+  const closed = await sample(1_800);
+  expect(closed.edge).toBeCloseTo(closed.width, 0);
+  expect(closed.paper).toBeGreaterThan(0);
+  expect(closed.paper).toBeLessThan(1);
+  await page.clock.runFor(2_050);
+  await expect(archive).toHaveCount(0);
+  const lobby = page.locator("main [inert][data-route-motion-ready]");
+  await expect(lobby).toBeAttached();
+  await expect(page.locator("dialog[open] [data-open]")).toBeVisible();
+  expect((await sample(1_800)).bottom).toBeGreaterThan(0);
+  expect((await sample(2_620)).right).toBeLessThanOrEqual(closed.width);
+  const cleared = await sample(2_750);
+  expect(cleared.bottom).toBeLessThan(0);
+  expect(cleared.paper).toBe(1);
+  const opening = await sample(3_700);
+  expect(opening.paper).toBe(0);
+  expect(opening.edge).toBeGreaterThan(opening.dock);
+  expect(opening.edge).toBeLessThan(opening.width);
+  const stopped = await sample(4_450);
+  expect(stopped.edge).toBeCloseTo(stopped.dock, 0);
+  expect(stopped.menu).toBeGreaterThan(0);
+  expect(stopped.menu).toBeLessThan(1);
+  await page.clock.fastForward(5_000);
+  await expect(page.getByRole("heading", { name: "メモリアルロビー", exact: true })).toBeFocused();
+  await expect(page.locator("[data-memorial-cover]")).toHaveCount(0);
+  await expect(nav.locator('[aria-current="page"]')).toHaveAttribute("href", "/memorial");
+  await nav.locator('a[href="/"]').last().click();
+  await expect(page).toHaveURL(/\/$/u);
+});
+
+test("Back interrupts the closing Memorial cover without a late navigation @desktop", async ({
+  page,
+}) => {
+  await mockAuthenticatedApi(page);
+  await page.route("**/api/v1/memorial", (route) => route.fulfill({ json: memorialUnlocked }));
+  await page.goto("/");
+  const link = page.locator('aside a[href="/memorial"]');
+  await link.click();
+  await expect(page.locator("dialog[data-arriving]")).toBeFocused();
+  await page.goBack();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page.locator("[data-archive-ready]")).toBeVisible();
+  await expect(link).toBeEnabled();
+  await expect(page.locator('aside a[aria-current="page"]')).toHaveAttribute("href", "/");
+});
+
+test("Escape cancels a pending Memorial lookup while the previous page is still mounted @desktop", async ({
+  page,
+}) => {
+  await mockAuthenticatedApi(page);
+  const lookup = Promise.withResolvers<void>();
+  await page.route("**/api/v1/memorial", async (route) => {
+    await lookup.promise;
+    await route.fulfill({ json: memorialUnlocked });
+  });
+  await page.goto("/");
+  await page.locator('aside a[href="/memorial"]').click();
+  await expect(page.locator("dialog[data-arriving][data-checking]")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: "入室の確認を中断しました" })).toBeFocused();
+  lookup.resolve();
+  await expect(page.locator("[data-archive-ready], dialog[open]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "もう一度試す" })).toBeEnabled();
+});
+
+test("direct Memorial entry plays the five-second opening before enabling creation @desktop", async ({
   page,
 }) => {
   await mockAuthenticatedApi(page);
@@ -3769,7 +3883,7 @@ test("Memorial opens the seal even with reduced motion and fits enlarged names @
   const signature = entry.locator('[data-open] [lang="en"]');
   await expect(signature).toHaveText("Shittim Chest Archive");
   await expect(signature).toHaveCSS("text-transform", "uppercase");
-  const stamp = entry.locator("[data-open] img");
+  const stamp = entry.locator('[data-open] img[src*="memorial-wax"]');
   await expect(stamp).toBeVisible();
   expect(await stamp.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
   expect(await entry.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
@@ -3797,6 +3911,7 @@ test("Memorial shows its participant and upload instructions across themes and v
   await mockAuthenticatedApi(page);
   await page.route("**/api/v1/memorial", (route) => route.fulfill({ json: memorialUnlocked }));
   await page.goto("/memorial");
+  await expectMemorialEntry(page);
   const panel = page.getByRole("region", { name: "アロナとの思い出" });
   await expect(panel).toBeVisible();
   for (const theme of ["light", "dark"]) {
@@ -4106,6 +4221,7 @@ test("Memorial image failure reloads only the signed image and keeps the story",
         });
   });
   await page.goto("/memorial");
+  await expectMemorialEntry(page);
   await expect(page.getByRole("alert")).toContainText("画像を読み込めませんでした");
   await expect(page.getByText(memorialMemory.narrative)).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);

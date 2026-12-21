@@ -3,8 +3,6 @@
   --grain: url("../assets/memorial-paper.svg?inline");
   --letter: #fcf9ef;
   --navy: var(--records-book-navy);
-  --wax: #123d68;
-  --foil: #ecd3a5;
   --side: polygon(0 0.5%, 50% 54%, 100% 0.5%, 100% 100%, 0 100%);
   --front: polygon(
     0 100%,
@@ -231,89 +229,22 @@
     inset 0 -0.21cqi 0.17cqi #93815f4d,
     inset 0 -0.4cqi 0.2cqi #fff9;
 }
-/* 下の折り返しに残る紺の封蝋。外周と型の中心をわずかにずらす。 */
+/* 鍵と円形のSは同じ紺蝋に型押しし、開封後も底の折り返しに残す。 */
 .stamp {
   position: absolute;
   z-index: 5;
   inset: 61.3% 0 auto 50%;
   translate: -50% -50%;
-  display: grid;
-  place-items: center;
-  /* 丸印は封蝋の82%。最大64pxで三色罫が残る小型版を使う。 */
   width: clamp(min(23%, 39px), 17%, 78px);
   aspect-ratio: 1;
-  color: var(--foil);
-  font-size: 6.65cqi;
-  filter: drop-shadow(0.13cqi 0.25cqi 0.15cqi #381d0d5c)
-    drop-shadow(0.25cqi 0.65cqi 0.61cqi #54372647);
+  filter: drop-shadow(0.08cqi 0.19cqi 0.11cqi #361f0e68)
+    drop-shadow(0.23cqi 0.6cqi 0.62cqi #47280e49);
 }
-.stamp::before {
-  content: "";
+.stamp img {
   position: absolute;
-  inset: 0;
-  border-radius: 51% 49% 54% 46% / 47% 51% 49% 53%;
-  background:
-    radial-gradient(ellipse at 50% 50%, #1a4972 54%, #0a2648 56%, #0a284cc7 57%, transparent 63%),
-    conic-gradient(
-      from -23deg,
-      #19446b 3%,
-      #2a567b 13%,
-      #1e4c74 18%,
-      #0c2f54 39%,
-      #1b466e 44%,
-      #092b51 54%,
-      #345e81 72%,
-      #254d76 78%,
-      #426887 88%,
-      #154267 98%
-    );
-  box-shadow:
-    inset 0.3cqi 0.38cqi 0.28cqi #b2c7d266,
-    inset -0.3cqi -0.37cqi 0.36cqi #000b23a6;
-}
-.stamp::after {
-  content: "";
-  position: absolute;
-  inset: 9%;
-  border-radius: 50%;
-  box-shadow:
-    0 0.2cqi 0.17cqi #abc5d35c,
-    inset 0.19cqi 0.2cqi 0.29cqi #061d39b8;
-}
-.imprint {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  inset: 13.5%;
-  border: 0.27cqi solid var(--foil);
-  border-radius: 50%;
-  background: linear-gradient(150deg, #082e53, var(--wax) 54%, #194672);
-  box-shadow:
-    0.03cqi 0.23cqi 0.23cqi #041934,
-    inset 0.1cqi 0.2cqi 0.31cqi #06234580;
-}
-.imprint::before {
-  content: "";
-  position: absolute;
-  inset: 6.75%;
-  border-radius: 50%;
-  border: 0.23cqi dotted #cfb388;
-}
-.imprint span {
-  display: grid;
-  grid-area: 1/1;
-  place-items: center;
-  filter: drop-shadow(0 0.18cqi 0 #001a31);
-}
-.imprint svg {
-  inline-size: 1.03em;
-  block-size: 1.03em;
-}
-.foil {
-  position: absolute;
-  inset: 9%;
-  inline-size: 82%;
-  block-size: auto;
+  inset: -1.35%;
+  width: 102.7%;
+  height: auto;
   display: block;
 }
 @container (width < 310px) {
@@ -341,7 +272,7 @@
 .escape[aria-hidden="true"] {
   visibility: hidden;
 }
-.envelope[data-open] .imprint {
+.envelope[data-open] .lock {
   opacity: 0;
 }
 .envelope[data-open] .fold {
@@ -349,7 +280,7 @@
   transform: perspective(220cqi) rotateX(180deg);
 }
 .envelope[data-open] .note {
-  transform: translateY(-27.75cqi);
+  translate: 0 -27.75cqi;
 }
 .entry {
   container: entry / size;
@@ -359,7 +290,8 @@
 
   --rise: clamp(20px, 3.5svh, 2.5rem);
   --size: min(78vw, 45svh, 32rem);
-  --spine: var(--records-book-spine);
+  --back: clamp(6px, 1vw, 16px);
+  --turn: cubic-bezier(0.35, 0.02, 0.65, 0.98);
   --cloth: var(--records-book-cloth);
   max-inline-size: none;
   max-block-size: none;
@@ -370,13 +302,14 @@
   border: 0;
   inset: 0;
   position: fixed;
-  overflow: auto;
+  overflow: hidden auto;
   isolation: isolate;
   line-break: strict;
   word-break: auto-phrase;
   overflow-wrap: anywhere;
   color: var(--records-book-title);
-  background: var(--cover) var(--cloth);
+  padding-inline-start: var(--back);
+  background: transparent;
   outline: none;
 }
 .entry[data-tone="cyan"] {
@@ -395,7 +328,42 @@
   grid-template-rows: 1fr auto 1fr;
 }
 .entry::backdrop {
-  background: var(--cover);
+  background: transparent;
+}
+:global(html):has(.entry[open]) {
+  overflow: hidden;
+}
+.cover,
+.cloth,
+.spine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cover {
+  overflow: clip;
+}
+.cloth {
+  background: var(--cover) var(--cloth);
+  /* 目次の左上を布目の原点とし、小口が止まる位置で織りを揃える。 */
+  background-position: calc(100% - var(--dock, 0px) + var(--records-archive-spine)) 0;
+  box-shadow: var(--records-book-shadow);
+}
+.cloth::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 1px;
+  background: rgb(0 0 0 / 25%);
+}
+.spine {
+  width: calc(var(--back) + 26px);
+  border-inline-start: var(--back) solid var(--records-book-spine);
+  box-shadow: var(--records-book-seam);
+}
+.inside,
+.escape {
+  position: relative;
 }
 .inside {
   grid-row: 2;
@@ -461,26 +429,156 @@
 .escape kbd {
   font: inherit;
 }
-.entry {
-  border-left: clamp(6px, 1vw, 16px) solid var(--spine);
-  box-shadow: var(--records-book-seam);
-}
-
+/* 表紙だけを動かす。本文と目次はその場に置き、表紙の濃さで目次を出し入れする。 */
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  /* ふたが垂直になる50%地点で、重なり順を便箋の裏に切り替える。 */
-  .entry .envelope[data-open] .fold {
-    animation:
-      turn 460ms 75ms cubic-bezier(0.35, 0.02, 0.65, 0.98) both,
-      hinge 460ms 75ms step-end both;
+  .entry:not([data-still]) {
+    &[data-arriving],
+    &:not([data-checking]) {
+      --slide: 1133.333ms 3150ms var(--turn) forwards;
+      --menu: 350ms 4300ms var(--turn) forwards;
+      & .cover {
+        animation:
+          marginShift var(--slide),
+          exit var(--menu);
+      }
+      & .cloth {
+        animation: slide var(--slide);
+      }
+      & .spine {
+        animation: bind var(--slide);
+      }
+      & .inside {
+        animation: exit 400ms 2750ms var(--turn) forwards;
+      }
+    }
+    &[data-arriving] {
+      --slide: 1133.333ms 430ms var(--turn) reverse backwards;
+      --menu: 350ms 80ms var(--turn) reverse backwards;
+      & .inside,
+      & .escape {
+        animation: appear 436.667ms 1563.333ms var(--turn) backwards;
+      }
+    }
+    /* ふたが垂直になる50%地点で、重なり順を便箋の裏に切り替える。 */
+    & .envelope[data-open] .fold {
+      animation:
+        turn 460ms 275ms var(--turn) both,
+        hinge 460ms 275ms step-end both;
+    }
+    & .envelope[data-open] .note {
+      --flight: calc(-50dvh - 17cqi);
+      /* 縦長の画面では横方向の軌道を抑えて用紙の角を収める。 */
+      --drift: min(1%, 0.43vw);
+      transform-origin: 50% 84%;
+      animation:
+        reveal 434ms 630ms var(--records-ease-out) both,
+        fly 900ms 1850ms linear forwards;
+    }
+    & .envelope[data-open] .note::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(170deg, #fffdf2bb, #fff9dc00 52%, #72441518);
+      animation: light 900ms 1850ms linear both;
+    }
+    & .envelope[data-open] .seal {
+      animation: appear 175ms 200ms var(--records-ease-out) backwards;
+    }
+    & .envelope[data-open] .lock {
+      animation: exit 175ms 200ms step-end backwards;
+    }
   }
-  .entry .envelope[data-open] .note {
-    animation: reveal 434ms 430ms var(--records-ease-out) both;
+}
+@keyframes marginShift {
+  to {
+    transform: translateX(var(--margin, 0px));
   }
-  .entry .envelope[data-open] .foil {
-    animation: appear 175ms 86ms var(--records-ease-out) both;
+}
+@keyframes slide {
+  to {
+    transform: translateX(calc(var(--dock, 0px) - 100%));
   }
-  .entry .envelope[data-open] .imprint {
-    animation: exit 115ms var(--records-ease-out) both;
+}
+@keyframes bind {
+  to {
+    transform: translateX(var(--binding, calc(var(--records-archive-spine) - var(--back))));
+  }
+}
+/* 下部ナビの端末では表紙を左端まで送り、上下の帯にメニューを戻す。 */
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .spine {
+    --binding: -100%;
+  }
+  :global(html):has(.entry[open]:not([data-still])) :global([data-mobile-bar]) > * {
+    opacity: 0;
+  }
+  :global(html):has(.entry[data-arriving]) :global([data-mobile-bar]) > * {
+    animation: exit 350ms 80ms cubic-bezier(0.35, 0.02, 0.65, 0.98) backwards;
+  }
+  :global(html):has(.entry[open]:not([data-arriving], [data-checking], [data-still]))
+    :global([data-mobile-bar])
+    > * {
+    animation: appear 350ms 4300ms cubic-bezier(0.35, 0.02, 0.65, 0.98) forwards;
+  }
+}
+/* 袋の中では真上へ、縁を離れたらわずかに右へ流し、紙の傾きに合わせて光を返す。 */
+@keyframes fly {
+  from {
+    transform: translate(0, 0) perspective(219cqi) translateZ(0) rotate(0deg) rotateX(0deg)
+      rotateY(0deg);
+  }
+  10% {
+    transform: translate(calc(0.3 * var(--drift)), calc(0.023 * var(--flight))) perspective(219cqi)
+      translateZ(1px) rotate(0.14deg) rotateX(0.14deg) rotateY(-0.08deg);
+  }
+  22% {
+    transform: translate(calc(0.85 * var(--drift)), calc(0.096 * var(--flight))) perspective(219cqi)
+      translateZ(7px) rotate(0.86deg) rotateX(1.11deg) rotateY(-0.77deg);
+  }
+  35% {
+    transform: translate(calc(2.31 * var(--drift)), calc(0.211 * var(--flight))) perspective(219cqi)
+      translateZ(19px) rotate(0.59deg) rotateX(-1deg) rotateY(-2.29deg);
+  }
+  48% {
+    transform: translate(calc(6.26 * var(--drift)), calc(0.35 * var(--flight))) perspective(219cqi)
+      translateZ(30px) rotate(-2.47deg) rotateX(-8.24deg) rotateY(-3.82deg);
+  }
+  60% {
+    transform: translate(calc(11.58 * var(--drift)), calc(0.491 * var(--flight)))
+      perspective(219cqi) translateZ(36px) rotate(-5.65deg) rotateX(-11.77deg) rotateY(-4.45deg);
+  }
+  70% {
+    transform: translate(calc(15.66 * var(--drift)), calc(0.614 * var(--flight)))
+      perspective(219cqi) translateZ(36px) rotate(-6.24deg) rotateX(-8.13deg) rotateY(-4.14deg);
+  }
+  80% {
+    transform: translate(calc(18.26 * var(--drift)), calc(0.74 * var(--flight))) perspective(219cqi)
+      translateZ(32px) rotate(-4.46deg) rotateX(-0.79deg) rotateY(-3.16deg);
+  }
+  90% {
+    transform: translate(calc(19.18 * var(--drift)), calc(0.869 * var(--flight)))
+      perspective(219cqi) translateZ(26px) rotate(-1.52deg) rotateX(4.77deg) rotateY(-1.7deg);
+  }
+  to {
+    transform: translate(calc(19 * var(--drift)), var(--flight)) perspective(219cqi)
+      translateZ(18px) rotate(0.67deg) rotateX(4.38deg) rotateY(0deg);
+  }
+}
+@keyframes light {
+  from {
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.37;
+  }
+  60% {
+    opacity: 0.04;
+  }
+  80% {
+    opacity: 0.31;
+  }
+  to {
+    opacity: 0.19;
   }
 }
 @keyframes turn {
@@ -502,10 +600,10 @@
 }
 @keyframes reveal {
   from {
-    transform: translateY(0);
+    translate: 0 0;
   }
   to {
-    transform: translateY(-27.75cqi);
+    translate: 0 -27.75cqi;
   }
 }
 @keyframes appear {
@@ -575,6 +673,9 @@
   }
 }
 @media (max-height: 26rem) {
+  .entry:not([data-still]) .envelope[data-open] .note {
+    --flight: calc(-50dvh - 32cqi);
+  }
   .entry .stationery {
     --size: min(37vw, 75svh, 18rem);
   }
@@ -607,8 +708,7 @@
   .entry,
   .envelope,
   .envelope > .note,
-  .stamp,
-  .imprint {
+  .stamp {
     box-shadow: none;
   }
   .envelope {
@@ -618,14 +718,10 @@
   .flap,
   .lining,
   .lower,
-  .imprint span,
   .stamp {
     filter: none;
   }
-  .stamp::before,
-  .stamp::after {
-    box-shadow: none;
-  }
+
   .envelope,
   .note {
     outline: 1px solid #65543f;

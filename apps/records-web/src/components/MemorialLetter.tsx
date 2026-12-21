@@ -1,6 +1,6 @@
-import seal from "../assets/shittim-s/seal-navy.svg";
+import seal from "../assets/memorial-wax.webp";
+import lock from "../assets/memorial-lock.webp";
 import { BookSignature } from "./Brand";
-import { MemorialIcon } from "./MemorialIcon";
 import styles from "../styles/memorialEntry.module.css";
 
 // 封を解いても印は底の折り返しに残す。状態はダイアログの文面で伝える。
@@ -21,7 +21,7 @@ export function MemorialLetter({ opened = false }: { readonly opened?: boolean }
         </div>
         <div className={styles.lining} />
       </div>
-      <div className={styles.note}>
+      <div className={styles.note} data-memorial-note="">
         {opened && (
           <div className={styles.ink}>
             <BookSignature />
@@ -41,12 +41,8 @@ export function MemorialLetter({ opened = false }: { readonly opened?: boolean }
         </div>
       </div>
       <div className={styles.stamp}>
-        <div className={styles.imprint}>
-          <span>
-            <MemorialIcon kind="lock" />
-          </span>
-        </div>
-        {opened && <img className={styles.foil} alt="" src={seal} width="68" height="68" />}
+        <img className={styles.lock} alt="" src={lock} width="288" height="288" />
+        {opened && <img className={styles.seal} alt="" src={seal} width="288" height="288" />}
       </div>
     </div>
   );
