@@ -3718,6 +3718,7 @@ test("Memorial keeps the envelope sealed through a slow lookup and only plays th
   await expect(entry).toBeVisible();
   await page.clock.fastForward(9_000);
   await expect(entry).toBeFocused();
+  await expect(entry.getByText("メモリアルロビー", { exact: true })).toHaveCount(0);
   await expect(entry.getByText("入室を確認しています")).toBeVisible();
   await expect(entry.getByText(/アロナ/u)).toHaveCount(0);
   await expect(entry.locator("[data-open]")).toHaveCount(0);
@@ -3749,6 +3750,7 @@ test("Memorial opens the seal even with reduced motion and fits enlarged names @
     })
     .toBe(true);
   await expect(entry.locator('[data-open="true"]')).toBeVisible();
+  await expect(entry.getByText("メモリアルロビー", { exact: true })).toHaveCount(0);
   const signature = entry.locator('[data-open] [lang="en"]');
   await expect(signature).toHaveText("Shittim Chest Archive");
   await expect(signature).toHaveCSS("text-transform", "uppercase");
