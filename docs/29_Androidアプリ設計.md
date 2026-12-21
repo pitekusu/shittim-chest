@@ -920,7 +920,9 @@ Material／Compose標準のモーションを使い、Androidのアニメーシ�
 
 詳細に「一覧に戻る」リンクを重複配置せず、端末の戻るボタン・ジェスチャーを使う。詳細タイトルは本文のスクロール外に置く。両ペインは読み上げのまとまりと日本語のpane名を持ち、一覧の表示中記録は文字とselected semanticsで伝える。名前の隣にある装飾アイコン／代替イニシャルは重複して読ませない。標準Cardのkeyboard操作とtouch targetを維持し、文字を縮めて収めない。
 
-ランチャーアイコンはDelogy Regularの「S」を字形からベクター化し、ライトカラーの背景に薄いシアンの曲線・菱形を重ねる。「S」は青色とし、108dpのAdaptive Iconの前景を中央の安全領域へ収め、背景と分離して端末のマスクに対応する。単色アイコンでは同じ字形を用いる。起動画面も同じ意匠を使い、フォントの出典とライセンスは同梱の`FONTS.md`を正とする。Google Playの掲載アイコンは同じ図形を512×512pxのPNGにした`apps/records-android/play/store-icon.png`を使い、編集元のSVGも隣に置く。Play掲載アイコンはAAB内のランチャーアイコンとは別に更新する。
+ランチャーと起動画面には、Webのタブと同じ[円形のS](30_共通デザインシステム.md#円形のs)のライト版（`seal-ivory.svg`）を使う。生成りの地に濃紺の「S」と円罫を置き、右上にシアン・ピンク・ラベンダーの線を添える。
+[Adaptive Icon](https://developer.android.com/develop/ui/compose/system/icon_design_adaptive)の背景は明暗ともに生成り。108dpの前景中央に直径66dpの印を収める。端末のテーマアイコン用の単色レイヤーにはDelogy Regularの「S」だけを使う。フォントの出典とライセンスは同梱の`FONTS.md`を正とする。
+[Google Playの掲載アイコン](https://developer.android.com/distribute/google-play/resources/icon-design-specifications)は同じ図形を生成りの正方形に載せ、`apps/records-android/play/store-icon.svg`から512×512pxの`store-icon.png`に書き出す。Play掲載アイコンはAAB内のランチャーアイコンとは別に更新する。
 
 システムの戻るgestureと取消はNavDisplayと標準NavigationBackHandlerを使い、独自の`PredictiveBackHandler`・`seekTo()`・取消時の復元処理は撤去する。標準handlerをNavDisplayより前に置き、広幅ではAdaptive Scene内部のBack処理を優先する。現在のroute識別子に結び付くnavigation event状態を使い、広幅の描画scopeもroute変更時に交換して古いgestureを取り消す。狭幅ではNavDisplayを維持し、通常の戻るは約280msの横スライドで一覧へ移る。予測型Backの途中取消ではentry・選択・スクロールを維持し、確定時は閲覧認可を確認する既存`CloseRecord`へ接続する。NavDisplayの退出中のentry保持を利用し、本文を空欄へ差し替えるための独自遅延を追加しない。MainActivityの予測型戻るopt-inと認証ブラウザーのActivityは変更しない。アニメーション無効時は即時に戻り、通常の戻ると確定・取消は機能する。
 

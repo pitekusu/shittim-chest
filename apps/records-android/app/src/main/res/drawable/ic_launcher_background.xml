@@ -4,23 +4,34 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:fillColor="#F5FBFF" android:pathData="M0,0H108V108H0Z" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#69AFC2"
-        android:strokeAlpha="0.24"
-        android:strokeWidth="1"
-        android:pathData="M-14,59C-7,20 23,-7 65,-11 M-7,74C1,37 27,10 70,5 M37,121C64,98 87,64 118,57 M49,123C76,96 94,72 122,67" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#69AFC2"
-        android:strokeAlpha="0.19"
-        android:strokeWidth="1"
-        android:pathData="M54,15C75,15 93,33 93,54C93,75 75,93 54,93C33,93 15,75 15,54C15,33 33,15 54,15Z" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#69AFC2"
-        android:strokeAlpha="0.33"
-        android:strokeWidth="1"
-        android:pathData="M84,21L89,26L84,31L79,26Z M20,78L25,83L20,88L15,83Z" />
+    <!-- apps/records-web/src/assets/shittim-s/seal-ivory.svg, centered in the adaptive icon safe zone. -->
+    <group
+        android:translateX="54"
+        android:translateY="54"
+        android:scaleX="0.66"
+        android:scaleY="0.66">
+        <path
+            android:fillColor="#123D68"
+            android:pathData="M-50,0A50,50 0,1 1,50 0A50,50 0,1 1,-50 0Z" />
+        <path
+            android:fillColor="@color/launcher_ivory"
+            android:pathData="M-47.7,0A47.7,47.7 0,1 1,47.7 0A47.7,47.7 0,1 1,-47.7 0Z" />
+        <path
+            android:strokeColor="#123D68"
+            android:strokeAlpha="0.62"
+            android:strokeWidth="1.32"
+            android:pathData="M42.38022 -1.29483A42.4 42.4 0 1 1 22.31147 -36.05493" />
+        <path
+            android:strokeColor="#48B5CF"
+            android:strokeWidth="3.45"
+            android:pathData="M24.77219 -34.41074A42.4 42.4 0 0 1 32.12076 -27.67701" />
+        <path
+            android:strokeColor="#E788AC"
+            android:strokeWidth="3.45"
+            android:pathData="M33.97316 -25.36896A42.4 42.4 0 0 1 38.95675 -16.73714" />
+        <path
+            android:strokeColor="#9E8BE0"
+            android:strokeWidth="3.45"
+            android:pathData="M40.02937 -13.97888A42.4 42.4 0 0 1 42.18667 -4.24797" />
+    </group>
 </vector>
