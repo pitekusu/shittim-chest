@@ -154,7 +154,9 @@ class BootstrapLocalFirstTest {
         }
       }
       compose.waitUntil(10_000) {
-        rendered?.let { it.session == SessionState.Unavailable && it.debate.workspace?.parentRecordId == parentId } == true
+        compose.runOnIdle { rendered }?.let {
+          it.session == SessionState.Unavailable && !it.debate.busy && it.debate.workspace?.parentRecordId == parentId
+        } == true
       }
       startNewDebate()
       if (draft.isNotEmpty()) {
@@ -174,7 +176,7 @@ class BootstrapLocalFirstTest {
         compose.onNodeWithText(label(R.string.debate_replace_followup)).performClick()
       }
       compose.waitUntil(10_000) {
-        rendered?.let {
+        compose.runOnIdle { rendered }?.let {
           it.backStack.lastOrNull() == DebateCompose && !it.debate.saving && it.debate.failure == null &&
             it.debate.workspace?.let { workspace ->
               workspace.parentRecordId == null && workspace.draft.isEmpty() &&

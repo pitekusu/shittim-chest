@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -201,6 +202,7 @@ class RecordSearchNavigationTest {
     // The sheet owns a Dialog window: send Back to that window, not the Activity's root dispatcher.
     compose.waitForIdle()
     InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+    compose.waitUntil(5_000) { compose.onNodeWithTag("debate-compose-open").isDisplayed() }
     compose.onNodeWithTag("records-menu").assertDoesNotExist()
     compose.onNodeWithTag("debate-compose-open").assertIsDisplayed()
     compose.runOnIdle { assertTrue(BootstrapScreen.Event.SubmitDebate !in host.events) }

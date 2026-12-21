@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -95,6 +96,7 @@ class ReviewDemoUiTest {
     compose.onNodeWithTag("debate-question").assertTextContains(nextQuestion)
 
     back()
+    compose.waitUntil(10_000) { compose.onNodeWithTag("debate-compose-open").isDisplayed() }
     compose.onNodeWithTag("debate-compose-open").performClick()
     compose.waitUntil(10_000) { compose.onAllNodesWithTag("debate-question").fetchSemanticsNodes().isNotEmpty() }
     compose.onNodeWithTag("debate-question").assertTextContains(nextQuestion)
