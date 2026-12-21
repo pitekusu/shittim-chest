@@ -239,6 +239,8 @@ Gradleとシステムイメージのキャッシュはmainだけが保存する�
 Records WebのCIとReleaseは同じ固定 `setup-vp` でNode・Vite+・pnpmを選び、
 `packageManager` と実行中pnpmの完全一致を確認して `vp install --frozen-lockfile` を実行する。
 キャッシュの保存はmainだけとし、検証に失敗した場合は通常の導入へ戻す。
+別のキーから復元したpnpmストアは、[setup-vpの標準処理](https://github.com/voidzero-dev/setup-vp/blob/v1.23.1/README.md#prune-the-pnpm-store)で保存前に未使用パッケージを整理する。
+対象はプロジェクト外のストアで、lockが変わらず全パッケージを導入できた場合に限る。CIとReleaseで同じ固定SHA・導入先・キャッシュ設定を検査する。
 Records WebのCIでは凍結インストール後に `pnpm audit engines` を実行し、固定Node.jsと実行環境に対する依存の互換性をジョブサマリーに記録する。
 非互換と監査不能を区別して報告し、いずれの場合も書式・ビルド・ブラウザ試験へ進む前に不合格とする。
 パッケージ・lock・workspace設定・関係するnpm設定が変わる場合と手動全検証では `pnpm audit signatures` も実行し、署名検証失敗は不合格とする。
@@ -290,7 +292,7 @@ Dependabotの対象、頻度、cooldownと例外は[設定ファイル](https://
 | Vite+ | 本体・coreエイリアス・Vitest override・pnpm設定・契約生成 |
 | OpenAI SDK | Core／Recordsの共有制約、HTTPクライアント・タイムアウト・例外境界 |
 | uvとビルドバックエンド | 両Pythonプロジェクトの対応系列、`required-version`、`uv_build`、CI、Docker、監視 |
-| Actions | 完全コミットSHAと上流タグ、リポジトリの許可済みSHA |
+| Actions | 完全コミットSHAと上流タグ、リポジトリの許可済みSHA、`tools/check_notification_workflows.py`の固定値と拒否試験 |
 | Android | Gradle Wrapper配布・チェックサム、KotlinとCompose Compiler、Compose BOMとMaterial 3、依存グラフ |
 | コンテナ・直接取得CLI | 対象アーキテクチャ、固定ダイジェスト・チェックサム、署名、実際の読み込み元 |
 
