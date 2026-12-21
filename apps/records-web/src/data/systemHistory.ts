@@ -7,14 +7,25 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-21T01:41:09+09:00",
-    summary:
-      "メモリアルロビーで、封書を開いて記念画像と手紙を一緒に楽しめるようにしました。過去の思い出は縦の一覧から相手・完成年月・回数で探せます。",
+    updatedAt: "2026-12-21T19:46:47+09:00",
+    summary: "メモリアルロビーの入室画面から上の見出しを外し、封書と宛名、案内を中央に揃えました。",
   },
   {
-    updatedAt: "2026-12-21T01:36:11+09:00",
+    updatedAt: "2026-12-21T19:41:36+09:00",
+    summary: "Web版のタブのアイコンを、生成りの地に濃紺の「S」を描いたライト版に変更しました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50781174887",
+  },
+  {
+    updatedAt: "2026-12-21T03:03:44+09:00",
+    summary:
+      "メモリアルロビーで、封書を開いて記念画像と手紙を一緒に楽しめるようにしました。過去の思い出は縦の一覧から相手・完成年月・回数で探せます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50657090618",
+  },
+  {
+    updatedAt: "2026-12-21T03:03:44+09:00",
     summary:
       "「シッテムの箱の装丁」で、封筒やアイコンに使う円形の「S」を紺地と生成りで見比べ、原図と小型版を保存できるようにしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50657090618",
   },
   {
     updatedAt: "2026-12-20T23:20:00+09:00",

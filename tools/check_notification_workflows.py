@@ -38,6 +38,16 @@ AWS_OR_DEPLOY_CAPABILITY = re.compile(
     re.MULTILINE,
 )
 
+PINNED_SETUP_VP = "voidzero-dev/setup-vp@18364cd6654b7cbd8e66ce9e864c858e19681f28 # v1.23.1"
+RECORDS_WEB_SETUP = (
+    f"uses: {PINNED_SETUP_VP}",
+    "node-version: ${{ env.NODE_VERSION }}",
+    "working-directory: apps/records-web",
+    "run-install: false",
+    "cache: true",
+    "cache-toolchain: true",
+    "cache-save: ${{ github.ref == 'refs/heads/main' }}",
+)
 PINNED_PNPM_VERSION_CHECK = (
     'test "$(pnpm --version)" = "$(node -p \''
     'require("./package.json").packageManager.slice("pnpm@".length)\')"'
@@ -215,7 +225,7 @@ def _validate_deploy_guard(directory: Path) -> None:
         "EXPECTED_REF: refs/heads/main",
         '--actor "${GITHUB_TRIGGERING_ACTOR}"',
         "persist-credentials: false",
-        "aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e",
+        "aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739",
         "vars.AWS_DEPLOY_GUARD_ROLE_ARN",
         "vars.DYNAMODB_TABLE_NAME",
         "BREAK_GLASS_REASON: ${{ inputs.break_glass_reason }}",
@@ -2088,16 +2098,7 @@ def _validate_ci_path_isolation(directory: Path) -> None:
 
     records_web = _workflow_job_block(records_text, "records-web")
     setup = _workflow_step_block(records_web, "Set up the pinned Records Web toolchain")
-    required_setup = (
-        "uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1",
-        "node-version: ${{ env.NODE_VERSION }}",
-        "working-directory: apps/records-web",
-        "run-install: false",
-        "cache: true",
-        "cache-toolchain: true",
-        "cache-save: ${{ github.ref == 'refs/heads/main' }}",
-    )
-    if any(marker not in setup for marker in required_setup):
+    if any(marker not in setup for marker in RECORDS_WEB_SETUP):
         raise WorkflowPolicyError("Records CI must use the pinned Records Web setup")
     web_install_name = "Install locked Records web dependencies"
     web_install = _workflow_step_block(records_web, web_install_name)
@@ -2243,16 +2244,7 @@ def _validate_records_workflows(directory: Path) -> None:
         raise WorkflowPolicyError("Records workflows must consume only pre-registered handles")
 
     setup = _workflow_step_block(release, "Set up the pinned Records Web toolchain")
-    required_setup = (
-        "uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1",
-        "node-version: ${{ env.NODE_VERSION }}",
-        "working-directory: apps/records-web",
-        "run-install: false",
-        "cache: true",
-        "cache-toolchain: true",
-        "cache-save: ${{ github.ref == 'refs/heads/main' }}",
-    )
-    if any(marker not in setup for marker in required_setup):
+    if any(marker not in setup for marker in RECORDS_WEB_SETUP):
         raise WorkflowPolicyError("Records Release must use the pinned Records Web setup")
 
     install_step = _workflow_step_block(release, "Install frozen build environments")
