@@ -121,6 +121,9 @@ class RecordSearchNavigationTest {
     compose.onNodeWithTag("records-search-toggle").performClick()
     compose.onNodeWithTag("record-search").assertIsFocused()
     compose.runOnIdle { assertEquals("架空", host.query.text) }
+    // Close the focused editor before teardown so the IME releases its Back callback.
+    compose.onNodeWithTag("records-search-close").performClick()
+    compose.onNodeWithTag("record-search", useUnmergedTree = true).assertDoesNotExist()
   }
 
   @Test fun requesterAppliesWithWinnerAndSearchAndCanBeRemovedFromEitherScreen() {
@@ -199,8 +202,8 @@ class RecordSearchNavigationTest {
     compose.onNodeWithTag("records-menu").assertIsDisplayed()
     compose.onNodeWithTag("debate-compose-open").assertDoesNotExist()
     compose.onNodeWithTag("records-query-toolbar").assertDoesNotExist()
-    // The sheet owns a Dialog window: send Back to that window, not the Activity's root dispatcher.
-    compose.waitForIdle()
+    // The sheet can be composed before its Dialog takes input focus from the Activity.
+    compose.waitUntil(5_000) { compose.runOnIdle { !compose.activity.hasWindowFocus() } }
     InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
     compose.waitUntil(5_000) { compose.onNodeWithTag("debate-compose-open").isDisplayed() }
     compose.onNodeWithTag("records-menu").assertDoesNotExist()
