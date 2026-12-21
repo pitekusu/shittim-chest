@@ -456,7 +456,9 @@
 }
 .returning {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  /* 1行のときも上下の罫線（各1px）とその下の作品の位置を保つ。 */
+  min-block-size: calc(5.3rem + 2px);
   gap: 0.75rem 2rem;
   flex-wrap: wrap;
   padding-block: 1.5rem;
