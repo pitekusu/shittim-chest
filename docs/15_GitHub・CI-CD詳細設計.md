@@ -596,6 +596,10 @@ SHA-256と版を固定したAmazon ECR Credential Helperを対象ホストの`cr
 planではDHIへのログイン前に設定し、deployでは署名の再検証前に設定する。Dockerで直接ログインするのは取得元のDHIだけである。
 
 Coreは本番イメージを再ビルドし、同じ実行のダイジェスト・署名・脆弱性判定を確認する。
+ECRが`ACTIVE`を返しても、Inspectorの検出内容がまだ反映されていない場合がある。
+署名前にリポジトリとイメージダイジェストを固定し、[Inspectorの絞り込み条件](https://docs.aws.amazon.com/inspector/v2/APIReference/API_FilterCriteria.html)で取得した有効なパッケージの検出結果を、[ECRの拡張スキャン結果](https://docs.aws.amazon.com/AmazonECR/latest/APIReference/API_DescribeImageScanFindings.html)と照合する。
+検出ARN・重大度・脆弱性IDが一致しなければ既存の待機上限内で再取得する。`ACTIVE`で両方とも空なら次の照会でも確認する。
+一致を確認できない場合は署名に進まない。配信直前にも署名済みの件数と検出内容のハッシュを再照合する。
 参照成果物を追加する前に既存一覧を保存し、差分から今回の来歴・SBOM・脆弱性証明を各1件特定する。
 固定版の`actions/attest`はOCIへの送信時にDockerの`auths`を読むため、署名とGitHubへの登録を担当する。
 3件すべてのbundleについて対象リポジトリ・ダイジェスト・証明種別を照合し、既存の固定版`regctl`で各原本をOCI参照成果物として登録する。
