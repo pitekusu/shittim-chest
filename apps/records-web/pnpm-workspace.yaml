@@ -34,3 +34,7 @@ overrides:
   "@vitest/snapshot": "5.1.2"
   "@vitest/spy": "5.1.2"
   "@vitest/utils": "5.1.2"
+
+# Remove when the Zoom declaration imports Slide and SlideTypeKey upstream.
+patchedDependencies:
+  yet-another-react-lightbox@3.33.2: patches/yet-another-react-lightbox-3.33.2.patch

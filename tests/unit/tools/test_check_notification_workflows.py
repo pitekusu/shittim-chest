@@ -573,6 +573,16 @@ def test_drift_roles_cover_their_serial_detection_windows(directory: Path) -> No
         validate_notification_workflows(directory)
 
 
+@pytest.mark.parametrize(
+    "setting", ["retry-max-attempts: 3", "action-timeout-s: 60", "aws-client-timeout-ms: 10000"]
+)
+def test_drift_credentials_bound_requests_and_retries(directory: Path, setting: str) -> None:
+    _replace(directory / DRIFT_WORKFLOW, setting, f"{setting}0", 1)
+
+    with pytest.raises(WorkflowPolicyError, match="Drift credentials require"):
+        validate_notification_workflows(directory)
+
+
 def test_ci_requires_runtime_image_path_isolation(directory: Path) -> None:
     _replace(
         directory / "ci.yml",
@@ -833,7 +843,7 @@ def test_records_dependency_engine_audit_cannot_be_bypassed(
         validate_notification_workflows(directory)
 
 
-@pytest.mark.parametrize("flag", ["--deny-warnings", "--continue-on-error"])
+@pytest.mark.parametrize("flag", ["--deny-warnings", "--continue-on-error", "&& tsc --noEmit"])
 def test_records_web_gates_require_the_shared_check_flags(directory: Path, flag: str) -> None:
     package = directory.parent.parent / "apps/records-web/package.json"
     _replace(package, f" {flag}", "", 1)

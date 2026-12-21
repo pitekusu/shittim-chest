@@ -54,6 +54,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.TestMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -67,6 +68,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import dev.pitekusu.shittim.records.ui.ShittimSpacing
 import dev.pitekusu.shittim.records.ui.participantVisualSlot
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.launch
 import com.mikepenz.markdown.model.rememberMarkdownState
 import com.mikepenz.markdown.model.State
@@ -97,13 +99,19 @@ private fun personaOrder(name: String, slot: String?): Int = when (participantVi
   else -> 3
 }
 
+// Only still previews opt in. Explicit lifecycle and playback controls always take precedence.
+internal object StaticRecordDetail : TestMode.Element, CoroutineContext.Key<StaticRecordDetail> {
+  override val key get() = this
+}
+
 /** Page state belongs to one open record, never to its refreshed response instance. */
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun RecordDetailScreen(state: RecordPreviewState, recordId: String,
   onEvent: (BootstrapScreen.Event) -> Unit, modifier: Modifier = Modifier,
   resultScrollState: LazyListState = rememberLazyListState(),
-  scrollTag: String = "record-detail-content", motionAllowed: Boolean = true,
+  scrollTag: String = "record-detail-content",
+  motionAllowed: Boolean = TestMode.current(StaticRecordDetail) == null,
   playedSections: Set<String> = emptySet(), onSectionSeen: (String) -> Unit = {},
   related: RecordRelatedState = RecordRelatedState(), showFollowUps: Boolean = false) {
   key(recordId) {

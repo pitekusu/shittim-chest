@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -53,7 +54,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 @ScreenTest
 class RecordDetailVisualTest {
-  @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+  @get:Rule val compose = createAndroidComposeRule<MainActivity>(
+    config = ComposeUiTestConfig(effectContext = StaticRecordDetail))
 
   @Test fun affectionDefaultsToWinnerAndRetainsSelectionThroughRefreshAndRestoration() {
     val state = mutableStateOf<RecordPreviewState>(RecordPreviewState.Ready(visualPreview()))
@@ -65,7 +67,8 @@ class RecordDetailVisualTest {
       host.removeAllViews()
     }
     restoration.setContent { ShittimTheme(true) {
-      RecordDetailScreen(state.value, "visual-sample", {}, motionAllowed = false)
+      RecordDetailScreen(state.value, "visual-sample", {},
+        onSectionSeen = { error("A static preview must not start playback") })
     } }
     compose.onNodeWithTag("detail-section-Affection").performClick()
     compose.waitForIdle()
@@ -138,7 +141,7 @@ class RecordDetailVisualTest {
   @Test fun voteSheetPreservesVoterAndReadingPositionAcrossRefreshAndReopening() {
     val state = mutableStateOf<RecordPreviewState>(RecordPreviewState.Ready(visualPreview()))
     compose.activityRule.scenario.onActivity { it.setContent { ShittimTheme(false) {
-      RecordDetailScreen(state.value, "visual-sample", {}, motionAllowed = false)
+      RecordDetailScreen(state.value, "visual-sample", {})
     } } }
     compose.onNodeWithTag("detail-section-Voting").performClick()
     compose.waitForIdle()
@@ -170,8 +173,7 @@ class RecordDetailVisualTest {
       val density = LocalDensity.current
       CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
         Box(Modifier.width(320.dp).windowInsetsPadding(WindowInsets.safeDrawing)) {
-          RecordDetailScreen(RecordPreviewState.Ready(visualPreview()), "visual-sample", {},
-            motionAllowed = false)
+          RecordDetailScreen(RecordPreviewState.Ready(visualPreview()), "visual-sample", {})
         }
       }
     } } }
@@ -207,8 +209,7 @@ class RecordDetailVisualTest {
       val density = LocalDensity.current
       CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
         Box(Modifier.width(width).windowInsetsPadding(WindowInsets.safeDrawing)) {
-          RecordDetailScreen(RecordPreviewState.Ready(visualPreview()), "visual-sample", {},
-            motionAllowed = false)
+          RecordDetailScreen(RecordPreviewState.Ready(visualPreview()), "visual-sample", {})
         }
       }
     } } }
@@ -236,7 +237,7 @@ class RecordDetailVisualTest {
     compose.activityRule.scenario.onActivity { it.setContent { ShittimTheme(false) {
       RecordDetailScreen(RecordPreviewState.Ready(RecordPreview(
         "架空の長い議題です。\n".repeat(60), "架空の結論", "アロナ")),
-        "visual-sample", {}, motionAllowed = false)
+        "visual-sample", {})
     } } }
     compose.onNodeWithTag("detail-question-full").performClick()
     compose.waitUntil(5_000) { compose.onNodeWithTag("detail-question-sheet").isDisplayed() }
@@ -272,7 +273,7 @@ class RecordDetailVisualTest {
         ShittimTheme(false) { ShittimBackdrop {
           Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             RecordDetailScreen(RecordPreviewState.Ready(preview,
-              images = listOf(RecordImagePresentation(art, bytes))), slot, {}, motionAllowed = false)
+              images = listOf(RecordImagePresentation(art, bytes))), slot, {})
           }
         } }
       } }
@@ -304,8 +305,7 @@ class RecordDetailVisualTest {
     val dark = mutableStateOf(false)
     compose.activityRule.scenario.onActivity { it.setContent { ShittimTheme(dark.value) {
       ShittimBackdrop { Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        RecordDetailScreen(RecordPreviewState.Ready(visualPreview()), "visual-sample", {},
-          motionAllowed = false)
+        RecordDetailScreen(RecordPreviewState.Ready(visualPreview()), "visual-sample", {})
       } }
     } } }
     for (mode in listOf(false, true)) {
@@ -328,7 +328,7 @@ class RecordDetailVisualTest {
       compose.activityRule.scenario.onActivity { it.setContent { ShittimTheme(true) {
         ShittimBackdrop { Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
           RecordDetailScreen(RecordPreviewState.Ready(visualPreview()), "visual-sample", {},
-            playedSections = played.value, onSectionSeen = { played.value = played.value + it })
+            motionAllowed = true, playedSections = played.value, onSectionSeen = { played.value = played.value + it })
         } }
       } } }
       compose.mainClock.autoAdvance = false
