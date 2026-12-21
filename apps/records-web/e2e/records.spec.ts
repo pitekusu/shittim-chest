@@ -884,6 +884,31 @@ const PRODUCTION_CSP = [
   "style-src 'self'",
 ].join("; ");
 
+async function mockAnonymousSession(page: Page): Promise<void> {
+  await page.route("**/api/v1/session?*", (route) =>
+    route.fulfill({
+      json: {
+        schemaVersion: 1,
+        authenticated: false,
+        isAdmin: false,
+        user: null,
+        csrfToken: null,
+      },
+    }),
+  );
+}
+
+function accountTrigger(page: Page) {
+  return page.getByLabel(/^アカウントメニュー/u).filter({ visible: true });
+}
+
+function accountAction(page: Page, name: "ログアウト" | "ユーザー情報") {
+  return page
+    .getByRole("button", { name, exact: true })
+    .or(page.getByRole("menuitem", { name, exact: true }))
+    .filter({ visible: true });
+}
+
 async function mockAuthenticatedApi(
   page: Page,
   recordDetail: (typeof detail | typeof detailWithAffection) & {
@@ -1066,22 +1091,319 @@ test("composite voting exposes both scores accessibly", async ({ page }, testInf
   await page.locator("#votes-title").scrollIntoViewIfNeeded();
 });
 
+test("the account button keeps early keyboard input and its popup follows the desktop breakpoint @desktop", async ({
+  page,
+}) => {
+  const { promise: loading, resolve: finish } = Promise.withResolvers<void>();
+  await mockAuthenticatedApi(page);
+  await page.route("**/assets/AccountMenu-*.js", async (route) => {
+    await loading;
+    await route.continue();
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const trigger = accountTrigger(page);
+  try {
+    await expect(trigger).toHaveAttribute("aria-busy", "true");
+    await trigger.press("Enter");
+  } finally {
+    finish();
+  }
+  await expect(accountAction(page, "ユーザー情報")).toBeFocused();
+  await page.setViewportSize({ width: 767, height: 740 });
+  await expect(page.getByRole("menu", { name: "アカウント操作" })).toHaveCount(0);
+  await trigger.click();
+  await expect(accountAction(page, "ログアウト")).toBeVisible();
+  await page.setViewportSize({ width: 768, height: 740 });
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await page.setViewportSize({ width: 767, height: 740 });
+  await expect(accountAction(page, "ログアウト")).toBeHidden();
+});
+
+test("light mode carries the login cover and paper through navigation and system information", async ({
+  page,
+  isMobile,
+}) => {
+  await mockAnonymousSession(page);
+  await page.goto("/login");
+  // SessionPending also has a cover. Wait until the login page has replaced it.
+  await expect(page.getByRole("link", { name: "Discordでログイン" })).toBeVisible();
+  const cover = page.getByRole("main").locator('div > span[aria-hidden="true"] > span:first-child');
+  const weave = await cover.evaluate((el) => getComputedStyle(el).backgroundImage);
+  expect(weave).toContain("image/svg+xml");
+  // The login background uses color-mix() for the theme transition, so compare its sRGB bytes.
+  const paper = await page.getByRole("main").evaluate((main) => {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.fillStyle = getComputedStyle(main).backgroundColor;
+    ctx.fillRect(0, 0, 1, 1);
+    const [red, green, blue] = ctx.getImageData(0, 0, 1, 1).data;
+    return `rgb(${red}, ${green}, ${blue})`;
+  });
+  expect(paper).toBe("rgb(253, 251, 246)");
+
+  await page.unroute("**/api/v1/session?*");
+  await mockAuthenticatedApi(page);
+  await page.goto("/");
+  const navigation = isMobile
+    ? page.getByRole("banner")
+    : page.getByRole("complementary", { name: "主要ナビゲーション" });
+  await expect(navigation).toHaveCSS("background-image", weave);
+  const shell = page.getByRole("main").locator("..");
+  await expect(shell).toHaveCSS("background-color", paper);
+  await expect(shell).toHaveCSS("background-image", "none");
+  if (isMobile) {
+    const bottom = page.getByRole("navigation", { name: "モバイルナビゲーション" });
+    await expect(bottom).toHaveCSS("background-image", weave);
+    await expect(bottom).toHaveCSS("background-color", "rgb(25, 70, 114)");
+    await page.getByLabel("アカウントメニュー", { exact: true }).click();
+  }
+  await page.getByRole("button", { name: "システム構成", exact: true }).click();
+  const heading = page.getByRole("heading", { name: "シッテムの箱について" });
+  await expect(heading).toHaveCSS("color", "rgb(244, 248, 255)");
+  const book = heading.locator(isMobile ? ".." : "../..");
+  await expect
+    .poll(() => book.evaluate((el) => getComputedStyle(el).backgroundImage))
+    .toContain(weave);
+  if (!isMobile) {
+    await expect(page.getByRole("tablist", { name: "システム構成" })).toHaveCSS(
+      "background-color",
+      paper,
+    );
+    await expect(page.getByRole("region", { name: "AIモデル" })).toHaveCSS(
+      "color",
+      "rgb(244, 248, 255)",
+    );
+  }
+  await page.emulateMedia({ contrast: "more" });
+  await expect(heading).toHaveCSS("color", "rgb(23, 50, 77)");
+  await page.keyboard.press("Escape");
+  await expect(navigation).toHaveCSS("background-image", "none");
+  await expect(navigation).toHaveCSS("box-shadow", "none");
+});
+
+test("the sidebar uses the theme's cover and keeps the account menu on paper @desktop", async ({
+  page,
+}) => {
+  await mockAuthenticatedApi(page);
+  await page.goto("/");
+  const sidebar = page.getByRole("complementary", { name: "主要ナビゲーション" });
+  const menu = page.getByRole("menu", { name: "アカウント操作" });
+  const cover = sidebar.getByRole("link", { name: "シッテムの箱 議事録" });
+  const paper = "rgb(253, 251, 246)";
+  const ink = "rgb(23, 50, 77)";
+  for (const theme of ["light", "dark"]) {
+    if (theme === "dark") await sidebar.getByRole("switch").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(sidebar).toHaveCSS(
+      "background-color",
+      theme === "dark" ? "rgb(35, 56, 85)" : "rgb(25, 70, 114)",
+    );
+    await expect(sidebar).not.toHaveCSS("background-image", "none");
+    await expect(sidebar).not.toHaveCSS("box-shadow", "none");
+    await expect(sidebar).toHaveCSS(
+      "color",
+      theme === "dark" ? "rgb(203, 217, 230)" : "rgb(219, 231, 242)",
+    );
+    await expect(cover.getByText("シッテムの箱")).toHaveCSS(
+      "color",
+      theme === "dark" ? "rgb(246, 241, 229)" : "rgb(244, 248, 255)",
+    );
+    const current = sidebar.locator("nav [aria-current]");
+    await expect(current).toHaveCSS("color", "rgb(255, 241, 207)");
+    expect(await current.evaluate((el) => getComputedStyle(el, "::selection").color)).toBe(
+      theme === "dark" ? "rgb(234, 248, 255)" : ink,
+    );
+    const info = sidebar.getByRole("button", { name: "システム構成", exact: true });
+    await info.hover();
+    const highlight = await info.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await accountTrigger(page).press("Shift+Tab");
+    const toggle = sidebar.getByRole("switch");
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveCSS("background-color", highlight);
+    await expect(toggle).toHaveCSS("outline-color", "rgb(167, 235, 251)");
+    await accountTrigger(page).press("Enter");
+    const profile = accountAction(page, "ユーザー情報");
+    const accent = theme === "dark" ? "rgb(169, 203, 229)" : "rgb(33, 110, 135)";
+    await expect(profile).toBeFocused();
+    await expect(profile).toHaveCSS("outline-color", accent);
+    await expect(profile.locator("svg")).toHaveCSS("color", accent);
+    await expect(menu).toHaveCSS("background-color", theme === "dark" ? "rgb(30, 34, 40)" : paper);
+    await expect(accountAction(page, "ログアウト")).toHaveCSS(
+      "color",
+      theme === "dark" ? "rgb(243, 239, 231)" : ink,
+    );
+    expect((await new AxeBuilder({ page }).include('[role="menu"]').analyze()).violations).toEqual(
+      [],
+    );
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("user info opens from the account menu without leaving the filtered archive", async ({
+  page,
+  isMobile,
+}) => {
+  const displayName = "朝凪 しおり";
+  const username = "shiori.books";
+  const names = { username, globalName: "しおり", guildNickname: displayName };
+  const policyViolations: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("Content Security Policy")) policyViolations.push(message.type());
+  });
+  await page.route("/", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), "content-security-policy": PRODUCTION_CSP },
+    });
+  });
+  await mockAuthenticatedApi(page, detail, false, displayName);
+  let views = 0;
+  await page.route("**/api/v1/session?contract=account-v1", (route) => {
+    views++;
+    return route.fulfill({
+      json: {
+        schemaVersion: 1,
+        authenticated: true,
+        isAdmin: false,
+        csrfToken: "csrf-token",
+        user: { displayName, avatar: placeholder(displayName, "cyan") },
+        discordProfile: {
+          guildVerifiedAt: "2026-12-19T09:42:00Z",
+          names: views === 1 ? names : null,
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const search = page.getByRole("searchbox");
+  await search.fill("休日");
+  const trigger = accountTrigger(page);
+  const option = accountAction(page, "ユーザー情報");
+  const logout = accountAction(page, "ログアウト");
+  const dialog = page.getByRole("dialog", { name: "ユーザー情報" });
+  await trigger.press("Enter");
+  if (isMobile) {
+    await page.keyboard.press("Tab");
+  } else {
+    await expect(option).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(logout).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+  }
+  await expect(option).toBeFocused();
+  await expect(option).toHaveAttribute("aria-haspopup", "dialog");
+  expect(views).toBe(0);
+  await page.keyboard.press("Enter");
+  const close = dialog.getByRole("button", { name: "閉じる" });
+  await expect(close).toBeFocused();
+  await expect(option).toBeHidden();
+  await expect(dialog).toHaveCSS("transition-duration", "0s");
+  await expect(dialog.locator("dd")).toHaveText(["@" + username, "しおり", displayName]);
+  await expect(dialog.locator("time")).toHaveText("2026年12月19日 18:42");
+  expect(views).toBe(1);
+  await page.keyboard.press("Tab");
+  await expect(dialog.locator("summary")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toContainText("最長90日間");
+  await expect(dialog.getByRole("link", { name: "プライバシーポリシー" })).toHaveAttribute(
+    "href",
+    "/privacy-policy",
+  );
+  expect((await new AxeBuilder({ page }).include("dialog[open]").analyze()).violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(page.getByText("@" + username, { exact: true })).toHaveCount(0);
+  await expect(search).toHaveValue("休日");
+
+  await trigger.click();
+  await option.click();
+  await expect(dialog).toContainText("名前の詳細は次のログインから表示されます");
+  await expect(dialog).not.toContainText(username);
+  await expect(dialog.locator("details")).not.toHaveAttribute("open");
+  expect(views).toBe(2);
+  await page.mouse.click(3, 3);
+  await expect(trigger).toBeFocused();
+  await expect(dialog).toBeHidden();
+  await expect(search).toHaveValue("休日");
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(
+    username,
+  );
+  expect(policyViolations).toEqual([]);
+});
+
+test("user info retries without signing out and distinguishes unset Discord names @desktop", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const displayName = "shiori.books";
+  await mockAuthenticatedApi(page, detail, false, displayName);
+  let first = true;
+  await page.route("**/api/v1/session?contract=account-v1", (route) => {
+    if (first) {
+      first = false;
+      return route.fulfill({ status: 503, json: {} });
+    }
+    return route.fulfill({
+      json: {
+        schemaVersion: 1,
+        authenticated: true,
+        csrfToken: "csrf-token",
+        user: { displayName, avatar: placeholder(displayName, "cyan") },
+        discordProfile: {
+          guildVerifiedAt: "2026-12-19T09:42:00Z",
+          names: { username: displayName, globalName: null, guildNickname: null },
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const trigger = accountTrigger(page);
+  await trigger.click();
+  await accountAction(page, "ユーザー情報").click();
+  const dialog = page.getByRole("dialog", { name: "ユーザー情報" });
+  await expect(dialog.getByRole("alert")).toContainText("取得できませんでした");
+  await dialog.getByRole("button", { name: "再読み込み" }).click();
+  await expect(dialog.locator("dd")).toHaveText(["@shiori.books", "未設定", "未設定"]);
+  await dialog.getByRole("button", { name: "閉じる" }).click();
+  await expect(trigger).toBeFocused();
+});
+
+test("the end of the account menu is reachable inside a short viewport at 200% text @mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockAuthenticatedApi(page, detail, false, "放課後の図書室で本を読む先生ArchiveReadingClub");
+  await page.goto("/");
+  const trigger = accountTrigger(page);
+  await expect(trigger).toBeVisible();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await trigger.click();
+  const panel = page.getByRole("navigation", { name: "アカウント操作" }).locator("..");
+  await panel.evaluate(async (el) => {
+    await document.fonts.ready;
+    el.scrollTop = el.scrollHeight;
+  });
+  const exit = accountAction(page, "ログアウト");
+  await expect(exit).toBeInViewport({ ratio: 1 });
+  expect(await exit.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
+});
+
 test("authenticated member can browse the completed archive", async ({ page }) => {
   await mockAuthenticatedApi(page);
   await page.goto("/");
 
   const recordsHeading = page.getByRole("heading", { name: "議論の記録" });
   await expect(recordsHeading).toBeVisible();
-  if (test.info().project.name === "mobile-chromium") {
-    await page.getByLabel("アカウントメニュー", { exact: true }).click();
-  }
-  const logoff = page.getByRole("button", { name: "ログアウト" });
+  await accountTrigger(page).click();
+  const logoff = accountAction(page, "ログアウト");
   const logoffBox = await logoff.boundingBox();
   expect(logoffBox).not.toBeNull();
   expect(logoffBox!.height).toBeGreaterThanOrEqual(44);
-  if (test.info().project.name === "mobile-chromium") {
-    await page.keyboard.press("Escape");
-  }
+  await page.keyboard.press("Escape");
+  await expect(logoff).toBeHidden();
   const card = page.getByRole("article");
   await expect(card).toContainText(detail.question);
   await expect(card.getByText("2026年8月15日 15:00")).toHaveAttribute(
@@ -1157,16 +1479,29 @@ test("individual OGP follows detail navigation and returns to common preview @de
   const ogImageUrl = `https://shittim.pitekusu.dev/og/records/${RECORD_ID}/${"a".repeat(32)}.png`;
   await mockAuthenticatedApi(page, { ...detail, ogImageUrl });
   await page.goto("/");
+  const commonImage = await page.locator('meta[property="og:image"]').getAttribute("content");
+  const commonAlt = await page.locator('meta[property="og:image:alt"]').getAttribute("content");
+  if (!commonImage || !commonAlt) throw new Error("Missing common preview");
   await page.getByRole("link", { name: detail.question }).click();
   await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toBeVisible();
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", ogImageUrl);
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+    "content",
+    `${detail.question}｜シッテムの箱 議事録`,
+  );
+  await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute(
+    "content",
+    /Shittim Chest Archive/,
+  );
   await page.reload();
   await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toBeVisible();
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", ogImageUrl);
   await page.getByRole("link", { name: "← 記録一覧へ", exact: true }).click();
-  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+  await expect(page).toHaveTitle("シッテムの箱 議事録 | SHITTIM CHEST ARCHIVE");
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", commonImage);
+  await expect(page.locator('meta[name="twitter:image:alt"]')).toHaveAttribute(
     "content",
-    /\/assets\/shittim-chest-archive-og-/,
+    commonAlt,
   );
 });
 
@@ -1329,17 +1664,7 @@ test("archive controls remain usable across responsive breakpoints @desktop", as
 
 test("dark theme covers login, archive, detail, and rankings @desktop", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.route("**/api/v1/session?*", (route) =>
-    route.fulfill({
-      json: {
-        schemaVersion: 1,
-        authenticated: false,
-        isAdmin: false,
-        user: null,
-        csrfToken: null,
-      },
-    }),
-  );
+  await mockAnonymousSession(page);
   await page.goto("/login");
 
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -1418,6 +1743,8 @@ test("manual theme survives reload and logoff while the mobile switch stays usab
   await page.getByLabel("アカウントメニュー", { exact: true }).click();
   const accountMenu = page.getByRole("navigation", { name: "アカウント操作" }).locator("..");
   const mobileSwitch = accountMenu.getByRole("switch", { name: "ダークモード" });
+  await expect(accountMenu).toHaveCSS("background-color", "rgb(30, 34, 40)");
+  await expect(accountAction(page, "ログアウト")).toHaveCSS("color", "rgb(243, 239, 231)");
   await expect(mobileSwitch).toBeVisible();
   expect((await mobileSwitch.boundingBox())?.height).toBeGreaterThanOrEqual(48);
   await expect(mobileSwitch).toHaveAttribute("aria-checked", "true");
@@ -1432,28 +1759,174 @@ test("manual theme survives reload and logoff while the mobile switch stays usab
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await expect(mobileSwitch).toBeVisible();
   await accountMenu.getByRole("button", { name: "ログアウト" }).click();
-  await expect(page.getByRole("heading", { name: "The Shittim Chest Archive" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
-test("logoff shows the goodbye transition before returning to login", async ({ page }) => {
+test("the book opens on login and closes on logout without moving the seal or greeting", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
   await mockAuthenticatedApi(page);
+  await page.addInitScript(() =>
+    sessionStorage.setItem("shittim-records-login-transition", "pending"),
+  );
+  const checkGreeting = async (result: string, name: string) => {
+    const transition = page.getByRole("main", { name: result });
+    const greeting = transition.getByRole("heading", { name, level: 1 });
+    await expect(greeting).toBeInViewport({ ratio: 1 });
+    await expect(greeting).toHaveText(name);
+    await expect(greeting).toHaveAttribute("lang", "en");
+    await expect(greeting).toHaveCSS("font-family", /Delogy/);
+    await expect(transition.getByRole("status")).toHaveText(result);
+    await expect(page.getByRole("article")).toHaveCount(0);
+    await expect(transition.locator("a, button, [tabindex], svg")).toHaveCount(0);
+    // The shadow follows the last moving sheet. The stationary frame crosses the seal.
+    const leaves = transition.locator('div[aria-hidden="true"] > span[aria-hidden="true"]');
+    await expect(leaves).toHaveCSS("box-shadow", "none");
+    await expect(leaves.locator("span").last()).not.toHaveCSS("box-shadow", "none");
+    const motion = await transition.evaluate((main) => {
+      const heading = main.querySelector("h1");
+      const seal = heading?.previousElementSibling;
+      return main.getAnimations({ subtree: true }).map((animation) => {
+        const effect = animation.effect as KeyframeEffect;
+        const { target } = effect;
+        const timing = effect.getComputedTiming();
+        const moving = effect.getKeyframes().some((frame) => frame.transform);
+        return {
+          greeting: target === heading,
+          safe:
+            target === heading
+              ? !moving
+              : Boolean(target?.closest('[aria-hidden="true"]') && target !== seal),
+          page: Boolean(moving && target?.closest('div[aria-hidden="true"]')),
+          start: Math.round(timing.delay ?? 0),
+          end: Math.round(Number(timing.endTime)),
+          direction: timing.direction,
+        };
+      });
+    });
+    expect(motion.every(({ safe }) => safe)).toBe(true);
+    const entering = name === "Welcome, Sensei.";
+    const times = (parts: typeof motion) =>
+      parts.sort((a, b) => a.start - b.start).map(({ start, end }) => [start, end]);
+    expect(times(motion.filter((part) => part.greeting))).toEqual(
+      entering ? [[640, 880]] : [[3_000, 3_240]],
+    );
+    expect(times(motion.filter((part) => part.page))).toEqual(
+      entering
+        ? [
+            [0, 760],
+            [84, 844],
+            [128, 840],
+            [168, 928],
+          ]
+        : [
+            [2_952, 3_712],
+            [3_036, 3_796],
+            [3_040, 3_752],
+            [3_120, 3_880],
+          ],
+    );
+    for (const { direction, start, end } of motion) {
+      expect(direction).toBe(entering ? "normal" : "reverse");
+      if (entering) expect(end).toBeLessThanOrEqual(1_208);
+      else expect(start).toBeGreaterThanOrEqual(2_672);
+    }
+  };
+
   await page.goto("/");
+  await checkGreeting("ログインしました", "Welcome, Sensei.");
   await expect(page.getByRole("heading", { name: "議論の記録", exact: true })).toBeVisible();
 
-  if (await page.getByLabel("アカウントメニュー", { exact: true }).isVisible()) {
-    await page.getByLabel("アカウントメニュー", { exact: true }).click();
-  }
-  await page.getByRole("button", { name: "ログアウト" }).first().click();
+  await accountTrigger(page).press("Enter");
+  await accountAction(page, "ログアウト").press("Enter");
+  await checkGreeting("ログアウトしました", "Goodbye, Sensei.");
+  await expect(page.getByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible();
+  await expect(page.getByRole("main", { name: "ログアウトしました" })).toHaveCount(0);
+});
 
-  const transition = page.getByLabel("ログオフしました");
-  await expect(transition).toBeVisible();
-  await expect(transition.getByText("GOODBYE, SENSEI.")).toHaveCSS("font-family", /Delogy/);
-  await expect(transition).toHaveCSS("animation-duration", "2s");
-  await expect(page.getByRole("heading", { name: "The Shittim Chest Archive" })).toBeVisible({
-    timeout: 3_000,
+test("welcome prepares just the requested route and defers private content @desktop", async ({
+  page,
+}) => {
+  const assets = observeAssetRequests(page);
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/")) requests.push(path);
   });
-  await expect(transition).toHaveCount(0);
+  await mockAuthenticatedApi(page);
+  await page.addInitScript(() =>
+    sessionStorage.setItem("shittim-records-login-transition", "pending"),
+  );
+  await page.goto(`/records/${RECORD_ID}`);
+  const welcome = page.getByRole("heading", { name: "Welcome, Sensei." });
+  await expect(welcome).toBeVisible();
+  await expect
+    .poll(() => matchingChunkAssets(assets, "RecordDetail").some((name) => name.endsWith(".js")))
+    .toBe(true);
+  for (const file of routeStylesheets("RecordDetail")) expect(assets).toContain(`/${file}`);
+  expect(matchingChunkAssets(assets, "RecordsHome")).toEqual([]);
+  expect(requests).toEqual(["/api/v1/session"]);
+  await expect(welcome).toBeVisible();
+  await expect(page.getByRole("heading", { name: detail.question, exact: true })).toBeVisible();
+  expect(requests.filter((path) => path === `/api/v1/records/${RECORD_ID}`)).toHaveLength(1);
+});
+
+test("the complete greeting fits at 200% with custom spacing in portrait and landscape @desktop", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+  await mockAuthenticatedApi(page);
+  await page.addInitScript(() =>
+    sessionStorage.setItem("shittim-records-login-transition", "pending"),
+  );
+  await page.goto("/");
+  const greeting = page.getByRole("heading", { name: "Welcome, Sensei." });
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(100);
+      return greeting.isVisible();
+    })
+    .toBe(true);
+  await page.addStyleTag({
+    content: `
+      html { font-size: 200% }
+      * { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important }
+      p { margin-block-end: 2em !important }
+      /* Make a sheet covering the letters detectable with elementFromPoint. */
+      main [aria-hidden=true] > span > span { pointer-events: auto !important }
+    `,
+  });
+  for (const size of [
+    { width: 812, height: 375 },
+    { width: 568, height: 320 },
+    { width: 320, height: 568 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(greeting).toBeInViewport({ ratio: 1 });
+    const uncovered = await greeting.evaluate(async (title) => {
+      const animations = document.getAnimations();
+      for (const animation of animations) animation.pause();
+      await Promise.all(animations.map((animation) => animation.ready));
+      const start = title.getAnimations()[0]!.effect!.getComputedTiming().delay ?? 0;
+      for (const animation of animations) animation.currentTime = start + 3;
+      return Array.from(title.children).every((word) => {
+        const { top, bottom, left, right } = word.getBoundingClientRect();
+        return [left + 1, right - 1].every((x) =>
+          [top + 1, bottom - 1].every((y) => title.contains(document.elementFromPoint(x, y))),
+        );
+      });
+    });
+    expect(uncovered).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(size.height);
+  }
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(greeting).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("main").locator("[aria-hidden=true]:visible")).toHaveCount(0);
 });
 
 test("affection crowns count resets only for the selected participant @desktop", async ({
@@ -1995,20 +2468,159 @@ test("requester affection cards remain readable with long names, narrow widths a
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
+test("keyboard login preserves the requested record and theme", async ({ page }) => {
+  await mockAnonymousSession(page);
+  const path = `/records/${RECORD_ID}`;
+  await page.goto(path);
+  const theme = page.getByRole("switch", { name: "ダークモード" });
+  const login = page.getByRole("link", { name: "Discordでログイン" });
+  await expect(theme).toHaveAttribute("aria-checked", "false");
+  await page.keyboard.press("Tab");
+  await expect(theme).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(theme).toHaveAttribute("aria-checked", "true");
+  await expect(login).toHaveAttribute(
+    "href",
+    `/api/v1/auth/discord/start?returnTo=${encodeURIComponent(path)}`,
+  );
+  for (const link of [
+    login,
+    page.getByRole("link", { name: "プライバシーポリシー" }),
+    page.getByRole("link", { name: "データ削除の申請" }),
+    page.getByRole("link", { name: "デザインシステム" }),
+  ]) {
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    await expect(link).toHaveCSS("outline-style", "solid");
+  }
+  await page.reload();
+  await expect(theme).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});
+
+test("login brightens the paper gradually without hiding the links", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "no-preference" });
+  await mockAnonymousSession(page);
+  await page.goto("/login");
+  const toggle = page.getByRole("switch", { name: "ダークモード" });
+  const paper = page.getByRole("main");
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  expect(await paper.evaluate((el) => el.getAnimations().length)).toBe(0);
+  const initial = await paper.evaluate((el) => getComputedStyle(el).backgroundColor);
+
+  // Sample the transition itself so a busy CI runner cannot skip the intermediate frames.
+  const { brightness, contrast } = await paper.evaluate(async (sheet) => {
+    const link = sheet.querySelector("nav a")!;
+    const action = sheet.querySelector("a")!;
+    const context = document
+      .createElement("canvas")
+      .getContext("2d", { willReadFrequently: true })!;
+    const luminance = (css: string) => {
+      context.fillStyle = css;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b] = Array.from(context.getImageData(0, 0, 1, 1).data, (channel) => {
+        const value = channel / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    sheet.querySelector("button")!.click();
+    await Promise.resolve();
+    const transitions = sheet.getAnimations({ subtree: true });
+    const contrast: number[] = [];
+    const brightness = Array.from({ length: 11 }, (_, index) => {
+      for (const transition of transitions) {
+        transition.pause();
+        transition.currentTime =
+          (Number(transition.effect!.getComputedTiming().endTime) * index) / 10;
+      }
+      const bg = luminance(getComputedStyle(sheet).backgroundColor);
+      const cta = getComputedStyle(action);
+      contrast.push(
+        ratio(bg, luminance(getComputedStyle(link).color)),
+        ratio(luminance(cta.backgroundColor), luminance(cta.color)),
+      );
+      return bg;
+    });
+    for (const transition of transitions) transition.finish();
+    return { brightness, contrast };
+  });
+  expect(brightness[0]).toBeLessThan(0.05);
+  expect(brightness[10]).toBeGreaterThan(0.9);
+  expect(brightness.every((v, i) => !i || v > brightness[i - 1])).toBe(true);
+  expect(Math.min(...contrast)).toBeGreaterThanOrEqual(4.5);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await toggle.click();
+  await expect(paper).toHaveCSS("background-color", initial);
+  expect(await paper.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+});
+
+test("login keeps the action visible on wide screens and with enlarged type @desktop", async ({
+  page,
+}) => {
+  await mockAnonymousSession(page);
+  await page.goto("/login");
+  const title = page.getByRole("heading", { name: "シッテムの箱 議事録" });
+  const login = page.getByRole("link", { name: "Discordでログイン" });
+  await expect(title).toBeVisible();
+  for (const [width, height] of [
+    [1920, 1080],
+    [2560, 1440],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(title).toHaveCSS("writing-mode", "vertical-rl");
+    await expect(title).toBeInViewport({ ratio: 1 });
+    await expect(login).toBeInViewport({ ratio: 1 });
+  }
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  await expect(title).toHaveCSS("writing-mode", "horizontal-tb");
+  await expect(login).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("link", { name: "データ削除の申請" })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("login theme focus clears the English title with custom text spacing @desktop", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await mockAnonymousSession(page);
+  await page.goto("/login");
+  const theme = page.getByRole("switch", { name: "ダークモード" });
+  await expect(theme).toBeVisible();
+  await page.addStyleTag({
+    content:
+      "* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important } p { margin-block-end: 2em !important }",
+  });
+  await page.evaluate(() => document.fonts.ready);
+  await page.keyboard.press("Tab");
+  await expect(theme).toBeFocused();
+  const ringLeft = await theme.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return (
+      button.getBoundingClientRect().left -
+      parseFloat(style.outlineWidth) -
+      parseFloat(style.outlineOffset)
+    );
+  });
+  const signature = page.getByRole("paragraph").filter({ hasText: "Shittim Chest Archive" });
+  expect(await signature.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThan(ringLeft);
+  const imprint = signature.locator('[aria-hidden="true"]');
+  const hasImprint = () =>
+    imprint.evaluate((el) => getComputedStyle(el, "::before").content !== "none");
+  expect(await hasImprint()).toBe(false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await hasImprint()).toBe(true);
+});
+
 test("English login product name keeps the approved two-line break at narrow widths @desktop", async ({
   page,
 }) => {
-  await page.route("**/api/v1/session?*", (route) =>
-    route.fulfill({
-      json: {
-        schemaVersion: 1,
-        authenticated: false,
-        isAdmin: false,
-        user: null,
-        csrfToken: null,
-      },
-    }),
-  );
+  await mockAnonymousSession(page);
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
 
@@ -2017,9 +2629,15 @@ test("English login product name keeps the approved two-line break at narrow wid
     { width: 808, height: 730 },
   ]) {
     await page.setViewportSize(viewport);
-    const heading = page.getByRole("heading", { name: "The Shittim Chest Archive" });
-    await expect(heading).toBeVisible();
-    const lines = await heading.locator("span").evaluateAll((elements) =>
+    const brand = page.getByRole("paragraph").filter({ hasText: "Shittim Chest Archive" });
+    await expect(brand).toBeVisible();
+    const logo = await brand.boundingBox();
+    const theme = await page.getByRole("switch", { name: "ダークモード" }).boundingBox();
+    expect(logo!.x + logo!.width).toBeLessThan(theme!.x);
+    const logoCenter = logo!.y + logo!.height / 2;
+    const switchCenter = theme!.y + theme!.height / 2;
+    expect(Math.abs(logoCenter - switchCenter)).toBeLessThan(1);
+    const lines = await brand.locator("span:not([aria-hidden])").evaluateAll((elements) =>
       elements.map((element) => {
         const bounds = element.getBoundingClientRect();
         return {
@@ -2336,11 +2954,9 @@ test("reduced motion skips the long login and logoff transitions", async ({ page
     "animation-name",
     "none",
   );
-  if (await page.getByLabel("アカウントメニュー", { exact: true }).isVisible()) {
-    await page.getByLabel("アカウントメニュー", { exact: true }).click();
-  }
-  await page.getByRole("button", { name: "ログアウト" }).first().click();
-  await expect(page.getByRole("heading", { name: "The Shittim Chest Archive" })).toBeVisible({
+  await accountTrigger(page).click();
+  await accountAction(page, "ログアウト").click();
+  await expect(page.getByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible({
     timeout: 1_000,
   });
 });
@@ -2348,17 +2964,7 @@ test("reduced motion skips the long login and logoff transitions", async ({ page
 test("publishes complete Open Graph metadata and a 1200 by 630 preview image @desktop", async ({
   page,
 }) => {
-  await page.route("**/api/v1/session?*", (route) =>
-    route.fulfill({
-      json: {
-        schemaVersion: 1,
-        authenticated: false,
-        isAdmin: false,
-        user: null,
-        csrfToken: null,
-      },
-    }),
-  );
+  await mockAnonymousSession(page);
   await page.goto("/");
 
   const propertyContent = (property: string) =>
@@ -2366,7 +2972,7 @@ test("publishes complete Open Graph metadata and a 1200 by 630 preview image @de
   const namedContent = (name: string) =>
     page.locator(`meta[name="${name}"]`).getAttribute("content");
   const description =
-    "シッテムの箱 議事録閲覧システム。吹雪型JCのつどいサーバの先生であることを認証して、議論記録を閲覧できます。";
+    "アロナ、プラナ、安倍晋三AIの議論を収録。本文を読めるのは対象サーバーの先生です。";
   const imageUrl = await propertyContent("og:image");
   expect(imageUrl).toMatch(
     /^https:\/\/shittim\.pitekusu\.dev\/assets\/shittim-chest-archive-og-[a-f0-9]{12}\.png$/,
@@ -2375,12 +2981,12 @@ test("publishes complete Open Graph metadata and a 1200 by 630 preview image @de
     throw new Error("og_image_metadata_missing");
   }
 
-  await expect(page).toHaveTitle("THE SHITTIM CHEST ARCHIVE | シッテムの箱 議事録閲覧システム");
+  await expect(page).toHaveTitle("シッテムの箱 議事録 | SHITTIM CHEST ARCHIVE");
   expect(await namedContent("description")).toBe(description);
   expect(await page.locator('link[rel="canonical"]').getAttribute("href")).toBe(
     "https://shittim.pitekusu.dev/",
   );
-  expect(await propertyContent("og:title")).toBe("THE SHITTIM CHEST ARCHIVE");
+  expect(await propertyContent("og:title")).toBe("シッテムの箱 議事録");
   expect(await propertyContent("og:description")).toBe(description);
   expect(await propertyContent("og:type")).toBe("website");
   expect(await propertyContent("og:url")).toBe("https://shittim.pitekusu.dev/");
@@ -2390,13 +2996,13 @@ test("publishes complete Open Graph metadata and a 1200 by 630 preview image @de
   expect(await propertyContent("og:image:type")).toBe("image/png");
   expect(await propertyContent("og:image:width")).toBe("1200");
   expect(await propertyContent("og:image:height")).toBe("630");
-  expect(await propertyContent("og:image:alt")).toContain("THE SHITTIM CHEST ARCHIVE");
-  expect(await propertyContent("og:image:alt")).toContain("アロナ・プラナ・安倍晋三AI");
+  expect(await propertyContent("og:image:alt")).toContain("シッテムの箱 議事録");
+  expect(await propertyContent("og:image:alt")).toContain("Shittim Chest Archive");
   expect(await namedContent("twitter:card")).toBe("summary_large_image");
-  expect(await namedContent("twitter:title")).toBe("THE SHITTIM CHEST ARCHIVE");
+  expect(await namedContent("twitter:title")).toBe("シッテムの箱 議事録");
   expect(await namedContent("twitter:description")).toBe(description);
   expect(await namedContent("twitter:image")).toBe(imageUrl);
-  expect(await namedContent("twitter:image:alt")).toContain("THE SHITTIM CHEST ARCHIVE");
+  expect(await namedContent("twitter:image:alt")).toBe(await propertyContent("og:image:alt"));
 
   const imagePath = new URL(imageUrl).pathname;
   const imageResponse = await page.request.get(imagePath);
@@ -2419,6 +3025,11 @@ test("anonymous login page boots under the production CSP without dynamic evalua
 }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (event) => {
+      document.documentElement.dataset.cspViolation = event.effectiveDirective;
+    });
+  });
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/api/v1/session") {
@@ -2444,23 +3055,15 @@ test("anonymous login page boots under the production CSP without dynamic evalua
 
   const loginButton = page.getByRole("link", { name: "Discordでログイン" });
   await expect(loginButton).toBeVisible();
+  await page.getByRole("switch", { name: "ダークモード" }).click();
   await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator("html")).not.toHaveAttribute("data-csp-violation");
   expect(pageErrors).toEqual([]);
 });
 
 test("anonymous login does not request authenticated route assets @desktop", async ({ page }) => {
   const requestedAssets = observeAssetRequests(page);
-  await page.route("**/api/v1/session?*", (route) =>
-    route.fulfill({
-      json: {
-        schemaVersion: 1,
-        authenticated: false,
-        isAdmin: false,
-        user: null,
-        csrfToken: null,
-      },
-    }),
-  );
+  await mockAnonymousSession(page);
 
   await page.goto("/login");
   await expect(page.getByRole("link", { name: "Discordでログイン" })).toBeVisible();
@@ -2478,14 +3081,14 @@ async function expectSystemInfoToFit(dialog: Locator) {
       '[role="tabpanel"]:not([hidden]):not([inert])',
     )!;
     const bounds = element.getBoundingClientRect();
-    const clippedValues = [...panel.querySelectorAll("dl > div")].flatMap((row) => {
-      const card = row.getBoundingClientRect();
-      return [...row.querySelectorAll("strong")]
+    const clippedValues = [...panel.querySelectorAll("dl > div, tbody")].flatMap((row) => {
+      const bounds = row.getBoundingClientRect();
+      return [...row.querySelectorAll("strong, code, time")]
         .filter((value) => {
           const range = document.createRange();
           range.selectNodeContents(value);
           return [...range.getClientRects()].some(
-            (line) => line.left < card.left || line.right > card.right,
+            (line) => line.left < bounds.left - 1 || line.right > bounds.right + 1,
           );
         })
         .map((value) => value.textContent);
@@ -2526,36 +3129,48 @@ test("system configuration opens from navigation and browses dated version histo
   expect(await dialog.evaluate((element) => element.matches(":modal"))).toBe(true);
   const overview = dialog.getByRole("tab", { name: isMobile ? "モデル" : "概要", exact: true });
   await expect(overview).toHaveAttribute("aria-selected", "true");
-  await expect(dialog.getByRole("heading", { name: "最新の更新" })).toBeVisible();
+  const latest = dialog.getByRole("region", { name: "最近の変更" });
+  await expect(latest.getByRole("heading", { name: "最近の変更" })).toBeVisible();
   await expectSystemInfoToFit(dialog);
   const { components } = readSystemInfo();
-  const models = dialog.locator('dl[aria-label="AIモデル"]');
+  const models = dialog.getByRole("region", { name: "AIモデル" });
   await expect(models.getByRole("term")).toHaveText(["討論モデル", "画像生成モデル"]);
   await expect(models.locator("strong")).toHaveText(
     components.filter((component) => component.modelKind).map((component) => component.version),
   );
   if (isMobile) await dialog.getByRole("tab", { name: "実行環境" }).click();
-  const environment = dialog.locator('dl[aria-label="開発・実行環境"]');
-  const cells = environment.locator(":scope > div");
+  const environment = dialog.getByRole("region", { name: "実行環境" });
+  const cells = environment.locator(isMobile ? "dl > div" : "tbody");
   const technologies = components.filter((component) => !component.modelKind);
   await expect(cells).toHaveCount(8);
-  await expect(cells.locator("dt")).toHaveText(technologies.map((entry) => entry.name));
+  await expect(cells.locator("[data-technology]")).toHaveText(
+    technologies.map((entry) => entry.name),
+  );
   await expectSystemInfoToFit(dialog);
   if (!isMobile) {
-    for (const height of [900, 720]) {
-      await page.setViewportSize({ width: 1280, height });
+    await expect(environment.getByRole("columnheader")).toHaveText([
+      "名称",
+      "用途",
+      "バージョン",
+      "採用日",
+    ]);
+    const source = dialog.getByRole("region", { name: "ソースとビルド" });
+    for (const [width, height] of [
+      [1920, 1080],
+      [2560, 1440],
+      [1280, 900],
+      [1280, 720],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect(latest.getByRole("listitem")).toHaveCount(height === 720 ? 1 : 2);
       await page.evaluate(() => document.fonts.ready);
-      // Wait for the media query to update the history before measuring the panel.
-      await expect(dialog.getByRole("tabpanel").getByRole("listitem")).toHaveCount(
-        height === 900 ? 2 : 1,
-      );
-      const source = dialog.getByRole("region", { name: "ソースとビルド" });
-      const bottom = (element: Element) => element.getBoundingClientRect().bottom;
-      await expect
-        .poll(async () =>
-          Math.abs((await environment.evaluate(bottom)) - (await source.evaluate(bottom))),
-        )
-        .toBeLessThanOrEqual(1);
+      const top = (element: Element) => element.getBoundingClientRect().top;
+      expect(
+        Math.abs((await models.evaluate(top)) - (await environment.evaluate(top))),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs((await source.evaluate(top)) - (await latest.evaluate(top))),
+      ).toBeLessThanOrEqual(1);
       await expectSystemInfoToFit(dialog);
     }
   }
@@ -2579,22 +3194,44 @@ test("system configuration opens from navigation and browses dated version histo
   for (const info of technologies) {
     const cell = cells.filter({ has: page.getByText(info.name, { exact: true }) });
     const versions = info.supplement ? [info.version, info.supplement.version] : [info.version];
-    await expect(cell.locator("strong")).toHaveText(versions);
+    await expect(cell.locator("code")).toHaveText(versions);
   }
   const python = cells.filter({ has: page.getByText("Python", { exact: true }) });
-  const uses = python.getByRole("definition");
+  const uses = python.locator(isMobile ? "dd" : "tr");
   await expect(uses).toHaveCount(2);
-  await expect(uses.locator("small")).toHaveText(["討論用", "ビルド用"]);
-  if (isMobile) await page.setViewportSize({ width: 320, height: 568 });
-  const [debate, build] = await uses.locator("strong").evaluateAll((values) =>
+  await expect(uses.locator(isMobile ? "small" : "td:first-of-type")).toHaveText([
+    "討論用",
+    "ビルド用",
+  ]);
+  if (isMobile) {
+    for (const width of [368, 517]) {
+      await page.setViewportSize({ width, height: 820 });
+      await expectSystemInfoToFit(dialog);
+      const splitDates = await environment
+        .locator("time")
+        .evaluateAll((dates) =>
+          dates
+            .filter(
+              (date) =>
+                date.getBoundingClientRect().height >
+                parseFloat(getComputedStyle(date).lineHeight) + 1,
+            )
+            .map((date) => date.textContent),
+        );
+      expect(splitDates).toEqual([]);
+    }
+    await page.setViewportSize({ width: 320, height: 568 });
+  }
+  const [debate, build] = await uses.locator("code").evaluateAll((values) =>
     values.map((value) => {
       const { fontSize, fontWeight, color } = getComputedStyle(value);
-      const { left, right, top } = value.getBoundingClientRect();
-      return { left, right, presentation: { fontSize, fontWeight, color, top } };
+      const { right, top, bottom } = value.getBoundingClientRect();
+      return { right, top, bottom, presentation: { fontSize, fontWeight, color } };
     }),
   );
   expect(debate.presentation).toEqual(build.presentation);
-  expect(debate.right).toBeLessThan(build.left);
+  expect(debate.bottom).toBeLessThan(build.top);
+  expect(Math.abs(debate.right - build.right)).toBeLessThanOrEqual(1);
   if (isMobile) {
     await expect(cells.locator("dt")).toHaveText(
       technologies.slice(0, 4).map((entry) => entry.name),
@@ -2631,14 +3268,18 @@ test("system configuration opens from navigation and browses dated version histo
     route.fulfill({ contentType: "text/html", body: "<title>GitHub</title>" }),
   );
   const sourceLinks = source.getByRole("link");
-  await expect(sourceLinks).toHaveCount(3);
+  await expect(sourceLinks).toHaveCount(4);
+  await expect(source.getByRole("link", { name: "デザインシステム" })).toHaveAttribute(
+    "href",
+    "/design-system",
+  );
   const originalUrl = page.url();
   for (const link of await sourceLinks.all()) {
     const destination = await link.getAttribute("href");
     const opened = context.waitForEvent("page");
     await link.click();
     const externalPage = await opened;
-    await expect(externalPage).toHaveURL(destination!);
+    await expect(externalPage).toHaveURL(new URL(destination!, originalUrl).href);
     expect(await externalPage.evaluate(() => window.opener === null)).toBe(true);
     await externalPage.close();
     await expect(page).toHaveURL(originalUrl);
@@ -2651,7 +3292,7 @@ test("system configuration opens from navigation and browses dated version histo
   const history = dialog.getByRole("tab", { name: "更新履歴" });
   await history.click();
   await expect(history).toHaveAttribute("aria-selected", "true");
-  await expect(dialog.getByRole("heading", { name: "バージョン履歴" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "更新履歴" })).toBeVisible();
   expect(await header.boundingBox()).toEqual(headerBounds);
   await expectSystemInfoToFit(dialog);
   const dates = dialog.getByRole("tabpanel", { name: "更新履歴" }).locator("time[datetime]");
@@ -2681,6 +3322,15 @@ test("system configuration opens from navigation and browses dated version histo
   const release = dialog.getByRole("link", { name: /GitHub Actions で配信記録を見る/u }).first();
   await expect(release).toHaveAttribute("target", "_blank");
   await expect(release).toHaveAttribute("rel", "noopener noreferrer");
+  const destination = await release.getAttribute("href");
+  const opened = context.waitForEvent("page");
+  await release.click();
+  const record = await opened;
+  await expect(record).toHaveURL(destination!);
+  expect(await record.evaluate(() => window.opener === null)).toBe(true);
+  await record.close();
+  await expect(filter).toHaveValue(month!);
+  await expect(release).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
@@ -2696,6 +3346,95 @@ test("system configuration opens from navigation and browses dated version histo
     await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
   }
+});
+
+test("system configuration stays usable while loading and after a failed import @desktop", async ({
+  page,
+}) => {
+  await mockAuthenticatedApi(page);
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/SystemInfoContent-*.js", async (route) => {
+    await gate.promise;
+    await route.abort();
+  });
+  await page.goto("/");
+  const trigger = page.getByRole("button", { name: "システム構成", exact: true });
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "シッテムの箱について" });
+  const close = dialog.getByRole("button", { name: "閉じる" });
+  await expect(dialog.getByRole("status")).toContainText("システム構成を読み込んでいます");
+  await expect(close).toBeFocused();
+  const bounds = await dialog.boundingBox();
+  gate.resolve();
+  await expect(dialog.getByRole("alert")).toContainText("システム構成を読み込めませんでした");
+  expect(await dialog.boundingBox()).toEqual(bounds);
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "ページを再読み込み" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+});
+
+test("system configuration retains the reading position and keyboard focus across layouts @desktop", async ({
+  page,
+}) => {
+  const wide = { width: 1920, height: 1080 };
+  const narrow = { width: 393, height: 852 };
+  await page.setViewportSize(wide);
+  await mockAuthenticatedApi(page);
+  await page.goto("/");
+  const trigger = page.getByRole("button", { name: "システム構成", exact: true });
+  const account = page.getByLabel("アカウントメニュー", { exact: true });
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "シッテムの箱について" });
+  const overview = dialog.getByRole("tab", { name: "概要" });
+  const history = dialog.getByRole("tab", { name: "更新履歴" });
+  const panel = dialog.getByRole("tabpanel", { name: "更新履歴" });
+  await expect(dialog.getByRole("button", { name: "閉じる" })).toBeFocused();
+  await overview.press("ArrowRight");
+  await expect(history).toBeFocused();
+  await expect(panel.getByRole("listitem")).toHaveCount(5);
+  await expect(panel.locator("ol").first()).toHaveAttribute("start", "1");
+  await expect(panel.locator("ol").last()).toHaveAttribute("start", "3");
+  const next = panel.getByRole("button", { name: "次へ" });
+  const previous = panel.getByRole("button", { name: "前へ" });
+  await next.press("Enter");
+  await expect(panel.locator("ol").first()).toHaveAttribute("start", "6");
+  const entry = await panel.locator("li p").first().innerText();
+  await page.setViewportSize(narrow);
+  await expect(panel.getByRole("listitem")).toHaveCount(2);
+  await expect(panel.getByText(entry, { exact: true })).toBeVisible();
+  await expect(next).toBeFocused();
+  await page.setViewportSize(wide);
+  await expect(panel.locator("ol").first()).toHaveAttribute("start", "6");
+  await previous.press("Enter");
+  await expect(previous).toBeDisabled();
+  await expect(previous).toBeFocused();
+  const filter = panel.getByRole("combobox", { name: "表示月" });
+  await filter.selectOption({ index: 1 });
+  const month = await filter.inputValue();
+  await history.press("ArrowLeft");
+  await expect(overview).toBeFocused();
+  await overview.press("ArrowRight");
+  await expect(filter).toHaveValue(month);
+  await page.setViewportSize(narrow);
+  await expect(filter).toHaveValue(month);
+  await page.keyboard.press("Escape");
+  await expect(account).toBeFocused();
+
+  await account.press("Enter");
+  await trigger.press("Enter");
+  await dialog.getByRole("tab", { name: "モデル" }).press("ArrowRight");
+  const environment = dialog.getByRole("tab", { name: "実行環境" });
+  await expect(environment).toBeFocused();
+  await page.setViewportSize(wide);
+  await expect(overview).toBeFocused();
+  await page.setViewportSize(narrow);
+  await expect(environment).toBeFocused();
+  await expect(environment).toHaveAttribute("aria-selected", "true");
+  await page.setViewportSize(wide);
+  await expect(overview).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
 });
 
 test("navigation keeps its surface, selected style and link positions across pages", async ({
@@ -2722,10 +3461,8 @@ test("navigation keeps its surface, selected style and link positions across pag
         selection: [current.background, current.borderRadius, current.boxShadow, current.color],
         marker: {
           background: marker.backgroundColor,
-          width: marker.borderWidth,
-          style: marker.borderStyle,
-          color: marker.borderColor,
-          transform: marker.transform,
+          width: marker.width,
+          height: marker.height,
           clipPath: marker.clipPath,
         },
         positions: Array.from(el.querySelectorAll("a, button"), (target) => {
@@ -2736,17 +3473,26 @@ test("navigation keeps its surface, selected style and link positions across pag
     }, selector);
   await expect(nav).toBeVisible();
   if (!isMobile) {
-    const brand = nav.getByText("THE SHITTIM CHEST", { exact: true });
-    await expect(brand).toBeVisible();
-    await expect(brand).toHaveAttribute("lang", "en");
-    await expect(brand).toHaveCSS("font-family", /^"?Delogy\b/u);
+    const brand = nav.getByRole("link", { name: "シッテムの箱 議事録", exact: true });
+    await expect(brand).toHaveAttribute("href", "/");
+    await expect(brand.getByText("シッテムの箱")).toHaveCSS("writing-mode", "horizontal-tb");
+    await expect(brand.getByText("議事録")).toBeVisible();
+    const seal = brand.locator('[aria-hidden="true"]');
+    await expect(seal).toBeVisible();
+    expect(await seal.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThanOrEqual(
+      54,
+    );
+    expect(await seal.evaluate((el) => getComputedStyle(el, "::before").maskImage)).not.toBe(
+      "none",
+    );
+    await expect(nav.locator('img[alt=""]')).toHaveCount(0);
     const menu = nav.getByRole("navigation", { name: "記録とシステム" });
-    await expect(menu).toBeVisible();
-    await expect(menu.locator(":scope > svg")).toHaveCount(0);
-    for (const row of await menu.locator("a, button").all()) {
-      await expect(row.locator('svg[aria-hidden="true"] path[d]')).toBeVisible();
-    }
-    await expect(nav.getByRole("button", { name: "ログアウト" })).toBeInViewport({ ratio: 1 });
+    await expect(menu.getByRole("link")).toHaveCount(7);
+    await expect(menu.locator("a svg")).toHaveCount(0);
+    const about = menu.getByRole("button", { name: "システム構成" });
+    await expect(about).toHaveAttribute("aria-haspopup", "dialog");
+    await expect(about.locator('svg[aria-hidden="true"]')).toBeVisible();
+    await expect(accountTrigger(page)).toBeInViewport({ ratio: 1 });
   }
   const initial = await appearance();
   for (const path of ["/momotalk", "/memorial", "/insights", "/"]) {
@@ -2757,26 +3503,29 @@ test("navigation keeps its surface, selected style and link positions across pag
     expect(await appearance(), path).toEqual(initial);
   }
   if (!isMobile) {
-    const straight = { transform: "none", clipPath: "none" };
-    const selected = {
-      ...straight,
-      width: "0px 5px 0px 0px",
-      style: "none solid none none",
-    };
-    expect(initial.marker).toMatchObject(selected);
-    await nav.getByRole("link", { name: "いろいろな記録" }).hover();
-    const hover = (await appearance("a:hover")).marker;
-    expect(hover).toMatchObject({ ...straight, width: "1px", style: "solid" });
-    expect([initial.marker.background, hover.background]).not.toContain("rgba(0, 0, 0, 0)");
-    await expect(nav.locator('[aria-current="page"]')).toHaveText("議論の記録");
+    const current = nav.locator('[aria-current="page"]');
+    const other = nav.getByRole("link", { name: "いろいろな記録" });
+    await expect(current).toHaveText("議論の記録");
+    await expect(current).toHaveCSS("font-weight", "700");
+    expect(initial.marker.clipPath).toMatch(/^polygon\(/u);
+    expect(initial.marker.background).not.toBe("rgba(0, 0, 0, 0)");
+    await other.hover();
+    await expect(other).toHaveCSS("text-decoration-line", "underline");
+    await expect(other).toHaveCSS("font-weight", "400");
+    expect((await appearance("a:hover")).marker.clipPath).toBe("none");
     expect(await appearance()).toEqual(initial);
-    // The portraits must yield space to the account controls on short screens.
+    await current.press("Tab");
+    await expect(other).toBeFocused();
+    await expect(other).toHaveCSS("outline-width", "3px");
+    expect(await appearance()).toEqual(initial);
     for (const height of [720, 900]) {
       await page.setViewportSize({ width: 1280, height });
       expect(await nav.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
     }
     await page.emulateMedia({ forcedColors: "active" });
-    expect((await appearance()).marker).toMatchObject(selected);
+    await expect(current).toHaveCSS("border-inline-start-width", "4px");
+    await expect(current).toHaveCSS("text-decoration-line", "underline");
+    await expect(other).toHaveCSS("outline-style", "solid");
   }
 });
 
@@ -2788,27 +3537,61 @@ test("sidebar keeps long names readable and logout reachable at large text sizes
   await page.goto("/");
   const sidebar = page.getByRole("complementary", { name: "主要ナビゲーション" });
   const name = sidebar.getByText(displayName, { exact: true });
-  const logout = sidebar.getByRole("button", { name: "ログアウト", exact: true });
+  const trigger = accountTrigger(page);
+  const logout = accountAction(page, "ログアウト");
   await expect(name).toBeVisible();
-  for (const viewport of [
-    { width: 1920, height: 1080 },
-    { width: 2560, height: 1440 },
+  await page.setViewportSize({ width: 960, height: 540 });
+  await sidebar.getByRole("button", { name: "システム構成" }).press("Tab");
+  await expect(sidebar.getByRole("switch")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(trigger).toBeFocused();
+  await expect(name).toBeInViewport({ ratio: 1 });
+  await trigger.press("Enter");
+  await expect(logout).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+
+  const title = sidebar.getByText("シッテムの箱", { exact: true });
+  const heading = page.getByRole("heading", { name: "議論の記録", level: 1 });
+  for (const { width, height, gap } of [
+    { width: 1920, height: 1080, gap: 56 },
+    { width: 2560, height: 1440, gap: 140 },
   ]) {
-    await page.setViewportSize(viewport);
+    await page.setViewportSize({ width, height });
     for (const size of ["100%", "200%"]) {
       await page.evaluate(async (value) => {
         document.documentElement.style.fontSize = value;
         await document.fonts.ready;
       }, size);
       await sidebar.getByRole("switch", { name: "ダークモード" }).press("Tab");
-      await expect(logout).toBeFocused();
-      await expect(logout).toBeInViewport({ ratio: 1 });
+      await expect(trigger).toBeFocused();
+      await expect(trigger).toBeInViewport({ ratio: 1 });
       await expect(name).toBeInViewport({ ratio: 1 });
-      for (const target of [sidebar, name, logout]) {
+      await trigger.press("Enter");
+      await expect(logout).toBeInViewport({ ratio: 1 });
+      const user = await name.boundingBox();
+      const exit = await logout.boundingBox();
+      expect(exit!.y + exit!.height).toBeLessThanOrEqual(user!.y);
+      if (size === "100%") {
+        const rail = await sidebar.boundingBox();
+        const textStart = (await title.boundingBox())!.x;
+        const labels = await sidebar
+          .locator("nav a span, h2")
+          .evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().x));
+        expect(labels).toEqual(Array(8).fill(textStart));
+        const scrollbar = await page.evaluate(
+          () => innerWidth - document.documentElement.clientWidth,
+        );
+        const actualGap = (await heading.boundingBox())!.x - rail!.x - rail!.width;
+        expect(actualGap).toBeCloseTo(gap - scrollbar / 2, 0);
+      }
+      for (const target of [sidebar, name, trigger, logout]) {
         const overflow = await target.evaluate((el) => el.scrollWidth - el.clientWidth);
-        expect(overflow, `sidebar at ${viewport.width}px, ${size}`).toBeLessThanOrEqual(1);
+        expect(overflow, `sidebar at ${width}px, ${size}`).toBeLessThanOrEqual(1);
       }
       expect(await name.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
     }
   }
 });
@@ -2893,9 +3676,8 @@ async function expectMemorialEntry(page: Page) {
   const transition = page.getByLabel("メモリアルロビーへログインしています");
   await expect(transition).toBeVisible();
   await expect(transition).toHaveAttribute("aria-busy", "true");
-  await expect(transition).not.toHaveCSS("animation-name", "none");
-  await expect(transition).toHaveCSS("animation-duration", "3s");
-  await expect(transition.getByRole("heading", { name: "閲覧者" })).toBeVisible();
+  await expect(transition.locator('[data-open="true"]')).toBeVisible();
+  await expect(transition.getByRole("heading", { name: /閲覧者\s*さんへ/u })).toBeVisible();
   await expect(transition).toHaveCount(0, { timeout: 5_000 });
 }
 
@@ -2912,11 +3694,9 @@ test("unlocked Memorial plays the three-second entry before opening creation @de
   await expect(lobbyHeading).toBeFocused();
   await expect(lobbyHeading).toHaveCSS("outline-style", "none");
 
-  await expect(
-    page.getByRole("heading", { name: "アロナとのメモリアルロビーが解放されました" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "アロナとの思い出" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "ふたりの一枚をつくる" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /画像をドロップ/u })).toBeVisible();
+  await expect(page.getByRole("button", { name: /画像を選択/u })).toBeVisible();
   await expect(page.getByText("1回目", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "親愛度をリセット", exact: true })).toBeDisabled();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -2938,14 +3718,15 @@ test("Memorial keeps the envelope sealed through a slow lookup and only plays th
   await expect(entry).toBeVisible();
   await page.clock.fastForward(9_000);
   await expect(entry).toBeFocused();
-  await expect(entry.locator('svg[viewBox="0 0 480 320"]')).toBeVisible();
+  await expect(entry.getByText("入室を確認しています")).toBeVisible();
   await expect(entry.getByText(/アロナ/u)).toHaveCount(0);
-  await expect(entry.locator('svg[viewBox="0 0 480 240"]')).toHaveCount(0);
+  await expect(entry.locator("[data-open]")).toHaveCount(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
   lookup.resolve();
   const opening = page.getByRole("dialog", { name: "メモリアルロビーへログインしています" });
-  await expect(opening.locator('svg[viewBox="0 0 480 240"]')).toHaveCSS("animation-duration", "1s");
+  await expect(opening.locator('[data-open="true"]')).toBeVisible();
+  expect(await opening.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
   await page.clock.fastForward(1_000);
   await expect(page.getByRole("heading", { name: "メモリアルロビー", exact: true })).toBeFocused();
 });
@@ -2967,14 +3748,15 @@ test("Memorial opens the seal even with reduced motion and fits enlarged names @
       return entry.isVisible();
     })
     .toBe(true);
-  await expect(entry).toHaveCSS("animation-duration", "3s");
+  await expect(entry.locator('[data-open="true"]')).toBeVisible();
+  const signature = entry.locator('[data-open] [lang="en"]');
+  await expect(signature).toHaveText("Shittim Chest Archive");
+  await expect(signature).toHaveCSS("text-transform", "uppercase");
+  const stamp = entry.locator("[data-open] img");
+  await expect(stamp).toBeVisible();
+  expect(await stamp.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+  expect(await entry.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
   await page.evaluate(() => document.fonts.ready);
-  await entry.evaluate((dialog) => {
-    for (const animation of dialog.getAnimations({ subtree: true })) {
-      animation.pause();
-      animation.currentTime = 1800;
-    }
-  });
   await expect(page).toHaveScreenshot("records-memorial-entry.png", {
     animations: "allow",
     maxDiffPixels: 20,
@@ -2990,7 +3772,7 @@ test("Memorial opens the seal even with reduced motion and fits enlarged names @
   }
 });
 
-test("Memorial retains its decorated unlock panel across themes and viewports @desktop", async ({
+test("Memorial shows its participant and upload instructions across themes and viewports @desktop", async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -2998,7 +3780,7 @@ test("Memorial retains its decorated unlock panel across themes and viewports @d
   await mockAuthenticatedApi(page);
   await page.route("**/api/v1/memorial", (route) => route.fulfill({ json: memorialUnlocked }));
   await page.goto("/memorial");
-  const panel = page.getByRole("region", { name: "アロナとのメモリアルロビーが解放されました" });
+  const panel = page.getByRole("region", { name: "アロナとの思い出" });
   await expect(panel).toBeVisible();
   for (const theme of ["light", "dark"]) {
     if (theme === "dark") await page.getByRole("switch", { name: "ダークモード" }).click();
@@ -3054,10 +3836,9 @@ test("Memorial previews an image under production CSP and queues generation once
   );
   await mockAuthenticatedApi(page);
   await page.route("**/api/v1/memorial", (route) => route.fulfill({ json: memorialUnlocked }));
-  // Synthetic 160 x 120 landscape, with no user-supplied image data.
-  const source = Buffer.from(
-    "iVBORw0KGgoAAAANSUhEUgAAAKAAAAB4CAIAAAD6wG44AAAB5klEQVR4nO3R4U0DQQwF4RSWZugjSlPUQgG0kAbCj0NCOkVAdu21MzfSFODn7/T+eTNwp/ILLDWB4QkMT2B4AsMTGJ7A8ASGJzA8geEJDE9geALDExiewPAEzur+8fZ7a84QOL4/aVcyCxzcU7oLjAUOa4B2AbPAMU3q5hkLHJPA5EJ0k4wFni1QN8NY4NkEJheuG24s8FQCwxMYnsDwBIYnMDyB4QkMT2B4AsMTmF9nXYEDEphfW12Bw+qpK3BYAvNrqCtwfH1otwSOr4+uwImV024JDE9geALDExiewPAEhicwPIHhCQxPYHgCwxMYnsDwBIYnMDyB4QkMT2B4AsMTGJ7A8ASGJzA8geGlAJ+vl+HKPwIrDHgGVey8ZoEzXMWuB17mKvNS4CpXpdOBy0VlzgIuV1Q6C7icTebJztfLY+ByKpnnabf2wOU8MkfR7oHLSWSOpf0BLmeQOYP2G7j8+zIn0R4OGMb8z72HAwYwP7X0oMAvyjyw8dDAL8Q8vE7g7syTuwRuKh01R+B2zLFDBO4inXS/wMXY2TcLPFhb0V0CwxMYnsDwBIYnMDyB4QkMT2B4AsMTGJ7A8ASGJzA8geEJDE9geALDExiewPAEhicwPIHhCQxPYHgCwxMYnsDwBIb3BeSb7U0kGuAAAAAAAElFTkSuQmCC",
-    "base64",
+  // Use the same local portrait as the studio preview. No private uploads or generated scenes.
+  const source = readFileSync(
+    new URL("../scripts/og-image-assets/participant-a.webp", import.meta.url),
   );
   const sha256Hex = createHash("sha256").update(source).digest("hex");
   const sha256Base64 = createHash("sha256").update(source).digest("base64");
@@ -3069,7 +3850,7 @@ test("Memorial previews an image under production CSP and queues generation once
     expect(route.request().postDataJSON()).toEqual({
       schemaVersion: 1,
       expectedCycle: 1,
-      contentType: "image/png",
+      contentType: "image/webp",
       sizeBytes: source.length,
       sha256: sha256Hex,
     });
@@ -3082,7 +3863,7 @@ test("Memorial previews an image under production CSP and queues generation once
         expiresAt: "2026-09-03T03:14:00Z",
         fields: {
           key: "source/opaque-key",
-          "Content-Type": "image/png",
+          "Content-Type": "image/webp",
           "x-amz-checksum-sha256": sha256Base64,
           "x-amz-algorithm": "AWS4-HMAC-SHA256",
           "x-amz-credential": "credential/scope",
@@ -3119,17 +3900,17 @@ test("Memorial previews an image under production CSP and queues generation once
   await expect(preview).toHaveCount(0);
   await expect(page.getByRole("button", { name: "生成前の確認に進む" })).toBeDisabled();
   await page.getByLabel("メモリアル用の画像を選択").setInputFiles({
-    name: "synthetic-landscape.png",
-    mimeType: "image/png",
+    name: "放課後の写真.webp",
+    mimeType: "image/webp",
     buffer: source,
   });
   await expect(preview).toBeVisible();
   await expect(preview).toHaveAttribute(
     "src",
-    `data:image/png;base64,${source.toString("base64")}`,
+    `data:image/webp;base64,${source.toString("base64")}`,
   );
-  await expect(preview).toHaveJSProperty("naturalWidth", 160);
-  await expect(preview).toHaveJSProperty("naturalHeight", 120);
+  await expect(preview).toHaveJSProperty("naturalWidth", 256);
+  await expect(preview).toHaveJSProperty("naturalHeight", 256);
   await expect(page.getByRole("button", { name: "親愛度をリセット", exact: true })).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
@@ -3145,7 +3926,7 @@ test("Memorial previews an image under production CSP and queues generation once
     fullPage: testInfo.project.name !== "mobile-chromium",
   });
   await page.getByRole("button", { name: "生成前の確認に進む" }).click();
-  const dialog = page.getByRole("dialog", { name: "思い出を一度だけ生成します。" });
+  const dialog = page.getByRole("dialog", { name: "アロナとの思い出を生成しますか？" });
   await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
   for (let press = 0; press < 3; press += 1) await page.keyboard.press("Enter");
   expect(operations).toEqual([]);
@@ -3153,16 +3934,16 @@ test("Memorial previews an image under production CSP and queues generation once
   await page.getByRole("button", { name: "生成前の確認に進む" }).click();
   await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
   await expect(dialog).toContainText(
-    "このメモリアルロビーで生成できるアロナとの思い出は一度だけです。",
+    "1回目に生成できるのは一度だけです。画像は後から変更できません。",
   );
   await expect(dialog.locator("strong")).toHaveText("一度だけ");
-  await expect(dialog).toContainText("選んだ画像がアロナとの思い出の生成に使用されます。");
+  await expect(dialog).toContainText("選んだ画像を記念画像の生成に使います。");
   await expect(dialog).not.toContainText("思い出を語る文章を生成します。");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await expect(page).toHaveScreenshot("records-memorial-generation-confirmation.png", {
     animations: "disabled",
   });
-  await dialog.getByRole("button", { name: "理解して生成する" }).click();
+  await dialog.getByRole("button", { name: "一度だけ生成する" }).click();
 
   await expect(page.getByText("メモリアル生成を受け付けました")).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "メモリアル生成の進捗" })).not.toHaveAttribute(
@@ -3252,7 +4033,10 @@ test("queued Memorial can resend an existing request after reload", async ({ pag
   await resend.click();
   await expect(page.getByText("ふたりの思い出をつくっています")).toBeVisible();
   await expect(page.getByText("3分程度", { exact: true })).toBeVisible();
-  await expect(page.getByText("3 / 4 工程", { exact: true })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "メモリアル生成の進捗" })).toHaveAttribute(
+    "aria-valuetext",
+    /^3 \/ 4 工程/u,
+  );
   await expect(page.getByRole("listitem").filter({ hasText: "思い出生成" })).toHaveAttribute(
     "aria-current",
     "step",
@@ -3325,7 +4109,7 @@ test("Memorial image failure reloads only the signed image and keeps the story",
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("ready Memorial opens on the artwork and reflows long stories across history tabs @desktop", async ({
+test("ready Memorial opens on the artwork and reflows long stories across a vertical history @desktop", async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
@@ -3367,14 +4151,21 @@ test("ready Memorial opens on the artwork and reflows long stories across histor
   );
 
   await page.goto("/memorial");
-  const latest = page.getByRole("tab", { name: /^3回目 安倍晋三AI/u });
-  const first = page.getByRole("tab", { name: /^1回目 アロナ/u });
-  const panel = page.getByRole("tabpanel");
+  const panel = page.getByRole("region", { name: "3回目、安倍晋三AIとの思い出" });
   const artwork = panel.getByRole("img", { name: "安倍晋三AIとのメモリアルロビー" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(latest).toHaveAttribute("aria-selected", "true");
   await expect(artwork).toHaveJSProperty("naturalWidth", 1920);
-  await expect(panel).toContainText(narrative);
+  const letter = panel.locator("article p").filter({ hasText: "図書館" }).locator("..");
+  expect(await letter.innerText()).toBe(narrative);
+  await expect(
+    panel.getByRole("navigation", { name: "メモリアル履歴" }).locator('[aria-current="true"]'),
+  ).toContainText("安倍晋三AI");
+  await panel.getByRole("button", { name: "拡大", exact: true }).click();
+  const viewer = page.getByRole("dialog", { name: "記念画像の拡大表示" });
+  await expect(viewer.getByRole("button", { name: "閉じる" })).toBeFocused();
+  await expect(viewer.getByRole("img")).toHaveAttribute("src", memorialMemory.image.url);
+  await page.keyboard.press("Escape");
+  await expect(panel.getByRole("button", { name: "拡大", exact: true })).toBeFocused();
 
   for (const [width, height] of [
     [1920, 1080],
@@ -3395,13 +4186,16 @@ test("ready Memorial opens on the artwork and reflows long stories across histor
     }
   }
 
-  await latest.press("Home");
-  await expect(first).toBeFocused();
-  await expect(first).toBeInViewport();
-  await expect(panel.getByRole("img", { name: memorialMemory.image.alt })).toBeVisible();
-  await first.press("End");
-  await expect(latest).toBeFocused();
-  await expect(latest).toBeInViewport();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "100%";
+  });
+  await page.getByRole("button", { name: /一覧から探す/u }).click();
+  const list = page.getByRole("dialog", { name: "これまでの思い出" });
+  await list.getByRole("button", { name: /^1回目.*アロナ/u }).click();
+  await expect(page.getByRole("region", { name: "1回目、アロナとの思い出" })).toBeFocused();
+  await expect(page.getByRole("img", { name: memorialMemory.image.alt })).toBeVisible();
+  await page.getByRole("button", { name: "最新へ" }).click();
+  await expect(panel).toBeFocused();
   await expect(artwork).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
@@ -3440,6 +4234,7 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
     });
   });
   // The real S3 response uses attachment for both the embedded image and download.
+  // Playwright capture of participant-a.webp fitted inside a transparent 1920×1080 frame.
   const imageBytes = readFileSync(new URL("./fixtures/memorial-keepsake.png", import.meta.url));
   await page.route(`${MEMORIAL_MEDIA_ORIGIN}/**`, (route) =>
     route.fulfill({
@@ -3487,15 +4282,18 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
   expect(memoryReads).toBe(2);
   await expect(page).toHaveURL(/\/memorial$/u);
   await expect(page.getByText(memorialMemory.narrative)).toBeVisible();
-  await expect(page.getByRole("tab", { name: /^1回目 アロナ/u })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "アロナからの手紙" })).toBeVisible();
+  await expect(page.getByText("1回目", { exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "メモリアル履歴" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "親愛度をリセット", exact: true })).toBeEnabled();
   await expect(artwork).toHaveAccessibleDescription("THE SHITTIM CHEST、2026年9月3日 12:04 達成");
-  const wordmark = page.getByText("THE SHITTIM CHEST", { exact: true });
   const sidebar = page.locator('aside[aria-label="主要ナビゲーション"]');
-  await expect(page.getByRole("main").locator(wordmark)).toHaveCount(0);
-  await expect(wordmark).toHaveCount(1);
-  await expect(sidebar.locator(wordmark)).toHaveCount(1);
-  if (testInfo.project.name === "mobile-chromium") await expect(wordmark).toBeHidden();
+  await expect(page.getByText("THE SHITTIM CHEST", { exact: true })).toHaveCount(0);
+  if (testInfo.project.name === "mobile-chromium") {
+    await expect(sidebar).toBeHidden();
+  } else {
+    await expect(sidebar.getByRole("link", { name: "シッテムの箱 議事録" })).toBeVisible();
+  }
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
@@ -3534,12 +4332,154 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
   await expect(page.getByRole("heading", { name: "メモリアルロビー", exact: true })).toBeFocused();
   await expect(
     page.getByRole("heading", {
-      name: "次のメモリアルロビーはまだ開放されていません",
+      name: "2回目の解放条件",
     }),
   ).toBeVisible();
-  await expect(page.getByText(/これまでの思い出はいつでも閲覧できます/u)).toBeVisible();
-  await expect(page.getByText("2回目", { exact: true })).toBeVisible();
+  await expect(page.getByText(/誰か1人との親愛度が再び/u)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "アロナからの手紙" })).toBeVisible();
   await expect(page.getByRole("img", { name: "アロナとのメモリアルロビー" })).toBeVisible();
+});
+
+test("Memorial finds one of 30 letters without sideways scrolling or fetching the letters in between @desktop", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
+  await mockAuthenticatedApi(page);
+  const memories = Array.from({ length: 30 }, (_, i) => {
+    const date = Date.UTC(2025, 11, 31 + i * 6, 16);
+    return {
+      cycle: i + 1,
+      participant: participants[i % 3].slot,
+      unlockedAt: new Date(date - 180000).toISOString(),
+      generatedAt: new Date(date).toISOString(),
+    };
+  });
+  const latest = memories.at(-1)!;
+  await page.route("**/api/v1/memorial", (route) =>
+    route.fulfill({
+      json: {
+        ...memorialReady,
+        cycle: latest.cycle,
+        resetCount: latest.cycle - 1,
+        latestReadyCycle: latest.cycle,
+        unlockedParticipant: latest.participant,
+        unlockedAt: latest.unlockedAt,
+        memories,
+      },
+    }),
+  );
+  const reads: number[] = [];
+  await page.route("**/api/v1/memorial/memories/*", (route) => {
+    const cycle = Number(new URL(route.request().url()).pathname.split("/").at(-1));
+    reads.push(cycle);
+    const name = participants[(cycle - 1) % 3].displayName;
+    return route.fulfill({
+      json: {
+        ...memorialMemory,
+        ...memories[cycle - 1],
+        image: { ...memorialMemory.image, alt: name + "との記念画像" },
+        narrative: cycle + "回目の図書室の思い出です。",
+      },
+    });
+  });
+  await page.route(memorialMemory.image.url, (route) =>
+    route.fulfill({ path: "scripts/og-image-assets/participant-a.webp" }),
+  );
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/memorial");
+  await expect(page.getByText("30回目の図書室の思い出です。")).toBeVisible();
+  const shell = page.locator("[data-memorial]");
+  await expect(shell).toHaveCSS("background-color", "rgb(30, 34, 40)");
+  await expect(page.getByText("30回目の図書室の思い出です。")).toHaveCSS(
+    "color",
+    "rgb(243, 239, 231)",
+  );
+  const history = page.getByRole("navigation", { name: "メモリアル履歴" });
+  const open = history.getByRole("button", { name: /一覧から探す.*全30件/u });
+  const dialog = page.getByRole("dialog", { name: "これまでの思い出" });
+  const rows = dialog.getByRole("listitem").getByRole("button");
+  for (const [width, height] of [
+    [1920, 1080],
+    [2560, 1440],
+    [390, 844],
+    [320, 800],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const wide = width > 1000;
+    await expect(history.getByRole("listitem")).toHaveCount(wide ? 3 : 0);
+    expect(await history.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await open.click();
+    await expect(rows).toHaveCount(30);
+    await expect(dialog.getByRole("button", { name: "閉じる" })).toBeFocused();
+    expect(
+      await dialog.evaluate((el) =>
+        [el, ...el.querySelectorAll("ol,li")].every(
+          (item) => item.scrollWidth <= item.clientWidth + 1,
+        ),
+      ),
+    ).toBe(true);
+    await rows.first().press("End");
+    await expect(rows.last()).toBeFocused();
+    await expect(rows.last()).toBeInViewport({ ratio: 1 });
+    await rows.last().press("Home");
+    await expect(rows.first()).toBeFocused();
+    await rows.first().press("ArrowDown");
+    await expect(rows.nth(1)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(open).toBeFocused();
+  }
+  await open.click();
+  await dialog.getByRole("button", { name: "古い順にする" }).click();
+  await expect(rows.first()).toContainText("1回目");
+  await dialog.getByLabel("相手").selectOption({ label: "アロナ" });
+  await dialog.getByLabel("完成年月").selectOption({ label: "2026年1月" });
+  const cycle = dialog.getByLabel("回数");
+  const before = await cycle.boundingBox();
+  await cycle.fill("２");
+  await expect(dialog.getByText("条件に合う思い出はありません。")).toBeVisible();
+  await cycle.press("Enter");
+  await expect(dialog).toBeVisible();
+  await cycle.fill("１");
+  await expect(rows).toHaveCount(1);
+  await expect(dialog.getByRole("button", { name: "新しい順にする" })).toBeDisabled();
+  expect(await cycle.boundingBox()).toEqual(before);
+  expect(reads).toEqual([30]);
+  await cycle.press("Enter");
+  await expect(page.getByText("1回目の図書室の思い出です。")).toBeVisible();
+  expect(reads).toEqual([30, 1]);
+  await expect(page.getByRole("region", { name: "1回目、アロナとの思い出" })).toBeFocused();
+  await open.click();
+  await expect(cycle).toHaveValue("１");
+  await expect(rows.first()).toHaveAttribute("aria-current", "true");
+  await dialog.getByRole("button", { name: "条件をクリア" }).click();
+  await expect(rows).toHaveCount(30);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await history.getByRole("button", { name: "最新へ" }).click();
+  await expect(page.getByText("30回目の図書室の思い出です。")).toBeVisible();
+  expect(reads.every((i) => i === 1 || i === 30)).toBe(true);
+
+  // The filter labels take a second line at large text sizes. Avoid a second
+  // scrollport hiding the first or last focused row inside the dialog.
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  for (const size of [
+    { width: 1280, height: 900 },
+    { width: 320, height: 568 },
+  ]) {
+    await page.setViewportSize(size);
+    await open.click();
+    await expect(dialog.getByRole("button", { name: "閉じる" })).toBeFocused();
+    await expect(dialog.getByRole("heading")).toBeInViewport({ ratio: 1 });
+    await rows.first().press("End");
+    await expect(rows.last()).toBeFocused();
+    await expect(rows.last()).toBeInViewport({ ratio: 1 });
+    await rows.last().press("Home");
+    await expect(rows.first()).toBeFocused();
+    await expect(rows.first()).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(open).toBeFocused();
+  }
 });
 
 test("prompt management is read-only for a non-admin member @desktop", async ({ page }) => {
@@ -3547,14 +4487,19 @@ test("prompt management is read-only for a non-admin member @desktop", async ({ 
 
   await page.goto("/admin/prompts");
 
-  await expect(page.getByRole("heading", { name: "プロンプト参照" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "プロンプト参照" })).toBeVisible();
   await expect(page.getByText(/閲覧専用です。/u)).toBeVisible();
   await expect(page.getByLabel("システムプロンプト")).not.toBeEditable();
   await expect(page.getByRole("button", { name: "変更を反映" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "復元" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "内容を見る" })).toHaveCount(0);
-  await expect(page.getByText("使用中", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "変更点を見る" }).first()).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "反映する内容" })).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByRole("button", { name: "変更履歴を開く" }).click();
+  await expect(page.getByText("現在の版", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "復元" })).toHaveCount(0);
+  await page.getByRole("button", { name: "変更点を見る" }).click();
+  await expect(page.getByRole("table", { name: "選択した版から現在の版への行差分" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "この版を復元" })).toHaveCount(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
@@ -3582,6 +4527,8 @@ test("service status page presents localized visual status @desktop", async ({ p
   await expect(heading).toHaveText("サービス状態確認");
   await expect(heading).toHaveCSS("font-family", /^"LINE Seed JP"/u);
   await expect(page.getByRole("heading", { name: /システム全体/ })).toBeVisible();
+  const overview = page.getByRole("region", { name: "システム全体" });
+  await expect(overview).toContainText("全16サービスのうち要確認3件");
   const attention = page.getByRole("region", { name: /^要確認/ });
   const healthy = page.getByRole("region", { name: /^正常なサービス/ });
   const closedService = 'button[id^="admin-service-"][aria-expanded="false"]';
@@ -3688,20 +4635,17 @@ test("service status page presents localized visual status @desktop", async ({ p
   await expect(translationCache).toContainText("翻訳キャッシュ件数2");
   await expect(translationCache).toContainText("未翻訳件数0");
   await expect(translationCache).toContainText("最終翻訳日時2026年8月29日 11:07");
-  await expect(page.getByRole("region", { name: "Lambda関数状態" })).toBeVisible();
-  await expect(
-    page
-      .locator("#admin-detail-lambda")
-      .getByRole("rowheader", { name: /^シッテムの箱の充電切れ通知/ }),
-  ).toContainText("稼働中 · 更新 正常");
-  await expect(
-    page.locator("#admin-detail-lambda").getByRole("rowheader", { name: /^生徒名簿の更新通知/ }),
-  ).toContainText("稼働中 · 更新 正常");
-  await expect(
-    page
-      .locator("#admin-detail-lambda")
-      .getByRole("rowheader", { name: /^Android議論受付・進捗API/ }),
-  ).toContainText("稼働中 · 更新 正常");
+  const lambda = page.getByRole("region", { name: "Lambda関数状態" });
+  await expect(lambda).toBeVisible();
+  await expect(lambda.getByRole("columnheader", { name: "稼働・更新" })).toBeVisible();
+  for (const name of [
+    /^シッテムの箱の充電切れ通知/,
+    /^生徒名簿の更新通知/,
+    /^Android議論受付・進捗API/,
+  ]) {
+    const row = lambda.getByRole("row", { name });
+    await expect(row.getByRole("cell").first()).toHaveText("稼働中・正常");
+  }
   await expect(page.getByRole("region", { name: "API Gateway状態" })).toBeVisible();
   await expect(page.getByRole("region", { name: "定期実行とイベント配信" })).toBeVisible();
   await expect(
@@ -3758,12 +4702,12 @@ test("service status page presents localized visual status @desktop", async ({ p
   await page.getByText("テーブル状態・保護設定を確認", { exact: true }).click();
   await page
     .locator("#admin-detail-lambda")
-    .getByRole("button", { name: "直近24時間", exact: true })
+    .getByRole("radio", { name: "直近24時間", exact: true })
     .click();
   await expect(page.getByRole("table", { name: "直近24時間のLambda指標" })).toBeVisible();
   await page
     .locator("#admin-detail-apigateway")
-    .getByRole("button", { name: "直近24時間", exact: true })
+    .getByRole("radio", { name: "直近24時間", exact: true })
     .click();
   await expect(page.getByRole("table", { name: "直近24時間のAPI指標" })).toBeVisible();
   await heading.focus();
@@ -3831,12 +4775,15 @@ test("service status deep links and selected periods survive regrouping on refre
   await expect(api).toBeInViewport();
   await expect(api).toContainText("正常");
   const apiDetail = page.locator("#admin-detail-apigateway");
-  await apiDetail.getByRole("button", { name: "直近24時間" }).click();
+  await apiDetail.getByRole("radio", { name: "直近24時間" }).click();
   await expandServiceDetails(page, ["lambda"]);
   const dailyLambda = page.getByRole("table", { name: "直近24時間のLambda指標" });
   await expect(dailyLambda).toBeVisible();
-  await expect(dailyLambda.getByRole("rowheader").first()).toContainText("管理状態API");
-  await page.locator("#admin-detail-lambda").getByRole("button", { name: "直近1時間" }).click();
+  await expect(dailyLambda.getByRole("rowheader").first()).toHaveText("合計");
+  await expect(dailyLambda.getByRole("rowheader").nth(1)).toContainText("管理状態API");
+  const lambda = page.locator("#admin-detail-lambda");
+  await lambda.getByRole("radio", { name: "直近24時間" }).press("ArrowLeft");
+  await expect(lambda.getByRole("radio", { name: "直近1時間" })).toBeChecked();
   const lambdaTable = page.getByRole("table", { name: "直近1時間のLambda指標" });
   const apiTable = page.getByRole("table", { name: "直近24時間のAPI指標" });
   await expect(lambdaTable).toBeVisible();
@@ -3845,6 +4792,9 @@ test("service status deep links and selected periods survive regrouping on refre
   const attention = page.getByRole("region", { name: /^要確認/ });
   await expect(attention.locator("#admin-service-apigateway")).toContainText("注意");
   await expect(attention.locator("#admin-service-sns")).toContainText("未確認");
+  await expect(page.getByRole("region", { name: "システム全体" })).toContainText(
+    "全16サービスのうち要確認6件",
+  );
   await expect(attention.locator("#admin-service-cloudformation")).toContainText(
     "8スタックの状態を取得しました。うち7件はドリフト未検査です。",
   );
@@ -3920,13 +4870,55 @@ test("service status shows student gacha readiness and unfinished jobs to member
   await expect(assets).toContainText("参照肖像B未登録");
   const api = page.locator("#admin-detail-apigateway");
   await expect(api).toContainText("生徒ガチャのDiscord受付ルート登録済み");
-  await expect(api).toContainText("リクエスト合計32");
+  await expect(api.getByRole("row", { name: /^合計/ }).getByRole("cell").first()).toHaveText("32");
   const settings = page.locator("#admin-detail-ssm");
   await expect(settings).toContainText("生徒ガチャの受付設定無効");
   await expect(settings).toContainText("生徒ガチャのDiscord署名検証キー登録済み");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
   );
+});
+
+test("service status keeps the empty notice and enlarged count legible @mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockAuthenticatedApi(page);
+  await page.route("**/api/v1/admin/status", (route) =>
+    route.fulfill({
+      json: {
+        ...adminStatus,
+        overall: { state: "unknown", criticalAlarms: 0, warningAlarms: 0, partial: true },
+        sections: [],
+      },
+    }),
+  );
+  await page.route("**/api/v1/admin/status/refresh", (route) =>
+    route.fulfill({ json: adminStatus }),
+  );
+  await page.goto("/admin");
+  const overview = page.getByRole("region", { name: "システム全体" });
+  const notice = overview.getByText(/表示できるサービス情報がありません/);
+  await expect(notice).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const verdict = await overview.getByRole("heading", { name: "システム全体" }).boundingBox();
+  expect((await notice.boundingBox())!.y).toBeGreaterThanOrEqual(verdict!.y + verdict!.height);
+  await page.getByRole("button", { name: "状態を更新" }).click();
+  await expect(overview).toContainText("全16サービスのうち要確認3件");
+  const count = overview.getByText("要確認", { exact: true });
+  await expect(count).toBeVisible();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await page.evaluate(() => document.fonts.ready);
+  const circle = await overview
+    .locator("svg")
+    .filter({ has: page.locator("circle[data-state]") })
+    .boundingBox();
+  const label = await count.boundingBox();
+  expect(label!.width).toBeLessThan(circle!.width * 0.75);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
 test("service status page contains wide status tables on mobile @mobile", async ({ page }) => {
@@ -3963,12 +4955,12 @@ test("service status page contains wide status tables on mobile @mobile", async 
   for (const service of ["lambda", "apigateway"]) {
     const periodButton = page
       .locator(`#admin-detail-${service}`)
-      .getByRole("button", { name: "直近24時間", exact: true });
+      .getByRole("radio", { name: "直近24時間", exact: true });
     const table = page.locator(`#admin-detail-${service}`).getByRole("table").first();
     expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await periodButton.focus();
-    await page.keyboard.press("Enter");
-    await expect(periodButton).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Space");
+    await expect(periodButton).toBeChecked();
   }
   const viewport = await page.evaluate(() => ({
     clientWidth: document.documentElement.clientWidth,
@@ -4010,7 +5002,7 @@ test("prompt management keeps the selected draft visible from wide screens to en
   await mockAuthenticatedApi(page, detail, true);
   await page.goto("/admin/prompts");
   const tabs = page.getByRole("tablist");
-  await expect(tabs).toHaveAttribute("aria-orientation", "vertical");
+  await expect(tabs).toHaveAttribute("data-orientation", "horizontal");
   await page.getByRole("tab", { name: "システム" }).press("ArrowDown");
   await page.getByLabel("事前調査AIプロンプト").fill("開館時間と閲覧席数を確認します。");
   await page.getByRole("tab", { name: "事前調査AI" }).press("ArrowRight");
@@ -4035,7 +5027,16 @@ test("prompt management keeps the selected draft visible from wide screens to en
   await editor.fill(draft);
   await editor.blur();
   await expect(arona).toHaveAccessibleName("アロナ 未保存");
-  await expect(page.getByText(/未保存の変更 2件/)).toBeVisible();
+  const review = page.getByRole("complementary", { name: "反映する内容" });
+  await expect(review.getByText("未保存 2件")).toBeVisible();
+  await expect(review.getByRole("heading", { level: 3 })).toHaveText(["事前調査AI", "アロナ"]);
+  await expect(review.getByText("開館時間と閲覧席数を確認します。")).toBeVisible();
+  await expect(editor).toHaveCSS("background-color", "rgb(253, 251, 246)");
+  await expect(review).toHaveCSS("background-color", "rgb(25, 70, 114)");
+  await expect(review.getByRole("button", { name: "変更を反映" })).toHaveCSS(
+    "background-color",
+    "rgb(236, 223, 196)",
+  );
   await page.evaluate(() => document.fonts.ready);
   await expect(page).toHaveScreenshot("admin-prompts-wide-light.png", {
     animations: "disabled",
@@ -4051,7 +5052,7 @@ test("prompt management keeps the selected draft visible from wide screens to en
     "\n~~~";
   await editor.fill(longDraft);
   await page.setViewportSize({ width: 2560, height: 1440 });
-  await expect(tabs).toHaveAttribute("aria-orientation", "vertical");
+  await expect(tabs).toHaveAttribute("data-orientation", "horizontal");
   expect(await editor.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await arona.press("End");
   const last = page.getByRole("tab", { name: "安倍晋三AI" });
@@ -4073,7 +5074,10 @@ test("prompt management keeps the selected draft visible from wide screens to en
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
     ).toBeLessThanOrEqual(1);
   }
+  const history = page.getByRole("button", { name: "変更履歴を開く" });
+  await history.click();
   const trigger = page.getByRole("button", { name: "変更点を見る" }).first();
+  await expect(trigger).toHaveAccessibleDescription("2026年8月28日 12:17");
   await trigger.click();
   const comparison = page.getByRole("region", { name: "変更点の比較" });
   await expect(comparison.getByRole("heading", { name: "変更点の比較" })).toBeFocused();
@@ -4082,12 +5086,184 @@ test("prompt management keeps the selected draft visible from wide screens to en
     await line.evaluate((el) => el.clientWidth / parseFloat(getComputedStyle(el).fontSize)),
   ).toBeGreaterThan(6);
   await comparison.getByRole("button", { name: "この版を復元" }).click();
-  await expect(comparison.getByRole("heading", { name: "新しい版として復元します" })).toBeFocused();
-  await expect(comparison.getByText("未保存の変更は復元した内容に置き換わります。")).toBeVisible();
-  await comparison.getByRole("button", { name: "キャンセル" }).click();
-  await comparison.getByRole("button", { name: "閉じる" }).click();
+  const cancel = comparison.getByRole("button", { name: "キャンセル" });
+  await expect(cancel).toBeFocused();
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  await expect(cancel).toHaveAccessibleDescription("未保存の変更は失われます。");
+  await cancel.press("Enter");
+  await expect(comparison.getByRole("heading", { name: "変更点の比較" })).toBeFocused();
+  await page.getByRole("button", { name: "一覧に戻る" }).click();
   await expect(trigger).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(history).toBeFocused();
   await expect(editor).toHaveValue(longDraft);
+});
+
+test("prompt scrollbars keep the full drag area beside the manuscript @desktop", async ({
+  playwright,
+  baseURL,
+}) => {
+  const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  try {
+    for (const colorScheme of ["light", "dark"] as const) {
+      const page = await browser.newPage({
+        baseURL,
+        colorScheme,
+        reducedMotion: "reduce",
+        viewport: { width: 1920, height: 1080 },
+      });
+      await mockAuthenticatedApi(page, detail, true);
+      await page.goto("/admin/prompts");
+      await page.getByRole("tab", { name: "アロナ" }).click();
+      const editor = page.getByLabel("アロナのプロンプト");
+      await editor.fill("図書室の開室時間を確認します。\n".repeat(40));
+      await editor.blur();
+      await page.evaluate(() => document.fonts.ready);
+
+      const clip = await editor.evaluate((el: HTMLTextAreaElement) => {
+        el.scrollTop = 0;
+        const { right, top, height } = el.getBoundingClientRect();
+        const width = el.offsetWidth - el.clientWidth;
+        return { x: Math.round(right) - width, y: Math.round(top), width, height };
+      });
+      expect(clip.width).toBeGreaterThan(0);
+      await expect(page).toHaveScreenshot(`prompt-scrollbar-${colorScheme}.png`, { clip });
+
+      // Grab the transparent margin, outside the painted stroke.
+      await page.mouse.move(clip.x + 2, clip.y + 40);
+      await page.mouse.down();
+      await page.mouse.move(clip.x + 2, clip.y + 140, { steps: 5 });
+      await page.mouse.up();
+      await expect.poll(() => editor.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      await page.emulateMedia({ forcedColors: "active" });
+      const contrast = await editor.evaluate((el: HTMLTextAreaElement) => {
+        const thumb = getComputedStyle(el, "::-webkit-scrollbar-thumb");
+        return {
+          width: el.offsetWidth - el.clientWidth,
+          color: thumb.backgroundColor,
+          paper: getComputedStyle(el).backgroundColor,
+        };
+      });
+      expect(contrast.width).toBe(clip.width);
+      expect(contrast.color).not.toBe(contrast.paper);
+      expect(contrast.color).not.toBe("rgba(0, 0, 0, 0)");
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+async function expectFlatPromptReview(review: Locator) {
+  await expect(review).toHaveCSS("background-image", /image\/svg\+xml/u);
+  await expect(review).toHaveCSS("border-block-start-width", "1px");
+  await expect(review).toHaveCSS("box-shadow", "none");
+}
+
+test("prompt review keeps the disclosure in place while reading all changed lines", async ({
+  page,
+}, testInfo) => {
+  const desktop = testInfo.project.name === "desktop-chromium";
+  await page.setViewportSize(desktop ? { width: 1440, height: 720 } : { width: 390, height: 844 });
+  await mockAuthenticatedApi(page, detail, true);
+  await page.goto("/admin/prompts");
+  const lines = [
+    "学園図書館の開館時間と利用人数について、平日と土曜日の記録を見比べてください。",
+    "調査の期間と根拠となる資料を明記し、不明な項目は不明と伝えてください。",
+    "資料の発行日も添えてください。",
+  ];
+  for (const name of ["事前調査AI", "アロナ", "プラナ"]) {
+    await page.getByRole("tab", { name }).click();
+    await page.getByRole("tabpanel").getByRole("textbox").fill(lines.join("\n"));
+  }
+  const review = page.getByRole("complementary", { name: "反映する内容" });
+  await expectFlatPromptReview(review);
+  const first = review.getByRole("listitem").first();
+  if (!desktop) {
+    const tabs = page.getByRole("tablist");
+    expect(await tabs.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(tabs.getByRole("tab", { name: "安倍晋三AI" })).toBeInViewport({ ratio: 1 });
+  }
+  const toggle = first.locator("summary");
+  await expect(toggle).toHaveAccessibleName("事前調査AIの変更前と比べる");
+  const initial = await toggle.evaluate((el) => {
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "start", behavior: "instant" });
+    return el.getBoundingClientRect().top;
+  });
+  for (const expanded of [true, false]) {
+    await page.keyboard.press("Enter");
+    await expect(first.getByText(lines[2])).toBeVisible({ visible: expanded });
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toBeInViewport({ ratio: 1 });
+    expect(await toggle.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(initial, 0);
+  }
+
+  const field = page.getByLabel("プラナのプロンプト");
+  await field.fill("あ".repeat(1167));
+  await page.getByRole("tab", { name: "事前調査AI" }).click();
+  await review.getByRole("button", { name: "プラナの入力を修正" }).click();
+  await expect(field).toBeFocused();
+  await expect(page.getByRole("tab", { name: "プラナ 要修正" })).toBeInViewport({ ratio: 1 });
+  await expect(field).toHaveAccessibleDescription(/上限を1バイト超えています/);
+});
+
+test("prompt history reports a delayed rollback failure and keeps retries safe after Escape @desktop", async ({
+  page,
+}) => {
+  await mockAuthenticatedApi(page, detail, true);
+  const response = Promise.withResolvers<void>();
+  const attempts: (string | undefined)[] = [];
+  const failedWrite = {
+    status: 500,
+    json: {
+      error: {
+        code: "INTERNAL_ERROR",
+        message: "処理に失敗しました。",
+        requestId: "test-request",
+      },
+    },
+  };
+  await page.route("**/api/v1/admin/prompts/apply", (route) => route.fulfill(failedWrite));
+  await page.route("**/api/v1/admin/prompts/rollback", async (route) => {
+    attempts.push(route.request().headers()["x-idempotency-key"]);
+    if (attempts.length > 1) return route.fallback();
+    await response.promise;
+    await route.fulfill(failedWrite);
+  });
+  await page.goto("/admin/prompts");
+  await page.getByRole("tab", { name: "プラナ" }).click();
+  const field = page.getByLabel("プラナのプロンプト");
+  const draft = "図書室の席数を曜日ごとに比べます。";
+  await field.fill(draft);
+  const failedApply = page.getByText("変更を保存できませんでした", { exact: true });
+  await page.getByRole("button", { name: "変更を反映" }).click();
+  await expect(failedApply).toBeVisible();
+  const opener = page.getByRole("button", { name: "変更履歴を開く" });
+  await opener.click();
+  await page.getByRole("button", { name: "復元", exact: true }).click();
+  await page.getByRole("button", { name: "新しい版として復元" }).click();
+  try {
+    await expect(page.getByRole("button", { name: "復元しています" })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(opener).toBeFocused();
+    await expect(page.getByText("復元しています", { exact: true })).toBeVisible();
+    await expect(failedApply).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "変更を反映" })).toBeDisabled();
+  } finally {
+    response.resolve();
+  }
+  await expect(page.getByText("復元できませんでした", { exact: true })).toBeVisible();
+  await expect(field).toHaveValue(draft);
+  await expect(page.getByRole("button", { name: "変更を反映" })).toBeEnabled();
+  expect(attempts.length).toBe(1);
+
+  await opener.click();
+  await page.getByRole("button", { name: "復元", exact: true }).click();
+  await page.getByRole("button", { name: "新しい版として復元" }).click();
+  await expect(page.getByText(/を復元版として保存しました/)).toBeVisible();
+  expect(attempts.length).toBe(2);
+  expect(Boolean(attempts[0]) && attempts[0] === attempts[1]).toBe(true);
 });
 
 test("prompt management supports safe editing, history, and responsive layout", async ({
@@ -4105,7 +5281,11 @@ test("prompt management supports safe editing, history, and responsive layout", 
   await expect(page.getByRole("tab")).toHaveCount(5);
   await expect(page.getByLabel("システムプロンプト")).toHaveValue(adminPromptValues.system);
   await expect(page.getByRole("tabpanel").getByText(/\/ 3,500 バイト/u)).toBeVisible();
-  await expect(page.getByRole("button", { name: "変更を反映" })).toBeDisabled();
+  await expectFlatPromptReview(page.getByRole("complementary", { name: "反映する内容" }));
+  const apply = page.getByRole("button", { name: "変更を反映" });
+  const ivory = "rgb(236, 223, 196)";
+  await expect(apply).toBeDisabled();
+  await expect(apply).not.toHaveCSS("background-color", ivory);
   await expect(
     page
       .getByRole("region", { name: "現在の設定" })
@@ -4127,13 +5307,16 @@ test("prompt management supports safe editing, history, and responsive layout", 
     expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.clientWidth);
   }
 
-  const previousRevision = page.locator("li", {
+  await page.getByRole("button", { name: "変更履歴を開く" }).click();
+  const history = page.getByRole("dialog", { name: "変更履歴" });
+  await expect(history).toBeVisible();
+  const previousRevision = history.locator("li", {
     has: page.locator("strong", { hasText: previousPromptRevision }),
   });
-  const activeRevision = page.locator("li", {
+  const activeRevision = history.locator("li", {
     has: page.locator("strong", { hasText: activePromptRevision }),
   });
-  await expect(activeRevision.getByText("使用中", { exact: true })).toBeVisible();
+  await expect(activeRevision.getByText("現在の版", { exact: true })).toBeVisible();
   await activeRevision.locator("summary").click();
   await expect(activeRevision.getByText(activePromptRevision, { exact: true })).toBeVisible();
   await expect(activeRevision.getByText("aaaaaaaaaaaa")).toBeVisible();
@@ -4167,14 +5350,18 @@ test("prompt management supports safe editing, history, and responsive layout", 
       maxDiffPixelRatio: 0.003,
     });
   }
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await history.getByRole("button", { name: "履歴を閉じる" }).click();
   await page.getByRole("tab", { name: "システム" }).click();
   await page
     .getByLabel("システムプロンプト")
     .fill(`${adminPromptValues.system}\n公開前に出力を再検証してください。`);
   await expect(page.getByText("システムプロンプトが変更されます。")).toBeVisible();
-  await expect(page.getByRole("button", { name: "変更を反映" })).toBeDisabled();
+  await expect(apply).toBeDisabled();
   await page.getByLabel(/変更用確認文字列/u).fill("APPLY SYSTEM PROMPT");
-  await expect(page.getByRole("button", { name: "変更を反映" })).toBeEnabled();
+  await expect(apply).toBeEnabled();
+  await expect(apply).toHaveCSS("background-color", ivory);
+  await expect(apply).toHaveCSS("color", "rgb(26, 50, 74)");
   expect(
     await page.evaluate(() =>
       [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((key) =>
@@ -4512,13 +5699,8 @@ test("logout preserves the current page on failure and suppresses duplicate retr
   });
   await page.goto("/");
   await page.getByRole("searchbox", { name: "フリーワード検索" }).fill("休日");
-  if (testInfo.project.name === "mobile-chromium") {
-    await page.getByLabel("アカウントメニュー", { exact: true }).click();
-  }
-  await page
-    .getByRole("button", { name: "ログアウト", exact: true })
-    .filter({ visible: true })
-    .click();
+  await accountTrigger(page).click();
+  await accountAction(page, "ログアウト").click();
   await expect(page.getByRole("alert")).toContainText("ログアウトできませんでした");
   await expect(page.getByRole("searchbox", { name: "フリーワード検索" })).toHaveValue("休日");
   const retry = page.getByRole("button", { name: "もう一度ログアウト" });
@@ -4611,6 +5793,37 @@ for (const conflict of [false, true]) {
     expect(reads).toBe(3);
   });
 }
+
+test("dark dialogs remove texture and keep an opaque backdrop for accessibility preferences @desktop", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.addInitScript(() => localStorage.setItem("shittim-records-theme-v1", "dark"));
+  await mockAuthenticatedApi(page, detail, true);
+  const cdp = await page.context().newCDPSession(page);
+  await page.goto("/admin/prompts");
+  for (const preference of [
+    { name: "prefers-reduced-transparency", value: "reduce" },
+    { name: "prefers-contrast", value: "more" },
+    { name: "forced-colors", value: "active" },
+  ]) {
+    await cdp.send("Emulation.setEmulatedMedia", { features: [preference] });
+    for (const name of ["変更履歴を開く", "システム構成"]) {
+      await page.getByRole("button", { name, exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await expect(dialog).toHaveCSS("background-image", "none");
+      await expect(dialog).toHaveCSS("box-shadow", "none");
+      const backdrop = await dialog.evaluate((element) => {
+        const css = getComputedStyle(element, "::backdrop");
+        return [css.backgroundColor, css.opacity, css.backdropFilter];
+      });
+      expect(backdrop).toEqual([expect.stringMatching(/^rgb\(/u), "1", "none"]);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    }
+  }
+});
 
 test("accessibility preferences keep account surfaces opaque and keyboard actions still @desktop", async ({
   page,

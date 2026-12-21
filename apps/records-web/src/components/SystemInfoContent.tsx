@@ -1,11 +1,12 @@
 import { Tabs } from "@base-ui/react/tabs";
-import { useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import githubMark from "../assets/technology/github-icon.svg?no-inline";
 import { systemHistory, type SystemHistoryEntry } from "../data/systemHistory";
-import styles from "../styles/systemInfo.module.css";
-import { systemInfo } from "../systemInfo";
-import { ParticipantPortraits } from "./ParticipantPortraits";
+import common from "../styles/common.module.css";
+import styles from "../styles/systemInfoContent.module.css";
+import { systemInfo, type SystemComponent } from "../systemInfo";
+import type { SystemInfoLayout } from "./SystemInfoDialog";
 import { TechnologyLogo } from "./TechnologyLogo";
 
 const DATE = new Intl.DateTimeFormat("ja-JP", {
@@ -14,42 +15,26 @@ const DATE = new Intl.DateTimeFormat("ja-JP", {
   day: "2-digit",
   timeZone: "Asia/Tokyo",
 });
+const LONG_DATE = new Intl.DateTimeFormat("ja-JP", {
+  dateStyle: "long",
+  timeZone: "Asia/Tokyo",
+});
 const TIME = new Intl.DateTimeFormat("ja-JP", {
   hour: "2-digit",
   minute: "2-digit",
   hourCycle: "h23",
   timeZone: "Asia/Tokyo",
 });
-// Keep these media queries in sync with the dialog's compact CSS.
-const layoutQueries = [
-  ["smallLandscape", "(max-height: 22em)"],
-  ["landscape", "(max-height: 33em)"],
-  ["short", "(max-height: 39em)"],
-  ["narrow", "(max-width: 35em)"],
-  ["compact", "(max-width: 47em), (max-height: 44.5em)"],
-  ["desktop", "(max-height: 50em)"],
-] as const;
-type Layout = (typeof layoutQueries)[number][0] | "roomy";
 
-function getLayout(): Layout {
-  return layoutQueries.find(([, query]) => window.matchMedia(query).matches)?.[0] ?? "roomy";
-}
-
-function subscribeLayout(onChange: () => void) {
-  const queries = layoutQueries.map(([, query]) => window.matchMedia(query));
-  for (const query of queries) query.addEventListener("change", onChange);
-  return () => {
-    for (const query of queries) query.removeEventListener("change", onChange);
-  };
-}
-
+const models = systemInfo.components.filter((component) => component.modelKind);
+const environment = systemInfo.components.filter((component) => !component.modelKind);
 // History timestamps are stored with the Japan time offset.
 const months = [...new Set(systemHistory.map(({ updatedAt }) => updatedAt.slice(0, 7)))];
-
+const external = { target: "_blank", rel: "noopener noreferrer" } as const;
 const paths = {
-  external: "M6 18 18 6M7 6h11v11",
-  previous: "m14 6-6 6 6 6",
-  next: "m10 6 6 6-6 6",
+  external: "M5 19 19 5 M6 5h13v13",
+  previous: "m15 5-7 7 7 7",
+  next: "m9 5 7 7-7 7",
 };
 
 function Icon({ kind }: { readonly kind: keyof typeof paths }) {
@@ -60,34 +45,283 @@ function Icon({ kind }: { readonly kind: keyof typeof paths }) {
   );
 }
 
-function HistoryList({ entries }: { readonly entries: readonly SystemHistoryEntry[] }) {
+function SectionTitle({
+  title,
+  note = "採用日（日本時間）",
+}: {
+  readonly title: string;
+  readonly note?: string;
+}) {
   return (
-    <ol className={styles.historyList}>
+    <div className={styles.sectionTitle}>
+      <h3>{title}</h3>
+      <span>{note}</span>
+    </div>
+  );
+}
+
+function AdoptionDate({
+  value,
+  long = false,
+}: {
+  readonly value: string | null;
+  readonly long?: boolean;
+}) {
+  if (!value) return <span className={styles.adoption}>採用日不明</span>;
+  const date = new Date(value);
+  return (
+    <time className={styles.adoption} dateTime={value}>
+      {long
+        ? LONG_DATE.format(date)
+        : DATE.formatToParts(date).map(({ type, value }, index) => (
+            <span key={index} data-part={type}>
+              {value}
+            </span>
+          ))}
+    </time>
+  );
+}
+
+function Models({ compact }: { readonly compact: boolean }) {
+  return (
+    <section className={styles.models} aria-label="AIモデル">
+      {compact && <SectionTitle title="AIモデル" />}
+      <dl>
+        {models.map(({ name, version, updatedAt }) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>
+              <strong>{version}</strong>
+              {compact ? (
+                <AdoptionDate value={updatedAt} />
+              ) : (
+                <span className={styles.credit}>
+                  {updatedAt && <span>採用日（日本時間）</span>}
+                  <AdoptionDate value={updatedAt} long />
+                </span>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function Technology({ name }: { readonly name: string }) {
+  return (
+    <span className={styles.tech} data-technology={name}>
+      <TechnologyLogo name={name} />
+      {name}
+    </span>
+  );
+}
+
+function EnvironmentTable() {
+  return (
+    <table className={styles.versions} aria-label="実行環境の版と採用日">
+      <thead>
+        <tr>
+          {["名称", "用途", "バージョン", "採用日"].map((title) => (
+            <th key={title} scope="col">
+              <span className={common.visuallyHidden}>{title}</span>
+            </th>
+          ))}
+        </tr>
+      </thead>
+      {environment.map(({ name, primaryLabel, version, updatedAt, supplement }) => (
+        <tbody key={name}>
+          <tr>
+            <th
+              scope={supplement ? "rowgroup" : "row"}
+              colSpan={supplement ? 1 : 2}
+              rowSpan={supplement ? 2 : 1}
+            >
+              <Technology name={name} />
+            </th>
+            {supplement && <td className={styles.use}>{primaryLabel}</td>}
+            <td className={styles.version}>
+              <code>{version}</code>
+            </td>
+            <td>
+              <AdoptionDate value={updatedAt} />
+            </td>
+          </tr>
+          {supplement && (
+            <tr>
+              <td className={styles.use}>{supplement.name}</td>
+              <td className={styles.version}>
+                <code>{supplement.version}</code>
+              </td>
+              <td>
+                <AdoptionDate value={supplement.updatedAt} />
+              </td>
+            </tr>
+          )}
+        </tbody>
+      ))}
+    </table>
+  );
+}
+
+function VersionDetail({
+  label,
+  item,
+}: {
+  readonly label?: string;
+  readonly item: SystemComponent;
+}) {
+  return (
+    <dd>
+      {label && <small>{label}</small>}
+      <code>{item.version}</code>
+      <AdoptionDate value={item.updatedAt} />
+    </dd>
+  );
+}
+
+function CompactEnvironment({ size }: { readonly size: number }) {
+  const [first, setFirst] = useState(0);
+  const offset = Math.floor(first / size) * size;
+  return (
+    <>
+      <dl className={styles.compactVersions}>
+        {environment.slice(offset, offset + size).map((item) => (
+          <div key={item.name}>
+            <dt>
+              <Technology name={item.name} />
+            </dt>
+            <VersionDetail item={item} label={item.primaryLabel} />
+            {item.supplement && (
+              <VersionDetail item={item.supplement} label={item.supplement.name} />
+            )}
+          </div>
+        ))}
+      </dl>
+      {size < environment.length && (
+        <Pagination offset={offset} size={size} total={environment.length} setFirst={setFirst} />
+      )}
+    </>
+  );
+}
+
+function Environment({ pageSize }: { readonly pageSize?: number }) {
+  return (
+    <section className={styles.environment} aria-label="実行環境">
+      <SectionTitle title="実行環境" />
+      {pageSize ? <CompactEnvironment size={pageSize} /> : <EnvironmentTable />}
+    </section>
+  );
+}
+
+function SourceAndBuild({ onFocus }: { readonly onFocus?: () => void }) {
+  const { repositoryUrl, sourceSha, buildRunId } = systemInfo;
+  const [, owner, repository] = new URL(repositoryUrl).pathname.split("/");
+  const references = [
+    {
+      title: "ソース",
+      value: sourceSha?.slice(0, 8) ?? "main",
+      href: sourceSha ? `${repositoryUrl}/commit/${sourceSha}` : `${repositoryUrl}/tree/main`,
+    },
+    {
+      title: "ビルド",
+      value: buildRunId ? `#${buildRunId}` : "Records Release",
+      href: buildRunId
+        ? `${repositoryUrl}/actions/runs/${buildRunId}`
+        : `${repositoryUrl}/actions/workflows/records-release.yml`,
+    },
+  ];
+  return (
+    <section aria-labelledby="source-build-title">
+      <div className={styles.sectionTitle}>
+        <h3 id="source-build-title">ソースとビルド</h3>
+        <span id="source-build-link-hint" className={common.visuallyHidden}>
+          新しいタブで開く
+        </span>
+        <a
+          className={styles.designLink}
+          href="/design-system"
+          {...external}
+          aria-describedby="source-build-link-hint"
+        >
+          デザインシステム <Icon kind="external" />
+        </a>
+      </div>
+      <div className={styles.references}>
+        <a
+          className={styles.repository}
+          href={repositoryUrl}
+          onFocus={onFocus}
+          {...external}
+          aria-describedby="source-build-link-hint"
+        >
+          <img src={githubMark} alt="" width={24} height={24} />
+          <span className={common.visuallyHidden}>GitHub リポジトリ </span>
+          <span>
+            {owner}
+            <wbr />/<strong>{repository}</strong>
+          </span>
+          <Icon kind="external" />
+        </a>
+        {references.map(({ title, value, href }) => (
+          <a
+            key={title}
+            href={href}
+            {...external}
+            onFocus={onFocus}
+            aria-describedby="source-build-link-hint"
+          >
+            <span>{title}</span>
+            <code>{value}</code>
+            <Icon kind="external" />
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function HistoryList({
+  entries,
+  start,
+}: {
+  readonly entries: readonly SystemHistoryEntry[];
+  readonly start?: number;
+}) {
+  return (
+    <ol className={styles.events} start={start}>
       {entries.map(({ updatedAt, summary, sourceUrl }) => {
         const date = new Date(updatedAt);
+        const content = (
+          <>
+            <div className={styles.meta}>
+              <time dateTime={updatedAt}>
+                <strong>{LONG_DATE.format(date)}</strong> <span>{TIME.format(date)}</span>
+              </time>
+              {sourceUrl ? (
+                <span className={styles.released}>
+                  配信完了
+                  <Icon kind="external" />
+                </span>
+              ) : (
+                <span>変更記録</span>
+              )}
+            </div>
+            <p className={`${common.japaneseText} ${common.japaneseProse}`}>{summary}</p>
+          </>
+        );
         return (
           <li key={`${updatedAt}:${summary}`}>
-            <div className={styles.historyDate}>
-              <time dateTime={updatedAt}>
-                {DATE.format(date)} <span>{TIME.format(date)}</span>
-              </time>
-              <small data-released={sourceUrl ? "" : undefined}>
-                {sourceUrl ? "配信完了" : "変更記録"}
-              </small>
-            </div>
             {sourceUrl ? (
-              <a
-                className={styles.historySummary}
-                href={sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`${summary} GitHub Actions で配信記録を見る（新しいタブで開く）`}
-              >
-                <span>{summary}</span>
-                <Icon kind="external" />
+              <a href={sourceUrl} {...external}>
+                {content}
+                <span className={common.visuallyHidden}>
+                  {" "}
+                  GitHub Actions で配信記録を見る（新しいタブで開く）
+                </span>
               </a>
             ) : (
-              <span className={styles.historySummary}>{summary}</span>
+              <div>{content}</div>
             )}
           </li>
         );
@@ -96,168 +330,10 @@ function HistoryList({ entries }: { readonly entries: readonly SystemHistoryEntr
   );
 }
 
-function AdoptionDate({ value }: { readonly value: string | null }) {
-  return value ? (
-    <time dateTime={value}>{DATE.format(new Date(value))}</time>
-  ) : (
-    <span>採用日不明</span>
-  );
-}
-
-function VersionDetail({
-  label,
-  version,
-  updatedAt,
-}: {
-  readonly label?: string;
-  readonly version: string;
-  readonly updatedAt: string | null;
-}) {
-  return (
-    <dd>
-      {label && <small>{label}</small>}
-      <strong>{version}</strong>
-      <AdoptionDate value={updatedAt} />
-    </dd>
-  );
-}
-
-function SectionTitle({ title }: { readonly title: string }) {
-  return (
-    <div className={styles.sectionTitle}>
-      <h3>{title}</h3>
-      <span>採用日（日本時間）</span>
-    </div>
-  );
-}
-
-function Models() {
-  return (
-    <dl className={styles.models} aria-label="AIモデル">
-      {systemInfo.components
-        .filter((component) => component.modelKind)
-        .map(({ name, version, updatedAt }) => (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd>
-              <strong>{version}</strong>
-              <AdoptionDate value={updatedAt} />
-            </dd>
-          </div>
-        ))}
-    </dl>
-  );
-}
-
-const environment = systemInfo.components.filter((component) => !component.modelKind);
-
-function Environment({ pageSize = environment.length }: { readonly pageSize?: number }) {
-  const [first, setFirst] = useState(0);
-  const offset = Math.floor(first / pageSize) * pageSize;
-  const items = environment.slice(offset, offset + pageSize);
-  return (
-    <>
-      <dl className={styles.versions} aria-label="開発・実行環境">
-        {items.map(({ name, version, updatedAt, primaryLabel, supplement }) => (
-          <div key={name} className={styles.techRow} data-technology={name}>
-            <dt>
-              <TechnologyLogo name={name} />
-              {name}
-            </dt>
-            <VersionDetail label={primaryLabel} version={version} updatedAt={updatedAt} />
-            {supplement && (
-              <VersionDetail
-                label={supplement.name}
-                version={supplement.version}
-                updatedAt={supplement.updatedAt}
-              />
-            )}
-          </div>
-        ))}
-      </dl>
-      {environment.length > pageSize && (
-        <Pagination
-          offset={offset}
-          size={pageSize}
-          total={environment.length}
-          setFirst={setFirst}
-        />
-      )}
-    </>
-  );
-}
-
-function SourceAndBuild() {
-  const { repositoryUrl, sourceSha, buildRunId } = systemInfo;
-  const [, owner, repository] = new URL(repositoryUrl).pathname.split("/");
-  const references = [
-    {
-      kind: "source",
-      title: "ソース",
-      value: sourceSha?.slice(0, 8) ?? "main",
-      href: sourceSha ? `${repositoryUrl}/commit/${sourceSha}` : `${repositoryUrl}/tree/main`,
-    },
-    {
-      kind: "build",
-      title: "ビルド",
-      value: buildRunId ? `#${buildRunId}` : "Records Release",
-      href: buildRunId
-        ? `${repositoryUrl}/actions/runs/${buildRunId}`
-        : `${repositoryUrl}/actions/workflows/records-release.yml`,
-    },
-  ] as const;
-  return (
-    <section aria-labelledby="source-build-title">
-      <div className={styles.sectionTitle}>
-        <h3 id="source-build-title">ソースとビルド</h3>
-        <span id="source-build-link-hint">新しいタブで開く</span>
-      </div>
-      <div className={styles.repositoryPanel}>
-        <a
-          className={styles.repositoryLink}
-          href={repositoryUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-describedby="source-build-link-hint"
-        >
-          <img className={styles.githubMark} src={githubMark} alt="" width={36} height={36} />
-          <span className={styles.repositoryText}>
-            <span className={styles.repositoryCaption}>GitHub リポジトリ</span>
-            <span className={styles.repositoryName}>
-              <span>{owner}</span>
-              <span>/</span>
-              <strong>{repository}</strong>
-            </span>
-          </span>
-          <Icon kind="external" />
-        </a>
-        <div className={styles.repositoryRefs}>
-          {references.map(({ kind, title, value, href }) => (
-            <a
-              key={kind}
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-describedby="source-build-link-hint"
-            >
-              <span>{title}</span>
-              <code>{value}</code>
-              <Icon kind="external" />
-            </a>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function LatestUpdates({ count }: { readonly count: number }) {
   return (
-    <section>
-      <div className={styles.sectionTitle}>
-        <h3>最新の更新</h3>
-        <span>更新日時（日本時間）</span>
-      </div>
+    <section className={styles.latest} aria-label="最近の変更">
+      <SectionTitle title="最近の変更" note="日本時間" />
       <HistoryList entries={systemHistory.slice(0, count)} />
     </section>
   );
@@ -274,19 +350,28 @@ function Pagination({
   readonly total: number;
   readonly setFirst: (first: number) => void;
 }) {
+  const atFirst = offset === 0;
+  const atLast = offset + size >= total;
+  const end = Math.min(offset + size, total);
+  const range = offset + 1 === end ? end : `${offset + 1}–${end}`;
+  // Keep focus on the button that just reached the end of the list.
   return (
     <div className={styles.pagination}>
-      <output>
-        {offset + 1}–{Math.min(offset + size, total)} / {total} 件
-      </output>
-      <button type="button" disabled={offset === 0} onClick={() => setFirst(offset - size)}>
+      <output aria-label="表示範囲">{total <= 1 ? `${total}件` : `${range} ／ ${total}件`}</output>
+      <button
+        type="button"
+        aria-disabled={atFirst}
+        tabIndex={atFirst ? -1 : 0}
+        onClick={atFirst ? undefined : () => setFirst(offset - size)}
+      >
         <Icon kind="previous" />
         前へ
       </button>
       <button
         type="button"
-        disabled={offset + size >= total}
-        onClick={() => setFirst(offset + size)}
+        aria-disabled={atLast}
+        tabIndex={atLast ? -1 : 0}
+        onClick={atLast ? undefined : () => setFirst(offset + size)}
       >
         次へ
         <Icon kind="next" />
@@ -295,19 +380,37 @@ function Pagination({
   );
 }
 
-function History({ pageSize }: { readonly pageSize: number }) {
+const historyPageSize: Record<SystemInfoLayout, number> = {
+  landscape: 1,
+  short: 1,
+  narrow: 2,
+  tablet: 3,
+  low: 4,
+  spread: 5,
+};
+
+function History({
+  layout,
+  compact,
+}: {
+  readonly layout: SystemInfoLayout;
+  readonly compact: boolean;
+}) {
   const [month, setMonth] = useState("");
   const [first, setFirst] = useState(0);
   const entries = month
     ? systemHistory.filter(({ updatedAt }) => updatedAt.startsWith(month))
     : systemHistory;
+  const pageSize = historyPageSize[layout];
   const offset = Math.floor(first / pageSize) * pageSize;
+  const shown = entries.slice(offset, offset + pageSize);
+  const split = compact ? shown.length : Math.max(1, Math.floor(shown.length / 2));
   return (
-    <section className={styles.historyPage}>
+    <section className={styles.history} aria-label="更新履歴">
       <div className={styles.historyHeader}>
-        <div>
-          <h3>バージョン履歴</h3>
-          <p>更新日時（日本時間）</p>
+        <div className={styles.historyTitle}>
+          <h3>更新履歴</h3>
+          <span>日本時間</span>
         </div>
         <label className={styles.filter}>
           表示月
@@ -327,67 +430,60 @@ function History({ pageSize }: { readonly pageSize: number }) {
           </select>
         </label>
       </div>
-      <HistoryList entries={entries.slice(offset, offset + pageSize)} />
+      <HistoryList entries={shown.slice(0, split)} start={offset + 1} />
+      {split < shown.length && (
+        <HistoryList entries={shown.slice(split)} start={offset + split + 1} />
+      )}
       <Pagination offset={offset} size={pageSize} total={entries.length} setFirst={setFirst} />
     </section>
   );
 }
 
-const historyPageSize: Record<Layout, number> = {
-  smallLandscape: 1,
-  landscape: 1,
-  short: 2,
-  narrow: 2,
-  compact: 3,
-  desktop: 5,
-  roomy: 5,
-};
-
-const environmentPageSize: Partial<Record<Layout, number>> = {
-  smallLandscape: 2,
-  landscape: 4,
-  short: 4,
-};
-
-export default function SystemInfoContent() {
-  const layout = useSyncExternalStore(subscribeLayout, getLayout);
-  const compact = layout !== "desktop" && layout !== "roomy";
+export default function SystemInfoContent({
+  layout,
+  compact,
+}: {
+  readonly layout: SystemInfoLayout;
+  readonly compact: boolean;
+}) {
   const [selected, setSelected] = useState("overview");
   const tab = compact || selected === "history" ? selected : "overview";
+  const tabs = useRef<HTMLDivElement>(null);
+
+  // Resizing may replace a focused tab or link with its equivalent in the other layout.
+  useLayoutEffect(() => {
+    const root = tabs.current;
+    const active = document.activeElement;
+    if (root && (!root.closest("dialog")?.contains(active) || active?.matches('[role="tab"]'))) {
+      root.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    }
+  }, [layout]);
+
   return (
-    <Tabs.Root className={styles.tabs} value={tab} onValueChange={setSelected}>
-      <ParticipantPortraits className={styles.portraits} />
+    <Tabs.Root ref={tabs} className={styles.tabs} value={tab} onValueChange={setSelected}>
       <Tabs.List className={styles.tabList} aria-label="システム構成" activateOnFocus>
         <Tabs.Tab value="overview">{compact ? "モデル" : "概要"}</Tabs.Tab>
         {compact && <Tabs.Tab value="environment">実行環境</Tabs.Tab>}
         {compact && <Tabs.Tab value="source">GitHub</Tabs.Tab>}
         <Tabs.Tab value="history">更新履歴</Tabs.Tab>
-        <Tabs.Indicator className={styles.indicator} />
       </Tabs.List>
       <Tabs.Panel value="overview" className={styles.panel}>
-        <div className={styles.spread}>
-          <div className={styles.primary}>
-            <section>
-              <SectionTitle title="AIモデル" />
-              <Models />
-            </section>
-            {!compact && <SourceAndBuild />}
+        <div className={styles.overview}>
+          <div>
+            <Models compact={compact} />
+            {!compact && <SourceAndBuild onFocus={() => setSelected("source")} />}
           </div>
-          {!compact && (
-            <section>
-              <SectionTitle title="実行環境" />
-              <Environment />
-            </section>
-          )}
+          <div>
+            {!compact && <Environment />}
+            {layout !== "landscape" && <LatestUpdates count={layout === "spread" ? 2 : 1} />}
+          </div>
         </div>
-        {layout !== "smallLandscape" && <LatestUpdates count={layout === "roomy" ? 2 : 1} />}
       </Tabs.Panel>
       {compact && (
         <Tabs.Panel value="environment" className={styles.panel}>
-          <section>
-            <SectionTitle title="実行環境" />
-            <Environment pageSize={environmentPageSize[layout]} />
-          </section>
+          <Environment
+            pageSize={layout === "landscape" ? 2 : layout === "short" ? 4 : environment.length}
+          />
         </Tabs.Panel>
       )}
       {compact && (
@@ -395,8 +491,8 @@ export default function SystemInfoContent() {
           <SourceAndBuild />
         </Tabs.Panel>
       )}
-      <Tabs.Panel value="history" className={styles.panel}>
-        <History pageSize={historyPageSize[layout]} />
+      <Tabs.Panel value="history" className={styles.panel} keepMounted>
+        <History layout={layout} compact={compact} />
       </Tabs.Panel>
     </Tabs.Root>
   );

@@ -85,6 +85,8 @@ export function isRevisionConflict(error: unknown): boolean {
   );
 }
 
+export type AdminPromptEditor = ReturnType<typeof useAdminPromptEditor>;
+
 export function useAdminPromptEditor(canWrite: boolean, csrfToken: string) {
   const queryClient = useQueryClient();
   const prompts = useQuery({
@@ -179,6 +181,9 @@ export function useAdminPromptEditor(canWrite: boolean, csrfToken: string) {
   }
 
   const applyMutation = useMutation({
+    onMutate: () => {
+      if (rollbackMutation.isError) rollbackMutation.reset();
+    },
     mutationFn: async () => {
       if (baseSnapshot === null || drafts === null) {
         throw new Error("admin_prompt_state_unavailable");
@@ -223,6 +228,10 @@ export function useAdminPromptEditor(canWrite: boolean, csrfToken: string) {
     changedPromptKeys(revision.data.prompts, prompts.data.prompts).length === 0,
   );
   const rollbackMutation = useMutation({
+    onMutate: () => {
+      setSuccessMessage(null);
+      if (applyMutation.isError) applyMutation.reset();
+    },
     mutationFn: async () => {
       if (baseSnapshot?.activeRevision == null || rollbackTarget === null) {
         throw new Error("admin_prompt_revision_unavailable");
@@ -285,7 +294,8 @@ export function useAdminPromptEditor(canWrite: boolean, csrfToken: string) {
   function cancelRollback(): void {
     setRollbackTarget(null);
     setRollbackConfirmation("");
-    rollbackIdempotencyKey.current = null;
+    // Closing history cannot cancel a submitted POST. Keep its key until a
+    // successful write, a new baseline or a different rollback payload.
     if (!rollbackMutation.isPending) rollbackMutation.reset();
   }
 
@@ -321,7 +331,6 @@ export function useAdminPromptEditor(canWrite: boolean, csrfToken: string) {
     rollbackSameContent,
     rollbackSystemChanged,
     isLegacyRegistration: baseSnapshot?.mode === "legacy" && !dirty,
-    allRevisions: revisions.data?.pages.flatMap((page) => page.items) ?? [],
     selectedIsCurrent:
       revision.data !== undefined && revision.data.revision === prompts.data?.activeRevision,
     applicationState: deriveAdminPromptApplicationState(prompts.data, status.data),
@@ -333,6 +342,7 @@ export function useAdminPromptEditor(canWrite: boolean, csrfToken: string) {
       draftVersion.current += 1;
       applyIdempotencyKey.current = null;
       if (!applyMutation.isPending) applyMutation.reset();
+      if (rollbackMutation.isError) rollbackMutation.reset();
       setSuccessMessage(null);
       setDrafts({ ...drafts, [key]: value });
     },

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="184" height="156" viewBox="0 0 184 156">
+  <defs>
+    <!-- 便箋と封筒の地合い。紙の繊維と微細な凹凸を同じ大きさで繰り返す。 -->
+    <filter id="tooth" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".78 .86" numOctaves="3" seed="9" stitchTiles="stitch"/>
+      <feColorMatrix values="0 0 0 0 .35  0 0 0 0 .26  0 0 0 0 .14  .306 0 0 0 -.161"/>
+    </filter>
+    <filter id="pulp" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".077 .093" numOctaves="4" seed="24" stitchTiles="stitch"/>
+      <feColorMatrix values="0 0 0 0 .42  0 0 0 0 .29  0 0 0 0 .18  0 .135 0 0 -.065"/>
+    </filter>
+  </defs>
+  <rect width="184" height="156" filter="url(#pulp)"/>
+  <rect width="184" height="156" filter="url(#tooth)"/>
+  <g fill="none" stroke-linecap="round" stroke-width=".56">
+    <path stroke="#916f43" opacity=".167" d="M5 14q3-.2 6-.9m22 7 2.5 1M84 9l4 3.1m-24 1-2 1M125 14q5-1 8 .3m31 4 1.4 3M71 33q6 1 7 3M101 27l-4 1M134 32l2.5 2.4M10 38l4.5 1M33 51q2-.2 5-2M59 61l4 2m17-6-1 2M141 49l.4 2.8M157 51l4 1M19 70l4 1M42 67l1.6 3M106 63q5-3 6-3M150 68l3-1M175 84l3-3M15 95l-3 1M62 82l4 .2M69 89l-3 4M95 95l1-5M132 81q2-.4 5 1M148 96l4-1.7M176 101l-3 .5M26 108q5 1 7 0M55 114l3-2M88 118l5 .2M123 110l.2 4M138 121q4-3 6-2M161 123l3 2M21 129l4 3M46 144l2-4M102 138l4 2M68 151l2-2M159 143l4.5-.1M176 149l2-3"/>
+    <path stroke="#fff" opacity=".29" d="M19 6l3.1 2.6M43 14l-5 3M90 22l-6-2M105 15l8-1M150 8l5 3M169 23l.5 4M24 43l3.4-.7M56 40l-4 2M84 48l5-3M120 34q4 1 6-.3M177 45l-3 3M46 56l4 4M89 63l6 .1M118 54l3.5-2M134 67l2 2M168 65l-2 4M9 83l4 2M33 81l6-1M59 91l-4 5M78 103l4.1.4M117 95l3-2M154 91l4 4M14 116l3 1M39 105l7-3M79 111l4 4M104 125l6-1M135 110l5-3M167 110l4-.5M8 141l6-2M44 129l1 3M74 135l5-1M91 144l4 1M117 148l4-4M144 137l7-1"/>
+  </g>
+</svg>

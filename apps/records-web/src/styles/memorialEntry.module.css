@@ -1,0 +1,706 @@
+/* 洋封筒。高さは幅の7/12。奥から袋、便箋、両脇の折り、底、封印を重ねる。 */
+.envelope {
+  --grain: url("../assets/memorial-paper.svg?inline");
+  --letter: #fcf9ef;
+  --navy: var(--records-book-navy);
+  --wax: #123d68;
+  --foil: #ecd3a5;
+  --side: polygon(0 0.5%, 50% 54%, 100% 0.5%, 100% 100%, 0 100%);
+  --front: polygon(
+    0 100%,
+    41% 46%,
+    42.5% 44.35%,
+    44% 43.3%,
+    45.5% 42.7%,
+    54.5% 42.7%,
+    56% 43.3%,
+    57.5% 44.35%,
+    59% 46%,
+    100% 100%
+  );
+  --triangle: polygon(
+    0 0,
+    100% 0,
+    100% 1.2%,
+    52.5% 59.8%,
+    51.25% 61%,
+    50.5% 61.3%,
+    49.5% 61.3%,
+    48.75% 61%,
+    47.5% 59.8%,
+    0 1.2%
+  );
+  inline-size: 100%;
+  aspect-ratio: 12/7;
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  border-radius: 2px;
+  box-shadow:
+    0 1px 1px rgb(35 29 16 / 32%),
+    0 4px 7px -3px rgb(33 27 19 / 21%),
+    0 17px 24px -14px rgb(9 18 33 / 33%);
+}
+@supports (clip-path: shape(from 0 0, line to 100% 0, close)) {
+  .envelope {
+    --front: shape(
+      from 0 100%,
+      line to 41% 46%,
+      curve to 46.25% 42.7% with 43.5% 42.7%,
+      hline to 53.75%,
+      curve to 59% 46% with 56.5% 42.7%,
+      line to 100% 100%,
+      close
+    );
+    --triangle: shape(
+      from 0 0,
+      hline to 100%,
+      vline to 1.2%,
+      line to 52.5% 59.8%,
+      curve to 47.5% 59.8% with 50% 62.8%,
+      line to 0 1.2%,
+      close
+    );
+  }
+}
+.envelope > :where(div:not(.stamp)),
+.sides,
+.lower,
+.bottom,
+.flap,
+.lining {
+  position: absolute;
+  inset: 0;
+}
+.pocketBack {
+  border-radius: 2px;
+  background: var(--grain), linear-gradient(180deg, #e9dfcc, #d7cbb5 37%, #c1b49e);
+  box-shadow: inset 0 1px 2px #8c7a5745;
+}
+.fold {
+  z-index: 4;
+  transform-origin: 50% 0;
+  transform-style: preserve-3d;
+}
+.flap,
+.lining {
+  backface-visibility: hidden;
+}
+.flap {
+  color: #b4a07b;
+  filter: drop-shadow(0.08cqi 0.27cqi 0.22cqi #806f5357) drop-shadow(0 0.7cqi 0.63cqi #392c171a);
+}
+.flap::before,
+.lining::before,
+.lining::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: var(--triangle);
+}
+.flap::before {
+  background:
+    var(--grain), linear-gradient(176deg, #f4efdf 0%, #fffdf6 6%, #fcf9ef 28%, #eee7d6 65%);
+}
+.flap svg {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  opacity: 0.8;
+}
+.lining {
+  transform: rotateY(180deg);
+  filter: drop-shadow(0 0.52cqi 0.6cqi #241e121c);
+}
+.lining::before {
+  background: var(--grain), linear-gradient(180deg, #e9dfcc, #f7f2e3 58%);
+  box-shadow: inset 0 -1px #7a663927;
+}
+.lining::after {
+  inset: 0 6.25% 15%;
+  background: var(--grain), linear-gradient(180deg, #d3c3a6, #ede2c6 34%, #ded1b4 55%);
+  box-shadow: inset 0 2px 3px #41352126;
+}
+.envelope > .note {
+  --cap: 23.8cqi;
+  z-index: 2;
+  inset: 3% 6.25% 4%;
+  color: var(--navy);
+  background:
+    var(--grain), linear-gradient(168deg, #fffdf5 0%, var(--letter) 34%, #f7f2e5 70%, #ede2d0);
+  box-shadow:
+    inset 0 1px 0 #ffffffe5,
+    inset 1px 0 0 #ffffffbd,
+    0 0 0 0.55px #75685038,
+    0 0.12cqi 0.2cqi #67513625,
+    0.25cqi 0.5cqi 1.05cqi #5343302b;
+}
+.note::before {
+  content: "";
+  position: absolute;
+  inset: 2.45cqi;
+  border: 1px solid #a688514f;
+  box-shadow: inset 0 0.21cqi #fffc;
+}
+/* 紙の内枠から見出し罫までを使い、表紙と同じ蔵書印と英字を紺一色で刷る。 */
+.ink {
+  --cover-title: var(--navy);
+  --foil: var(--navy);
+  position: absolute;
+  inset: 2.45cqi 5.5cqi auto;
+  display: grid;
+  block-size: calc(var(--cap) - 2.45cqi);
+  place-items: center;
+}
+.ink > p {
+  align-self: center;
+  grid-area: 1/1;
+  padding: 0;
+  font-size: clamp(14px, 3.2cqi, 17px);
+}
+.headRule {
+  position: absolute;
+  inset: var(--cap) 9cqi auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.headRule::before,
+.headRule::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: #af9e735c;
+}
+.headRule i {
+  inline-size: 4.5cqi;
+  block-size: max(1px, 0.52cqi);
+  background: var(--records-persona-cyan);
+}
+.headRule i:nth-child(2) {
+  background: var(--records-persona-pink);
+}
+.headRule i:last-child {
+  background: var(--records-persona-lavender);
+}
+.ruled,
+.ruled::before,
+.ruled::after {
+  position: absolute;
+  block-size: 1px;
+  background: #59728c41;
+}
+.ruled {
+  inset: calc(var(--cap) + 6.5cqi) 9cqi auto;
+}
+.ruled::before,
+.ruled::after {
+  content: "";
+  inset: 5.4cqi 0 auto;
+}
+.ruled::after {
+  inset-block-start: 10.8cqi;
+}
+.pocketFront {
+  z-index: 3;
+  border-radius: 2px;
+  overflow: hidden;
+  filter: drop-shadow(0 -0.16cqi 0.18cqi #513b1c3b) drop-shadow(0 -0.55cqi 0.75cqi #412d1115);
+}
+.sides {
+  clip-path: var(--side);
+  background: var(--grain), linear-gradient(102deg, #f8f3e6 0%, #e9e4d7 26%, #e1d7c4 75%, #f3ede1);
+  background-position:
+    31px 75px,
+    0 0;
+  box-shadow:
+    inset 0.26cqi 0 0.2cqi #ffffffe0,
+    inset -0.23cqi 0 0.23cqi #8a796940;
+}
+.lower {
+  filter: drop-shadow(0 -0.17cqi 0.16cqi #66523840) drop-shadow(0 -0.4cqi 0.64cqi #6e5e431e);
+}
+.bottom {
+  clip-path: var(--front);
+  background: var(--grain), linear-gradient(165deg, #eee5d2 27%, #fbf8ef 56%, #f6f2e8 91%, #eee4d0);
+  background-position:
+    73px 28px,
+    0 0;
+  box-shadow:
+    inset 0 -0.21cqi 0.17cqi #93815f4d,
+    inset 0 -0.4cqi 0.2cqi #fff9;
+}
+/* 下の折り返しに残る紺の封蝋。外周と型の中心をわずかにずらす。 */
+.stamp {
+  position: absolute;
+  z-index: 5;
+  inset: 61.3% 0 auto 50%;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  /* 丸印は封蝋の82%。最大64pxで三色罫が残る小型版を使う。 */
+  width: clamp(min(23%, 39px), 17%, 78px);
+  aspect-ratio: 1;
+  color: var(--foil);
+  font-size: 6.65cqi;
+  filter: drop-shadow(0.13cqi 0.25cqi 0.15cqi #381d0d5c)
+    drop-shadow(0.25cqi 0.65cqi 0.61cqi #54372647);
+}
+.stamp::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 51% 49% 54% 46% / 47% 51% 49% 53%;
+  background:
+    radial-gradient(ellipse at 50% 50%, #1a4972 54%, #0a2648 56%, #0a284cc7 57%, transparent 63%),
+    conic-gradient(
+      from -23deg,
+      #19446b 3%,
+      #2a567b 13%,
+      #1e4c74 18%,
+      #0c2f54 39%,
+      #1b466e 44%,
+      #092b51 54%,
+      #345e81 72%,
+      #254d76 78%,
+      #426887 88%,
+      #154267 98%
+    );
+  box-shadow:
+    inset 0.3cqi 0.38cqi 0.28cqi #b2c7d266,
+    inset -0.3cqi -0.37cqi 0.36cqi #000b23a6;
+}
+.stamp::after {
+  content: "";
+  position: absolute;
+  inset: 9%;
+  border-radius: 50%;
+  box-shadow:
+    0 0.2cqi 0.17cqi #abc5d35c,
+    inset 0.19cqi 0.2cqi 0.29cqi #061d39b8;
+}
+.imprint {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  inset: 13.5%;
+  border: 0.27cqi solid var(--foil);
+  border-radius: 50%;
+  background: linear-gradient(150deg, #082e53, var(--wax) 54%, #194672);
+  box-shadow:
+    0.03cqi 0.23cqi 0.23cqi #041934,
+    inset 0.1cqi 0.2cqi 0.31cqi #06234580;
+}
+.imprint::before {
+  content: "";
+  position: absolute;
+  inset: 6.75%;
+  border-radius: 50%;
+  border: 0.23cqi dotted #cfb388;
+}
+.imprint span {
+  display: grid;
+  grid-area: 1/1;
+  place-items: center;
+  filter: drop-shadow(0 0.18cqi 0 #001a31);
+}
+.imprint svg {
+  inline-size: 1.03em;
+  block-size: 1.03em;
+}
+.foil {
+  position: absolute;
+  inset: 9%;
+  inline-size: 82%;
+  block-size: auto;
+  display: block;
+}
+@container (width < 310px) {
+  .envelope > .note {
+    --cap: 27.2cqi;
+  }
+}
+@container (width < 425px) {
+  .ink > p {
+    column-gap: 0.56em;
+    font-size: min(14px, 4.1cqi);
+  }
+  .ink > p span:first-child {
+    inline-size: max(54px, 19cqi);
+  }
+}
+@container (width < 235px) {
+  .ink > p span:first-child {
+    display: none;
+  }
+  .ink > p {
+    font-size: 5.15cqi;
+  }
+}
+.escape[aria-hidden="true"] {
+  visibility: hidden;
+}
+.envelope[data-open] .imprint {
+  opacity: 0;
+}
+.envelope[data-open] .fold {
+  z-index: 1;
+  transform: perspective(220cqi) rotateX(180deg);
+}
+.envelope[data-open] .note {
+  transform: translateY(-27.75cqi);
+}
+.entry {
+  container: entry / size;
+  --cover: var(--records-book-cover);
+  --tint: var(--records-book-foil);
+  --subtle: var(--records-book-muted);
+
+  --rise: clamp(20px, 4.6svh, 62px);
+  --size: min(78vw, 45svh, 32rem);
+  --spine: var(--records-book-spine);
+  --cloth: var(--records-book-cloth);
+  max-inline-size: none;
+  max-block-size: none;
+  inline-size: 100%;
+  block-size: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  inset: 0;
+  position: fixed;
+  overflow: auto;
+  isolation: isolate;
+  line-break: strict;
+  word-break: auto-phrase;
+  overflow-wrap: anywhere;
+  color: var(--records-book-title);
+  background: var(--cover) var(--cloth);
+  outline: none;
+}
+.entry[data-tone="cyan"] {
+  --tint: light-dark(#91e5f8, var(--records-persona-cyan));
+}
+.entry[data-tone="pink"] {
+  --tint: light-dark(#ffc3d3, var(--records-persona-pink));
+}
+.entry[data-tone="lavender"] {
+  --tint: light-dark(#d2c6f8, var(--records-persona-lavender));
+}
+.entry[open] {
+  display: grid;
+  align-items: stretch;
+  grid-template-columns: minmax(0, 1fr);
+}
+.entry::backdrop {
+  background: var(--cover);
+}
+.binding,
+.inside {
+  grid-area: 1/1;
+}
+.binding {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+.inscription {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.inside {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  gap: var(--rise);
+}
+.stationery {
+  inline-size: var(--size);
+  padding-block-start: calc(0.37 * var(--size));
+}
+.salutation {
+  text-align: center;
+  max-inline-size: min(90vw, 46rem);
+}
+.salutation h1 {
+  margin: 0;
+  font-size: var(--records-type-title);
+  line-height: 1.54;
+  letter-spacing: 0.055em;
+  display: flex;
+  align-items: last baseline;
+  justify-content: center;
+}
+.salutation bdi {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.salutation h1 span {
+  font-weight: 400;
+  white-space: nowrap;
+  font-size: 0.65em;
+  letter-spacing: 0.025em;
+}
+.salutation p {
+  font-size: var(--records-type-reading);
+  line-height: 1.75;
+  color: var(--subtle);
+  margin: 0.6rem 0 0;
+  text-wrap: balance;
+}
+.thread {
+  display: block;
+  width: 3.4rem;
+  height: 2px;
+  background: var(--tint);
+  margin: 1.25rem auto 0;
+}
+.escape {
+  position: absolute;
+  bottom: 4svh;
+  inset-inline: 0;
+  text-align: center;
+  font-size: var(--records-type-caption);
+  color: var(--subtle);
+}
+.escape kbd {
+  font: inherit;
+}
+.entry {
+  border-left: clamp(6px, 1vw, 16px) solid var(--spine);
+  box-shadow: var(--records-book-seam);
+}
+.entry .inscription {
+  padding-top: 7svh;
+  font-size: var(--records-type-control);
+  color: var(--records-book-title);
+}
+.entry .inside {
+  padding-bottom: 2svh;
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  /* ふたが垂直になる50%地点で、重なり順を便箋の裏に切り替える。 */
+  .entry .envelope[data-open] .fold {
+    animation:
+      turn 460ms 75ms cubic-bezier(0.35, 0.02, 0.65, 0.98) both,
+      hinge 460ms 75ms step-end both;
+  }
+  .entry .envelope[data-open] .note {
+    animation: reveal 434ms 430ms var(--records-ease-out) both;
+  }
+  .entry .envelope[data-open] .foil {
+    animation: appear 175ms 86ms var(--records-ease-out) both;
+  }
+  .entry .envelope[data-open] .imprint {
+    animation: exit 115ms var(--records-ease-out) both;
+  }
+}
+@keyframes turn {
+  from {
+    transform: perspective(220cqi) rotateX(0);
+  }
+  to {
+    transform: perspective(220cqi) rotateX(180deg);
+  }
+}
+@keyframes hinge {
+  from {
+    z-index: 4;
+  }
+  50%,
+  to {
+    z-index: 1;
+  }
+}
+@keyframes reveal {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-27.75cqi);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes exit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@media (max-width: 54rem), (max-height: 35rem) {
+  .entry {
+    --size: min(81vw, 38svh, 25rem);
+    --rise: 1.6rem;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: max-content 1fr auto;
+    overflow: auto;
+  }
+  .entry .binding {
+    grid-area: 1/1;
+    padding: 0.8rem min(1rem, 4vw);
+    border: 0;
+    align-items: center;
+  }
+  .entry .inscription {
+    display: block;
+    text-align: center;
+    font-size: 1rem;
+    letter-spacing: 0.04em;
+    padding: 0;
+  }
+  .entry .inside {
+    grid-area: 2/1;
+    padding-block: 1rem;
+    flex-direction: column;
+    gap: 1.6rem;
+  }
+  .entry .stationery {
+    margin: 0;
+    padding-block-start: calc(0.36 * var(--size));
+  }
+  .entry .salutation {
+    inline-size: 92%;
+    max-inline-size: 92%;
+    text-align: center;
+  }
+  .entry .salutation h1 {
+    font-size: 1.5rem;
+    justify-content: center;
+  }
+  .entry .salutation p {
+    font-size: 1rem;
+    line-height: 1.55;
+    min-block-size: 2lh;
+  }
+  .entry .thread {
+    display: none;
+  }
+  .entry .escape {
+    position: static;
+    grid-area: 3/1;
+    padding: 0 1rem 1rem;
+  }
+}
+/* 文字だけを拡大した場合も、宛名の下の案内まで画面に収める。 */
+@container entry (height < 27rem) or (height <= 656px) {
+  .entry .salutation bdi {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .entry .stationery {
+    --size: min(81vw, 45svh, max(30svh, 100svh - 10.25rem), 25rem);
+  }
+  .entry .binding {
+    padding-block: min(0.8rem, 2.1svh);
+  }
+  .entry .inside {
+    gap: min(1.1rem, 3svh);
+    padding-block: min(0.7rem, 1.8svh);
+  }
+  .entry .salutation p {
+    margin-block-start: min(0.6rem, 1.35svh);
+  }
+  .entry .escape {
+    padding-bottom: min(0.65rem, 1.2svh);
+  }
+}
+@media (max-height: 26rem) {
+  .entry .stationery {
+    --size: min(37vw, 75svh, 18rem);
+  }
+  .entry .binding {
+    display: none;
+  }
+  .entry .inside {
+    flex-direction: row;
+    gap: 5vw;
+    padding: 3svh 4vw;
+  }
+  .entry .salutation {
+    min-inline-size: 0;
+    max-inline-size: 65%;
+    text-align: start;
+  }
+  .entry .salutation h1 {
+    justify-content: start;
+    font-size: 1.25rem;
+  }
+  .entry .salutation p {
+    margin-block: 0.35rem;
+    min-block-size: 1lh;
+  }
+  .entry .stationery {
+    flex-shrink: 0;
+  }
+  .entry .escape {
+    padding-bottom: 0.4rem;
+  }
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .entry,
+  .entry .binding,
+  .envelope,
+  .envelope > .note,
+  .stamp,
+  .imprint {
+    box-shadow: none;
+  }
+  .envelope {
+    --grain: none;
+  }
+  .entry .binding {
+    border-bottom: 1px solid;
+  }
+  .pocketFront,
+  .flap,
+  .lining,
+  .lower,
+  .imprint span,
+  .stamp {
+    filter: none;
+  }
+  .stamp::before,
+  .stamp::after {
+    box-shadow: none;
+  }
+  .envelope,
+  .note {
+    outline: 1px solid #65543f;
+  }
+}
+@media (forced-colors: active) {
+  .envelope,
+  .stamp,
+  .note {
+    border: 1px solid CanvasText;
+  }
+  .salutation p,
+  .escape,
+  .entry {
+    color: CanvasText;
+  }
+  .thread,
+  .fold,
+  .pocketFront,
+  .headRule,
+  .ruled,
+  .note::before {
+    display: none !important;
+  }
+}

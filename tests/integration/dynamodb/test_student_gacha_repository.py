@@ -32,7 +32,11 @@ from shittim_chest.application.student_gacha_models import (
     revenge_result_id,
     student_gacha_image_key,
 )
-from shittim_chest.application.student_gacha_state import GachaJob, GachaJobKind
+from shittim_chest.application.student_gacha_state import (
+    GachaAcquisitionPending,
+    GachaJob,
+    GachaJobKind,
+)
 from shittim_chest.domain import ParticipantSlot
 
 NOW = datetime(2026, 11, 14, 2, 0, tzinfo=UTC)
@@ -136,6 +140,7 @@ async def test_moderation_exclusion_and_award_preserve_the_original_draw(
         replace(draw, paid_started=True, presentation=presentation, loading_message_id="5"),
         at=NOW,
     )
+    assert paid.first_acquisition
 
     legacy_offer_id = "b" * 32
     await submit_open_offer("second", offer_id=legacy_offer_id, owner="other-owner", requester="6")
@@ -164,6 +169,7 @@ async def test_moderation_exclusion_and_award_preserve_the_original_draw(
     moderated = await repository.claim_next(claim_owner=RUNTIME_OWNER, at=NOW)
     assert moderated is not None and moderated.job_id == draw.job_id
     assert moderated.failure_code == GACHA_SEXUAL_MODERATION_BLOCKED
+    assert moderated.first_acquisition
     assert moderated.teacher_name == "先生"
 
     award_id = "c" * 32
@@ -185,6 +191,7 @@ async def test_moderation_exclusion_and_award_preserve_the_original_draw(
     rerolled = await repository.claim_next(claim_owner=RUNTIME_OWNER, at=NOW)
     assert rerolled is not None and rerolled.job_id == draw.job_id and rerolled.attempts == 1
     assert rerolled.student is None and rerolled.presentation is None
+    assert not rerolled.first_acquisition
     assert rerolled.stored is None and rerolled.failure_code is None and not rerolled.paid_started
     assert (rerolled.performer, rerolled.expression) == (performer, expression)
     assert rerolled.performer_ticket is performer_ticket
@@ -219,6 +226,7 @@ async def test_moderation_exclusion_and_award_preserve_the_original_draw(
         ),
         at=later,
     )
+    assert successful.first_acquisition
     await repository.finish(successful, at=later, result_message_id="7")
     gallery = dynamodb_client.query(
         TableName=dynamodb_table,
@@ -867,14 +875,15 @@ async def test_performer_choice_survives_claim_replay_and_reopen(
 
 
 def _open_performer_ticket(repository: DynamoDbStudentGachaRepository, offer_id: str) -> None:
-    _put_debate_owner(repository, "tenth")
+    debate_id = f"tenth-{offer_id}"
+    _put_debate_owner(repository, debate_id)
     repository._transact(
         repository._put_new(
             {
                 "PK": f"GACHA#OFFER#{offer_id}",
                 "SK": "META",
                 "owner_key": OWNER,
-                "debate_id": "tenth",
+                "debate_id": debate_id,
                 "guild_id": "1",
                 "channel_id": "2",
                 "message_id": "3",
@@ -884,6 +893,78 @@ def _open_performer_ticket(repository: DynamoDbStudentGachaRepository, offer_id:
             }
         )
     )
+
+
+@pytest.mark.asyncio
+async def test_only_the_first_confirmed_card_per_guild_and_outfit_is_new(
+    dynamodb_client: DynamoDBClient,
+    dynamodb_table: str,
+    runtime_repository: DynamoDbRuntimeStateRepository,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repository = DynamoDbStudentGachaRepository(client=dynamodb_client, table_name=dynamodb_table)
+    await _start_runtime(runtime_repository)
+    student = Student("生徒(水着)", "学校", 3)
+
+    async def draw(label: str, performer: ParticipantSlot) -> GachaJob:
+        offer_id = label * 32
+        _open_performer_ticket(repository, offer_id)
+        assert await repository.submit(
+            offer_id=offer_id,
+            guild_id="1",
+            channel_id="2",
+            message_id="3",
+            requester_id="4",
+            interaction_id=label,
+            teacher_name="先生",
+            at=NOW,
+            performer_ticket=True,
+            performer=performer,
+        )
+        return await _claim_at(repository)
+
+    async def start(job: GachaJob, costume: Student = student) -> GachaJob:
+        return await repository.checkpoint(
+            job, replace(job, student=costume, paid_started=True), at=NOW
+        )
+
+    # A matching legacy card in a different guild and another costume here are independent.
+    for guild, name in (("2", student.name), ("1", "生徒"), ("1", "別の生徒")):
+        repository._transact(
+            repository._put_new(
+                {"PK": f"GACHA#GUILD#{guild}", "SK": f"RESULT#{name}", "student": {"name": name}}
+            )
+        )
+    first = await start(await draw("a", ParticipantSlot.PARTICIPANT_A))
+    assert first.first_acquisition
+    other = await draw("b", ParticipantSlot.PARTICIPANT_B)
+    with pytest.raises(GachaAcquisitionPending):
+        await start(other)
+    # An unsuccessful generation does not consume the first acquisition.
+    await repository.finish(first, at=NOW, reopen=True)
+    first = await start(other)
+    assert first.first_acquisition
+    stored = StoredGachaImage(f"student-gacha/results/{first.offer_id}.apng", "version", "2" * 64)
+    saved = await repository.checkpoint(first, replace(first, stored=stored), at=NOW)
+    await repository.finish(saved, at=NOW, park=True)
+    duplicate = await draw("c", ParticipantSlot.PARTICIPANT_C)
+    with pytest.raises(GachaAcquisitionPending):
+        await start(duplicate)
+    assert await repository.resume_parked("b" * 32, at=NOW)
+    resumed = await _claim_at(repository)
+    assert resumed.first_acquisition and resumed.stored == stored
+    posted = await repository.checkpoint(resumed, replace(resumed, result_message_id="5"), at=NOW)
+    await repository.finish(posted, at=NOW, result_message_id="5")
+    assert not (await start(duplicate)).first_acquisition
+    legacy = await draw("d", ParticipantSlot.PARTICIPANT_B)
+    # Force a page with no matches before the legacy result.
+    paginator = dynamodb_client.get_paginator("query")
+    pages = Mock(wraps=paginator)
+    pages.paginate.side_effect = lambda **kwargs: paginator.paginate(
+        **kwargs, PaginationConfig={"PageSize": 1}
+    )
+    monkeypatch.setattr(dynamodb_client, "get_paginator", lambda operation: pages)
+    assert not (await start(legacy, Student("生徒", "別の学校", 1))).first_acquisition
 
 
 @pytest.mark.asyncio
@@ -963,6 +1044,7 @@ async def test_revenge_recovery_repeated_exclusion_and_settlement(
             ),
             at=NOW,
         )
+        assert paid.first_acquisition
         if attempt == 2 and success:
             gallery = StoredGachaImage(
                 student_gacha_image_key(card_id, GachaImageFormat.APNG), "new", "2" * 64

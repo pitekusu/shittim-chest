@@ -37,6 +37,7 @@ EXPECTED_FILES = (
     "27_メモリアルロビー設計.md",
     "28_モモトーク設計.md",
     "29_Androidアプリ設計.md",
+    "30_共通デザインシステム.md",
 )
 MIRRORED_DIRECTORIES = {
     "100_Ondemand Fargate": (

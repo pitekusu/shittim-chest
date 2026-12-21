@@ -8,18 +8,20 @@ from pathlib import Path
 from typing import Literal
 
 import budoux
-import regex
 from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
 
 from shittim_records.ogp import RecordPreview
+from shittim_records.ogp_text import EMOJI, GRAPHEME, Paragraph, metrics
 
 ASSETS = Path(__file__).with_name("assets")
 NAVY = "#17324d"
-MUTED = "#607e92"
-EMOJI = regex.compile(r"\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3")
-# Japanese strict kinsoku, including small kana and prolonged sound marks (CJ).
-NO_LINE_START = regex.compile(r"[\p{lb=CL}\p{lb=CP}\p{lb=EX}\p{lb=IS}\p{lb=NS}\p{lb=CJ}\p{lb=IN}]")
-NO_LINE_END = regex.compile(r"\p{lb=OP}")
+MUTED = "#506b81"
+PAGE_LEFT = 475
+PAGE_RIGHT = 1142
+AVATAR_SIZE = 80
+OPENING_MARKS = tuple("「『（〈《【〔“‘")  # noqa: RUF001 - Optical left alignment.
+# Prefer two lines, then progressively allow longer questions without moving the byline.
+QUESTION_SIZES = ((51, 2), (48, 3), (45, 4), (42, 4))
 
 
 class PreviewRenderer:
@@ -44,11 +46,8 @@ class PreviewRenderer:
         return ImageOps.contain(tile, (size, size), Image.Resampling.LANCZOS)
 
     def width(self, text: str, size: int) -> float:
-        font = self.font(size)
-        return sum(
-            size if EMOJI.search(part) else font.getlength(part)
-            for part in regex.findall(r"\X", text)
-        )
+        glyphs = metrics(GRAPHEME.findall(text), self.font(size))
+        return sum(gap + advance for _, gap, advance in glyphs)
 
     def line(
         self,
@@ -63,126 +62,89 @@ class PreviewRenderer:
     ) -> None:
         draw = ImageDraw.Draw(canvas)
         font = self.font(size, weight)
-        # Share the font baseline, not each glyph's ink top (small kana/punctuation differ).
         baseline = y + font.getmetrics()[0]
-        for part in regex.findall(r"\X", text):
+        for part, gap, advance in metrics(GRAPHEME.findall(text), font):
+            x += gap
             if EMOJI.search(part):
                 tile = self.emoji(part, size)
                 canvas.paste(tile, (round(x), baseline - size), tile)
-                x += size
             else:
                 draw.text((x, baseline), part, font=font, fill=color, anchor="ls")
-                x += font.getlength(part)
+            x += advance
 
     def wrap(self, text: str, size: int, width: int, max_lines: int) -> list[str]:
-        lines = self._wrap(text, size, width)
-        visible = [self.ellipsize(line, size, width) for line in lines[:max_lines]]
-        if len(lines) > max_lines:
-            visible[-1] = self.ellipsize(visible[-1], size, width, force=True)
-        return visible
+        return Paragraph(text, self.parser).fit(self.font(size), width, max_lines, truncate=True)
 
-    def _wrap(self, text: str, size: int, width: int) -> list[str]:
-        parts = regex.findall(r"\X", text)
-        phrase_ends = set()
-        offset = 0
-        for phrase in self.parser.parse(text):
-            offset += len(phrase)
-            phrase_ends.add(offset)
-        offsets, widths = [0], [0.0]
-        for part in parts:
-            offsets.append(offsets[-1] + len(part))
-            widths.append(widths[-1] + self.width(part, size))
-        lines, start = [], 0
-        while start < len(parts):
-            if widths[-1] - widths[start] <= width:
-                lines.append("".join(parts[start:]).rstrip())
-                break
-            legal = [
-                end
-                for end in range(start + 1, len(parts))
-                if widths[end] - widths[start] <= width
-                and not NO_LINE_END.fullmatch(parts[end - 1][0])
-                and not NO_LINE_START.fullmatch(parts[end][0])
-                and not parts[end].isspace()
-            ]
-            if not legal:
-                # An unbreakable run cannot hang outside the panel. The caller shrinks
-                # the font first, then ellipsizes rather than making an illegal break.
-                lines.append("".join(parts[start:]))
-                break
-            preferred = [end for end in legal if offsets[end] in phrase_ends]
-            end = max(preferred or legal)
-            lines.append("".join(parts[start:end]).rstrip())
-            start = end
-        return lines or [""]
+    def ellipsize(self, text: str, size: int, width: int) -> str:
+        return self.wrap(text, size, width, 1)[0]
 
-    def ellipsize(self, text: str, size: int, width: int, *, force: bool = False) -> str:
-        if not force and self.width(text, size) <= width:
-            return text
-        parts = regex.findall(r"\X", text)
-        while parts and (
-            self.width("".join(parts) + "…", size) > width
-            or NO_LINE_END.fullmatch(parts[-1][0])
-            or parts[-1].isspace()
-        ):
-            parts.pop()
-        return "".join(parts) + "…"
+    def question(self, text: str) -> tuple[int, list[str]]:
+        paragraph = Paragraph(text, self.parser)
+        for size, limit in QUESTION_SIZES:
+            lines = paragraph.fit(
+                self.font(size),
+                PAGE_RIGHT - PAGE_LEFT,
+                limit,
+                truncate=size == QUESTION_SIZES[-1][0],
+            )
+            if lines:
+                return size, lines
+        raise ValueError("preview question does not fit")
+
+    def _print(
+        self,
+        canvas: Image.Image,
+        text: str,
+        x: float,
+        center: float,
+        size: int,
+        *,
+        label: bool = False,
+    ) -> None:
+        # Optical centre of LINE Seed JP. A shared baseline preserves small kana and punctuation.
+        weight: Literal["Bold", "Regular"] = "Regular" if label else "Bold"
+        y = round(center + 0.38 * size) - self.font(size, weight).getmetrics()[0]
+        self.line(canvas, text, x, y, size, MUTED if label else NAVY, weight=weight)
 
     def render(self, preview: RecordPreview, avatar: bytes | None = None) -> bytes:
-        canvas = Image.new("RGB", (1200, 630))
-        draw = ImageDraw.Draw(canvas)
-        for y in range(630):
-            t = y / 629
-            color = tuple(
-                round(a + (b - a) * t)
-                for a, b in zip((247, 253, 255), (220, 246, 251), strict=True)
-            )
-            draw.line((0, y, 1200, y), fill=color)
-        for x in range(0, 1200, 48):
-            draw.line((x, 0, x, 630), fill="#e4f3f7")
-        for y in range(0, 630, 48):
-            draw.line((0, y, 1200, y), fill="#e4f3f7")
-        draw.ellipse((880, -200, 1380, 300), outline="#bbeaf2", width=2)
-        draw.ellipse((910, -170, 1350, 270), outline="#d7cfee", width=2)
-        draw.polygon(
-            ((1070, 360), (1300, 590), (1070, 820), (840, 590)), outline="#bce9f0", width=2
-        )
-        draw.rounded_rectangle(
-            (48, 48, 1152, 582), radius=32, fill="#f9fdff", outline="#bcdfeb", width=2
-        )
-        draw.rounded_rectangle((80, 82, 87, 126), radius=3, fill="#32bfd6")
-        title_font = ImageFont.truetype(str(self.assets / "Delogy-Regular.ttf"), 30)
-        draw.text((106, 88), "THE SHITTIM CHEST", font=title_font, fill=NAVY)
-        self.line(canvas, "議論の記録", 965, 95, 20, MUTED, weight="Regular")
-        draw.line((80, 150, 1120, 150), fill="#c2e7ef", width=2)
-        size = 48
-        while size > 34:
-            candidate = self._wrap(preview.question, size, 1000)
-            if len(candidate) <= 4 and all(self.width(line, size) <= 1000 for line in candidate):
-                break
-            size -= 2
-        lines = self.wrap(preview.question, size, 1000, 4)
-        line_height = size + 16
-        top = 175 + (264 - len(lines) * line_height) // 2
+        # Generated by apps/records-web/scripts/generate-og-image.mjs using BookCover.
+        with Image.open(ASSETS / "ogp-book.png") as template:
+            canvas = template.convert("RGB")
+        size, lines = self.question(preview.question)
+        leading = round(size * 1.39)
+        top = 251 - (len(lines) - 1) * leading / 2
         for index, line in enumerate(lines):
-            self.line(canvas, line, 92, top + index * line_height, size, NAVY)
-        draw.line((80, 462, 1120, 462), fill="#c2e7ef", width=2)
-        draw.ellipse((80, 490, 144, 554), fill="#dcf5fa", outline="#7ad5e5", width=2)
-        avatar_image = self.avatar(avatar)
-        if avatar_image is not None:
-            mask = Image.new("L", (56, 56))
-            ImageDraw.Draw(mask).ellipse((0, 0, 55, 55), fill=255)
-            canvas.paste(avatar_image, (84, 494), mask)
-        else:
-            draw.ellipse((102, 502, 122, 522), fill="#82cadb")
-            draw.rounded_rectangle((94, 525, 130, 542), radius=8, fill="#82cadb")
-        self.line(canvas, "依頼者", 162, 492, 17, MUTED, weight="Regular")
-        self.line(canvas, self.ellipsize(preview.requester_name, 26, 595), 162, 522, 26, NAVY)
-        self.line(canvas, "完了日", 866, 492, 17, MUTED, weight="Regular")
-        self.line(canvas, preview.date_label, 866, 524, 23, NAVY)
+            x = PAGE_LEFT - (size / 2 if line.startswith(OPENING_MARKS) else 0)
+            self._print(canvas, line, x, top + index * leading, size)
+
+        # The date is right aligned. Reserve its measured width before shortening the name.
+        self._portrait(canvas, avatar)
+        name_x = PAGE_LEFT + AVATAR_SIZE + 22
+        date_x = PAGE_RIGHT - self.width(preview.date_label, 32)
+        name = self.ellipsize(preview.requester_name, 36, int(date_x - name_x - 48))
+        self._print(canvas, "依頼者", name_x, 496, 28, label=True)
+        self._print(canvas, "完了日", date_x, 496, 28, label=True)
+        self._print(canvas, name, name_x, 542, 36)
+        self._print(canvas, preview.date_label, date_x, 544, 32)
         output = BytesIO()
         canvas.save(output, format="PNG", optimize=True)
         return output.getvalue()
+
+    def _portrait(self, canvas: Image.Image, avatar: bytes | None) -> None:
+        portrait = self.avatar(avatar)
+        if portrait is None:
+            portrait = Image.new("RGB", (240, 240), "#def2f6")
+            painter = ImageDraw.Draw(portrait)
+            painter.ellipse((78, 44, 162, 128), fill=MUTED)
+            painter.rounded_rectangle((47, 140, 193, 266), radius=64, fill=MUTED)
+        mask = Image.new("L", (AVATAR_SIZE * 4, AVATAR_SIZE * 4))
+        ImageDraw.Draw(mask).ellipse((0, 0, mask.width - 1, mask.height - 1), fill=255)
+        target = (AVATAR_SIZE, AVATAR_SIZE)
+        canvas.paste(
+            portrait.resize(target, Image.Resampling.LANCZOS),
+            (PAGE_LEFT, 520 - AVATAR_SIZE // 2),
+            mask.resize(target, Image.Resampling.LANCZOS),
+        )
 
     @staticmethod
     def avatar(data: bytes | None) -> Image.Image | None:
@@ -192,6 +154,8 @@ class PreviewRenderer:
             with Image.open(BytesIO(data)) as image:
                 if image.width * image.height > 4_000_000:
                     return None
-                return ImageOps.fit(image.convert("RGB"), (56, 56), Image.Resampling.LANCZOS)
+                return ImageOps.fit(
+                    image.convert("RGB"), (AVATAR_SIZE, AVATAR_SIZE), Image.Resampling.LANCZOS
+                )
         except OSError, UnidentifiedImageError, Image.DecompressionBombError:
             return None

@@ -183,8 +183,10 @@ def metadata_html(index: str, preview: RecordPreview, origin: str) -> str:
     parser = _HeadParser(index)
     if parser.head_end is None:
         raise ValueError("invalid SPA template")
-    title = f"{preview.question} | THE SHITTIM CHEST"
-    description = f"{preview.requester_name}の議論の記録 · {preview.date_label}"
+    site = "シッテムの箱 議事録"
+    title = f"{preview.question}｜{site}"  # noqa: RUF001 - Japanese title separator.
+    description = f"依頼者　{preview.requester_name}　／　{preview.date_label}完了"  # noqa: RUF001
+    alt = f"{site}。{preview.question}　{description}。Shittim Chest Archive。"
     image = origin + preview.image_path
     canonical = origin + "/records/" + preview.record_id
     tags = [
@@ -195,21 +197,22 @@ def metadata_html(index: str, preview: RecordPreview, origin: str) -> str:
         "description": description,
         "robots": "noindex, nofollow",
         "og:type": "article",
-        "og:site_name": "THE SHITTIM CHEST",
+        "og:site_name": site,
         "og:locale": "ja_JP",
         "og:title": title,
         "og:description": description,
         "og:url": canonical,
         "og:image": image,
+        "og:image:secure_url": image,
         "og:image:width": "1200",
         "og:image:height": "630",
         "og:image:type": "image/png",
-        "og:image:alt": preview.question,
+        "og:image:alt": alt,
         "twitter:card": "summary_large_image",
         "twitter:title": title,
         "twitter:description": description,
         "twitter:image": image,
-        "twitter:image:alt": preview.question,
+        "twitter:image:alt": alt,
     }
     for key, value in values.items():
         attr = "property" if key.startswith("og:") else "name"

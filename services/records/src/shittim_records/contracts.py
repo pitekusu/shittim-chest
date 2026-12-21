@@ -574,12 +574,26 @@ class SessionUser(PublicModel):
     avatar: AvatarRef
 
 
+class DiscordNames(PublicModel):
+    """The three names from one login, never a shared requester profile."""
+
+    username: NonEmptyText = Field(max_length=80, repr=False)
+    global_name: NonEmptyText | None = Field(max_length=80, repr=False)
+    guild_nickname: NonEmptyText | None = Field(max_length=80, repr=False)
+
+
+class DiscordProfile(PublicModel):
+    guild_verified_at: AwareDatetime
+    names: DiscordNames | None
+
+
 class AuthenticatedSession(PublicModel):
     schema_version: Literal[1]
     authenticated: Literal[True]
     user: SessionUser
     csrf_token: NonEmptyText
     is_admin: bool = False
+    discord_profile: DiscordProfile | None = Field(default=None, repr=False)
 
 
 class AnonymousSession(PublicModel):

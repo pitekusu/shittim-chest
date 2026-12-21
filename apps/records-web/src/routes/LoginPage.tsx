@@ -1,12 +1,46 @@
 import { Link, Navigate, useLocation } from "react-router-dom";
 
 import type { SessionResponse } from "../api/types";
-import { BrandMark } from "../components/Brand";
-import { LOGIN_TRANSITION_KEY } from "../lib/authTransition";
-import authStyles from "../styles/auth.module.css";
-import commonStyles from "../styles/common.module.css";
+import { BookCover } from "../components/Brand";
+import { ThemeSwitch } from "../components/Layout";
+import { isLoginDestination, setLoginTransitionPending } from "../lib/authTransition";
+import book from "../styles/book.module.css";
+import layout from "../styles/layout.module.css";
+import styles from "../styles/login.module.css";
+import type { Theme } from "../theme";
 
-export function LoginPage({ session }: { readonly session: SessionResponse }): React.JSX.Element {
+export function SessionPending() {
+  return (
+    <main
+      className={`${book.binding} ${book.volume}`}
+      aria-labelledby="login-title"
+      aria-busy="true"
+    >
+      <div className={book.spread}>
+        <BookCover titleId="login-title" />
+        <div className={styles.entry}>
+          <p className={styles.pending}>
+            <output>
+              記録庫を
+              <wbr />
+              開いています
+            </output>
+          </p>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+export function LoginPage({
+  session,
+  theme,
+  onThemeToggle,
+}: {
+  readonly session: SessionResponse;
+  readonly theme: Theme;
+  readonly onThemeToggle: () => void;
+}): React.JSX.Element {
   const location = useLocation();
   if (session.authenticated) {
     return <Navigate to="/" replace />;
@@ -19,61 +53,52 @@ export function LoginPage({ session }: { readonly session: SessionResponse }): R
     typeof location.state.from === "string"
       ? location.state.from
       : "/";
-  const returnTo =
-    requestedPath === "/" ||
-    requestedPath === "/insights" ||
-    requestedPath === "/momotalk" ||
-    requestedPath === "/admin" ||
-    requestedPath === "/admin/prompts" ||
-    requestedPath === "/memorial" ||
-    requestedPath === "/gallery" ||
-    /^\/gallery\/[A-Za-z0-9_-]{80}$/u.test(requestedPath) ||
-    /^\/records\/[A-Za-z0-9_-]{43}$/.test(requestedPath)
-      ? requestedPath
-      : "/";
+  const returnTo = isLoginDestination(requestedPath) ? requestedPath : "/";
   const startPath = `/api/v1/auth/discord/start?returnTo=${encodeURIComponent(returnTo)}`;
 
   return (
-    <main className={authStyles.loginShell}>
-      <div className={commonStyles.backgroundGrid} aria-hidden="true" />
-      <section className={authStyles.loginVisual} aria-hidden="true">
-        <BrandMark />
-        <div className={authStyles.orbit}>
-          <span />
-          <span />
-          <span />
+    <main
+      className={`${book.binding} ${book.volume} ${styles.login}`}
+      aria-labelledby="login-title"
+    >
+      <div className={book.spread}>
+        <BookCover titleId="login-title" />
+        <div className={`${styles.appearance} ${layout.bookControls}`}>
+          <ThemeSwitch compact theme={theme} onToggle={onThemeToggle} />
         </div>
-      </section>
-      <section className={authStyles.loginPanel} aria-labelledby="login-title">
-        <h1
-          id="login-title"
-          className={`${commonStyles.productName} ${authStyles.loginProductName}`}
-          aria-label="The Shittim Chest Archive"
-          lang="en"
-        >
-          <span className={commonStyles.productNameLine}>THE SHITTIM</span>
-          <span className={commonStyles.productNameLine}>CHEST ARCHIVE</span>
-        </h1>
-        <p className={`${commonStyles.japaneseText} ${commonStyles.japaneseProse}`}>
-          シッテムの箱 議事録閲覧システム
-        </p>
-        <a
-          className={`${commonStyles.primaryButton} ${authStyles.loginAuthButton}`}
-          href={startPath}
-          onClick={() => sessionStorage.setItem(LOGIN_TRANSITION_KEY, "pending")}
-        >
-          Discordでログイン
-        </a>
-        <p
-          className={`${authStyles.loginNote} ${commonStyles.japaneseText} ${commonStyles.japaneseProse}`}
-        >
-          吹雪型JCのつどいサーバの先生であることを認証します。
-        </p>
-        <nav className={authStyles.policyLinks} aria-label="プライバシーとデータ削除">
-          <Link to="/privacy-policy">プライバシーポリシー</Link>
-          <Link to="/data-deletion">データ削除の申請</Link>
-        </nav>
-      </section>
+        <div className={styles.entry}>
+          <a
+            className={styles.action}
+            href={startPath}
+            onClick={(event) => {
+              if (
+                event.defaultPrevented ||
+                event.button !== 0 ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              )
+                return;
+              setLoginTransitionPending(true);
+            }}
+          >
+            <span>
+              Discordで
+              <wbr />
+              ログイン
+            </span>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M2 12h19m-7-7 7 7-7 7" stroke="currentColor" strokeWidth="1.75" />
+            </svg>
+          </a>
+          <nav className={styles.policies} aria-label="公開資料">
+            <Link to="/privacy-policy">プライバシーポリシー</Link>
+            <Link to="/data-deletion">データ削除の申請</Link>
+            <Link to="/design-system">デザインシステム</Link>
+          </nav>
+        </div>
+      </div>
     </main>
   );
 }

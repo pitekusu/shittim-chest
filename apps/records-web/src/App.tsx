@@ -6,17 +6,20 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, startTransition, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { RecordsApiError } from "./api/http";
 import { getSession, logout } from "./api/session";
 import type { SessionResponse } from "./api/types";
-import { BrandMark } from "./components/Brand";
 import { BrandTransition } from "./components/BrandTransition";
 import { ErrorPanel } from "./components/ErrorPanel";
 import { Layout } from "./components/Layout";
-import { RouteChunkBoundary, RouteLoadingFallback } from "./components/RouteChunkBoundary";
+import {
+  lazyRoute,
+  RouteChunkBoundary,
+  RouteLoadingFallback,
+} from "./components/RouteChunkBoundary";
 import { SESSION_QUERY_KEY } from "./hooks/useAuthenticationRecovery";
 import {
   INITIAL_ARCHIVE_FILTERS,
@@ -24,46 +27,38 @@ import {
   useRecordsArchiveActions,
 } from "./hooks/useRecordsArchive";
 import { archiveListQuery } from "./lib/archiveListQuery";
-import { LOGIN_TRANSITION_KEY } from "./lib/authTransition";
+import {
+  hasPendingLoginTransition,
+  isLoginDestination,
+  setLoginTransitionPending,
+} from "./lib/authTransition";
 import { clearProtectedQueries } from "./lib/protectedQueries";
-import { setPageMetadata } from "./lib/pageMetadata";
+import { ARCHIVE_TITLE, setPageMetadata } from "./lib/pageMetadata";
 import { routeScenePath } from "./lib/routePresentation";
 import { BrandedRouteStage } from "./RouteMotion";
-import { LoginPage } from "./routes/LoginPage";
+import { LoginPage, SessionPending } from "./routes/LoginPage";
 import { NotFoundPage } from "./routes/NotFoundPage";
 import authStyles from "./styles/auth.module.css";
 import { useRecordsTheme, type Theme } from "./theme";
 
-const RecordsHome = lazy(() => import("./routes/RecordsHome"));
-const RecordDetail = lazy(() => import("./routes/RecordDetail"));
-const RankingsPage = lazy(() => import("./routes/RankingsPage"));
-const AdminPage = lazy(() => import("./routes/AdminPage"));
-const AdminPromptsPage = lazy(() => import("./routes/AdminPromptsPage"));
-const MemorialPage = lazy(() => import("./routes/MemorialPage"));
-const MomotalkPage = lazy(() => import("./routes/MomotalkPage"));
-const GalleryPage = lazy(() => import("./routes/GalleryPage"));
+const RecordsHome = lazyRoute(() => import("./routes/RecordsHome"));
+const RecordDetail = lazyRoute(() => import("./routes/RecordDetail"));
+const RankingsPage = lazyRoute(() => import("./routes/RankingsPage"));
+const AdminPage = lazyRoute(() => import("./routes/AdminPage"));
+const AdminPromptsPage = lazyRoute(() => import("./routes/AdminPromptsPage"));
+const MemorialPage = lazyRoute(() => import("./routes/MemorialPage"));
+const MomotalkPage = lazyRoute(() => import("./routes/MomotalkPage"));
+const GalleryPage = lazyRoute(() => import("./routes/GalleryPage"));
+const DesignSystemPage = lazy(() => import("./routes/DesignSystemPage"));
 const PublicInformationPage = lazy(() => import("./routes/PublicInformationPage"));
 
-function LoadingScreen(): React.JSX.Element {
-  return (
-    <main className={authStyles.loadingScreen} aria-busy="true">
-      <div className={authStyles.loadingEmblem} aria-hidden="true">
-        <BrandMark />
-      </div>
-      <div className={authStyles.loadingStatus}>
-        <span className={authStyles.loadingLabel} lang="en" aria-hidden="true">
-          NOW LOADING
-        </span>
-        <h1 className={authStyles.loadingMessage}>
-          <output>記録庫を開いています</output>
-        </h1>
-        <span className={authStyles.loadingTrack} aria-hidden="true">
-          <span />
-        </span>
-      </div>
-    </main>
-  );
-}
+const anonymousSession: SessionResponse = {
+  schemaVersion: 1,
+  authenticated: false,
+  isAdmin: false,
+  user: null,
+  csrfToken: null,
+};
 
 function AuthenticatedRoutes({
   session,
@@ -85,19 +80,18 @@ function AuthenticatedRoutes({
   const [startupArchiveKey] = useState(() => (location.pathname === "/" ? location.key : null));
   const startupArchive = location.key === startupArchiveKey && location.pathname === "/";
   const { csrfToken } = session;
-  const [gallerySession, setGallerySession] = useState({ csrfToken, scope: 0 });
-  if (gallerySession.csrfToken !== csrfToken) {
-    setGallerySession({ csrfToken, scope: gallerySession.scope + 1 });
+  const [login, setLogin] = useState({ csrfToken, scope: 0 });
+  if (login.csrfToken !== csrfToken) {
+    setLogin({ csrfToken, scope: login.scope + 1 });
   }
   useEffect(() => {
     const filter = {
       queryKey: ["gallery"],
-      predicate: ({ queryKey }: { queryKey: readonly unknown[] }) =>
-        queryKey[1] !== gallerySession.scope,
+      predicate: ({ queryKey }: { queryKey: readonly unknown[] }) => queryKey[1] !== login.scope,
     };
     void client.cancelQueries(filter);
     client.removeQueries(filter);
-  }, [client, gallerySession.scope]);
+  }, [client, login.scope]);
   const prefetchedArchive = useRef(false);
   useEffect(() => {
     if (!startupArchive || prefetchedArchive.current) return;
@@ -107,25 +101,48 @@ function AuthenticatedRoutes({
   }, [client, csrfToken, startupArchive]);
 
   const [showTransition, setShowTransition] = useState(
-    () => sessionStorage.getItem(LOGIN_TRANSITION_KEY) === "pending",
+    () => isLoginDestination(location.pathname) && hasPendingLoginTransition(),
   );
-  const finishLoginTransition = useCallback(() => {
-    sessionStorage.removeItem(LOGIN_TRANSITION_KEY);
-    setShowTransition(false);
-  }, []);
 
-  if (showTransition) {
-    return (
-      <BrandTransition
-        accessibleName="ログインしました"
-        message="WELCOME, SENSEI."
-        onComplete={finishLoginTransition}
+  const routes = (
+    <Routes>
+      <Route
+        path="/"
+        element={<RecordsHome csrfToken={csrfToken} startupArchive={startupArchive} />}
       />
+      <Route path="/records/:recordId" element={<RecordDetail />} />
+      <Route path="/insights" element={<RankingsPage />} />
+      <Route path="/momotalk" element={<MomotalkPage />} />
+      <Route path="/gallery/:cardId?" element={<GalleryPage scope={login.scope} />} />
+      <Route
+        path="/memorial"
+        element={<MemorialPage csrfToken={session.csrfToken} requester={session.user} />}
+      />
+      <Route path="/admin" element={<AdminPage csrfToken={session.csrfToken} />} />
+      <Route
+        path="/admin/prompts"
+        element={
+          <AdminPromptsPage isAdmin={session.isAdmin === true} csrfToken={session.csrfToken} />
+        }
+      />
+      <Route path="/login" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+  );
+
+  if (showTransition && isLoginDestination(location.pathname)) {
+    return (
+      <>
+        <BrandTransition action="login" onComplete={() => setShowTransition(false)} />
+        <RouteChunkBoundary prepare>{routes}</RouteChunkBoundary>
+      </>
     );
   }
 
   return (
     <Layout
+      key={login.scope}
+      csrfToken={csrfToken}
       displayName={session.user.displayName}
       avatar={session.user.avatar}
       onLogout={onLogout}
@@ -136,37 +153,7 @@ function AuthenticatedRoutes({
     >
       <BrandedRouteStage>
         <RouteChunkBoundary key={routeScenePath(location.pathname)}>
-          <Suspense fallback={<RouteLoadingFallback />}>
-            <Routes>
-              <Route
-                path="/"
-                element={<RecordsHome csrfToken={csrfToken} startupArchive={startupArchive} />}
-              />
-              <Route path="/records/:recordId" element={<RecordDetail />} />
-              <Route path="/insights" element={<RankingsPage />} />
-              <Route path="/momotalk" element={<MomotalkPage />} />
-              <Route
-                path="/gallery/:cardId?"
-                element={<GalleryPage key={gallerySession.scope} scope={gallerySession.scope} />}
-              />
-              <Route
-                path="/memorial"
-                element={<MemorialPage csrfToken={session.csrfToken} requester={session.user} />}
-              />
-              <Route path="/admin" element={<AdminPage csrfToken={session.csrfToken} />} />
-              <Route
-                path="/admin/prompts"
-                element={
-                  <AdminPromptsPage
-                    isAdmin={session.isAdmin === true}
-                    csrfToken={session.csrfToken}
-                  />
-                }
-              />
-              <Route path="/login" element={<Navigate to="/" replace />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
-          </Suspense>
+          <Suspense fallback={<RouteLoadingFallback />}>{routes}</Suspense>
         </RouteChunkBoundary>
       </BrandedRouteStage>
     </Layout>
@@ -187,6 +174,9 @@ function ApplicationRoutes({
   });
   const { reset: resetArchive } = useRecordsArchiveActions();
   useEffect(() => {
+    if (session.isSuccess) setLoginTransitionPending(false);
+  }, [session.isSuccess]);
+  useEffect(() => {
     if (session.data?.authenticated === false) {
       clearProtectedQueries(client);
       resetArchive();
@@ -196,7 +186,7 @@ function ApplicationRoutes({
   useEffect(() => {
     if (!/^\/records\/[A-Za-z0-9_-]{43}$/.test(location.pathname)) setPageMetadata();
     if (routeScenePath(location.pathname) === "/gallery") {
-      document.title = "生徒図鑑 | シッテムの箱 議事録閲覧システム";
+      document.title = `生徒図鑑 | ${ARCHIVE_TITLE}`;
     }
   }, [location.pathname]);
   const navigate = useNavigate();
@@ -204,35 +194,28 @@ function ApplicationRoutes({
   const logoutMutation = useMutation({
     mutationFn: (csrfToken: string) => logout(csrfToken),
     onSuccess: () => {
+      // Browser history can leave the goodbye screen before its timer completes.
+      void client.cancelQueries({ queryKey: SESSION_QUERY_KEY, exact: true });
+      client.setQueryData(SESSION_QUERY_KEY, anonymousSession);
       clearProtectedQueries(client);
       resetArchive();
-      sessionStorage.removeItem(LOGIN_TRANSITION_KEY);
+      setLoginTransitionPending(false);
       setShowLogoutTransition(true);
     },
   });
   const finishLogoutTransition = useCallback(() => {
     client.clear();
-    client.setQueryData<SessionResponse>(SESSION_QUERY_KEY, {
-      schemaVersion: 1,
-      authenticated: false,
-      isAdmin: false,
-      user: null,
-      csrfToken: null,
+    client.setQueryData(SESSION_QUERY_KEY, anonymousSession);
+    startTransition(() => {
+      setShowLogoutTransition(false);
+      void navigate("/login", { replace: true });
     });
-    setShowLogoutTransition(false);
-    void navigate("/login", { replace: true });
   }, [client, navigate]);
 
   if (showLogoutTransition) {
-    return (
-      <BrandTransition
-        accessibleName="ログオフしました"
-        message="GOODBYE, SENSEI."
-        onComplete={finishLogoutTransition}
-      />
-    );
+    return <BrandTransition action="logout" onComplete={finishLogoutTransition} />;
   }
-  if (session.isPending) return <LoadingScreen />;
+  if (session.isPending) return <SessionPending />;
   if (session.isError) {
     const error = session.error instanceof RecordsApiError ? session.error : undefined;
     return (
@@ -252,7 +235,10 @@ function ApplicationRoutes({
     }
     return (
       <Routes>
-        <Route path="/login" element={<LoginPage session={session.data} />} />
+        <Route
+          path="/login"
+          element={<LoginPage session={session.data} theme={theme} onThemeToggle={onThemeToggle} />}
+        />
       </Routes>
     );
   }
@@ -276,6 +262,11 @@ function ApplicationRoutes({
   );
 }
 
+function DesignSystemAlias() {
+  const { hash } = useLocation();
+  return <Navigate to={{ pathname: "/design-system", hash }} replace />;
+}
+
 export function App(): React.JSX.Element {
   const { theme, toggleTheme } = useRecordsTheme();
   const [client] = useState(
@@ -290,6 +281,17 @@ export function App(): React.JSX.Element {
       <RecordsArchiveProvider>
         <BrowserRouter>
           <Routes>
+            <Route path="/design-system/index.html" element={<DesignSystemAlias />} />
+            <Route
+              path="/design-system"
+              element={
+                <RouteChunkBoundary>
+                  <Suspense fallback={<RouteLoadingFallback />}>
+                    <DesignSystemPage theme={theme} onThemeToggle={toggleTheme} />
+                  </Suspense>
+                </RouteChunkBoundary>
+              }
+            />
             <Route
               path="/privacy-policy/index.html"
               element={<Navigate to="/privacy-policy" replace />}

@@ -1,0 +1,465 @@
+/* 認証の表紙、公開案内、記録庫の見開きに共通の装丁。 */
+@property --records-book-light {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+
+.binding,
+.coverMaterial {
+  --cover-title: var(--records-book-title);
+  --cover: var(--records-book-cover);
+  --spine: var(--records-book-spine);
+  --cloth: var(--records-book-cloth);
+  --title-rule: var(--records-book-edge);
+  --foil: var(--records-book-foil);
+}
+
+.binding {
+  container: book / inline-size;
+  line-break: strict;
+  --records-book-light: 100%;
+  --book-ease: cubic-bezier(0.3, 0.04, 0.36, 1);
+  --navy: var(--records-book-navy);
+  --action: color-mix(in srgb, var(--navy) var(--records-book-light), var(--book-action, #a7ebfa));
+  --action-label: color-mix(
+    in srgb,
+    #fff var(--records-book-light),
+    var(--book-label, var(--records-on-accent))
+  );
+  --paper: color-mix(
+    in srgb,
+    var(--records-book-paper-light) var(--records-book-light),
+    var(--records-book-paper-dark)
+  );
+  color: var(--records-ink-900);
+  background: var(--paper);
+}
+
+:global(:root[data-theme="dark"]) .binding {
+  --records-book-light: 0%;
+}
+
+/* 公開案内では細い背だけに従来の細かな織りを残す。 */
+:global(:root[data-theme="dark"]) .binding:not(.volume) {
+  --cover: #132e4a;
+  --cloth: var(--records-book-fine-cloth);
+}
+
+/* 表紙から本文まで同じ墨色の紙を使う。ログインの補間には明暗両方の終点が必要。 */
+/* 未対応の透明度設定を否定しても真にはならない。無地の配色と装飾の条件を分ける。 */
+@media not ((forced-colors: active) or (prefers-contrast: more)) {
+  .volume {
+    --records-book-paper-dark: #1e2228;
+    --book-action: var(--records-book-action);
+    --book-label: var(--records-book-on-action);
+  }
+
+  :global(:root[data-theme="dark"]) .volume,
+  :global([data-records-palette="dark"]) .volume {
+    --records-archive-background: var(--records-book-paper-dark);
+    --records-reading-surface: var(--records-book-paper-dark);
+    --records-archive-rail: #344963;
+    --records-ink-900: #f3efe7;
+    --records-ink-600: #bfbcb3;
+    --records-link: #a9cbe5;
+    --records-line: #484c52;
+    --records-line-strong: #938f85;
+    --records-control-background: var(--records-reading-surface);
+    --records-control-background-soft: color-mix(
+      in srgb,
+      var(--records-link) 6%,
+      var(--records-reading-surface)
+    );
+    --records-avatar-border: var(--records-archive-rail);
+    --book-heading: #faf6ec;
+  }
+}
+
+@media not ((forced-colors: active) or (prefers-contrast: more) or (prefers-reduced-transparency: reduce)) {
+  :global(:root[data-theme="dark"]) .volume,
+  :global([data-records-palette="dark"]) .volume {
+    --book-shadow:
+      0 0 0 1px rgb(207 204 197 / 18%), 0 2px 4px rgb(3 8 14 / 24%),
+      0 16px 38px -9px rgb(6 8 13 / 62%);
+    --book-backdrop: rgb(9 10 14 / 79%);
+    --book-action-shadow: 0 2px 3px rgb(8 8 12 / 25%);
+  }
+
+  :global(:root[data-theme="dark"]) .binding.volume {
+    --cover-title-compact: var(--cover-title);
+    --binding-shadow: var(--records-book-shadow);
+    --compact-seam: inset 1px 0 rgb(203 225 247 / 14%);
+    --compact-shadow: var(--records-book-bottom-shadow);
+  }
+
+  :global(:root[data-theme="dark"]) .menuPaper {
+    --menu-divider: var(--records-line);
+    --menu-highlight: color-mix(in srgb, var(--records-link) 10%, var(--records-reading-surface));
+    --records-theme-row: transparent;
+    --records-theme-border: var(--records-line);
+    border-color: var(--records-line-strong);
+  }
+}
+
+/* 左ナビではポータルに描画するため、親画面に依存せずメニュー自身で紙と文字の色を揃える。 */
+.menuPaper {
+  composes: volume;
+  --records-focus: var(--records-link);
+  --menu-divider: color-mix(in srgb, var(--records-ink-600) 26%, transparent);
+  --menu-highlight: var(--records-cyan-100);
+  background: var(--records-archive-background);
+  color: var(--records-ink-900);
+}
+
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .volume.menuPaper {
+    --menu-divider: var(--records-line);
+    border-color: var(--records-line-strong);
+    box-shadow: none;
+  }
+
+  /* 構成・ユーザー情報はダイアログ自体、変更履歴はその親が見開きになる。 */
+  :is(dialog.volume, .volume dialog) {
+    --book-shadow: none;
+    --book-backdrop: #10283a;
+    outline: 1px solid var(--records-line);
+  }
+}
+
+@media (forced-colors: active) {
+  :global(:root[data-theme]) :is(dialog.volume, .volume dialog)::backdrop {
+    background: Canvas;
+    backdrop-filter: none;
+    opacity: 1;
+  }
+}
+
+/* スクロールバーの幅を除いても320pxの端末に収める。 */
+:global(html):has(.binding),
+:global(body):has(.binding) {
+  min-width: 0;
+}
+
+/* 横長の小窓はスクロールバーの有無で開く向きが変わるのを防ぐ。 */
+@media (height < 27rem) and (width > 55rem) {
+  :global(html):has(.binding) {
+    scrollbar-gutter: stable;
+  }
+}
+
+.spread {
+  --spine-width: min(3cqi, 62px);
+  --gutter: clamp(1.5rem, 5cqi, 7rem);
+  --margin: clamp(1.5rem, 5svh, 5rem);
+  display: grid;
+  min-block-size: 100dvh;
+  grid-template-columns: 46% 54%;
+  grid-template-rows: 1fr auto 1fr;
+}
+
+.cover,
+.leaves {
+  position: relative;
+  grid-area: 1 / 1 / -1;
+}
+
+.cover {
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  justify-items: center;
+  padding-block: var(--margin);
+  border-inline-start: var(--spine-width) solid transparent;
+  color: var(--cover-title);
+}
+
+/* 表紙の小口、扉の罫の順序と寸法を同じ索引から取る。 */
+.index {
+  --tab: clamp(52px, 6svh, 92px);
+  --gap: var(--records-space-2);
+  pointer-events: none;
+}
+
+.index > :first-child {
+  --order: 0;
+  --accent: var(--records-persona-cyan);
+}
+
+.index > :nth-child(2) {
+  --order: 1;
+  --accent: var(--records-persona-pink);
+}
+
+.index > :last-child {
+  --order: 2;
+  --accent: var(--records-persona-lavender);
+}
+
+.leaves {
+  isolation: isolate;
+}
+
+.leaves > span {
+  position: absolute;
+  inset: 0;
+  z-index: calc(3 - var(--order));
+}
+
+.leaves > :first-child {
+  border-inline-start: var(--spine-width) solid var(--spine);
+  background: var(--cover) var(--cloth);
+  box-shadow: var(--records-book-seam);
+}
+
+/* 影は索引の下に置き、最後の紙と一緒に開いて挨拶の上に残さない。 */
+.leaves > :last-child {
+  box-shadow: var(--binding-shadow, none);
+}
+
+.leaves > span::after {
+  position: absolute;
+  inset: calc(16% + var(--order) * (var(--tab) + var(--gap))) auto auto 100%;
+  width: clamp(10px, 0.8cqi, 18px);
+  height: var(--tab);
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+  content: "";
+}
+
+.title {
+  display: flex;
+  grid-row: 2;
+  flex-direction: column;
+  align-items: start;
+  gap: 0.58em;
+  margin: 0;
+  padding-inline-start: 0.17em;
+  font-size: clamp(2.75rem, min(3.85cqw, 6.3svh), 5.6rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.17em;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+}
+
+.title span {
+  margin-inline-start: 0.12em;
+  padding-inline: 0.52em 0.26em;
+  border-block: 1px solid var(--title-rule, currentColor);
+  color: var(--foil);
+  font-size: 0.56em;
+  font-weight: 400;
+  line-height: 1.63;
+  letter-spacing: 0.26em;
+}
+
+.signature {
+  display: grid;
+  grid-row: 3;
+  grid-template-rows: auto auto;
+  grid-auto-flow: column;
+  align-self: end;
+  align-content: center;
+  align-items: end;
+  gap: 0.32em 0.68em;
+  margin: 0;
+  text-transform: uppercase;
+  padding-block-start: var(--records-space-6);
+  color: var(--cover-title);
+  font-family: var(--records-font-display);
+  font-size: clamp(0.92rem, 0.9cqi, 1.125rem);
+  line-height: 1.15;
+  letter-spacing: 0.044em;
+  word-spacing: 0.24em;
+  white-space: nowrap;
+}
+
+.imprint {
+  grid-row: 1 / 3;
+  align-self: center;
+  inline-size: 6.25em;
+  max-inline-size: 100%;
+  color: var(--foil);
+}
+
+.signature span:last-child {
+  align-self: start;
+  font-size: 0.86em;
+  letter-spacing: 0.165em;
+  color: var(--foil);
+}
+
+.seal {
+  container-type: inline-size;
+  aspect-ratio: 66 / 47;
+}
+
+/* 木と3人を判別できる幅だけで、共通原図を単色で表示する。 */
+@container (width >= 54px) {
+  .seal::before {
+    display: block;
+    block-size: 100%;
+    background: currentColor;
+    mask: url("../assets/acacia.svg?inline") center / contain no-repeat;
+    content: "";
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  /* 通信が続く間だけ、小口の索引が順に少し覗く。 */
+  .binding[aria-busy="true"] .leaves > span::after {
+    --peek: 4px 0;
+    animation: check 1.8s ease-in-out calc(240ms + var(--order) * 120ms) infinite;
+  }
+
+  @container book (width <= 55rem) {
+    .binding[aria-busy="true"] .leaves > span::after {
+      --peek: 0 4px;
+    }
+  }
+
+  .cover {
+    transition: color var(--fade, 0s);
+  }
+
+  .leaves > :first-child {
+    transition:
+      background-color var(--fade, 0s),
+      border-color var(--fade, 0s);
+  }
+}
+
+@keyframes check {
+  16% {
+    translate: var(--peek);
+  }
+
+  32% {
+    translate: none;
+  }
+}
+
+@media (height < 32rem) {
+  .spread {
+    --margin: var(--records-space-field);
+  }
+
+  .cover {
+    grid-template-rows: 1fr auto 1.35fr;
+  }
+
+  .title {
+    font-size: clamp(1.625rem, 8.25svh, 2.75rem);
+  }
+
+  .signature {
+    padding-block-start: var(--records-space-3);
+  }
+}
+
+@container book (width <= 55rem) {
+  .spread {
+    --spine-width: 10px;
+    /* 320pxでも英字とフォーカス枠の間を空け、操作欄は24remまで広げる。 */
+    --gutter: max(10.5cqi - var(--records-space-field), 50cqi - 12rem);
+    --margin: clamp(1rem, 2.8svh, 1.75rem);
+    /* 演出中もテーマ切替と同じ幅を確保し、文字拡大時も折り目を揃える。 */
+    grid-template-columns: minmax(0, 1fr) minmax(calc(var(--gutter) + 54px), max-content);
+    /* 紙面に残りの高さを配分し、ブラウザーの操作バーが動いても表紙の高さを保つ。 */
+    grid-template-rows: max-content 1fr minmax(auto, calc(100dvh - 40svh));
+  }
+
+  .cover,
+  .leaves {
+    grid-area: 1 / 1 / 3 / -1;
+  }
+
+  .cover {
+    grid-template: subgrid / subgrid;
+    justify-items: start;
+    padding: var(--margin) var(--gutter) 0 calc(var(--gutter) - 10px);
+  }
+
+  .leaves > :first-child {
+    box-shadow: var(--compact-seam, none);
+  }
+
+  .leaves > :last-child {
+    box-shadow: var(--compact-shadow, none);
+  }
+
+  .index {
+    --tab: 34px;
+    --gap: 5px;
+  }
+
+  .leaves > span::after {
+    inset: 100% calc(var(--gutter) + (2 - var(--order)) * (var(--tab) + var(--gap))) auto auto;
+    width: var(--tab);
+    height: 8px;
+    border-radius: 0;
+  }
+
+  .signature {
+    /* スイッチと余白を確保し、幅が足りないときは英字より先に印を縮める。 */
+    grid-area: 1 / 1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+    white-space: normal;
+    align-self: center;
+    max-inline-size: calc(100% - max(1em, var(--records-space-field)));
+    min-block-size: 48px;
+    column-gap: 0.56em;
+    padding: 0;
+    font-size: min(4cqi, 0.92rem);
+  }
+
+  .title {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-self: center;
+    align-items: center;
+    gap: 0.5em 0.7em;
+    padding: var(--records-space-6) 0 clamp(2rem, 7.5svh, 4rem);
+    font-size: clamp(min(1.625rem, 13cqi), 8.6cqi, 2.6rem);
+    letter-spacing: 0.05em;
+    white-space: normal;
+    writing-mode: horizontal-tb;
+  }
+
+  .title span {
+    margin: 0;
+    padding-inline: 0.35em 0;
+    border-block: 0;
+    border-inline-start: 1px solid var(--title-rule, currentColor);
+    font-size: 0.6em;
+    line-height: 1.3;
+    letter-spacing: 0.1em;
+  }
+
+  @media (height < 27rem) {
+    .title {
+      padding-block: 0.875rem 1.25rem;
+    }
+  }
+}
+
+@media (forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  :global(:root[data-theme="dark"]) :is(.binding, .coverMaterial) {
+    --cover-title: #cceaf3;
+    --cover: #132e4a;
+    --spine: #0c2438;
+    --title-rule: currentColor;
+  }
+}
+
+@media (forced-colors: active) {
+  .leaves > span::after,
+  .seal {
+    display: none;
+  }
+
+  .signature {
+    grid-template-columns: auto;
+  }
+}

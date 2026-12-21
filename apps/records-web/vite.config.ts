@@ -16,7 +16,7 @@ export default defineConfig({
     // The gallery uses native Map upsert methods.
     target: ["chrome145", "edge145", "firefox144", "safari26.2", "ios26.2"],
     rolldownOptions: {
-      // All three HTML entries share a shell. Keep lazy routes out of the initial bundle.
+      // All HTML entries share a shell. Keep lazy routes out of the initial bundle.
       output: {
         codeSplitting: { groups: [{ name: "shell", tags: ["$initial"] }] },
       },
@@ -24,6 +24,7 @@ export default defineConfig({
         main: resolve(import.meta.dirname, "index.html"),
         privacy: resolve(import.meta.dirname, "privacy-policy/index.html"),
         deletion: resolve(import.meta.dirname, "data-deletion/index.html"),
+        design: resolve(import.meta.dirname, "design-system/index.html"),
       },
     },
   },
@@ -58,7 +59,6 @@ export default defineConfig({
           "src/components/VoteGraph.tsx",
           "src/routes/RecordsHome.tsx",
           "src/routes/MemorialPage.tsx",
-          "src/components/AdminPromptManager.tsx",
         ],
         rules: { "react/set-state-in-effect": "off" },
       },

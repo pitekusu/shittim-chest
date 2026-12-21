@@ -1,14 +1,25 @@
-import { useEffect, useRef, useState, type PropsWithChildren } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type PropsWithChildren } from "react";
 import { Link, NavLink, useLocation, useMatch } from "react-router-dom";
 
 import type { AvatarRef } from "../api/types";
+import book from "../styles/book.module.css";
 import commonStyles from "../styles/common.module.css";
 import styles from "../styles/layout.module.css";
 import type { Theme } from "../theme";
+import { AccountIcon } from "./AccountIcon";
 import { Avatar } from "./Avatar";
-import { BrandMark, ProductName } from "./Brand";
-import { ParticipantPortraits } from "./ParticipantPortraits";
+import { ArchiveSeal, BrandMark, ProductName } from "./Brand";
+import { SidebarAccount } from "./SidebarAccount";
 import { SystemInfoDialog } from "./SystemInfoDialog";
+import { UserInfoDialog } from "./UserInfoDialog";
+
+// The desktop menu uses a portal. Unmount it at the same breakpoint as the sidebar.
+const mobileQuery = "(max-width: 767px)";
+function subscribeNavigation(onChange: () => void) {
+  const query = window.matchMedia(mobileQuery);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
 
 function SunIcon() {
   return (
@@ -27,7 +38,7 @@ function MoonIcon() {
   );
 }
 
-const destinations = [
+export const destinations = [
   { to: "/", icon: "records", label: "議論の記録", short: "記録" },
   { to: "/insights", icon: "insights", label: "いろいろな記録", short: "いろいろ" },
   { to: "/momotalk", icon: "momotalk", label: "モモトーク", short: "モモトーク" },
@@ -36,8 +47,8 @@ const destinations = [
 ] as const;
 
 const systemDestinations = [
-  { to: "/admin", icon: "status", label: "サービス状態確認" },
-  { to: "/admin/prompts", icon: "prompts", label: "プロンプト管理" },
+  { to: "/admin", label: "サービス状態確認" },
+  { to: "/admin/prompts", label: "プロンプト管理" },
 ] as const;
 
 const iconPaths = {
@@ -46,12 +57,10 @@ const iconPaths = {
   momotalk: "M4 4h16v12H9l-5 4zM8 9h8M8 12h5",
   memorial: "M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 8h.01",
   gallery: "M7 3h11v14H7zM4 7v14h10M12.5 6v6M9.5 9h6",
-  status: "M2 12h5l3-8 4 16 3-8h5",
-  prompts: "M4 6l6 6-6 6m9-1h7",
   about: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v5m0-9v.3",
 };
 
-function NavigationIcon({ kind }: { readonly kind: keyof typeof iconPaths }) {
+export function NavigationIcon({ kind }: { readonly kind: keyof typeof iconPaths }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className={styles.navigationIcon}>
       <path d={iconPaths[kind]} />
@@ -64,7 +73,7 @@ function PrimaryLinks({ mobile = false }: { readonly mobile?: boolean }) {
   return destinations.map(({ to, icon, label, short }) => {
     const content = (
       <>
-        <NavigationIcon kind={icon} />
+        {mobile && <NavigationIcon kind={icon} />}
         <span>{mobile ? short : label}</span>
       </>
     );
@@ -82,23 +91,6 @@ function PrimaryLinks({ mobile = false }: { readonly mobile?: boolean }) {
       </NavLink>
     );
   });
-}
-
-function ArchiveBrand() {
-  return (
-    <Link className={styles.brandLink} to="/" aria-label="シッテムの箱 議事録">
-      <svg viewBox="0 0 48 48" aria-hidden="true" fill="none">
-        <path fill="currentColor" d="m2 27 22 14 22-14v6L24 47 2 33Z" />
-        <path
-          fillRule="evenodd"
-          fill="var(--archive-blue)"
-          d="M24 2 48 18 24 34 0 18ZM14 18l10 6.7L34 18l-10-6.7Z"
-        />
-      </svg>
-      <span>シッテムの箱</span>
-      <span className={styles.subtitle}>議事録</span>
-    </Link>
-  );
 }
 
 export function ThemeSwitch({
@@ -120,7 +112,7 @@ export function ThemeSwitch({
       aria-checked={dark}
       onClick={onToggle}
     >
-      {!compact && <span className={styles.themeSwitchLabel}>ダークモード</span>}
+      <span className={styles.themeSwitchLabel}>ダークモード</span>
       <span className={styles.themeSwitchTrack} aria-hidden="true">
         <span className={styles.themeSwitchSun}>
           <SunIcon />
@@ -136,6 +128,7 @@ export function ThemeSwitch({
 
 export function Layout({
   children,
+  csrfToken,
   displayName,
   avatar,
   onLogout,
@@ -144,6 +137,7 @@ export function Layout({
   theme,
   onThemeToggle,
 }: PropsWithChildren<{
+  readonly csrfToken: string;
   readonly displayName: string;
   readonly avatar: AvatarRef;
   readonly onLogout: () => void;
@@ -156,25 +150,54 @@ export function Layout({
   const inMemorial = useMatch("/memorial") !== null;
   const inMomotalk = useMatch("/momotalk") !== null;
   const inGallery = useMatch("/gallery/:cardId?") !== null;
-  const reading = inMemorial || inMomotalk || inGallery;
+  const inPrompts = useMatch("/admin/prompts") !== null;
+  const inStatus = useMatch("/admin") !== null;
+  const reading = inMemorial || inMomotalk || inGallery || inPrompts || inStatus;
   const accountMenu = useRef<HTMLDetailsElement>(null);
+  const accountTrigger = useRef<HTMLButtonElement>(null);
+  const mobile = useSyncExternalStore(
+    subscribeNavigation,
+    () => window.matchMedia(mobileQuery).matches,
+  );
+  const userDialog = useRef<HTMLDialogElement>(null);
+  const [userInfoOpen, setUserInfoOpen] = useState(false);
   const mainContent = useRef<HTMLElement>(null);
   const systemDialog = useRef<HTMLDialogElement>(null);
+  const sidebarSystemButton = useRef<HTMLButtonElement>(null);
   const [systemInfoOpen, setSystemInfoOpen] = useState(false);
-  const openSystemInfo = (trigger: HTMLButtonElement) => {
+  const focusOpener = (trigger: HTMLButtonElement | null) => {
     if (accountMenu.current?.open) {
       accountMenu.current.open = false;
-      accountMenu.current.querySelector("summary")?.focus();
+      accountMenu.current.querySelector("summary")?.focus({ preventScroll: true });
     } else {
-      trigger.focus();
+      trigger?.focus({ preventScroll: true });
     }
+  };
+  const openUserInfo = (pointer: boolean) => {
+    focusOpener(accountTrigger.current);
+    if (userDialog.current) {
+      userDialog.current.dataset.pointer = String(pointer);
+      userDialog.current.showModal();
+      userDialog.current.scrollTop = 0;
+      setUserInfoOpen(true);
+    }
+  };
+  const openSystemInfo = (trigger: HTMLButtonElement) => {
+    focusOpener(trigger);
     systemDialog.current?.showModal();
     setSystemInfoOpen(true);
+  };
+  const restoreOpener = (desktopTrigger: HTMLButtonElement | null) => {
+    // The original trigger can disappear when navigation switches layouts.
+    const opener = desktopTrigger?.getClientRects().length
+      ? desktopTrigger
+      : accountMenu.current?.querySelector("summary");
+    opener?.focus({ preventScroll: true });
   };
   useEffect(() => {
     const menu = accountMenu.current;
     if (menu) menu.open = false;
-  }, [location.pathname]);
+  }, [location.pathname, mobile]);
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
       const menu = accountMenu.current;
@@ -196,12 +219,18 @@ export function Layout({
   }, []);
   return (
     <div
-      className={styles.appShell}
+      className={
+        inPrompts || inStatus || inMemorial ? `${styles.appShell} ${book.volume}` : styles.appShell
+      }
       data-reading={reading || undefined}
+      data-status={inStatus || undefined}
+      data-memorial={inMemorial || undefined}
       data-gallery={inGallery || undefined}
       data-momotalk={inMomotalk || undefined}
     >
-      {!reading && <div className={commonStyles.backgroundGrid} aria-hidden="true" />}
+      {!reading && theme === "dark" && (
+        <div className={commonStyles.backgroundGrid} aria-hidden="true" />
+      )}
       <header className={styles.mobileHeader}>
         <Link className={styles.mobileBrand} to="/">
           <BrandMark compact />
@@ -219,9 +248,20 @@ export function Layout({
             <Avatar avatar={avatar} />
             <span aria-hidden="true">···</span>
           </summary>
-          <div className={styles.accountMenuPanel}>
-            <p className={styles.accountMenuName}>{displayName}</p>
+          <div className={`${styles.accountMenuPanel} ${book.menuPaper} ${styles.bookControls}`}>
+            <p className={styles.accountMenuName}>
+              <bdi>{displayName}</bdi>
+            </p>
             <nav aria-label="アカウント操作">
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                disabled={logoutPending}
+                onClick={(event) => openUserInfo(event.detail > 0)}
+              >
+                <AccountIcon kind="user" />
+                ユーザー情報
+              </button>
               {systemDestinations.map(({ to, label }) => (
                 <Link key={to} to={to}>
                   {label}
@@ -239,70 +279,72 @@ export function Layout({
             </nav>
             <ThemeSwitch theme={theme} onToggle={onThemeToggle} />
             <button
-              className={commonStyles.secondaryButton}
+              className={styles.mobileLogout}
               type="button"
               disabled={logoutPending}
               onClick={() => {
-                if (accountMenu.current) {
-                  accountMenu.current.open = false;
-                  accountMenu.current.querySelector("summary")?.focus();
-                }
+                focusOpener(null);
                 onLogout();
               }}
             >
+              <AccountIcon kind="logout" />
               {logoutPending ? "ログアウト中…" : "ログアウト"}
             </button>
           </div>
         </details>
       </header>
       <aside className={styles.sidebar} aria-label="主要ナビゲーション">
-        <div className={styles.masthead}>
-          <button
-            type="button"
-            className={styles.skipLink}
-            onClick={() => mainContent.current?.focus()}
-          >
-            本文へ移動
-          </button>
-          <ArchiveBrand />
-          <span className={styles.wordmark} lang="en" aria-hidden="true">
-            THE SHITTIM CHEST
+        <button
+          type="button"
+          className={styles.skipLink}
+          onClick={() => mainContent.current?.focus()}
+        >
+          本文へ移動
+        </button>
+        <Link className={styles.brandLink} to="/" aria-label="シッテムの箱 議事録">
+          <span className={styles.identity}>
+            <span className={styles.product}>シッテムの箱</span>
+            <span className={styles.edition}>議事録</span>
           </span>
-        </div>
+          <ArchiveSeal className={styles.imprint} />
+        </Link>
+
         <nav className={styles.sidebarNavigation} aria-label="記録とシステム">
           <div className={styles.primaryNavigation}>
             <PrimaryLinks />
           </div>
           <section className={styles.systemAccess} aria-labelledby="system-access-label">
             <h2 id="system-access-label">システム</h2>
-            {systemDestinations.map(({ to, icon, label }) => (
+            {systemDestinations.map(({ to, label }) => (
               <NavLink key={to} to={to} end>
-                <NavigationIcon kind={icon} />
                 <span>{label}</span>
               </NavLink>
             ))}
             <button
+              ref={sidebarSystemButton}
               type="button"
               aria-haspopup="dialog"
               onClick={(event) => openSystemInfo(event.currentTarget)}
             >
-              <NavigationIcon kind="about" />
               システム構成
+              <NavigationIcon kind="about" />
             </button>
           </section>
         </nav>
-        <div className={styles.sidebarFooter}>
-          <div className={styles.portraitSpace}>
-            <ParticipantPortraits className={styles.portraits} />
-          </div>
+
+        <div className={`${styles.sidebarFooter} ${styles.bookControls}`}>
           <ThemeSwitch theme={theme} onToggle={onThemeToggle} />
-          <div className={styles.account}>
-            <Avatar avatar={avatar} />
-            <bdi>{displayName}</bdi>
-            <button type="button" disabled={logoutPending} onClick={onLogout}>
-              {logoutPending ? "ログアウト中…" : "ログアウト"}
-            </button>
-          </div>
+          {!mobile && (
+            <SidebarAccount
+              triggerRef={accountTrigger}
+              dialog={userDialog}
+              displayName={displayName}
+              avatar={avatar}
+              onUserInfo={openUserInfo}
+              onLogout={onLogout}
+              logoutPending={logoutPending}
+            />
+          )}
         </div>
       </aside>
       <main ref={mainContent} className={styles.mainContent} id="main-content" tabIndex={-1}>
@@ -327,7 +369,21 @@ export function Layout({
       <SystemInfoDialog
         dialogRef={systemDialog}
         open={systemInfoOpen}
-        onClose={() => setSystemInfoOpen(false)}
+        onClose={() => {
+          setSystemInfoOpen(false);
+          restoreOpener(sidebarSystemButton.current);
+        }}
+      />
+      <UserInfoDialog
+        dialogRef={userDialog}
+        open={userInfoOpen}
+        csrfToken={csrfToken}
+        avatar={avatar}
+        displayName={displayName}
+        onClose={() => {
+          setUserInfoOpen(false);
+          restoreOpener(accountTrigger.current);
+        }}
       />
     </div>
   );

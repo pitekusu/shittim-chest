@@ -4,7 +4,7 @@ aliases:
 tags: [project, shittim-chest, github, ci-cd, detailed-design]
 status: current
 created: 2026-07-16
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # GitHub・CI-CD詳細設計
@@ -157,8 +157,8 @@ uv run --project services/records --frozen python -m services.records.tools.prof
 
 「システム構成」がWebの外から読むCoreのPythonロック、CDKの依存定義、コンテナポリシーとモデル設定の変更もRecords WebのCI対象とする。
 Records WebのビルドはCI・Records Releaseとも、Webプロジェクト内で`pnpm run build`を実行する。
-3つのHTMLが共通で読み込む初期モジュールをRolldownの [`$initial` タグ](https://rolldown.rs/reference/TypeAlias.CodeSplittingGroup) でまとめる。各画面の動的importは分離したまま、初回のJavaScript転送量とファイル数を抑える。
-フォント原本・分割WOFF2・生成CSSのchecksum、Vite+ build、遅延ルートの所有境界と各HTML入口の初期static import closureのgzip上限、公開2ページの初期HTMLメタデータを一括して検証し、直接`vp build`だけを実行して前後の検証を省かない。
+4つのHTMLが共通で読み込む初期モジュールをRolldownの [`$initial` タグ](https://rolldown.rs/reference/TypeAlias.CodeSplittingGroup) でまとめる。各画面の動的importは分離したまま、初回のJavaScript転送量とファイル数を抑える。
+フォント原本・分割WOFF2・生成CSSのchecksum、Vite+ build、遅延ルートの所有境界と各HTML入口の初期static import closureのgzip上限、公開3ページの初期HTMLメタデータを一括して検証し、直接`vp build`だけを実行して前後の検証を省かない。
 
 Records CIは[Chromium Headless Shell](https://playwright.dev/docs/browsers#chromium-headless-shell)を`--only-shell`で導入し、デスクトップとモバイルを合わせて3 workerで試験する。
 CIではtraceの収録を無効にする。Playwrightが失敗した場合だけ、`test-results`内の`*-actual.png`・`*-expected.png`・`*-diff.png`を固定したupload-artifact Actionで7日保持する。
@@ -473,6 +473,23 @@ Criticalと修正可能なHighは0組。事前承認に基づき、修正版の�
 実測config `sha256:4a871297d7c7f61a5bb712a8782c7402c31c0edf66022baee6cda35027954a29` に限り、従来の2026年12月21日09:00（日本時間）まで受容する。
 各パッケージの根拠と再評価条件は `security/container-risk-acceptance.json` に記録する。
 
+PR #958の[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/50560995298/artifacts/17338264296)と
+[Grype原本・VEX適用後の結果](https://github.com/pitekusu/shittim-chest/actions/runs/50560995298/artifacts/17338119923)をPR #943と照合した。
+97パッケージの版は同じで、TLS検査60件が成功した。Grype 0.122.1の12月19日版DBではSQLiteのHigh 2組とMedium 2組が加わり、全体で91組となった。
+新たなHighはSQLite FTS5の[CVE-2026-154739](https://security-tracker.debian.org/tracker/CVE-2026-154739)と[CVE-2026-154740](https://security-tracker.debian.org/tracker/CVE-2026-154740)。
+署名付きVEXは影響ありとし、修正版の記載はない。Coreでは利用者提供のSQLやSQLiteファイルを処理する経路を確認していない。
+Criticalと修正可能なHighは0組。事前承認に基づき、修正版のないHigh 19組（11 CVE、影響あり11組・調査中8組）を
+実測config `sha256:f23fb9f278c416810ec149d154269a140392b789d1af5377449a88c83bb81dfb` に限り、従来の2026年12月21日09:00（日本時間）まで受容する。
+修正版の公開、VEX判定・検出内容・入力経路の変更、期限到達で再評価する。
+
+PR #972の[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397206006)と
+[Grype原本・VEX適用後の結果](https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397266345)を[更新前の検査](https://github.com/pitekusu/shittim-chest/actions/runs/50699359452)と照合した。
+完成イメージの97パッケージのうちaiohttp、boto3、botocore、openaiの版が変わり、TLS検査60件が成功した。
+Grype 0.122.1の12月20日版DBで検出91組の識別子・対象パッケージの版・重大度・修正状況と署名付きVEXの判定が一致した。
+Criticalと修正可能なHighは0組。修正版のないHigh 19組（11 CVE、影響あり11組・調査中8組）を事前承認に基づき、
+実測config `sha256:d939fb0c7c16c8d5886d4dd2db716e8255f72091c11875020ae42b05f29d6e8e` に限り2026年12月28日09:00（日本時間）まで受容する。
+次の週次更新までの7日間に限定し、修正版の公開、VEX判定・検出内容・入力経路・イメージの変更、期限到達で再評価する。
+
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。
 
@@ -545,9 +562,9 @@ CDKを介さず変更セットを直接実行するため、CDKメタデータ�
 
 Webは配信直前にZIPの署名/ハッシュと固定SyftによるSBOMハッシュを再検証する。
 CI用の`records-code-splitting.json`はbuild出力に保持してJS予算・ルート分割を検証し、公開用ZIPからだけ除外する。
-公開ポリシーと削除申請の固定2 HTMLも同じ署名済みZIPから配信し、通常入口・App Linksファイルと合わせてキャッシュ無効化と前版復元へ含める。公開HTMLの前版がない初回の復元は、認証・スクリプト・外部リンクを含まない固定の準備中HTMLへ置換する。通常入口の前版の有無によらず、公開ページではセッション照会を発生させない。既存の読込・書込権限で対応し、公開2 HTMLの削除権限は追加しない。
-公開ZIPには `index.html`、ハッシュ付き `assets/`、`.well-known/assetlinks.json`、プライバシーポリシー・削除申請のHTMLを含める。
-ハッシュ付きアセットを先に配置し、`index.html` を最後に更新する。CloudFrontでは通常入口、App Linksファイル、公開2ページの経路を無効化する。
+ポリシー・削除申請・デザインシステムの固定3 HTMLも同じ署名済みZIPから配信し、通常入口・App Linksファイルと合わせてキャッシュ無効化と前版復元へ含める。公開HTMLの前版がない初回の復元は、認証・スクリプト・外部リンクを含まない固定の準備中HTMLへ置換する。通常入口の前版の有無によらず、公開ページではセッション照会を発生させない。既存の読込・書込権限で対応し、公開3 HTMLの削除権限は追加しない。
+公開ZIPには `index.html`、ハッシュ付き `assets/`、`.well-known/assetlinks.json`、プライバシーポリシー・削除申請・デザインシステムのHTMLを含める。
+ハッシュ付きアセットを先に配置し、`index.html` を最後に更新する。CloudFrontでは通常入口、App Linksファイル、公開3ページの経路を無効化する。公開ページは末尾なし・末尾 `/`・末尾 `/index.html` の計9経路を無効化・スモーク・復元の対象とする。
 過去のハッシュ付きアセットは即削除しない。公開後のスモークが失敗した場合は、直前のバージョン付き
 `index.html`を戻して再無効化する。回復はLambdaエイリアス、S3オブジェクトバージョン、
 CloudFront無効化を使い、Archiveや親愛度レコードを削除しない。

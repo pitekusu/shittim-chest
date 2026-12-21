@@ -1,0 +1,352 @@
+.history {
+  border-block-start: var(--rule);
+  min-inline-size: 0;
+}
+.history header,
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.history > header {
+  padding-block: 0.75rem 0.55rem;
+}
+.history > header h2 {
+  margin-inline-end: auto;
+  font-size: var(--type);
+}
+.history header .browse,
+.directory header button,
+.summary button {
+  padding-inline-end: 0;
+}
+.history header .browse[data-short] {
+  display: none;
+}
+.history .row {
+  display: grid;
+  grid-template-columns: 5.25rem auto minmax(0, 1fr) auto 5.3rem;
+  grid-template-areas: "cycle face name date mark";
+  align-items: center;
+  position: relative;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 1rem;
+  inline-size: 100%;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  text-align: start;
+  scroll-margin-block: 3px;
+}
+.history li[data-long] .row {
+  grid-template-columns: 8.75rem auto minmax(0, 1fr) auto 5.3rem;
+}
+.row img {
+  grid-area: face;
+  display: block;
+  object-fit: contain;
+}
+.cycle {
+  grid-area: cycle;
+  text-align: end;
+  font-size: var(--note);
+  color: var(--muted);
+}
+.row strong {
+  grid-area: name;
+  font-weight: 400;
+}
+.row time {
+  grid-area: date;
+}
+.mark,
+.row > svg {
+  grid-area: mark;
+  justify-self: end;
+  color: var(--records-link);
+}
+.mark {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: var(--note);
+}
+.mark svg {
+  width: 1rem;
+}
+.row[aria-current] {
+  background: var(--hover);
+}
+.row[aria-current]::before {
+  content: "";
+  position: absolute;
+  inset: 0.55rem auto 0.55rem 0;
+  inline-size: 3px;
+  background: var(--person);
+}
+.row[aria-current] strong {
+  font-weight: 700;
+}
+.history button.row:focus-visible {
+  outline-offset: -3px;
+}
+.nearby,
+.results {
+  list-style: none;
+  padding: 0;
+  container: entries / inline-size;
+}
+.nearby > li + li,
+.results > li + li {
+  border-block-start: var(--rule);
+}
+@media (hover: hover) and (pointer: fine) {
+  button.row:hover {
+    background: var(--hover);
+  }
+  button.row:hover strong {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+}
+.directory {
+  /* 実際に使える高さを測る。絞り込みで紙面が短くなっても入力位置を保つ。 */
+  container: directory / size;
+  width: min(46rem, 100% - 2.5rem);
+  height: min(56rem, 100dvh - 4rem);
+  max-inline-size: none;
+  max-block-size: none;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  color: var(--copy);
+  background: transparent;
+}
+.directory[open],
+.sheet {
+  display: flex;
+  flex-direction: column;
+}
+.sheet {
+  margin-block: auto;
+  max-block-size: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1.6rem 2rem 1rem;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  box-shadow: var(--book-shadow, 0 16px 52px -12px rgb(8 23 41 / 40%));
+}
+.sheet:has(.filters) {
+  margin-block-start: 0;
+}
+.directory::backdrop {
+  background: var(--book-backdrop, rgb(7 27 46 / 68%));
+}
+.directory header {
+  justify-content: space-between;
+  padding-block-end: 1.2rem;
+}
+.directory h2 {
+  font-size: 1.45rem;
+}
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.1fr) minmax(0, 0.8fr) auto;
+  align-items: end;
+  gap: 1rem;
+}
+.filters label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: var(--note);
+}
+.filters input,
+.directory select {
+  box-sizing: border-box;
+  font: inherit;
+  font-size: var(--type);
+  line-height: 1.5;
+  min-block-size: 2.8rem;
+  min-inline-size: 0;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  padding: 0.48rem 0.65rem;
+  color: var(--copy);
+  background: var(--paper);
+}
+.filters :is(input, select) {
+  inline-size: 100%;
+}
+.directory :is(input, select):focus-visible {
+  outline: 3px solid var(--records-focus);
+  outline-offset: 2px;
+}
+.summary {
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin-block: 0.8rem 0.375rem;
+  font-size: var(--note);
+  color: var(--muted);
+}
+.summary button {
+  margin-inline-start: auto;
+}
+.summary button:disabled {
+  background: transparent;
+  text-decoration: none;
+}
+.summary select {
+  max-inline-size: 100%;
+}
+.results {
+  overscroll-behavior: contain;
+  overflow: auto;
+  min-block-size: 8rem;
+  /* 端の行をフォーカスしたときも整数スクロールの丸めで欠けないようにする。 */
+  padding-block-end: 3px;
+  scrollbar-gutter: stable;
+  border-block-start: var(--rule);
+}
+.empty {
+  padding: 1.8rem 0.2rem 2.8rem;
+  border-block-start: var(--rule);
+}
+@container history (width < 59rem) {
+  .history {
+    border: 0;
+  }
+  .history > header {
+    padding-block: 0;
+  }
+  .history > header h2,
+  .nearby {
+    display: none;
+  }
+  .history header .browse,
+  .history header .browse[data-short] {
+    display: inline-flex;
+    padding-inline: 0;
+    margin-inline-start: auto;
+  }
+  .history header .latest {
+    margin-inline-end: auto;
+    padding-inline-start: 0;
+  }
+}
+@container entries (width < 37rem) {
+  .history .row,
+  .history li[data-long] .row {
+    grid-template-areas: "face cycle name mark" "face date date mark";
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    gap: 0.2rem 0.65rem;
+    padding: 0.75rem 0.6rem;
+  }
+  .cycle {
+    text-align: start;
+  }
+}
+@container entries (width < 19rem) {
+  .mark svg {
+    display: none;
+  }
+  .history .row,
+  .history li[data-long] .row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "cycle name mark" "date date mark";
+    padding-inline: 0.875rem 0.35rem;
+  }
+  .row img {
+    display: none;
+  }
+}
+@container entries (width < 26rem) {
+  .history li[data-long] .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name mark" "cycle cycle" "date date";
+  }
+  li[data-long] img {
+    display: none;
+  }
+}
+@container entries (width < 17rem) {
+  .history .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "cycle mark" "name name" "date date";
+  }
+}
+@container entries (width < 13rem) {
+  .history .row,
+  .history li[data-long] .row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "cycle" "name" "date" "mark";
+    padding-inline: 0.5rem 0.2rem;
+  }
+  .mark {
+    justify-self: start;
+  }
+  .row > svg {
+    display: none;
+  }
+}
+@media (max-width: 44rem) {
+  .directory {
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    margin: 0;
+  }
+  .sheet {
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    padding: max(1rem, env(safe-area-inset-top)) min(1rem, 5vw)
+      max(0.75rem, env(safe-area-inset-bottom));
+    margin: 0;
+  }
+  .directory header {
+    padding-bottom: 1rem;
+  }
+  .directory h2 {
+    font-size: 1.25rem;
+  }
+}
+@container directory (width < 44rem) {
+  .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  .filters select {
+    padding-inline: 0.4rem;
+  }
+  .summary {
+    margin-block-start: 0.5rem;
+  }
+}
+@container directory (width < 19rem) {
+  .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* 低い画面や文字拡大でスクロールが二重になると、フォーカスした行が隠れる。 */
+@container directory (width < 19rem) or (height < 23rem) or ((width < 44rem) and (height < 32rem)) {
+  .sheet {
+    display: block;
+  }
+  .results {
+    overflow: visible;
+  }
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .sheet {
+    box-shadow: none;
+  }
+  .directory::backdrop {
+    background: var(--records-reading-surface);
+  }
+  .row[aria-current] {
+    outline: 1px solid currentColor;
+    outline-offset: -2px;
+  }
+}

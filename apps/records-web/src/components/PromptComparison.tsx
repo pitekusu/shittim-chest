@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { AdminPromptKey, AdminPrompts } from "../api/types";
 import {
@@ -24,12 +24,14 @@ export function SystemConfirmation({
   value,
   onChange,
   labelPrefix,
+  children,
 }: {
   readonly before: string;
   readonly after: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly labelPrefix: string;
+  readonly children?: ReactNode;
 }) {
   return (
     <div className={styles.warning}>
@@ -45,18 +47,21 @@ export function SystemConfirmation({
           <pre>{after}</pre>
         </section>
       </div>
-      <label className={styles.confirm}>
-        <span>
-          {labelPrefix}確認文字列　<code>{SYSTEM_CONFIRMATION}</code>
-        </span>
-        <input
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      </label>
+      <div className={styles.confirmActions}>
+        <label className={styles.confirm}>
+          <span>
+            {labelPrefix}確認文字列　<code>{SYSTEM_CONFIRMATION}</code>
+          </span>
+          <input
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        </label>
+        {children}
+      </div>
     </div>
   );
 }

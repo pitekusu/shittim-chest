@@ -1,12 +1,27 @@
 import type { RecordDetailResponse } from "../api/types";
 
+const COMMON_TITLE = "シッテムの箱 議事録";
+export const ARCHIVE_TITLE = `${COMMON_TITLE} | SHITTIM CHEST ARCHIVE`;
+
 const ORIGIN = "https://shittim.pitekusu.dev";
-const COMMON_IMAGE = `${ORIGIN}/assets/shittim-chest-archive-og-5e706f31f069.png`;
-const COMMON_TITLE = "THE SHITTIM CHEST ARCHIVE";
+const COMMON_IMAGE = `${ORIGIN}/assets/shittim-chest-archive-og-09c58d62fd32.png`;
 const COMMON_ALT =
-  "淡い水色の幾何学模様とTHE SHITTIM CHEST ARCHIVE、シッテムの箱 議事録閲覧システム、アロナ・プラナ・安倍晋三AIのアイコン";
+  "シッテムの箱 議事録。紺の布表紙の隣に、アカシアの木陰に立つ3人の蔵書印と英字 Shittim Chest Archive。";
 const COMMON_DESCRIPTION =
-  "シッテムの箱 議事録閲覧システム。吹雪型JCのつどいサーバの先生であることを認証して、議論記録を閲覧できます。";
+  "アロナ、プラナ、安倍晋三AIの議論を収録。本文を読めるのは対象サーバーの先生です。";
+
+// Match RecordPreview's public limits without splitting emoji or combining marks.
+const graphemes = new Intl.Segmenter("ja", { granularity: "grapheme" });
+
+function previewText(value: string, limit: number): string {
+  const text = value.replace(/[\p{Cc}\p{Cs}\p{Bidi_Control}\s]+/gu, " ").trim();
+  const parts: string[] = [];
+  for (const { segment } of graphemes.segment(text)) {
+    if (parts.length === limit) return parts.slice(0, -1).join("") + "…";
+    parts.push(segment);
+  }
+  return text;
+}
 
 function meta(key: string, content: string): void {
   const attr = key.startsWith("og:") ? "property" : "name";
@@ -40,14 +55,17 @@ export function setPublicPageMetadata(title: string, path: string, description: 
 
 export function setPageMetadata(record?: RecordDetailResponse): void {
   const preview = record?.ogImageUrl ? record : undefined;
-  const question = preview?.question.replace(/\s+/gu, " ").slice(0, 160);
-  const title = preview ? `${question} | THE SHITTIM CHEST` : COMMON_TITLE;
+  const question = preview ? previewText(preview.question, 160) : undefined;
+  const title = preview ? `${question}｜${COMMON_TITLE}` : COMMON_TITLE;
   const description = preview
-    ? `${preview.requester.displayName}の議論の記録 · ${new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "long", day: "numeric" }).format(new Date(preview.completedAt))}`
+    ? `依頼者　${previewText(preview.requester.displayName, 80)}　／　${new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "long", day: "numeric" }).format(new Date(preview.completedAt))}完了`
     : COMMON_DESCRIPTION;
+  const alt = question
+    ? `${COMMON_TITLE}。${question}　${description}。Shittim Chest Archive。`
+    : COMMON_ALT;
   const url = preview ? `${ORIGIN}/records/${preview.recordId}` : `${ORIGIN}/`;
   const image = preview?.ogImageUrl ?? COMMON_IMAGE;
-  document.title = preview ? title : `${title} | シッテムの箱 議事録閲覧システム`;
+  document.title = preview ? title : ARCHIVE_TITLE;
   const canonical =
     document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]') ??
     document.createElement("link");
@@ -62,7 +80,7 @@ export function setPageMetadata(record?: RecordDetailResponse): void {
     "og:url": url,
     "og:image": image,
     "og:image:secure_url": image,
-    "og:image:alt": question ?? COMMON_ALT,
+    "og:image:alt": alt,
     "og:image:width": "1200",
     "og:image:height": "630",
     "og:image:type": "image/png",
@@ -70,8 +88,8 @@ export function setPageMetadata(record?: RecordDetailResponse): void {
     "twitter:title": title,
     "twitter:description": description,
     "twitter:image": image,
-    "twitter:image:alt": question ?? COMMON_ALT,
-    "og:site_name": preview ? "THE SHITTIM CHEST" : "シッテムの箱 議事録",
+    "twitter:image:alt": alt,
+    "og:site_name": COMMON_TITLE,
     "og:locale": "ja_JP",
   }))
     meta(key, value);

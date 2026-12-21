@@ -33,7 +33,12 @@ from shittim_chest.application.student_gacha_models import (
     revenge_result_id,
     student_gacha_image_key,
 )
-from shittim_chest.application.student_gacha_state import GachaJob, GachaJobKind, GachaOffer
+from shittim_chest.application.student_gacha_state import (
+    GachaAcquisitionPending,
+    GachaJob,
+    GachaJobKind,
+    GachaOffer,
+)
 from shittim_chest.domain import ParticipantSlot
 
 NOW = datetime(2026, 11, 14, tzinfo=UTC)
@@ -229,6 +234,9 @@ async def test_moderation_awards_image_and_redraws_only_the_costume(
         promoted=promoted,
     )
     store.claim_next.return_value = original
+    store.checkpoint.side_effect = lambda old, new, **kwargs: replace(
+        new, first_acquisition=new.paid_started and new.student == blocked
+    )
     store.excluded_costumes.side_effect = [frozenset(), frozenset({blocked.name})]
     generator.render.side_effect = [
         GachaGenerationFailure(GACHA_SEXUAL_MODERATION_BLOCKED),
@@ -245,7 +253,7 @@ async def test_moderation_awards_image_and_redraws_only_the_costume(
     media.roster.return_value = (blocked, eligible, *common)
     media.find.return_value = None
     media.loading_gif.return_value = b"loading GIF"
-    media.save_moderation.side_effect = lambda award, *, performer: replace(
+    media.save_moderation.side_effect = lambda award, *, performer, first_acquisition: replace(
         STORED, key=f"student-gacha/results/{award}.png"
     )
     media.load.side_effect = [b"moderation image", b"new image"]
@@ -261,7 +269,9 @@ async def test_moderation_awards_image_and_redraws_only_the_costume(
     assert rejected.teacher_name == original.teacher_name
     assert rejected.paid_started
     award_id = attempt.kwargs["award_id"]
-    media.save_moderation.assert_awaited_once_with(award_id, performer=performer)
+    media.save_moderation.assert_awaited_once_with(
+        award_id, performer=performer, first_acquisition=True
+    )
     store.claim_next.return_value = replace(
         original,
         student=None,
@@ -298,6 +308,10 @@ async def test_moderation_awards_image_and_redraws_only_the_costume(
         student=eligible, performer=performer, costume_reference=b"costume WebP"
     )
     assert generator.render.await_count == 2
+    assert [call.kwargs["first_acquisition"] for call in generator.render.await_args_list] == [
+        True,
+        False,
+    ]
     assert generator.render.await_args.args[0] == replacement
     assert generator.render.await_args.kwargs["expression"] is GachaExpression.SMILE
     affection.get_affection_score.assert_not_awaited()
@@ -454,6 +468,45 @@ async def test_gallery_notice_failure_keeps_the_confirmed_draw_complete(
     discord.disable_offer.assert_awaited_once_with(
         guild_id="100", channel_id="101", message_id="102"
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("attempts", [1, 12])
+async def test_pending_first_card_defers_the_paid_call_and_preserves_the_draw(
+    worker_fixture: tuple[StudentGachaWorker, AsyncMock, AsyncMock, AsyncMock, AsyncMock],
+    attempts: int,
+) -> None:
+    worker, store, _, generator, discord = worker_fixture
+    student = Student("生徒", "学校", 1)
+    job = _job(
+        student=student,
+        performer=ParticipantSlot.PARTICIPANT_A,
+        attempts=attempts,
+        loading_message_id="103",
+    )
+    store.claim_next.return_value = job
+
+    def checkpoint(old: GachaJob, new: GachaJob, *, at: datetime) -> GachaJob:
+        if new.paid_started:
+            raise GachaAcquisitionPending
+        return new
+
+    store.checkpoint.side_effect = checkpoint
+    await worker.process_next()
+    generator.render.assert_not_awaited()
+    discord.send_result.assert_not_awaited()
+    if attempts == 1:
+        store.reschedule.assert_awaited_once()
+        store.finish.assert_not_awaited()
+        discord.delete_loading.assert_not_awaited()
+        pending = store.reschedule.await_args.args[0]
+    else:
+        store.reschedule.assert_not_awaited()
+        discord.delete_loading.assert_awaited_once()
+        assert store.finish.await_args.kwargs == {"at": NOW, "reopen": True}
+        pending = store.finish.await_args.args[0]
+    assert pending.student == student and not pending.paid_started
+    assert pending.presentation == generator.prepare.return_value
 
 
 @pytest.mark.asyncio

@@ -1,111 +1,592 @@
-.shell {
-  min-height: 100dvh;
-  color: var(--records-ink-900);
-  background: var(--records-page-background);
+:global(html):has(.guide) {
+  scroll-behavior: auto;
+}
+
+.guide {
+  --rule: color-mix(in srgb, var(--records-ink-600) 30%, transparent);
+  --label: light-dark(#215777, #a7ddec);
+  --margin: clamp(var(--records-space-field), 5vw, 4rem);
+  --header-gap: max(28px, 1.75rem);
+  position: relative;
+  min-block-size: 100dvh;
+  font-size: var(--records-type-control);
+  line-height: 1.65;
+}
+
+.frame {
+  inline-size: min(100% - 2 * var(--margin), 75rem);
+  margin-inline: auto;
+}
+
+.guide :where(h1, h2, h3, p, dl, dd) {
+  margin: 0;
+}
+
+.guide :where(h1, h2, h3, strong) {
+  font-weight: 700;
+}
+
+.guide :where(h1, h2) {
+  scroll-margin-block-start: var(--records-space-8);
+  font-size: min(var(--records-type-section), 1.5625rem);
+  letter-spacing: 0.028em;
+  line-height: 1.5;
+  text-wrap: balance;
+  word-break: keep-all;
+}
+
+.guide :where(a) {
+  color: var(--records-link);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.23em;
+}
+
+.guide :where(a, button) {
+  scroll-margin-block: var(--records-space-field);
+}
+
+/* 表紙と同じ背と索引。本文の幅が取れないときは余白を優先する。 */
+.index {
+  display: none;
+}
+
+@container book (width > 42rem) {
+  .index {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: flex;
+    flex-direction: column;
+    inline-size: clamp(0.8rem, 1.15cqi, 1.75rem);
+    padding-block-start: 10.5rem;
+    gap: 0.375rem;
+    background: var(--cover) var(--cloth);
+  }
+
+  .index > span {
+    margin-inline-start: 100%;
+    inline-size: 0.65rem;
+    block-size: 3rem;
+    background: var(--accent);
+  }
+}
+
+/* 罫の上下に操作領域を確保し、フォーカスが外れる瞬間もタップ先を動かさない。 */
+.skip {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  translate: 0 -50%;
+  display: flex;
+  align-items: center;
+  padding-inline: var(--records-space-field);
+  background: var(--paper);
+  outline-offset: 0;
+}
+
+.skip:not(:focus) {
+  clip-path: inset(50%);
+}
+
+.header,
+.brand,
+.navigation,
+.navigation a,
+.footer,
+.footer a,
+.more,
+.related {
+  display: flex;
+  align-items: center;
 }
 
 .header {
-  display: flex;
-  max-width: 960px;
-  margin-inline: auto;
-  padding: 24px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
+  position: relative;
+  container-type: inline-size;
   flex-wrap: wrap;
+  min-block-size: 7.5rem;
+  padding-block: var(--header-gap);
+  gap: 0.5rem clamp(1.5rem, 3cqi, 3rem);
+  border-block-end: 1px solid var(--rule);
 }
 
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  color: inherit;
+  margin-inline-end: auto;
+  gap: var(--records-space-field);
+  color: var(--action);
   font-weight: 700;
+  font-size: 1.25rem;
+  line-height: 1.5;
+  letter-spacing: 0.07em;
   text-decoration: none;
 }
 
-.content {
-  max-width: 760px;
-  margin: 16px auto;
-  padding: clamp(20px, 5vw, 48px);
-  border: 1px solid var(--records-line);
-  border-radius: var(--records-radius-card);
-  background: var(--records-surface-strong);
-  line-height: 1.9;
-}
-
-.content h1 {
-  margin-block: 28px 8px;
-  font-size: clamp(1.5rem, 5vw, 2rem);
-  line-height: 1.5;
-}
-
-.content h2 {
-  margin-block: 0 12px;
-  font-size: 1.2rem;
-  line-height: 1.6;
-}
-
-.content section {
-  margin-block-start: 32px;
-}
-
-.content p {
-  margin-block: 12px;
-}
-
-.content ul {
-  padding-inline-start: 1.5em;
-}
-
-.content li + li {
-  margin-block-start: 10px;
-}
-
-.content a,
-.footer a {
-  color: var(--records-link);
-  text-underline-offset: 0.2em;
-}
-
-.updated {
-  color: var(--records-ink-600);
-  font-size: 0.875rem;
+.seal {
+  inline-size: 5.25rem;
+  flex: none;
 }
 
 .navigation {
-  display: flex;
-  gap: 12px 24px;
   flex-wrap: wrap;
-  font-size: 0.875rem;
+  gap: 0 clamp(1.5rem, 2.4cqi, 2.5rem);
 }
 
-.navigation [aria-current="page"] {
-  font-weight: 700;
-}
-
-.request {
-  padding: 20px;
-  border: 1px solid var(--records-line-strong);
-  border-radius: var(--records-radius-control);
-  background: var(--records-cyan-100);
-}
-
-.request > a {
-  display: inline-flex;
-  margin-block: 8px;
-  color: var(--records-on-accent);
-  text-align: center;
+.navigation a {
+  min-block-size: 3rem;
+  border-block: 2px solid transparent;
+  color: var(--records-ink-600);
+  line-height: 1.5;
+  text-wrap: balance;
   text-decoration: none;
 }
 
-.footer {
-  padding: 24px;
-  text-align: center;
+.navigation a[aria-current] {
+  border-block-end-color: var(--action);
+  color: var(--records-ink-900);
+  font-weight: 700;
 }
 
-@media (width < 800px) {
-  .content {
-    margin-inline: 12px;
+.opening {
+  padding-block: 3rem 2.5rem;
+}
+
+.title,
+.updated {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--records-space-caption) 2rem;
+}
+
+.title h1 {
+  font-size: var(--records-type-title);
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+}
+
+.updated {
+  gap: 0 0.75rem;
+  color: var(--records-ink-600);
+  font-size: var(--records-type-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.intro,
+.article {
+  max-inline-size: 43ic;
+  font-size: var(--records-type-reading);
+  line-height: 1.82;
+}
+
+.intro {
+  margin-block-start: 1.375rem;
+}
+
+.shortcuts {
+  display: none;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 45.5rem) minmax(19rem, 1fr);
+  gap: clamp(3rem, 6cqi, 7.5rem);
+  align-items: start;
+}
+
+.article,
+.reference {
+  padding-block-start: 1.75rem;
+  border-block-start: 2px solid var(--action);
+}
+
+.article {
+  grid-area: 1 / 1;
+}
+
+.article p a {
+  word-break: keep-all;
+}
+
+.article section + section {
+  margin-block-start: var(--records-space-section);
+}
+
+.article h2,
+.reference h2 {
+  margin-block-end: 1.125rem;
+}
+
+.columns p + p,
+.columns dl + p {
+  margin-block-start: 1em;
+}
+
+.items > div + div {
+  margin-block-start: 1.25rem;
+}
+
+.items dt {
+  color: var(--label);
+  font-weight: 700;
+}
+
+.items dd {
+  margin-block-start: 0.25em;
+}
+
+.term {
+  display: inline-block;
+}
+
+@container book (width >= 81rem) {
+  .items > div {
+    display: grid;
+    grid-template-columns: 7.35em minmax(0, 1fr);
+    gap: var(--records-space-field);
+    align-items: baseline;
+  }
+
+  .items dd {
+    margin: 0;
+  }
+}
+
+/* 早見表は本文の横に置き、1列ではDOM順に読む。申請方法は記入事項より先に置く。 */
+.reference {
+  grid-area: 1 / 2;
+  inset-block-start: var(--records-space-6);
+  line-height: 1.8;
+}
+
+.reference h2 {
+  font-size: 1.25rem;
+}
+
+.reference strong {
+  display: block;
+}
+
+.reference section + section {
+  margin-block-start: var(--records-space-8);
+}
+
+@media screen {
+  @container book (width > 62rem) {
+    .reference[data-fits] {
+      position: sticky;
+    }
+  }
+}
+
+.durations > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.125rem var(--records-space-field);
+  padding-block: 0.85rem;
+  border-block-end: 1px solid var(--rule);
+}
+
+.durations dt,
+.address dd {
+  word-break: keep-all;
+}
+
+.durations dd {
+  color: var(--label);
+  font-size: 1.125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.more,
+.related {
+  inline-size: fit-content;
+  margin-block-start: var(--records-space-caption);
+}
+
+.related {
+  font-weight: 700;
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85em;
+  margin-block: var(--records-space-field);
+  padding: 0.85em var(--records-space-field);
+  min-block-size: 3.625rem;
+  border-radius: 3px;
+  color: var(--action-label);
+  background: var(--action);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.03em;
+  text-align: center;
+  text-decoration: none;
+  word-break: keep-all;
+  touch-action: manipulation;
+}
+
+.action svg {
+  flex: none;
+  inline-size: 1.35em;
+  block-size: auto;
+}
+
+.reference h3 {
+  margin-block: var(--records-space-6) var(--records-space-caption);
+  font-size: var(--records-type-control);
+  line-height: 1.65;
+}
+
+.address {
+  display: grid;
+  margin-block-start: var(--records-space-caption);
+  row-gap: 0.375rem;
+  line-height: 1.65;
+}
+
+.address > div {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0 1.4em;
+}
+
+.address dt {
+  color: var(--records-ink-600);
+}
+
+.address dd {
+  user-select: all;
+  text-autospace: no-autospace;
+}
+
+.footer {
+  margin-block-start: 4rem;
+  padding-block: var(--records-space-6) 2.75rem;
+  border-block-start: 1px solid var(--rule);
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--records-space-caption) var(--records-space-6);
+}
+
+@container book (width <= 62rem) {
+  .frame {
+    max-inline-size: 45.5rem;
+  }
+
+  .opening {
+    padding-block: var(--header-gap) 2.5rem;
+  }
+
+  .shortcuts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--records-space-6);
+    margin-block-start: var(--records-space-caption);
+  }
+
+  .shortcuts a {
+    display: flex;
+    align-items: center;
+  }
+
+  .columns {
+    display: block;
+  }
+
+  .columns > * + * {
+    margin-block-start: var(--records-space-section);
+  }
+
+  .action {
+    inline-size: fit-content;
+    padding-inline: 1.5rem;
+  }
+
+  .header {
+    min-block-size: auto;
+    padding-block-start: 0.875rem;
+    gap: 0 1.25rem;
+  }
+
+  .brand {
+    font-size: var(--records-type-reading);
+    letter-spacing: 0.03em;
+    gap: 0.65rem;
+  }
+
+  .seal {
+    inline-size: 4.125rem;
+  }
+
+  .navigation {
+    font-size: 0.9375rem;
+    gap: 0 1.125rem;
+  }
+}
+
+@container book (width <= 42rem) {
+  .header {
+    padding-block-start: 0.5rem;
+    gap: 0.25rem 0.75rem;
+  }
+
+  .brand {
+    font-size: var(--records-type-control);
+    gap: var(--records-space-caption);
+  }
+
+  .seal {
+    inline-size: 3.75rem;
+  }
+
+  .navigation {
+    flex-basis: 100%;
+    gap: 0 var(--records-space-field);
+    font-size: var(--records-type-caption);
+  }
+
+  .navigation a {
+    min-block-size: max(44px, 2.75rem);
+  }
+
+  .opening {
+    padding-block-end: 1.125rem;
+  }
+
+  .intro {
+    margin-block-start: 0.875rem;
+  }
+
+  .article,
+  .reference {
+    padding-block-start: 1.25rem;
+  }
+
+  .reference h2 {
+    margin-block-end: 0.75rem;
+  }
+
+  .action {
+    inline-size: 100%;
+    margin-block: var(--records-space-3);
+    gap: 0.75rem;
+    font-size: var(--records-type-control);
+    padding-inline: var(--records-space-field);
+    min-block-size: 3.5rem;
+  }
+}
+
+@container book (width < 19rem) {
+  .title h1,
+  .brand {
+    letter-spacing: 0;
+  }
+
+  .header {
+    column-gap: var(--records-space-caption);
+  }
+
+  .seal,
+  .action svg {
+    display: none;
+  }
+
+  .address > div,
+  .durations > div {
+    display: block;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .guide a:not(.action):hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+  }
+
+  .action:hover {
+    background: color-mix(in srgb, var(--action) 85%, var(--records-persona-cyan));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .action:not(:focus-visible) {
+    transition: transform var(--records-press-duration) var(--records-ease-out);
+  }
+
+  .action:active:not(:focus-visible) {
+    transform: scale(0.98);
+  }
+}
+
+@media (prefers-contrast: more) {
+  .guide {
+    --rule: var(--records-ink-600);
+  }
+}
+
+@media (forced-colors: active) {
+  .action {
+    border: 2px solid LinkText;
+  }
+
+  .navigation a {
+    border: none;
+  }
+
+  .navigation a[aria-current] {
+    border-block-end: 2px solid LinkText;
+  }
+
+  .index {
+    display: none;
+  }
+}
+
+/* 印刷時も保存期間の各項目と、申請に使う宛先・件名を一緒に読めるようにする。 */
+@media print {
+  .guide {
+    --records-ink-600: #506b81;
+    --records-link: var(--navy);
+    --action: var(--navy);
+    color-scheme: light;
+    color: #17324d;
+    background: white;
+  }
+
+  .frame {
+    inline-size: 100%;
+  }
+
+  .index,
+  .skip,
+  .header,
+  .shortcuts,
+  .action,
+  .more,
+  .related,
+  .footer {
+    display: none;
+  }
+
+  .opening {
+    padding-block-start: 0;
+  }
+
+  .columns {
+    display: block;
+  }
+
+  .guide :is(h2, h3, dt) {
+    break-after: avoid;
+  }
+
+  .guide p,
+  .items > div,
+  .reference {
+    break-inside: avoid;
   }
 }

@@ -26,6 +26,8 @@ test("session loading animates until ready and respects reduced motion", async (
     const loading = page.getByRole("main");
     const status = page.getByRole("status");
     await expect(loading).toHaveAttribute("aria-busy", "true");
+    await expect(loading.getByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible();
+    await expect(loading.getByRole("link")).toHaveCount(0);
     await expect(status).toContainText("記録庫を開いています");
     const animationTime = () =>
       loading.evaluate((element) =>
@@ -59,6 +61,7 @@ test("session loading animates until ready and respects reduced motion", async (
     releaseSession();
   }
 
-  await expect(page.getByRole("heading", { name: "The Shittim Chest Archive" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible();
   await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Discordでログイン" })).toBeVisible();
 });

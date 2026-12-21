@@ -1,0 +1,441 @@
+.dialog {
+  container: profile / inline-size;
+  --inset: clamp(22px, 4vw, 40px);
+  --rule: 1px solid color-mix(in srgb, var(--records-ink-600) 27%, transparent);
+  --muted: var(--records-ink-600);
+  --label: 0.9375rem;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  inline-size: min(52rem, 100vw - 48px);
+  max-inline-size: 100vw;
+  max-block-size: calc(100dvh - 48px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border: 0;
+  border-radius: 5px 9px 9px 5px;
+  color: var(--records-ink-900);
+  background: var(--records-archive-background);
+  box-shadow: var(--book-shadow, 0 20px 55px rgb(1 12 30 / 20%));
+  font-size: var(--records-type-control);
+  line-height: 1.65;
+  line-break: strict;
+  text-autospace: normal;
+  word-break: auto-phrase;
+  overflow-wrap: anywhere;
+}
+:global(html):has(.dialog[open]) {
+  overflow: hidden;
+}
+.dialog::backdrop {
+  background: var(--book-backdrop, rgb(10 30 49 / 52%));
+}
+:global(:root[data-theme="dark"]) .dialog::backdrop {
+  background: var(--book-backdrop, rgb(0 9 18 / 69%));
+}
+@media not ((forced-colors: active) or (prefers-contrast: more) or (prefers-reduced-transparency: reduce)) {
+  /* この見開きは背が右に来るので、入口の綴じ目を左右反転する。 */
+  :global(:root[data-theme="light"]) .dialog {
+    --cover-shadow:
+      inset -1px 0 rgb(255 255 255 / 18%), inset -6px 0 6px rgb(1 24 51 / 18%),
+      var(--records-book-shadow);
+    --cover-bottom: var(--records-book-bottom-shadow);
+  }
+  :global(:root[data-theme="light"]) .cover h2 {
+    position: relative;
+  }
+  /* wbr を挟む和文の読み上げを分断しないよう、罫だけを字面の外に置く。 */
+  :global(:root[data-theme="light"]) .cover h2::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto calc(100% + 0.7em);
+    width: 3em;
+    height: 1px;
+    background: var(--records-book-edge);
+  }
+  @container profile (width < 48em) {
+    :global(:root[data-theme="light"]) .cover h2::after {
+      inset: calc(100% + 5px) 44px auto 0;
+      width: auto;
+    }
+  }
+  :global(:root[data-theme="dark"]) .dialog {
+    --rule: 1px solid var(--records-line);
+    --cover-shadow: inset -1px 0 rgb(235 230 221 / 13%), inset -9px 0 12px -6px rgb(7 10 17 / 50%);
+    --cover-bottom: inset 0 -1px var(--records-book-spine);
+    --avatar-halo: #e4dccb;
+  }
+}
+.dialog :is(h2, h3, p, dd, dl) {
+  margin: 0;
+}
+.dialog :is(h2, h3) {
+  line-height: 1.45;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.dialog bdi {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+.dialog svg {
+  flex: none;
+}
+.spread {
+  display: grid;
+  grid-template-columns: 36% minmax(0, 1fr);
+}
+.cover {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  background: var(--cover) var(--cloth);
+  color: var(--cover-title);
+  padding: 36px 31px 31px 39px;
+  gap: 38px;
+  border-inline-end: 5px solid var(--spine);
+  box-shadow: var(--cover-shadow, none);
+}
+.cover h2 {
+  font-size: 1.3125rem;
+  letter-spacing: 0.035em;
+  word-break: keep-all;
+}
+.cover::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 36px;
+  inline-size: 5px;
+  block-size: 66px;
+  background: linear-gradient(
+    var(--records-persona-cyan) 0 33%,
+    var(--records-persona-pink) 33% 67%,
+    var(--records-persona-lavender) 67%
+  );
+}
+.identity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+  max-inline-size: 100%;
+}
+.avatar {
+  display: flex;
+  flex: none;
+}
+.avatar > * {
+  width: 96px;
+  height: 96px;
+  border: 0;
+  box-shadow: 0 0 0 3px var(--avatar-halo, var(--records-book-paper-light));
+}
+.name {
+  display: grid;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  gap: 3px;
+  font-size: var(--records-type-caption);
+  color: var(--foil);
+}
+.name bdi {
+  font-size: 1.625rem;
+  color: var(--cover-title);
+  line-height: 1.45;
+  font-weight: 700;
+}
+.signature {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  color: var(--foil);
+  line-height: 1.55;
+  font-size: var(--records-type-caption);
+  font-weight: 700;
+}
+.seal {
+  display: block;
+  inline-size: 60px;
+  flex: none;
+  color: inherit;
+}
+.page {
+  /* 内訳を取得する間も3行と確認日時の高さを確保し、閉じるボタンの移動を抑える。 */
+  min-block-size: min(26.5rem, 100dvh - 48px);
+  padding: 27px 36px 18px 39px;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+.page header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--records-space-3);
+  margin-block-end: 22px;
+}
+.page h3 {
+  color: var(--book-heading, inherit);
+  font-size: 1.25rem;
+  letter-spacing: 0.01em;
+}
+.close {
+  display: grid;
+  place-items: center;
+  align-self: flex-start;
+  flex: none;
+  padding: 0;
+  inline-size: 44px;
+  block-size: 44px;
+  background: none;
+  border: 0;
+  color: inherit;
+  border-radius: 4px;
+  cursor: pointer;
+  margin-inline-end: -9px;
+}
+.close svg {
+  width: 22px;
+  height: 22px;
+}
+.names {
+  display: grid;
+  line-height: 1.6;
+}
+.names > div {
+  display: grid;
+  align-items: baseline;
+  grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+  gap: 14px;
+  padding-block: var(--records-space-4);
+  border-block-start: var(--rule);
+}
+.names dt {
+  color: var(--muted);
+  font-size: var(--label);
+}
+.names dd {
+  font-weight: 700;
+}
+.names dd > span {
+  color: var(--muted);
+  font-weight: 400;
+}
+.verification {
+  padding-block: 19px;
+  border-block-start: var(--rule);
+  display: grid;
+  gap: var(--records-space-1);
+}
+.verified {
+  display: flex;
+  gap: 0.5em;
+  font-size: var(--label);
+  word-break: normal;
+}
+.verified > span > span {
+  display: inline-block;
+  max-inline-size: 100%;
+  text-wrap: pretty;
+}
+.verified svg {
+  margin-top: 0.19em;
+  inline-size: 1.25em;
+  block-size: 1.25em;
+  color: var(--records-link);
+  stroke-width: 2.4;
+}
+.verification time {
+  color: var(--muted);
+  font-size: var(--records-type-caption);
+  font-variant-numeric: tabular-nums;
+  margin-inline-start: 1.65rem;
+}
+.notice {
+  border-block-start: var(--rule);
+  padding-block: 18px;
+}
+.notice p {
+  font-size: var(--records-type-caption);
+  color: var(--muted);
+}
+.notice > * + * {
+  margin-block-start: var(--records-space-2);
+}
+.disclosure {
+  margin-block-start: auto;
+  border-block-start: var(--rule);
+  font-size: var(--records-type-caption);
+  line-height: 1.85;
+}
+.disclosure summary {
+  cursor: pointer;
+  font-size: var(--label);
+  color: var(--records-link);
+  display: flex;
+  list-style: none;
+  gap: var(--records-space-2);
+  align-items: center;
+  min-height: 48px;
+  padding-block: 10px;
+  margin-inline-start: -3px;
+}
+.disclosure summary::-webkit-details-marker {
+  display: none;
+}
+.disclosure summary svg {
+  width: 18px;
+  height: 18px;
+}
+.disclosure[open] summary svg {
+  transform: rotate(90deg);
+}
+.disclosure > div {
+  padding-block: 2px 14px;
+}
+.disclosure p + p {
+  margin-block-start: var(--records-space-2);
+}
+.disclosure a {
+  display: inline-block;
+  padding-block: 10px;
+  color: var(--records-link);
+  text-underline-offset: 0.28em;
+}
+@media (hover: hover) and (pointer: fine) {
+  .close:hover {
+    color: var(--records-link);
+    background: color-mix(in srgb, var(--records-link) 9%, transparent);
+  }
+  .disclosure summary:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.28em;
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) and (not (prefers-contrast: more)) and (not (prefers-reduced-transparency: reduce)) {
+  .dialog[data-pointer="true"][open] {
+    transition:
+      opacity var(--records-popup-enter-duration) var(--records-ease-out),
+      transform var(--records-popup-enter-duration) var(--records-ease-out);
+    @starting-style {
+      opacity: 0;
+      transform: scale(0.985);
+    }
+  }
+  .dialog[data-pointer="true"][open]::backdrop {
+    transition: opacity var(--records-popup-enter-duration) ease-out;
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}
+@media (max-width: 53rem) {
+  .dialog {
+    inline-size: min(35.5rem, 100vw - 26px);
+    max-block-size: calc(100dvh - 32px);
+  }
+}
+@container profile (width < 48em) {
+  .spread {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cover {
+    padding: 19px var(--inset) 24px;
+    gap: 19px;
+    border: 0;
+    box-shadow: var(--cover-bottom, none);
+  }
+  .cover::before {
+    inset-block-start: 18px;
+    block-size: 42px;
+  }
+  .cover h2 {
+    padding-inline-end: 44px;
+  }
+  .identity {
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+  }
+  .avatar > * {
+    width: 68px;
+    height: 68px;
+  }
+  .name bdi {
+    font-size: 1.375rem;
+  }
+  .signature {
+    display: none;
+  }
+  .page {
+    min-block-size: min(23rem, 100dvh - 12rem);
+    padding: 22px var(--inset) 10px;
+  }
+  .page .close {
+    position: absolute;
+    inset: 12px 20px auto auto;
+    color: white;
+    outline-color: var(--records-book-foil);
+  }
+  .page header {
+    margin-block-end: 16px;
+  }
+  .page h3 {
+    font-size: var(--records-type-reading);
+  }
+}
+@container profile (width < 35em) {
+  .page {
+    min-block-size: min(26rem, 100dvh - 12rem);
+  }
+  .names > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+    padding-block: 10px;
+  }
+  .names dt {
+    font-size: var(--records-type-caption);
+  }
+  .verification {
+    padding-block: 15px;
+  }
+}
+@container profile (width < 17em) {
+  .identity {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--records-space-3);
+  }
+  .cover h2,
+  .name bdi {
+    font-size: 1.125rem;
+  }
+}
+@media (forced-colors: active) {
+  .dialog {
+    border: 2px solid CanvasText;
+  }
+  .close {
+    border: 1px solid ButtonText;
+    outline-color: Highlight;
+  }
+  .dialog::backdrop {
+    background: Canvas;
+    opacity: 0.85;
+  }
+  .cover {
+    background: Canvas;
+    color: CanvasText;
+  }
+  .cover::before,
+  .signature {
+    display: none;
+  }
+  .disclosure summary {
+    text-decoration: underline;
+  }
+}

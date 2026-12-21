@@ -4,7 +4,8 @@
   isolation: isolate;
   display: grid;
   min-height: 100dvh;
-  grid-template-columns: minmax(clamp(248px, 15vw, 288px), min-content) minmax(0, 1fr);
+  grid-template-columns: minmax(var(--records-archive-width), min-content) minmax(0, 1fr);
+  padding-inline: var(--records-archive-offset);
   background: var(--records-page-background);
   color: var(--records-ink-900);
   transition:
@@ -12,303 +13,224 @@
     color 170ms ease;
 }
 
+/* 図鑑では右側の余白を先に使う。スクロールバーを確保しても背の位置は動かさない。 */
+.appShell[data-gallery] {
+  padding-inline-end: max(
+    0px,
+    100% - var(--records-archive-width) - var(--records-gallery-max) - var(--records-archive-offset)
+  );
+}
+
+/* 目次は背から小口まで一枚の布。開いたメニューには紙面の色を残す。 */
+.sidebar,
+.mobileNav {
+  --records-ink-900: var(--records-book-text);
+  --records-ink-600: var(--records-book-muted);
+  --records-link: var(--records-book-current);
+  --records-focus: var(--records-book-foil);
+  background: var(--records-book-cover) var(--records-book-cloth);
+  color: var(--records-ink-900);
+}
+
 .sidebar {
-  --archive-blue: #0aaacb;
-  --archive-spine: max(46px, 2.6rem);
-  --archive-mark: 29px;
-  --archive-inset: clamp(12px, 1vw, 20px);
-  --archive-row: clamp(50px, 5.45vh, 64px);
-  --archive-top: clamp(18px, 3.4vh, 42px);
-  --archive-rule: color-mix(in srgb, var(--records-ink-600) 28%, transparent);
-  --archive-rail: #123557;
-  --archive-selected-ink: #114763;
-  --archive-selected: #c4f2f7;
-  --archive-marker: #0089a8;
-  --archive-hover-ink: #174761;
-  --archive-hover: #e5f3fa;
-  --archive-hover-line: #9ec9db;
+  --records-control-background-soft: color-mix(
+    in srgb,
+    var(--records-link) 8%,
+    var(--records-book-cover)
+  );
+  --inset: var(--records-space-6);
+  --text-start: calc(var(--inset) + 18px);
+  --rule: rgb(222 229 238 / 27%);
+  --row: clamp(54px, 5.6svh, 66px);
+  --system-row: 46px;
+  --section: clamp(32px, 4svh, 56px);
+  --foot: clamp(16px, 2.5svh, 32px);
   position: sticky;
   top: 0;
-  display: grid;
-  grid-template-columns: var(--archive-spine) minmax(max-content, 1fr);
-  grid-template-rows: auto 1fr;
-  row-gap: var(--records-space-8);
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
   height: 100dvh;
   overflow-y: auto;
-  scroll-padding-block: var(--records-space-3);
-  border-inline-end: 1px solid var(--records-line);
-  background: var(--records-archive-background);
+  scroll-padding-block: min(1.75rem, 10dvh);
+  border-inline-start: var(--records-archive-spine) solid var(--records-book-spine);
+  border-inline-end: 1px solid rgb(0 0 0 / 25%);
+  box-shadow: var(--records-book-seam), var(--records-book-shadow);
   line-height: 1.5;
   line-break: strict;
   text-autospace: normal;
-  text-wrap: balance;
   word-break: auto-phrase;
 }
 
-:global(:root[data-theme="dark"]) .sidebar {
-  --archive-rail: #193655;
-  --archive-selected-ink: #9ef3ff;
-  --archive-selected: #11405a;
-  --archive-marker: #73e3ef;
-  --archive-hover-ink: #e4f8ff;
-  --archive-hover: #112f42;
-  --archive-hover-line: #416782;
+.sidebar > * {
+  flex: none;
 }
 
-.masthead {
-  grid-row: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--records-space-8);
-  /* Align the mark with the first menu row. */
-  padding-block: calc(var(--archive-top) + (var(--archive-row) - var(--archive-mark)) / 2)
-    var(--archive-top);
-  background: var(--archive-rail);
-  color: #fff;
-}
-
-.skipLink {
-  position: absolute;
-  inset: var(--archive-top) var(--records-space-2) auto var(--archive-spine);
-  min-height: var(--archive-row);
-  outline-offset: -3px;
-  z-index: 1;
-  border: 0;
+.sidebar :is(a, button) {
   cursor: pointer;
-  padding: 0;
-  background: var(--records-archive-background);
-  color: var(--records-link);
-  font-weight: 700;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  text-align: start;
+  text-decoration: none;
+}
+
+.sidebar :is(a, button):focus-visible {
+  outline-offset: -3px;
+}
+
+.sidebar .skipLink {
+  position: absolute;
+  z-index: 1;
+  inset: var(--records-space-2) var(--records-space-2) auto;
+  min-height: 50px;
+  padding: 6px var(--records-space-field);
+  border: 1px solid var(--records-link);
+  background: var(--records-book-cover);
   text-align: center;
+  font-weight: 700;
 }
 
 .skipLink:not(:focus) {
   clip-path: inset(50%);
-}
-
-.brandLink,
-.wordmark {
-  writing-mode: vertical-rl;
-  white-space: nowrap;
+  pointer-events: none;
 }
 
 .brandLink {
   display: flex;
   align-items: center;
-  gap: 18px;
-  color: inherit;
-  font-size: 1.125rem;
+  justify-content: space-between;
+  gap: var(--records-space-3);
+  padding: clamp(28px, 4.3svh, 60px) var(--inset) clamp(24px, 3.5svh, 48px) var(--text-start);
   font-weight: 700;
-  letter-spacing: 0.18em;
-  text-decoration: none;
 }
 
-.brandLink:focus-visible {
-  outline-color: currentColor;
-  outline-offset: -3px;
+.identity {
+  display: grid;
+  gap: 2px;
+  white-space: nowrap;
 }
 
-.brandLink svg {
-  width: var(--archive-mark);
-  height: var(--archive-mark);
-  flex: none;
+.product {
+  color: var(--records-book-title);
+  font-size: 1.25rem;
+  letter-spacing: 0.05em;
 }
 
-.subtitle {
+.edition {
+  position: relative;
+  color: var(--records-book-foil);
   font-size: var(--records-type-caption);
-  font-weight: 700;
-  letter-spacing: 0.24em;
+  font-weight: 400;
+  letter-spacing: 0.18em;
 }
 
-.wordmark {
-  font-family: var(--records-font-display);
-  font-size: 0.94rem;
-  letter-spacing: 0.1em;
-  line-height: 1;
+.edition::after {
+  position: absolute;
+  inset: 50% 0 auto 4.3em;
+  height: 1px;
+  background: var(--records-book-edge);
+  content: "";
+}
+
+.imprint {
+  flex: none;
+  width: 72px;
+  color: var(--records-book-foil);
 }
 
 .sidebarNavigation {
-  padding-top: var(--archive-top);
+  display: grid;
+  gap: var(--section);
+  padding-inline-end: var(--inset);
 }
 
-.primaryNavigation {
+.primaryNavigation,
+.systemAccess {
   display: grid;
-  gap: 5px;
 }
 
 .sidebarNavigation :is(a, button) {
   position: relative;
-  isolation: isolate;
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: var(--archive-row);
-  margin-inline-end: var(--records-space-2);
-  padding: 6px var(--records-space-4) 6px var(--archive-inset);
-  border: 0;
-  background: transparent;
-  color: var(--records-ink-900);
-  font-size: 1.125rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+  gap: var(--records-space-3);
+  min-height: var(--row);
+  padding: var(--records-space-2) var(--records-space-3) var(--records-space-2) var(--text-start);
+  font-size: var(--records-type-reading);
+  letter-spacing: 0.025em;
+  line-height: 1.55;
   white-space: nowrap;
-  text-align: start;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.sidebarNavigation :is(a, button):focus-visible {
-  outline-offset: -3px;
-  outline-color: currentColor;
-}
-
-.sidebarNavigation .navigationIcon {
-  width: 22px;
-  height: 22px;
-  color: var(--records-ink-600);
-}
-
-/* Draw both states inside the hit area so borders cannot move the label. */
-.sidebarNavigation :is(a, button)::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-}
-
-.sidebarNavigation [aria-current] {
-  color: var(--archive-selected-ink);
-  font-weight: 700;
-}
-
-.sidebarNavigation [aria-current] .navigationIcon {
-  color: inherit;
-  stroke-width: 2;
-}
-
-.sidebarNavigation [aria-current]::before {
-  background: var(--archive-selected);
-  border-inline-end: 5px solid var(--archive-marker);
-}
-
-.systemAccess {
-  display: grid;
-  margin-top: clamp(30px, 4.6vh, 60px);
 }
 
 .systemAccess h2 {
   display: flex;
   align-items: center;
   gap: var(--records-space-3);
-  margin: 0 var(--archive-inset) 10px;
+  margin: 0 0 var(--records-space-caption) var(--text-start);
   color: var(--records-ink-600);
   font-size: var(--records-type-caption);
-  font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.05em;
 }
 
 .systemAccess h2::after {
-  content: "";
   flex: 1;
   height: 1px;
-  background: var(--archive-rule);
+  background: var(--rule);
+  content: "";
 }
 
 .systemAccess :is(a, button) {
-  min-height: 46px;
-  font-size: var(--records-type-control);
-  font-weight: 400;
-  letter-spacing: 0.015em;
+  min-height: var(--system-row);
   color: var(--records-ink-600);
+  font-size: var(--records-type-control);
+  letter-spacing: normal;
+}
+
+.systemAccess .navigationIcon {
+  width: 17px;
+  height: 17px;
+}
+
+.sidebarNavigation [aria-current] {
+  color: var(--records-link);
+  font-weight: 700;
+}
+
+/* しおりの先と字頭の間は、名前の長さや選択にかかわらず14px空ける。 */
+.sidebarNavigation [aria-current]::before {
+  position: absolute;
+  inset-inline-start: 0;
+  width: calc(var(--text-start) - 14px);
+  height: 17px;
+  background: var(--records-book-marker);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 50%, 100% 100%, 0 100%);
+  content: "";
 }
 
 .sidebarFooter {
-  container-type: inline-size;
-  display: flex;
-  padding: 0 6px clamp(12px, 2.15vh, 28px);
-  flex-direction: column;
-}
-
-.sidebarFooter > * {
-  flex: none;
-}
-
-/* Only the space left after laying out the controls is available to the artwork. */
-.sidebarFooter .portraitSpace {
-  display: flex;
-  flex: 1;
-  align-items: end;
-  justify-content: center;
-  margin-inline: -6px;
-  container-type: size;
-}
-
-.portraits {
-  display: flex;
-  justify-content: center;
-  align-items: end;
-  width: 100%;
-  height: 96px;
-  margin-bottom: 10px;
-  background: linear-gradient(
-    106deg,
-    color-mix(in srgb, var(--records-cyan-100) 82%, var(--records-persona-cyan)) 34%,
-    var(--records-archive-background) 34% 35%,
-    color-mix(in srgb, var(--records-pink-100) 82%, var(--records-persona-pink)) 35% 67%,
-    var(--records-archive-background) 67% 68%,
-    color-mix(in srgb, var(--records-lavender-100) 82%, var(--records-persona-lavender)) 68%
-  );
-  clip-path: polygon(0 10px, 100% 0, 100% 100%, 0 100%);
-  pointer-events: none;
-  user-select: none;
-}
-
-.portraits img {
-  width: min(38%, 92px);
-  flex: none;
-  height: auto;
-  aspect-ratio: 1;
-  object-fit: contain;
-  object-position: bottom;
-}
-
-.portraits img + img {
-  margin-left: -10px;
-}
-
-.portraits img:last-child {
-  width: min(31%, 75px);
-}
-
-.sidebarFooter .themeSwitch,
-.account button {
-  border: 0;
-  background: transparent;
-  padding: 0 var(--records-space-2);
-  font-size: var(--records-type-caption);
-  cursor: pointer;
-  color: var(--records-ink-600);
-  transition: none;
+  container: account / inline-size;
+  margin-block-start: auto;
+  padding: var(--records-space-field) var(--inset) var(--foot) var(--text-start);
+  font-size: var(--records-type-control);
 }
 
 .sidebarFooter .themeSwitch {
-  min-height: 48px;
-  padding-inline: 10px;
-}
-
-.sidebarFooter button:focus-visible {
-  outline-offset: -2px;
+  border-radius: 0;
+  column-gap: var(--records-space-caption);
+  padding-inline: 0;
+  transition: none;
 }
 
 .sidebarFooter .themeSwitchLabel {
-  font-size: inherit;
+  font-size: var(--records-type-control);
   font-weight: 400;
+  text-wrap: balance;
 }
 
-.sidebarFooter .themeSwitchTrack {
-  border-color: var(--records-ink-600);
+.sidebarFooter .themeSwitchTrack,
+.sidebarFooter .themeSwitch[aria-checked] .themeSwitchThumb {
+  border: 1px solid var(--records-ink-600);
   box-shadow: none;
 }
 
@@ -316,9 +238,8 @@
   color: var(--records-on-accent);
 }
 
-.sidebarFooter .themeSwitch[aria-checked] .themeSwitchThumb {
-  border-color: var(--records-ink-600);
-  box-shadow: none;
+.sidebar .themeSwitch:focus-visible {
+  outline-offset: 2px;
 }
 
 .sidebarFooter .themeSwitch:focus-visible * {
@@ -326,128 +247,173 @@
 }
 
 .account {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) auto;
-  gap: 6px;
-  align-items: center;
-  margin-top: 3px;
-  padding: var(--records-space-3) 0 0 var(--records-space-2);
-  border-top: 1px solid var(--archive-rule);
-  font-size: var(--records-type-caption);
-  font-weight: 700;
-  overflow-wrap: anywhere;
+  margin-block-start: var(--records-space-1);
+  padding-block-start: var(--records-space-2);
+  border-block-start: 1px solid var(--rule);
 }
 
-.account > :first-child {
-  width: 36px;
-  height: 36px;
-  border-width: 2px;
+.account .accountButton {
+  --avatar: 38px;
+  inline-size: 100%;
+  display: grid;
+  min-block-size: 56px;
+  grid-template-columns: var(--avatar) minmax(0, 1fr) auto;
+  gap: var(--records-space-3);
+  align-items: center;
+  padding: var(--records-space-2) 0;
+  font-weight: 700;
+  line-height: 1.55;
+}
+.accountAvatar {
+  display: flex;
+  align-items: center;
+}
+.accountAvatar > * {
+  width: var(--avatar);
+  height: var(--avatar);
+  border: 0;
   box-shadow: none;
 }
-
-.account button {
-  padding-inline: var(--records-space-1);
-  font-weight: 400;
+.account bdi {
+  min-inline-size: 0;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
-
-.account button:disabled {
+.accountButton svg {
+  color: var(--records-ink-600);
+}
+.account .accountButton[aria-expanded="true"] {
+  color: var(--records-link);
+}
+.sidebar .accountButton:focus-visible {
+  outline-offset: 3px;
+}
+.account .accountButton:disabled {
   cursor: progress;
 }
 
-@container (width < 14em) {
-  .account {
-    grid-template-columns: 36px minmax(0, 1fr);
-    row-gap: 0;
+@container account (width < 12.5em) {
+  .account .accountButton {
+    --avatar: 32px;
+    gap: var(--records-space-caption);
   }
-  .account button {
-    grid-column: 2;
-    justify-self: start;
-    padding: 0;
+}
+
+@container account (width < 8em) {
+  .account .accountButton {
+    grid-template-columns: auto 1fr;
+  }
+  .accountButton svg {
+    justify-self: end;
+  }
+  .accountButton bdi {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .accountButton:active:not(:focus-visible) .accountAvatar {
+    transform: scale(0.96);
   }
 }
 
 @media (hover: hover) and (pointer: fine) {
   .sidebarNavigation :is(a:not([aria-current]), button):hover {
-    color: var(--archive-hover-ink);
+    color: var(--records-ink-900);
+    background: var(--records-control-background-soft);
   }
 
-  .sidebarNavigation :is(a:not([aria-current]), button):hover::before {
-    background: var(--archive-hover);
-    border: 1px solid var(--archive-hover-line);
+  /* 詳細を読んでいるときも、しおりの行から一覧へ戻れる。 */
+  .sidebarNavigation :is(a:not([aria-current="page"]), button):hover,
+  .sidebarFooter button:enabled:hover,
+  .brandLink:hover .product {
+    text-decoration: underline;
+    text-underline-offset: 0.28em;
   }
 
-  .sidebarNavigation :is(a, button):hover .navigationIcon {
-    color: inherit;
-  }
-
-  .sidebarFooter button:enabled:hover {
-    background: var(--records-cyan-100);
+  .sidebarFooter button:enabled:hover,
+  .brandLink:hover .product {
     color: var(--records-link);
   }
 }
 
+.sidebarNavigation :is(a:not([aria-current]), button):active {
+  color: var(--records-ink-900);
+  background: color-mix(in srgb, var(--records-link) 16%, var(--records-book-cover));
+}
+
 @media (prefers-reduced-motion: no-preference) and (pointer: fine) {
-  .sidebarNavigation :is(a, button):not(:focus-visible) .navigationIcon {
+  .systemAccess button:not(:focus-visible) .navigationIcon {
     transition: transform var(--records-press-duration) var(--records-ease-out);
   }
-  .sidebarNavigation :is(a, button):active:not(:focus-visible) .navigationIcon {
+  .systemAccess button:active:not(:focus-visible) .navigationIcon {
     transform: scale(0.96);
   }
 }
 
-@media (forced-colors: active) {
-  .sidebarNavigation [aria-current]::before {
-    border-color: Highlight;
+@media (width < 117rem) {
+  .brandLink {
+    gap: var(--records-space-caption);
   }
-
-  .sidebarNavigation .navigationIcon {
-    color: inherit;
-  }
-}
-
-@container (height < 108px) {
-  .portraits {
-    display: none;
+  .imprint {
+    width: 60px;
   }
 }
 
 @media (max-width: 112.5rem) {
   .sidebar {
-    --archive-inset: 10px;
-  }
-  .sidebarNavigation :is(a, button) {
-    gap: 7px;
-    padding-inline-end: 15px;
-  }
-  .primaryNavigation a {
-    font-size: var(--records-type-reading);
-  }
-  .sidebarNavigation .navigationIcon {
-    width: 20px;
-    height: 20px;
+    --inset: var(--records-space-field);
+    --text-start: calc(var(--inset) + 14px);
   }
 }
 
 @media (max-height: 52.5rem) {
   .sidebar {
-    --archive-row: 46px;
-    --archive-top: 18px;
-    row-gap: 14px;
+    --row: 46px;
+    --system-row: 44px;
+    --section: 22px;
+    --foot: 12px;
   }
-  .primaryNavigation {
-    gap: 2px;
-  }
-  .systemAccess {
-    margin-top: 22px;
-  }
-  .systemAccess :is(a, button) {
-    min-height: 44px;
-  }
-  .sidebarFooter {
-    padding-bottom: 12px;
+  .brandLink {
+    padding-block: 16px 12px;
   }
   .account {
-    padding-top: 7px;
+    padding-block-start: 6px;
+  }
+}
+
+@media (forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .sidebar,
+  .mobileHeader {
+    box-shadow: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .sidebar {
+    border-inline-end-color: CanvasText;
+  }
+  .sidebar :is(a, button):focus-visible {
+    outline-color: Highlight;
+  }
+  .sidebarNavigation [aria-current]::before {
+    display: none;
+  }
+  .sidebarNavigation [aria-current] {
+    border-inline-start: 4px solid Highlight;
+    padding-inline-start: calc(var(--text-start) - 4px);
+    text-decoration: underline 3px;
+    text-underline-offset: 0.25em;
+  }
+  .sidebarFooter .themeSwitchTrack,
+  .sidebarFooter .themeSwitch[aria-checked] .themeSwitchThumb {
+    border: 2px solid ButtonText;
+  }
+  .sidebarFooter .themeSwitch *,
+  .systemAccess button:not(:focus-visible) .navigationIcon {
+    transition: none;
   }
 }
 
@@ -554,39 +520,100 @@
   transform: translateX(24px);
 }
 
-.themeSwitchCompact {
-  width: 52px;
-  min-width: 52px;
+.themeSwitch.themeSwitchCompact {
+  width: max-content;
   min-height: 48px;
-  justify-content: center;
   padding: 0;
-  border-radius: 14px;
+  border-color: transparent;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+}
+
+.themeSwitchCompact .themeSwitchLabel {
+  font-size: clamp(var(--records-type-caption), 0.8cqi, 1rem);
+  font-weight: 400;
+  letter-spacing: 0.025em;
+}
+
+.themeSwitchCompact .themeSwitchTrack,
+.sidebarFooter .themeSwitch[aria-checked="false"] .themeSwitchTrack {
+  background: #36526b;
+  box-shadow: none;
 }
 
 .themeSwitchCompact .themeSwitchTrack {
-  width: 44px;
-  height: 24px;
+  border-color: var(--records-theme-border);
 }
 
-.themeSwitchCompact .themeSwitchThumb {
-  width: 18px;
-  height: 18px;
+.themeSwitchCompact[aria-checked] .themeSwitchThumb {
+  border: 0;
+  background: #fff;
+  box-shadow: none;
 }
 
-.themeSwitchCompact[aria-checked="true"] .themeSwitchThumb {
-  transform: translateX(20px);
+.themeSwitchCompact[aria-checked] :is(.themeSwitchSun, .themeSwitchMoon),
+.sidebarFooter .themeSwitch[aria-checked="false"] .themeSwitchSun {
+  color: #12395d;
+  opacity: 1;
+}
+
+.themeSwitchCompact[aria-checked="false"] .themeSwitchMoon,
+.themeSwitchCompact[aria-checked="true"] .themeSwitchSun,
+.sidebarFooter .themeSwitch[aria-checked="false"] .themeSwitchMoon {
+  color: #edf8fc;
+  opacity: 1;
+}
+
+@media (forced-colors: none) {
+  .bookControls .themeSwitch[aria-checked="true"] .themeSwitchTrack {
+    background: #172b42;
+    border-color: #aabaca;
+    box-shadow: none;
+  }
+
+  .bookControls .themeSwitch[aria-checked="true"] .themeSwitchThumb {
+    background: var(--records-book-action);
+    border-color: var(--records-book-action);
+    box-shadow: none;
+  }
+
+  .bookControls .themeSwitch[aria-checked="true"] .themeSwitchMoon {
+    color: var(--records-book-on-action);
+  }
+
+  .bookControls .themeSwitch[aria-checked="true"] .themeSwitchSun {
+    color: #c0cfdb;
+    opacity: 1;
+  }
 }
 
 .themeSwitchCompact .themeSwitchSun,
-.themeSwitchCompact .themeSwitchMoon {
-  width: 12px;
-  height: 12px;
+.themeSwitchCompact .themeSwitchMoon,
+.themeSwitchCompact svg {
+  width: 16px;
+  height: 16px;
 }
 
-.themeSwitchCompact .themeSwitchSun svg,
-.themeSwitchCompact .themeSwitchMoon svg {
-  width: 11px;
-  height: 11px;
+.themeSwitchCompact:focus-visible * {
+  transition: none;
+}
+
+@container (width <= 55rem) {
+  .themeSwitchCompact .themeSwitchLabel {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .themeSwitchCompact,
+  .themeSwitchCompact * {
+    transition: none;
+  }
+
+  .themeSwitchCompact[aria-checked] .themeSwitchThumb {
+    border: 2px solid ButtonText;
+  }
 }
 
 .mainContent {
@@ -635,8 +662,13 @@
     justify-content: space-between;
     gap: 16px;
     padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
-    border-bottom: 1px solid var(--records-line);
-    background: var(--records-sidebar-background);
+    border-bottom: 1px solid var(--records-book-spine);
+    background: var(--records-book-cover) var(--records-book-cloth);
+    box-shadow: var(--records-book-seam), var(--records-book-bottom-shadow);
+  }
+  .mobileBrand,
+  .accountMenu > summary {
+    --records-focus: var(--records-book-foil);
   }
   .mobileBrand {
     display: flex;
@@ -644,7 +676,7 @@
     align-items: center;
     gap: 12px;
     min-width: 0;
-    color: var(--records-ink-900);
+    color: var(--records-book-title);
     text-decoration: none;
   }
   .mobileBrand > :last-child {
@@ -657,11 +689,12 @@
     flex-basis: 34px;
   }
   .accountMenu {
-    position: relative;
     flex: 0 0 auto;
     margin-left: auto;
   }
   .accountMenu summary {
+    /* トリガーの描画順を保ち、パネルの配置基準はヘッダーにする。 */
+    position: relative;
     display: flex;
     min-width: 66px;
     min-height: 44px;
@@ -669,9 +702,9 @@
     justify-content: center;
     gap: var(--records-space-2);
     padding: 4px 8px;
-    border: 1px solid var(--records-line-strong);
+    border: 1px solid var(--records-book-edge);
     border-radius: var(--nav-radius);
-    background: var(--records-control-background);
+    background: var(--records-archive-background);
     list-style: none;
     cursor: pointer;
   }
@@ -688,24 +721,30 @@
     font-weight: 800;
   }
   .accountMenuPanel {
+    --divider: 1px solid var(--menu-divider);
+    /* 文字拡大で折り返したヘッダーを基準に、最下段のログアウトまで画面内に収める。 */
     position: absolute;
-    top: calc(100% + 10px);
-    right: 0;
+    top: calc(100% - 2px);
+    right: var(--records-space-4);
     display: grid;
-    width: min(280px, calc(100vw - 32px));
-    gap: 12px;
-    padding: 16px;
-    border: 1px solid var(--records-line-strong);
-    border-radius: 20px;
-    background: var(--records-sidebar-background);
-    box-shadow: var(--records-shadow);
+    width: min(20rem, calc(100vw - 32px));
+    max-block-size: calc(100dvh - 100% - var(--records-space-3) - env(safe-area-inset-bottom, 0px));
+    gap: var(--records-space-1);
+    padding: 10px 14px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid color-mix(in srgb, var(--records-ink-600) 40%, transparent);
+    border-radius: 6px;
+    box-shadow: 0 8px 28px rgb(4 20 37 / 16%);
   }
   .accountMenuName {
     margin: 0;
-    font-weight: 800;
+    font-weight: 700;
+    padding: 8px 10px;
     overflow-wrap: anywhere;
   }
-  .accountMenuPanel nav button {
+  .accountMenuPanel nav button,
+  .mobileLogout {
     border: 0;
     background: transparent;
     cursor: pointer;
@@ -713,20 +752,43 @@
   }
   .accountMenuPanel nav {
     display: grid;
-    gap: var(--records-space-1);
   }
-  .accountMenuPanel nav :is(a, button) {
+  .accountMenuPanel nav :is(a, button),
+  .mobileLogout {
     display: flex;
-    min-height: 44px;
     align-items: center;
-    padding: 8px 10px;
-    border-radius: 10px;
+    gap: 10px;
+    min-height: 46px;
     color: var(--records-ink-900);
-    font-size: 0.875rem;
+    font-size: var(--records-type-control);
+    line-height: 1.55;
+    padding: 8px 10px;
     text-decoration: none;
+    overflow-wrap: anywhere;
+    word-break: auto-phrase;
+    text-wrap: balance;
+    line-break: strict;
   }
-  .accountMenuPanel nav :is(a, button):focus-visible {
-    background: var(--records-cyan-100);
+  .accountMenuPanel nav button:first-child {
+    border-block-end: var(--divider);
+    padding-block-end: 13px;
+    margin-block-end: 6px;
+    font-weight: 700;
+  }
+  .mobileLogout {
+    border-block-start: var(--divider);
+    font-weight: 700;
+  }
+  .accountMenuPanel :focus-visible {
+    outline-offset: -3px;
+  }
+  .accountMenuPanel nav :is(a, button):focus-visible,
+  .mobileLogout:focus-visible {
+    background: var(--menu-highlight);
+  }
+  .accountMenuPanel :is(nav, .mobileLogout) svg {
+    flex: none;
+    color: var(--records-link);
   }
   .mobileNav {
     position: fixed;
@@ -736,15 +798,14 @@
     display: grid;
     grid-template-columns: 0.85fr 1fr 1.12fr 1.12fr 1fr;
     padding: 4px 2px calc(4px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--records-line);
-    background: var(--records-sidebar-background);
+    border-top: 1px solid var(--records-book-spine);
   }
   .mobileNav a {
     display: flex;
     align-items: center;
     overflow: hidden;
     border-radius: var(--nav-radius);
-    color: var(--records-ink-600);
+    color: inherit;
     font-weight: 700;
     text-decoration: none;
     transition:
@@ -762,9 +823,18 @@
     text-wrap: balance;
   }
   .mobileNav a[aria-current] {
-    background: var(--records-cyan-100);
-    box-shadow: inset 3px 0 0 var(--records-link);
+    background: color-mix(in srgb, var(--records-link) 9%, var(--records-book-cover));
+    box-shadow: inset 3px 0 0 var(--records-book-marker);
     color: var(--records-link);
+  }
+  .mobileNav a:focus-visible {
+    outline-offset: -3px;
+  }
+  @media (forced-colors: active) {
+    .mobileNav a[aria-current] {
+      text-decoration: underline 3px;
+      text-underline-offset: 0.2em;
+    }
   }
   .mobileNav a > span {
     min-width: 0;
@@ -823,6 +893,48 @@
   --records-panel-background: var(--records-cyan-100);
 }
 
+/* ログインと同じ明度を1か所で補間する。紙と本文の独立したフェードは避ける。 */
+.appShell[data-memorial] {
+  transition: none;
+}
+@supports (color: contrast-color(white)) {
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) and (prefers-contrast: no-preference) and (prefers-reduced-transparency: no-preference) {
+    .appShell[data-memorial] {
+      --records-book-light: 100%;
+      --sheet: color-mix(
+        in srgb,
+        var(--records-book-paper-light) var(--records-book-light),
+        var(--records-book-paper-dark)
+      );
+      --legible: contrast-color(var(--sheet));
+      --strength: min(100%, (100% - var(--records-book-light)) * 8);
+      --paper-link: color-mix(in srgb, var(--records-link), var(--legible) var(--strength));
+      --paper-heading: color-mix(
+        in srgb,
+        var(--book-heading, var(--records-ink-900)),
+        var(--legible) var(--strength)
+      );
+      --primary-fill: color-mix(
+        in srgb,
+        var(--records-book-navy) var(--records-book-light),
+        var(--records-book-action)
+      );
+      --primary-hover: color-mix(
+        in srgb,
+        #0b3054 var(--records-book-light),
+        var(--records-book-action-hover)
+      );
+      background-color: var(--sheet);
+      transition: --records-book-light 680ms cubic-bezier(0.3, 0.04, 0.36, 1);
+    }
+    :global(:root[data-theme="dark"]) .appShell[data-memorial] {
+      --records-book-light: 0%;
+      --strength: min(100%, var(--records-book-light) * 8);
+      transition: --records-book-light 480ms ease-in-out;
+    }
+  }
+}
+
 /* Match Base UI's scroll lock so opening a filter doesn't resize vw-based columns. */
 :global(html):has(.appShell[data-gallery]) {
   scrollbar-gutter: stable;
@@ -835,7 +947,11 @@
 }
 
 .appShell[data-gallery] .mainContent {
-  width: min(100%, 1984px);
+  width: min(100%, var(--records-gallery-max));
+}
+
+.appShell[data-status] .mainContent {
+  width: min(100%, 112.5rem);
 }
 
 /* The list and transcript scroll independently. Reserve the actual height of both
@@ -843,13 +959,16 @@
 .appShell[data-momotalk] {
   height: 100dvh;
   grid-template-rows: minmax(0, 1fr);
+}
+
+:global(:root[data-theme="dark"]) .appShell[data-momotalk] {
   background: var(--records-ice-50);
 }
 
 .appShell[data-momotalk] .mainContent {
   display: flex;
   flex-direction: column;
-  width: min(100%, clamp(1600px, 72vw, 1800px));
+  width: min(100%, clamp(1600px, 72vw, var(--records-momotalk-max)));
   padding-block: var(--records-space-6);
   overflow: auto;
 }

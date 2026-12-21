@@ -7,9 +7,127 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-18T00:45:12+09:00",
+    updatedAt: "2026-12-21T19:18:03+09:00",
+    summary: "Web版のタブのアイコンを、生成りの地に濃紺の「S」を描いたライト版に変更しました。",
+  },
+  {
+    updatedAt: "2026-12-21T03:03:44+09:00",
+    summary:
+      "メモリアルロビーで、封書を開いて記念画像と手紙を一緒に楽しめるようにしました。過去の思い出は縦の一覧から相手・完成年月・回数で探せます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50657090618",
+  },
+  {
+    updatedAt: "2026-12-21T03:03:44+09:00",
+    summary:
+      "「シッテムの箱の装丁」で、封筒やアイコンに使う円形の「S」を紺地と生成りで見比べ、原図と小型版を保存できるようにしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50657090618",
+  },
+  {
+    updatedAt: "2026-12-20T23:20:00+09:00",
+    summary:
+      "サービス状態確認に、要確認の件数と内訳がひと目で分かる円グラフを加えました。広い画面では全体の状態と各サービスの詳細を並べて確認できます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50635560130",
+  },
+  {
+    updatedAt: "2026-12-20T18:59:14+09:00",
+    summary:
+      "プロンプト管理の原稿欄で、スクロール位置を紙面になじむ青灰のつまみで示すようにしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50609744923",
+  },
+  {
+    updatedAt: "2026-12-20T18:01:37+09:00",
+    summary:
+      "ログイン画面とシステム構成から「シッテムの箱の装丁」を開けます。新旧の画面を見比べたり書体や配色を試したりできます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50604032523",
+  },
+  {
+    updatedAt: "2026-12-20T16:57:35+09:00",
+    summary:
+      "ダークモードで入退室の挨拶に影が残る不具合を直し、アカウントメニューの色をユーザー情報の紙面に揃えました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50598356237",
+  },
+  {
+    updatedAt: "2026-12-20T16:13:19+09:00",
+    summary:
+      "Web版のナビゲーションを紺の布表紙で統一しました。プロンプト管理、システム構成、ユーザー情報の紙面は、ログイン画面と同じ生成りと墨色に揃えました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50594495157",
+  },
+  {
+    updatedAt: "2026-12-20T10:16:18+09:00",
+    summary:
+      "生徒募集でサーバーの図鑑に初めて加わる生徒や衣装の画像に「New」が付きます。DiscordでもWeb・Androidの生徒図鑑でも確認できます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50563119428",
+  },
+  {
+    updatedAt: "2026-12-20T03:01:19+09:00",
+    summary:
+      "Web版の左下にある「ユーザー情報」「ログアウト」のメニューが、ライトモードとダークモードに合わせて色を切り替えるようになりました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50519901657",
+  },
+  {
+    updatedAt: "2026-12-20T02:25:15+09:00",
+    summary:
+      "Web版のプロンプト管理で、複数の本文の変更行を反映前にまとめて確認できるようにしました。変更履歴は月ごとに並び、過去の版と現在の版を比較できます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50515863023",
+  },
+  {
+    updatedAt: "2026-12-19T22:53:56+09:00",
+    summary:
+      "Web版のシステム構成を整理しました。広い画面ではモデルと実行環境を見開きに並べ、更新履歴に通し番号を付けました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50494590805",
+  },
+  {
+    updatedAt: "2026-12-19T22:29:37+09:00",
+    summary: "共有リンクの画像を、蔵書印を添えた紺の布表紙にしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50492342506",
+  },
+  {
+    updatedAt: "2026-12-19T21:32:49+09:00",
+    summary:
+      "Web版のアイコンから「ユーザー情報」と「ログアウト」を選べるようにしました。ユーザー情報では、Discordでログインしたときのユーザー名・表示名・サーバーのニックネームと、参加を確認した日時を見開きで読めます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50486840673",
+  },
+  {
+    updatedAt: "2026-12-19T20:26:08+09:00",
+    summary:
+      "Web版のブラウザータブに「シッテムの箱 議事録」を先頭に表示し、アイコンをアカシアの蔵書印にしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50480769726",
+  },
+  {
+    updatedAt: "2026-12-19T19:51:28+09:00",
+    summary:
+      "Web版の左メニューに蔵書印を添え、今開いている項目をしおりと太字で示すようにしました。広い画面ではメニューを本文に近づけ、ログアウトを利用者名の下に揃えました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50477455048",
+  },
+  {
+    updatedAt: "2026-12-19T16:27:59+09:00",
+    summary:
+      "Web版のプライバシーポリシーに、データの保存期間を比べられる早見表を加えました。データ削除の申請では、メールに書く内容を確認し、宛先と件名をコピーできます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50459028633",
+  },
+  {
+    updatedAt: "2026-12-19T14:43:24+09:00",
+    summary:
+      "Web版でログインすると議事録の布表紙が開き、蔵書印と英語の挨拶が現れます。ログアウトすると同じ表紙が閉じます。演出はそれぞれ約4秒で、端末の設定で動きを省けます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50449548666",
+  },
+  {
+    updatedAt: "2026-12-19T09:31:39+09:00",
+    summary:
+      "Web版のログイン画面を布張りの議事録のようにしました。ログイン前にもライトモードとダークモードを選べます。切り替えると、画面が徐々に明るく、または暗くなります。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50417516264",
+  },
+  {
+    updatedAt: "2026-12-18T01:29:17+09:00",
     summary:
       "Web版とAndroid版の概算費用で、DynamoDBとS3の金額と割合を「その他AWS」から分けました。AWSの費用を続けて比較できるように、OpenAIは最後に表示します。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50099700363",
+  },
+  {
+    updatedAt: "2026-12-18T01:29:17+09:00",
+    summary:
+      "Android版でWi-Fi接続中に生徒図鑑を開くと、獲得済みの全カードのサムネイルと原本をバックグラウンドで保存します。1枚ずつ開かずにオフラインで閲覧できます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50099700363",
   },
   {
     updatedAt: "2026-12-18T00:22:48+09:00",
@@ -22,11 +140,6 @@ export const systemHistory: readonly SystemHistoryEntry[] = [
     summary:
       "Android版の生徒図鑑で、保存済みの一覧と画像をすぐに表示します。アプリを開き直しても、オフラインで閲覧できます。",
     sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50085085274",
-  },
-  {
-    updatedAt: "2026-12-17T23:51:46+09:00",
-    summary:
-      "Android版でWi-Fi接続中に生徒図鑑を開くと、獲得済みの全カードのサムネイルと原本をバックグラウンドで保存します。1枚ずつ開かずにオフラインで閲覧できます。",
   },
   {
     updatedAt: "2026-12-17T20:18:50+09:00",
@@ -202,9 +315,10 @@ export const systemHistory: readonly SystemHistoryEntry[] = [
     sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/48863994557",
   },
   {
-    updatedAt: "2026-12-12T02:56:31+09:00",
+    updatedAt: "2026-12-12T05:09:32+09:00",
     summary:
       "勝利・依頼回数ランキングの上位を同じ形式で並べ、4位以下の依頼者をその下の一覧にまとめました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/48863994557",
   },
   {
     updatedAt: "2026-12-12T02:29:46+09:00",
