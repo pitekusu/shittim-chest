@@ -7,8 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-21T19:18:03+09:00",
+    updatedAt: "2026-12-21T19:46:47+09:00",
+    summary: "メモリアルロビーの入室画面から上の見出しを外し、封書と宛名、案内を中央に揃えました。",
+  },
+  {
+    updatedAt: "2026-12-21T19:41:36+09:00",
     summary: "Web版のタブのアイコンを、生成りの地に濃紺の「S」を描いたライト版に変更しました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50781174887",
   },
   {
     updatedAt: "2026-12-21T03:03:44+09:00",

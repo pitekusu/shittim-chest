@@ -66,9 +66,6 @@ export function MemorialEntryTransition({
         if (checking) void onCancelCheck();
       }}
     >
-      <div className={styles.binding}>
-        <div className={styles.inscription}>メモリアルロビー</div>
-      </div>
       <div className={styles.inside}>
         <div className={styles.stationery}>
           <MemorialLetter opened={!checking} />
