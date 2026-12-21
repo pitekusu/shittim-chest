@@ -23,7 +23,7 @@
   padding-block-end: max(5svh, var(--records-space-4));
 }
 
-/* 記録庫の左端の背は、入退室のどちらでも同じ位置に残す。 */
+/* 議事録の左端の背は、入退室のどちらでも同じ位置に残す。 */
 @media (width > 767px) {
   .sheet {
     margin-inline: var(--records-archive-offset);

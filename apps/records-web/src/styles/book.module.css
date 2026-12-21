@@ -216,14 +216,18 @@
   box-shadow: var(--binding-shadow, none);
 }
 
+/* 表紙の小口には、紙と組み紐を含む64×115のしおりを縦に3枚並べた原図を使う。
+   引っ込める16pxと同じ幅を表紙の下に隠し、紙の繊維や結び目は伸縮させない。 */
 .leaves > span::after {
   position: absolute;
   inset: calc(16% + var(--order) * (var(--tab) + var(--gap))) auto auto 100%;
-  width: clamp(10px, 0.8cqi, 18px);
+  width: calc(var(--tab) * 64 / 115);
   height: var(--tab);
-  border-radius: 0 3px 3px 0;
-  background: var(--accent);
   content: "";
+  background: url("../assets/bookmarks.png?inline") 0 calc(var(--order) * 50%) / 100% 300% no-repeat;
+  transform-origin: top left;
+  transform: translateX(-25%);
+  clip-path: inset(0 0 0 25%);
 }
 
 .title {
@@ -305,31 +309,19 @@
   }
 }
 
-/* 表紙の小口には、紙と組み紐を含む64×115のしおりを縦に3枚並べた原図を使う。
-   引っ込める16pxと同じ幅を表紙の下に隠し、紙の繊維や結び目は伸縮させない。 */
-.leaves.bookmarks > span::after {
-  width: calc(var(--tab) * 64 / 115);
-  height: var(--tab);
-  border-radius: 0;
-  background: url("../assets/bookmarks.png?inline") 0 calc(var(--order) * 50%) / 100% 300% no-repeat;
-  transform-origin: top left;
-  transform: translateX(-25%);
-  clip-path: inset(0 0 0 25%);
-}
-
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
-  .leaves.bookmarks > span::after {
+  .leaves > span::after {
     background: linear-gradient(var(--accent) 0 0) left / 53.125% 100% no-repeat;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  .binding[aria-busy="true"] .bookmarks > span::after {
+  .binding[aria-busy="true"] .leaves > span::after {
     animation: bookmarkWave 1.5s ease-in-out calc(240ms + var(--order) * 250ms) infinite;
   }
 
   /* 1秒で戻ったら次の1枚を選ぶ。待ち時間はCSSに任せてタイマーを残さない。 */
-  .bookmarks > .peek::after {
+  .leaves > .peek::after {
     animation: bookmarkPeek 1s ease-in-out 1s;
   }
 
@@ -419,13 +411,6 @@
   }
 
   .leaves > span::after {
-    inset: 100% calc(var(--gutter) + (2 - var(--order)) * (var(--tab) + var(--gap))) auto auto;
-    width: var(--tab);
-    height: 8px;
-    border-radius: 0;
-  }
-
-  .leaves.bookmarks > span::after {
     inset: 100% auto auto
       calc(100% - var(--gutter) - (2 - var(--order)) * (var(--tab) + var(--gap)));
     rotate: 90deg;
