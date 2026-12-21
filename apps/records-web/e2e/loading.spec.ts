@@ -28,7 +28,19 @@ test("session loading animates until ready and respects reduced motion", async (
     await expect(loading).toHaveAttribute("aria-busy", "true");
     await expect(loading.getByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible();
     await expect(loading.getByRole("link")).toHaveCount(0);
-    await expect(status).toContainText("記録庫を開いています");
+    await expect(status).toHaveText("議事録を開いています");
+    const wave = await loading.evaluate((element) =>
+      element
+        .getAnimations({ subtree: true })
+        .map((animation) => animation.effect?.getTiming())
+        .filter((timing) => timing?.iterations === Infinity)
+        .map((timing) => [timing?.duration, timing?.delay]),
+    );
+    expect(wave).toEqual([
+      [1500, 240],
+      [1500, 490],
+      [1500, 740],
+    ]);
     const animationTime = () =>
       loading.evaluate((element) =>
         Math.max(
@@ -64,4 +76,34 @@ test("session loading animates until ready and respects reduced motion", async (
   await expect(page.getByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible();
   await expect(page.getByRole("status")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Discordでログイン" })).toBeVisible();
+
+  // Re-enable motion after navigation. Each completed peek hands off to a different tab.
+  const login = page.getByRole("main");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const peeks = () =>
+    login.evaluate((element) =>
+      element.getAnimations({ subtree: true }).flatMap(({ effect }) => {
+        if (!(effect instanceof KeyframeEffect) || effect.pseudoElement !== "::after") return [];
+        const { delay, duration, iterations } = effect.getTiming();
+        return [
+          {
+            order: getComputedStyle(effect.target!).getPropertyValue("--order"),
+            delay,
+            duration,
+            iterations,
+          },
+        ];
+      }),
+    );
+  const peek = {
+    order: expect.stringMatching(/^[012]$/),
+    delay: 1000,
+    duration: 1000,
+    iterations: 1,
+  };
+  await expect.poll(peeks).toEqual([peek]);
+  const [first] = await peeks();
+  await expect.poll(peeks).toEqual([{ ...peek, order: expect.not.stringMatching(first!.order) }]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(peeks).toEqual([]);
 });

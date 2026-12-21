@@ -104,10 +104,10 @@ describe("App shell", () => {
     render(<App />);
 
     expect(screen.getByRole("main")).toHaveAttribute("aria-busy", "true");
-    expect(screen.getByRole("status")).toHaveTextContent("記録庫を開いています");
+    expect(screen.getByRole("status")).toHaveTextContent("議事録を開いています");
     await act(async () => rejectSession(new Error("offline")));
 
-    expect(await screen.findByText("記録庫へ接続できません")).toBeVisible();
+    expect(await screen.findByText("議事録に接続できません")).toBeVisible();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "もう一度試す" })).toBeVisible();
   });
@@ -290,7 +290,7 @@ describe("App shell", () => {
     render(<App />);
 
     expect(screen.getByRole("heading", { name: "シッテムの箱 議事録" })).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent("記録庫を開いています");
+    expect(screen.getByRole("status")).toHaveTextContent("議事録を開いています");
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(screen.queryByRole("main", { name: "ログインしました" })).not.toBeInTheDocument();
     await act(async () =>
