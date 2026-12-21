@@ -112,7 +112,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: services/records/uv.lock
       - name: Set up the pinned Records Web toolchain
-        uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+        uses: voidzero-dev/setup-vp@18364cd6654b7cbd8e66ce9e864c858e19681f28 # v1.23.1
         with:
           node-version: ${{ env.NODE_VERSION }}
           working-directory: apps/records-web
@@ -221,7 +221,7 @@ jobs:
           test "${PUBLIC_HOSTNAME}" = "shittim.pitekusu.dev"
           [[ "${HOSTED_ZONE_ID}" =~ ^Z[A-Z0-9]+$ ]]
       - name: Acquire Records plan credentials
-        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ vars.AWS_RECORDS_PLAN_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -679,7 +679,7 @@ jobs:
             "${RUNNER_TEMP}/records-evidence/records-web-sbom.cdx.json" | cut -d' ' -f1)
           test "${actual_web_sbom_hash}" = "${expected_web_sbom_hash}"
       - name: Acquire Records deploy credentials
-        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ vars.AWS_RECORDS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}

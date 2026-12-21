@@ -18,6 +18,7 @@ from tools.check_notification_workflows import (
     ANDROID_RELEASE_WORKFLOW,
     DEPLOY_GUARD_WORKFLOW,
     DRIFT_WORKFLOW,
+    PINNED_SETUP_VP,
     RECORDS_BACKFILL_WORKFLOW,
     RECORDS_CI_WORKFLOW,
     RECORDS_RELEASE_WORKFLOW,
@@ -907,8 +908,8 @@ def test_records_ci_retains_only_playwright_comparison_pngs(
 def test_records_web_setup_requires_the_reviewed_commit(directory: Path, workflow: str) -> None:
     _replace(
         directory / workflow,
+        PINNED_SETUP_VP,
         "voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1",
-        "voidzero-dev/setup-vp@313600b80b104eadebb9111787d37a2e83e014ca # v1.17.0",
         1,
     )
 
