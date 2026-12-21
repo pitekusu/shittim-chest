@@ -1,0 +1,8 @@
+diff --git a/dist/plugins/zoom/index.d.ts b/dist/plugins/zoom/index.d.ts
+index c84f4fff5813e0a9365dd5b8b5a6abdde9465ed7..2c3536846b9ab8a10521356db80ba5a5b117989c 100644
+--- a/dist/plugins/zoom/index.d.ts
++++ b/dist/plugins/zoom/index.d.ts
+@@ -1,2 +1,2 @@
+ import * as React from 'react';
+-import { Plugin, PLUGIN_ZOOM, Callback, RenderFunction } from '../../types.js';
++import { Plugin, PLUGIN_ZOOM, Callback, RenderFunction, Slide, SlideTypeKey } from '../../types.js';

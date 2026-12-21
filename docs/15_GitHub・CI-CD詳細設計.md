@@ -243,9 +243,13 @@ Records WebのCIとReleaseは同じ固定 `setup-vp` でNode・Vite+・pnpmを�
 対象はプロジェクト外のストアで、lockが変わらず全パッケージを導入できた場合に限る。CIとReleaseで同じ固定SHA・導入先・キャッシュ設定を検査する。
 Records WebのCIでは凍結インストール後に `pnpm audit engines` を実行し、固定Node.jsと実行環境に対する依存の互換性をジョブサマリーに記録する。
 非互換と監査不能を区別して報告し、いずれの場合も書式・ビルド・ブラウザ試験へ進む前に不合格とする。
-パッケージ・lock・workspace設定・関係するnpm設定が変わる場合と手動全検証では `pnpm audit signatures` も実行し、署名検証失敗は不合格とする。
+パッケージ・lock・workspace設定・依存パッチ・関係するnpm設定が変わる場合と手動全検証では `pnpm audit signatures` も実行し、署名検証失敗は不合格とする。
 
 書式・lint・型は `pnpm run check` に集約する。workspace外にある共有契約やnpm設定も検証入力であるため、通常の検証では依存キャッシュとタスク結果キャッシュを区別する。
+共通CDKとWebのTypeScriptは `target` と標準ライブラリを `ES2026` にそろえ、Webは `DOM` と `DOM.Iterable` も使う。Viteのブラウザー対象は別に管理する。
+Webでは `vp check` に続けて `tsc --noEmit` を実行し、依存の型宣言も検査する。型の探索先をWeb内に限定し、CDK側のChaiと区別する。
+DOMの型はVitestにそろえ、jsdomではjest-domの照合処理だけを登録する。
+画像ビューアの `yet-another-react-lightbox@3.33.2` はZoomの型宣言に足りない2つのimportだけをpnpmで補い、上流の修正版に更新するときにパッチを外す。
 CDKをローカルで修正中は `npm run test:infra:failed` で直前の失敗を再確認できる。CIは対象の全件を実行する。
 `npm run synth` または `npm run synth:records` の後に `npm run cdk -- explore --output cdk.out` を実行すると、ブラウザーでconstruct構成とCloudFormationテンプレートを確認できる。
 
@@ -624,6 +628,9 @@ ReleaseIdentity更新、失敗したワークフローの再実行、手動Cloud
 | Release Tool Versions | 毎週水曜 | 固定ツールの更新候補を通知 |
 | Discord Security Digest | 毎日 | セキュリティ情報を補助通知 |
 | Discord通知 | 対象イベント発生時 | PR/対象ワークフローの状態を補助通知 |
+
+Infrastructure DriftのCore・Recordsの読み取り用認証では、AWS SDKのリクエストに `aws-client-timeout-ms: 10000` を指定する。
+無応答時の待ち時間を抑え、認証の `retry-max-attempts: 3` とAction全体の60秒制限を維持する。スタック検出本体と配信の認証は対象外とする。
 
 Dependency Graphでは、Core・Records・Webフォント生成の3プロジェクトの全依存グループをfrozenでCycloneDX 1.5へ出力し、
 各lockfileとの一致を検証したうえで、和集合をGitHubのSPDX内のPython依存と比較する。

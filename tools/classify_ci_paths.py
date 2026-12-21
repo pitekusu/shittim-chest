@@ -242,8 +242,10 @@ def classify_paths(
     # Preserve the aggregate output names used by release routing and existing callers.
     values["core"] = any(values[name] for name in ("core_tests", "core_package", "infra"))
     values["records"] = any(values[name] for name in ("records_python", "records_web", "infra"))
-    values["records_web_dependencies"] = not normalized or bool(
-        WEB_DEPENDENCY_FILES.intersection(normalized)
+    values["records_web_dependencies"] = (
+        not normalized
+        or bool(WEB_DEPENDENCY_FILES.intersection(normalized))
+        or any(path.startswith("apps/records-web/patches/") for path in normalized)
     )
     return values
 

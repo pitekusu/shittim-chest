@@ -31,6 +31,7 @@ def test_runtime_image_or_validation_changes_require_container_gates(path: str) 
         ".npmrc",
         "apps/records-web/pnpm-lock.yaml",
         "apps/records-web/pnpm-workspace.yaml",
+        "apps/records-web/patches/example-1.0.0.patch",
         "apps/records-web/package.json",
         "apps/records-web/.npmrc",
     ],

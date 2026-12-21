@@ -2217,9 +2217,9 @@ def _validate_records_workflows(directory: Path) -> None:
         audit_script = scripts["audit"]
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise WorkflowPolicyError("Records web gates require the shared check script") from error
-    if check_script != "vp check --deny-warnings --continue-on-error":
+    if check_script != "vp check --deny-warnings --continue-on-error && tsc --noEmit":
         raise WorkflowPolicyError(
-            "Records web gates must report all diagnostics and fail on warnings"
+            "Records web gates must report all diagnostics, fail on warnings and check declarations"
         )
     if audit_script != (
         "pnpm audit --audit-level=low --json | "
@@ -2652,6 +2652,17 @@ def _validate_drift(directory: Path) -> None:
             raise WorkflowPolicyError(f"Drift lacks required policy marker: {marker}")
     if text.count("role-duration-seconds: 3600") != 2:
         raise WorkflowPolicyError("Drift roles must cover their serial detection windows")
+    for name in ("Acquire read-only AWS credentials", "Acquire read-only Records AWS credentials"):
+        if f"      - name: {name}\n" not in text:
+            raise WorkflowPolicyError(f"Drift lacks credential step: {name}")
+        step = _workflow_step_block(text, name)
+        for setting in (
+            "retry-max-attempts: 3",
+            "action-timeout-s: 60",
+            "aws-client-timeout-ms: 10000",
+        ):
+            if f"          {setting}" not in step.splitlines():
+                raise WorkflowPolicyError(f"Drift credentials require {setting} in {name}")
     if re.search(
         r"secrets\.|environment:\s*production|execute-change-set|create-change-set|"
         r"\b(?:update|delete)-stack\b|\bcdk\s+deploy\b|runs-on:\s*self-hosted",
