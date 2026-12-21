@@ -7,7 +7,16 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { lazy, startTransition, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useMatch,
+  useNavigate,
+  useNavigationType,
+} from "react-router-dom";
 
 import { RecordsApiError } from "./api/http";
 import { getSession, logout } from "./api/session";
@@ -77,8 +86,16 @@ function AuthenticatedRoutes({
 }): React.JSX.Element {
   const client = useQueryClient();
   const location = useLocation();
+  // Keep the original route mounted until the cloth hides it. Only the URL changes
+  // immediately, so browser Back can interrupt the entrance at any point.
+  const navigation = useNavigationType();
+  const [visible, setVisible] = useState(location);
+  const memorial = useMatch("/memorial") !== null;
+  const closing = memorial && navigation === "PUSH" && visible.pathname !== location.pathname;
+  if (!closing && visible !== location) setVisible(location);
+  const covered = closing ? () => setVisible(location) : undefined;
   const [startupArchiveKey] = useState(() => (location.pathname === "/" ? location.key : null));
-  const startupArchive = location.key === startupArchiveKey && location.pathname === "/";
+  const startupArchive = visible.key === startupArchiveKey && visible.pathname === "/";
   const { csrfToken } = session;
   const [login, setLogin] = useState({ csrfToken, scope: 0 });
   if (login.csrfToken !== csrfToken) {
@@ -104,8 +121,8 @@ function AuthenticatedRoutes({
     () => isLoginDestination(location.pathname) && hasPendingLoginTransition(),
   );
 
-  const routes = (
-    <Routes>
+  const routes = (at: typeof location) => (
+    <Routes location={at}>
       <Route
         path="/"
         element={<RecordsHome csrfToken={csrfToken} startupArchive={startupArchive} />}
@@ -116,7 +133,13 @@ function AuthenticatedRoutes({
       <Route path="/gallery/:cardId?" element={<GalleryPage scope={login.scope} />} />
       <Route
         path="/memorial"
-        element={<MemorialPage csrfToken={session.csrfToken} requester={session.user} />}
+        element={
+          <MemorialPage
+            csrfToken={session.csrfToken}
+            requester={session.user}
+            onCovered={covered}
+          />
+        }
       />
       <Route path="/admin" element={<AdminPage csrfToken={session.csrfToken} />} />
       <Route
@@ -134,12 +157,12 @@ function AuthenticatedRoutes({
     return (
       <>
         <BrandTransition action="login" onComplete={() => setShowTransition(false)} />
-        <RouteChunkBoundary prepare>{routes}</RouteChunkBoundary>
+        <RouteChunkBoundary prepare>{routes(location)}</RouteChunkBoundary>
       </>
     );
   }
 
-  return (
+  const layout = (
     <Layout
       key={login.scope}
       csrfToken={csrfToken}
@@ -152,11 +175,21 @@ function AuthenticatedRoutes({
       onThemeToggle={onThemeToggle}
     >
       <BrandedRouteStage>
-        <RouteChunkBoundary key={routeScenePath(location.pathname)}>
-          <Suspense fallback={<RouteLoadingFallback />}>{routes}</Suspense>
-        </RouteChunkBoundary>
+        {(!memorial || closing) && (
+          <RouteChunkBoundary key={routeScenePath(visible.pathname)}>
+            <Suspense fallback={<RouteLoadingFallback />}>{routes(visible)}</Suspense>
+          </RouteChunkBoundary>
+        )}
       </BrandedRouteStage>
+      <Suspense fallback={closing ? null : <RouteLoadingFallback />}>
+        {memorial && <RouteChunkBoundary onError={covered}>{routes(location)}</RouteChunkBoundary>}
+      </Suspense>
     </Layout>
+  );
+  return (
+    <Routes location={visible}>
+      <Route path="*" element={layout} />
+    </Routes>
   );
 }
 

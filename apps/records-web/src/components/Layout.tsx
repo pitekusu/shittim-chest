@@ -231,7 +231,7 @@ export function Layout({
       {!reading && theme === "dark" && (
         <div className={commonStyles.backgroundGrid} aria-hidden="true" />
       )}
-      <header className={styles.mobileHeader}>
+      <header className={styles.mobileHeader} data-mobile-bar="">
         <Link className={styles.mobileBrand} to="/">
           <BrandMark compact />
           <ProductName />
@@ -293,7 +293,7 @@ export function Layout({
           </div>
         </details>
       </header>
-      <aside className={styles.sidebar} aria-label="主要ナビゲーション">
+      <aside className={styles.sidebar} data-archive-sidebar="" aria-label="主要ナビゲーション">
         <button
           type="button"
           className={styles.skipLink}
@@ -363,7 +363,7 @@ export function Layout({
         )}
         {children}
       </main>
-      <nav className={styles.mobileNav} aria-label="モバイルナビゲーション">
+      <nav className={styles.mobileNav} data-mobile-bar="" aria-label="モバイルナビゲーション">
         <PrimaryLinks mobile />
       </nav>
       <SystemInfoDialog

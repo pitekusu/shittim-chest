@@ -191,6 +191,8 @@ export function BrandedRouteStage({ children }: PropsWithChildren) {
     return () => observer.disconnect();
   }, [scenePath, location.hash, archiveReturnTarget, clearArchiveReturnTarget]);
 
+  // The memorial cover takes over both the reveal and the focus handoff.
+  if (!children) return null;
   return (
     <div
       className={styles.routeStage}

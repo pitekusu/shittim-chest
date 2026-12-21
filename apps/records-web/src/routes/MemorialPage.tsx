@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { RecordsApiError } from "../api/http";
 import type { MemorialStateResponse, RequesterSummary } from "../api/types";
@@ -16,6 +16,7 @@ import {
 import { participantPortraits } from "../lib/victoryPortrait";
 import { revisionDateParts } from "../lib/dateTime";
 import styles from "../styles/memorial.module.css";
+import routeStyles from "../styles/routeMotion.module.css";
 
 function UnlockedDate({ value }: { readonly value: string }) {
   const { month, day, time } = revisionDateParts(value);
@@ -271,13 +272,16 @@ function ResetCompletedDialog({
 export default function MemorialPage({
   csrfToken,
   requester,
+  onCovered,
 }: {
   readonly csrfToken: string;
   readonly requester: RequesterSummary;
+  readonly onCovered?: () => void;
 }): React.JSX.Element {
   const [entryPending, setEntryPending] = useState(true);
   const [showEarlier, setShowEarlier] = useState(false);
   const pageHeadingRef = useRef<HTMLHeadingElement>(null);
+  const entryErrorRef = useRef<HTMLDivElement>(null);
   const {
     stateQuery,
     cancelStateRefresh,
@@ -311,29 +315,32 @@ export default function MemorialPage({
   const state = stateQuery.data;
   const participant = state?.unlockedParticipant ? participants[state.unlockedParticipant] : null;
 
-  useEffect(() => {
-    if (!entryPending) pageHeadingRef.current?.focus();
-  }, [entryPending]);
-
   const previouslyOpened = state !== undefined && state.resetCount > 0;
   const canEnter = state !== undefined && (state.state !== "locked" || previouslyOpened);
-  if (entryPending && (stateQuery.isLoading || canEnter)) {
-    return (
-      <MemorialEntryTransition
-        checking={!canEnter}
-        onCancelCheck={cancelStateRefresh}
-        requesterName={requester.displayName}
-        tone={participant?.color}
-        participantName={participant?.name}
-        onComplete={() => setEntryPending(false)}
-      />
-    );
-  }
+  const entering = entryPending && (stateQuery.isLoading || canEnter);
+  useLayoutEffect(() => {
+    if (entering) return;
+    // A failed or locked lookup has no opening animation to release the previous page.
+    onCovered?.();
+    (pageHeadingRef.current ?? entryErrorRef.current?.querySelector("h1"))?.focus();
+  }, [entering, onCovered]);
+  const entry = entering && (
+    <MemorialEntryTransition
+      checking={!canEnter}
+      onCovered={onCovered}
+      onCancelCheck={cancelStateRefresh}
+      requesterName={requester.displayName}
+      tone={participant?.color}
+      participantName={participant?.name}
+      onComplete={() => setEntryPending(false)}
+    />
+  );
+  if (entering && (onCovered || !state)) return <>{entry}</>;
   if (state === undefined) {
     const error = stateQuery.error instanceof RecordsApiError ? stateQuery.error : undefined;
     const cancelled = stateQuery.fetchStatus === "idle" && stateQuery.isPending;
     return (
-      <div className={styles.openError}>
+      <div className={styles.openError} ref={entryErrorRef}>
         <ErrorPanel
           title={cancelled ? "入室の確認を中断しました" : "メモリアルロビーを開けません"}
           message={
@@ -359,8 +366,12 @@ export default function MemorialPage({
       onRetryMemory={async () => (await memoryQuery.refetch()).isSuccess}
     />
   );
-  return (
-    <div className={styles.lobby} data-route-motion-ready="">
+  const lobby = (
+    <div
+      className={`${routeStyles.routeContent} ${styles.lobby}`}
+      data-route-motion-ready=""
+      inert={entering}
+    >
       <header className={styles.heading}>
         <h1 ref={pageHeadingRef} tabIndex={-1}>
           メモリアル
@@ -714,5 +725,11 @@ export default function MemorialPage({
         />
       )}
     </div>
+  );
+  return (
+    <>
+      {entry}
+      {lobby}
+    </>
   );
 }
