@@ -83,11 +83,13 @@ image_file="${work_directory}/normal.image.json"
 signing_file="${work_directory}/normal.signing.json"
 scan_file="${work_directory}/normal.scan.json"
 coverage_file="${work_directory}/normal.coverage.json"
+findings_file="${work_directory}/inspector-findings.json"
 error_file="${work_directory}/aws.error"
 image_ready="false"
 signing_ready="false"
 scan_ready="false"
 coverage_ready="false"
+empty_scan_seen="false"
 
 is_retryable_aws_error() {
   grep --extended-regexp --quiet \
@@ -102,6 +104,11 @@ is_scan_not_found() {
 coverage_filter=$(jq --compact-output --null-input --arg repository "${repository}" \
   '{ecrRepositoryName:[{comparison:"EQUALS",value:$repository}]}' 2>/dev/null) || \
   error "unable to prepare Inspector query"
+findings_filter=$(jq -cn --arg repository "${repository}" --arg digest "${digest}" '
+  def eq($value): [{comparison:"EQUALS",value:$value}];
+  {ecrImageRepositoryName:eq($repository),ecrImageHash:eq($digest),
+   findingStatus:eq("ACTIVE"),findingType:eq("PACKAGE_VULNERABILITY")}
+') || error "unable to prepare Inspector findings query"
 
 for ((attempt = 1; attempt <= max_polls; attempt++)); do
   if [[ "${image_ready}" == "false" ]]; then
@@ -237,9 +244,44 @@ for ((attempt = 1; attempt <= max_polls; attempt++)); do
   if [[ "${image_ready}/${signing_ready}/${scan_ready}/${coverage_ready}" == \
     "true/true/true/true" ]]
   then
-    mv -- "${image_file}" "${signing_file}" "${scan_file}" "${coverage_file}" \
-      "${output_directory}/"
-    exit 0
+    # ECR can report ACTIVE and a completed scan before the findings are visible.
+    # Compare the same identities as the signed predicate, even for equal counts.
+    if aws inspector2 list-findings --filter-criteria "${findings_filter}" \
+      --output json >"${findings_file}" 2>"${error_file}"
+    then
+      agreement=$(jq -r --slurpfile inspector "${findings_file}" '
+        def active:
+          map(select(.status == "ACTIVE") |
+              [.findingArn, .severity, .packageVulnerabilityDetails.vulnerabilityId]) | sort;
+        (.imageScanFindings.enhancedFindings // []) as $ecr |
+        if ($inspector | length) != 1 or ($inspector[0].findings | type) != "array"
+           or ($ecr | type) != "array" or $inspector[0].nextToken or .nextToken
+           or any($inspector[0].findings[]; .status != "ACTIVE") then "invalid"
+        elif ($inspector[0].findings | active) != ($ecr | active) then "pending"
+        elif .imageScanStatus.status == "ACTIVE" and ($ecr | length) == 0 then "empty"
+        else "ready" end
+      ' "${scan_file}" 2>/dev/null) || error "invalid Inspector findings evidence"
+      case "${agreement}" in
+        ready) ;;
+        empty)
+          if [[ "${empty_scan_seen}" == "false" ]]; then
+            empty_scan_seen="true"
+            scan_ready="false"
+          fi
+          ;;
+        pending) empty_scan_seen="false"; scan_ready="false" ;;
+        *) error "invalid Inspector findings evidence" ;;
+      esac
+    elif is_retryable_aws_error "${error_file}"; then
+      scan_ready="false"
+    else
+      error "Inspector findings query failed"
+    fi
+    if [[ "${scan_ready}" == "true" ]]; then
+      mv -- "${image_file}" "${signing_file}" "${scan_file}" "${coverage_file}" \
+        "${output_directory}/"
+      exit 0
+    fi
   fi
   if ((attempt < max_polls && poll_seconds > 0)); then
     sleep "${poll_seconds}"

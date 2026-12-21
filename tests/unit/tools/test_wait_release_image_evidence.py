@@ -24,11 +24,13 @@ operation="${1:-}/${2:-}"
 shift 2
 repository=""
 image_id=""
+filter=""
 while (($#)); do
   case "$1" in
     --repository-name) repository="$2"; shift 2 ;;
     --image-ids|--image-id) image_id="$2"; shift 2 ;;
-    --filter-criteria|--output) shift 2 ;;
+    --filter-criteria) filter="$2"; shift 2 ;;
+    --output) shift 2 ;;
     *) exit 91 ;;
   esac
 done
@@ -42,6 +44,7 @@ fi
 counter=$((counter + 1))
 printf '%s\n' "${counter}" > "${counter_file}"
 
+finding='{"findingArn":"sample","severity":"LOW","status":"ACTIVE","packageVulnerabilityDetails":{"vulnerabilityId":"CVE-fixture"}}'
 case "${operation}" in
   ecr/describe-images)
     test "${repository}" = "${EXPECTED_REPOSITORY}"
@@ -84,6 +87,17 @@ case "${operation}" in
     ;;
   ecr/describe-image-scan-findings)
     case "${FAKE_AWS_SCENARIO}" in
+      empty-active|stale-empty|stale-identity|permanent-mismatch)
+        result=""
+        if [[ "${FAKE_AWS_SCENARIO}" == stale-* && "${counter}" -gt 1 ]]; then
+          result="${finding}"
+        elif [[ "${FAKE_AWS_SCENARIO}" == "stale-identity" ]]; then
+          result="${finding/sample/previous}"
+        fi
+        printf '{"imageScanStatus":{"status":"ACTIVE"},'
+        printf '"imageScanFindings":{"enhancedFindings":[%s]}}' "${result}"
+        exit 0
+        ;;
       scan-terminal) status="UNSUPPORTED_IMAGE" ;;
       timeout) status="PENDING" ;;
       pending-ready)
@@ -99,6 +113,19 @@ case "${operation}" in
       *) status="COMPLETE" ;;
     esac
     printf '{"imageScanStatus":{"status":"%s"},"imageScanFindings":{}}\n' "${status}"
+    ;;
+  inspector2/list-findings)
+    jq -e --arg digest "${EXPECTED_DIGEST}" --arg repository "${EXPECTED_REPOSITORY}" '
+      .ecrImageHash == [{comparison:"EQUALS",value:$digest}] and
+      .ecrImageRepositoryName == [{comparison:"EQUALS",value:$repository}] and
+      .findingStatus == [{comparison:"EQUALS",value:"ACTIVE"}] and
+      .findingType == [{comparison:"EQUALS",value:"PACKAGE_VULNERABILITY"}]
+    ' <<< "${filter}" >/dev/null
+    case "${FAKE_AWS_SCENARIO}" in
+      stale-*|permanent-mismatch) printf '{"findings":[%s]}' "${finding}" ;;
+      incomplete-findings) printf '{"findings":[],"nextToken":"more"}' ;;
+      *) printf '{"findings":[]}' ;;
+    esac
     ;;
   inspector2/list-coverage)
     case "${FAKE_AWS_SCENARIO}" in
@@ -224,6 +251,40 @@ def test_pending_evidence_becomes_ready_without_logging_content(tmp_path: Path) 
     for kind in ("image", "signing", "scan", "coverage"):
         evidence = output_directory / f"normal.{kind}.json"
         assert isinstance(json.loads(evidence.read_text(encoding="utf-8")), dict)
+
+
+@pytest.mark.parametrize("scenario", ["stale-empty", "stale-identity"])
+def test_only_matching_ecr_findings_reach_the_predicate(tmp_path: Path, scenario: str) -> None:
+    environment, output = _environment(tmp_path, scenario)
+    result = _run(environment, output)
+    assert result.returncode == 0, result.stderr
+    assert not result.stdout and not result.stderr
+    scan = json.loads((output / "normal.scan.json").read_text())
+    assert scan["imageScanFindings"]["enhancedFindings"][0]["findingArn"] == "sample"
+    assert _operations(environment).count("inspector2/list-findings") == 2
+    assert not (output / "inspector-findings.json").exists()
+
+
+def test_empty_active_scan_requires_a_second_observation(tmp_path: Path) -> None:
+    environment, output = _environment(tmp_path, "empty-active")
+    assert _run(environment, output).returncode == 0
+    assert _operations(environment).count("ecr/describe-image-scan-findings") == 2
+    assert _operations(environment).count("inspector2/list-findings") == 2
+
+
+@pytest.mark.parametrize(
+    ("scenario", "message"),
+    [("permanent-mismatch", "timed out"), ("incomplete-findings", "invalid Inspector findings")],
+)
+def test_missing_agreement_never_publishes_scan_evidence(
+    tmp_path: Path, scenario: str, message: str
+) -> None:
+    environment, output = _environment(tmp_path, scenario, max_polls="2")
+    result = _run(environment, output)
+    assert result.returncode != 0
+    assert message in result.stderr
+    assert "CVE-fixture" not in result.stderr
+    assert not list(output.iterdir())
 
 
 def test_access_denied_fails_immediately_without_provider_diagnostics(tmp_path: Path) -> None:
