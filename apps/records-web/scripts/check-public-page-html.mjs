@@ -5,15 +5,15 @@ import { JSDOM } from "jsdom";
 
 const origin = "https://shittim.pitekusu.dev";
 const output = new URL("../dist/", import.meta.url);
-const logo = await readFile(new URL("../src/assets/acacia.svg", import.meta.url));
+const favicon = await readFile(new URL("../src/assets/shittim-s/seal-ivory.svg", import.meta.url));
 
 async function checkIcon(document) {
   const icons = document.querySelectorAll('link[rel="icon"]');
   assert.equal(icons.length, 1);
   assert.equal(icons[0].type, "image/svg+xml");
   const href = icons[0].getAttribute("href");
-  assert.match(href, /^\/assets\/acacia-[\w-]+\.svg$/);
-  assert.deepEqual(await readFile(new URL(href.slice(1), output)), logo);
+  assert.match(href, /^\/assets\/seal-ivory-[\w-]+\.svg$/);
+  assert.deepEqual(await readFile(new URL(href.slice(1), output)), favicon);
 }
 
 const index = new JSDOM(await readFile(new URL("index.html", output), "utf8")).window;
