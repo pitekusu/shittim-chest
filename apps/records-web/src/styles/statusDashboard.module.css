@@ -151,9 +151,6 @@
 .actions time span {
   display: inline-block;
 }
-.tz {
-  font-size: var(--status-meta);
-}
 .refresh,
 .close {
   min-height: 44px;

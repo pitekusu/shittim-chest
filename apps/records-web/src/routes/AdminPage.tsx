@@ -2015,7 +2015,6 @@ export default function AdminPage({ csrfToken }: AdminPageProps): React.JSX.Elem
                       {generated.day}
                     </span>{" "}
                     <span>{generated.time} 取得</span>
-                    <span className={dashboard.tz}>（日本時間）</span>
                   </time>
                 )}
                 <button

@@ -214,7 +214,6 @@ export function AdminPromptHistory({
       <div className={styles.pages}>
         <section className={styles.history} aria-label="版の一覧">
           {comparing && <h2>変更履歴</h2>}
-          <span className={styles.historyMeta}>日本時間</span>
           {revisions.isPending && (
             <PanelState
               busy
@@ -318,7 +317,6 @@ export function AdminPromptHistory({
                       復元元{" "}
                       <time dateTime={revision.data.createdAt}>
                         {formatCompletedDateTime(revision.data.createdAt)}
-                        <span>（日本時間）</span>
                       </time>
                     </p>
                     <p>5つの本文をまとめて保存します。過去の版は書き換えません。</p>

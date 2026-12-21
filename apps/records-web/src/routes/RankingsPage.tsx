@@ -649,7 +649,6 @@ function CostDashboard({
             </div>
             <small>
               {formatCalendarDate(costs.data.startDate)}〜{formatCalendarDate(costs.data.endDate)}
-              （日本時間）
             </small>
             <div className={rankingStyles.costStack} aria-hidden="true">
               {breakdown.map(

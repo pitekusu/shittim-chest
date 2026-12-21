@@ -665,26 +665,9 @@
   grid-template-columns: minmax(0, 1fr);
   padding-block-start: var(--gap);
 }
-.history {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  column-gap: var(--gap);
-}
-.history > :not(h2, .historyMeta) {
-  grid-column: 1/-1;
-}
-.historyMeta {
-  font-size: var(--meta);
-  color: var(--muted);
-  grid-column: 2;
-}
 .month {
   margin-block: var(--records-space-6) var(--tight);
   line-height: 1.6;
-}
-.historyDialog:not([data-comparing]) .timeline {
-  margin-block-start: -1.4rem;
 }
 .timeline li:first-child .month {
   margin-block-start: 0;
@@ -813,9 +796,6 @@
   }
 }
 @container revisions (max-width:18rem) {
-  .historyDialog:not([data-comparing]) .timeline {
-    margin-block-start: var(--tight);
-  }
   .historyTools {
     position: static;
     gap: 0 var(--tight);
@@ -875,12 +855,6 @@
   margin-block-end: var(--gap);
   font-weight: 700;
   gap: 0 var(--tight);
-}
-.restoreDate span {
-  display: inline-block;
-  font-size: var(--meta);
-  color: var(--muted);
-  font-weight: 400;
 }
 .originals {
   display: grid;

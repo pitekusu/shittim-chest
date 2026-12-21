@@ -45,17 +45,11 @@ function Icon({ kind }: { readonly kind: keyof typeof paths }) {
   );
 }
 
-function SectionTitle({
-  title,
-  note = "採用日（日本時間）",
-}: {
-  readonly title: string;
-  readonly note?: string;
-}) {
+function SectionTitle({ title, note }: { readonly title: string; readonly note?: string }) {
   return (
     <div className={styles.sectionTitle}>
       <h3>{title}</h3>
-      <span>{note}</span>
+      {note && <span>{note}</span>}
     </div>
   );
 }
@@ -85,7 +79,7 @@ function AdoptionDate({
 function Models({ compact }: { readonly compact: boolean }) {
   return (
     <section className={styles.models} aria-label="AIモデル">
-      {compact && <SectionTitle title="AIモデル" />}
+      {compact && <SectionTitle title="AIモデル" note="採用日" />}
       <dl>
         {models.map(({ name, version, updatedAt }) => (
           <div key={name}>
@@ -96,7 +90,7 @@ function Models({ compact }: { readonly compact: boolean }) {
                 <AdoptionDate value={updatedAt} />
               ) : (
                 <span className={styles.credit}>
-                  {updatedAt && <span>採用日（日本時間）</span>}
+                  {updatedAt && <span>採用日</span>}
                   <AdoptionDate value={updatedAt} long />
                 </span>
               )}
@@ -208,7 +202,7 @@ function CompactEnvironment({ size }: { readonly size: number }) {
 function Environment({ pageSize }: { readonly pageSize?: number }) {
   return (
     <section className={styles.environment} aria-label="実行環境">
-      <SectionTitle title="実行環境" />
+      <SectionTitle title="実行環境" note="採用日" />
       {pageSize ? <CompactEnvironment size={pageSize} /> : <EnvironmentTable />}
     </section>
   );
@@ -333,7 +327,7 @@ function HistoryList({
 function LatestUpdates({ count }: { readonly count: number }) {
   return (
     <section className={styles.latest} aria-label="最近の変更">
-      <SectionTitle title="最近の変更" note="日本時間" />
+      <SectionTitle title="最近の変更" />
       <HistoryList entries={systemHistory.slice(0, count)} />
     </section>
   );
@@ -408,10 +402,7 @@ function History({
   return (
     <section className={styles.history} aria-label="更新履歴">
       <div className={styles.historyHeader}>
-        <div className={styles.historyTitle}>
-          <h3>更新履歴</h3>
-          <span>日本時間</span>
-        </div>
+        <h3 className={styles.historyTitle}>更新履歴</h3>
         <label className={styles.filter}>
           表示月
           <select
