@@ -1785,6 +1785,21 @@ test("the book opens on login and closes on logout without moving the seal or gr
     const leaves = transition.locator('div[aria-hidden="true"] > span[aria-hidden="true"]');
     await expect(leaves).toHaveCSS("box-shadow", "none");
     await expect(leaves.locator("span").last()).not.toHaveCSS("box-shadow", "none");
+    const bookmarks = await leaves.locator("span").evaluateAll((pages) =>
+      pages.map((page) => {
+        const tab = getComputedStyle(page, "::after");
+        return {
+          paper: tab.backgroundImage.includes("data:image/png"),
+          position: tab.backgroundPositionY,
+          animation: tab.animationName,
+        };
+      }),
+    );
+    expect(bookmarks).toEqual([
+      { paper: true, position: "0%", animation: "none" },
+      { paper: true, position: "50%", animation: "none" },
+      { paper: true, position: "100%", animation: "none" },
+    ]);
     const motion = await transition.evaluate((main) => {
       const heading = main.querySelector("h1");
       const seal = heading?.previousElementSibling;

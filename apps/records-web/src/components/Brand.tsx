@@ -44,19 +44,16 @@ export function BookSignature() {
 export function BookCover({
   titleId,
   leavesClassName = "",
-  bookmarks,
+  idle = false,
 }: {
   readonly titleId?: string;
   readonly leavesClassName?: string;
-  readonly bookmarks?: "wave" | "idle";
+  readonly idle?: boolean;
 }) {
   const Title = titleId ? "h1" : "span";
   return (
     <>
-      <BookIndex
-        className={`${book.leaves} ${leavesClassName} ${bookmarks ? book.bookmarks : ""}`}
-        idle={bookmarks === "idle"}
-      />
+      <BookIndex className={`${book.leaves} ${leavesClassName}`} idle={idle} />
       <header className={book.cover}>
         <Title id={titleId} className={book.title}>
           シッテムの箱 <span>議事録</span>

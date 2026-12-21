@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-21T23:33:11+09:00",
+    updatedAt: "2026-12-22T00:35:35+09:00",
+    summary:
+      "ログインで議事録が開くときも、ログアウトで閉じるときも、入口と同じ組み紐付きのしおりが紙と一緒に動きます。",
+  },
+  {
+    updatedAt: "2026-12-22T00:08:10+09:00",
     summary:
       "Web版で議事録を開く間は、水色、ピンク、紫のしおりが順に動きます。ログイン画面ではランダムに選んだ1枚が顔を出します。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50828315714",
   },
   {
     updatedAt: "2026-12-21T23:32:33+09:00",
