@@ -4332,12 +4332,19 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
   }
   await expect(completed).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "メモリアルロビー", exact: true })).toBeFocused();
-  await expect(
-    page.getByRole("heading", {
-      name: "2回目の解放条件",
-    }),
-  ).toBeVisible();
-  await expect(page.getByText(/誰か1人との親愛度が再び/u)).toBeVisible();
+  const condition = page.getByRole("heading", { name: "2回目の解放条件" });
+  const explanation = page.getByText(/誰か1人との親愛度が再び/u);
+  await expect(condition).toBeVisible();
+  await expect(explanation).toBeVisible();
+  const titleBox = (await condition.boundingBox())!;
+  const textBox = (await explanation.boundingBox())!;
+  if (testInfo.project.name === "desktop-chromium") {
+    const titleCenter = titleBox.y + titleBox.height / 2;
+    const textCenter = textBox.y + textBox.height / 2;
+    expect(Math.abs(titleCenter - textCenter)).toBeLessThan(1);
+  } else {
+    expect(textBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
+  }
   await expect(page.getByRole("heading", { name: "アロナからの手紙" })).toBeVisible();
   await expect(page.getByRole("img", { name: "アロナとのメモリアルロビー" })).toBeVisible();
 });
