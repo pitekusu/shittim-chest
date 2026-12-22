@@ -1156,20 +1156,18 @@ class OpenAIRecorder:
         return SimpleNamespace(data=[SimpleNamespace(b64_json=encoded)])
 
 
-def _font_paths() -> tuple[Path, Path]:
+def _date_font_path() -> Path:
     root = Path(__file__).parents[3] / "apps" / "records-web" / "src" / "assets" / "fonts"
-    return root / "Delogy-Regular.ttf", root / "LINESeedJP-ExtraBold.woff2"
+    return root / "LINESeedJP-Regular.woff2"
 
 
 def test_openai_generation_is_stateless_split_and_uses_two_reference_images(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    title_font, date_font = _font_paths()
     import shittim_records.memorial_adapters as adapters
 
-    monkeypatch.setattr(adapters, "_TITLE_FONT_PATH", title_font)
-    monkeypatch.setattr(adapters, "_DATE_FONT_PATH", date_font)
+    monkeypatch.setattr(adapters, "_DATE_FONT_PATH", _date_font_path())
     client = OpenAIRecorder()
     generator = OpenAIMemorialContentGenerator(
         cast(Any, TrustedConfiguration()),
@@ -1326,16 +1324,39 @@ def test_transaction_conflict_classification_only_maps_expected_cas_failures(
     assert _is_transaction_conflict(error) is expected
 
 
-def test_overlay_uses_bundled_fonts_and_a_japanese_achievement_date() -> None:
-    title_font, date_font = _font_paths()
-
+def test_overlay_uses_the_archive_imprint_and_zero_padded_achievement_date() -> None:
     rendered = render_memorial_overlay(
         _png((1920, 1088)),
-        achieved_on=date(2026, 8, 31),
-        title_font_path=title_font,
-        date_font_path=date_font,
+        achieved_on=date(2026, 9, 3),
+        date_font_path=_date_font_path(),
     )
 
     with Image.open(io.BytesIO(rendered)) as image:
+        assert image.format == "PNG"
         assert image.size == (1920, 1080)
-        assert image.getpixel((1321, 983)) != (12, 34, 56)
+        assert image.getpixel((1301, 900)) == (12, 34, 56)
+        assert image.getpixel((1820, 1071)) == (12, 34, 56)
+        plate = image.crop((1326, 899, 1876, 1047))
+        assert (167, 235, 251) in plate.crop((34, 28, 162, 120)).get_flattened_data()
+        ink = plate.getchannel("G").point([0] * 140 + [255] * 116)
+        shittim = ink.crop((175, 36, 360, 75)).getbbox()
+        archive = ink.crop((175, 77, 360, 115)).getbbox()
+        assert shittim and archive
+        assert abs(shittim[0] - archive[0]) <= 1
+        assert abs(shittim[2] - archive[2]) <= 1
+
+        # The ivory date has ten distinct glyphs, including the two dots in 2026.09.03.
+        day = plate.crop((360, 79, 518, 111)).getchannel("R").point([0] * 180 + [255] * 76)
+        columns, _ = day.getprojection()
+        glyphs = [run for run in bytes(columns).split(b"\0") if run]
+        assert len(glyphs) == 10
+        assert [i for i, run in enumerate(glyphs) if len(run) < 5] == [4, 7]
+
+
+def test_overlay_rejects_missing_imprint(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr("shittim_records.memorial_adapters._IMPRINT_PATH", tmp_path / "missing.png")
+
+    with pytest.raises(MemorialFailure, match="MEMORIAL_CONFIGURATION_INVALID"):
+        render_memorial_overlay(
+            _png((1920, 1088)), achieved_on=date(2026, 9, 3), date_font_path=_date_font_path()
+        )

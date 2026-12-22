@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { AvatarSelect } from "../components/AvatarSelect";
+import { BookSignature } from "../components/Brand";
 import { ErrorPanel } from "../components/ErrorPanel";
 import common from "../styles/common.module.css";
 import home from "../styles/home.module.css";
@@ -131,11 +132,7 @@ export function TypeSpecimen() {
           </p>
         </div>
         <div className={styles.alphabet}>
-          <span lang="en">
-            Shittim Chest
-            <br />
-            Archive
-          </span>
+          <BookSignature textOnly />
           <span>第12回　AIの提案に2票</span>
           <span>0123456789　10.5％</span>
         </div>

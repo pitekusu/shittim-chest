@@ -4,7 +4,7 @@ const COMMON_TITLE = "シッテムの箱 議事録";
 export const ARCHIVE_TITLE = `${COMMON_TITLE} | SHITTIM CHEST ARCHIVE`;
 
 const ORIGIN = "https://shittim.pitekusu.dev";
-const COMMON_IMAGE = `${ORIGIN}/assets/shittim-chest-archive-og-09c58d62fd32.png`;
+const COMMON_IMAGE = `${ORIGIN}/assets/shittim-chest-archive-og-fc7f3065e926.png`;
 const COMMON_ALT =
   "シッテムの箱 議事録。紺の布表紙の隣に、アカシアの木陰に立つ3人の蔵書印と英字 Shittim Chest Archive。";
 const COMMON_DESCRIPTION =

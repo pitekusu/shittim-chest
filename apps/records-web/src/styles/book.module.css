@@ -257,25 +257,31 @@
   letter-spacing: 0.26em;
 }
 
-.signature {
+.signature,
+.wordmark {
   display: grid;
-  grid-row: 3;
   grid-template-rows: auto auto;
   grid-auto-flow: column;
-  align-self: end;
   align-content: center;
   align-items: end;
   gap: 0.32em 0.68em;
   margin: 0;
   text-transform: uppercase;
-  padding-block-start: var(--records-space-6);
-  color: var(--cover-title);
   font-family: var(--records-font-display);
-  font-size: clamp(0.92rem, 0.9cqi, 1.125rem);
+  font-weight: 400;
+  text-rendering: geometricPrecision;
   line-height: 1.15;
   letter-spacing: 0.044em;
   word-spacing: 0.24em;
   white-space: nowrap;
+}
+
+.signature {
+  grid-row: 3;
+  align-self: end;
+  padding-block-start: var(--records-space-6);
+  color: var(--cover-title);
+  font-size: clamp(0.92rem, 0.9cqi, 1.125rem);
 }
 
 .imprint {
@@ -286,11 +292,14 @@
   color: var(--foil);
 }
 
-.signature span:last-child {
+/* Delogy の S と A の左余白を補正し、6つの字間で M と E の右端を揃える。 */
+.signature > span:last-child,
+.wordmark > span:last-child {
   align-self: start;
   font-size: 0.86em;
-  letter-spacing: 0.165em;
-  color: var(--foil);
+  padding-inline-start: 0.0216em;
+  letter-spacing: 0.1148em;
+  color: var(--foil, currentColor);
 }
 
 .seal {

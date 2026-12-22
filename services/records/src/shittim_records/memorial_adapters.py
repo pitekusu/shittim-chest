@@ -88,8 +88,8 @@ GENERATION_LEASE = timedelta(minutes=5)
 PROMPT_CACHE_SECONDS = 60.0
 MEMORIAL_OPENAI_TIMEOUT_SECONDS = 120.0
 _ASSET_ROOT = Path(__file__).resolve().parent / "assets"
-_TITLE_FONT_PATH = _ASSET_ROOT / "Delogy-Regular.ttf"
-_DATE_FONT_PATH = _ASSET_ROOT / "LINESeedJP-ExtraBold.woff2"
+_IMPRINT_PATH = _ASSET_ROOT / "memorial-imprint.png"
+_DATE_FONT_PATH = _ASSET_ROOT / "LINESeedJP-Regular.woff2"
 
 Image.MAX_IMAGE_PIXELS = MAX_SOURCE_IMAGE_PIXELS
 
@@ -2289,7 +2289,6 @@ def render_memorial_overlay(
     image_bytes: bytes,
     *,
     achieved_on: date,
-    title_font_path: Path | None = None,
     date_font_path: Path | None = None,
 ) -> bytes:
     """Center-crop the model output and apply a deterministic title/date overlay."""
@@ -2312,30 +2311,29 @@ def render_memorial_overlay(
         raise
     except (Image.DecompressionBombError, UnidentifiedImageError, OSError) as error:
         raise MemorialFailure("MEMORIAL_PROVIDER_OUTPUT_INVALID", 503) from error
+    # The 550 by 148 px bookplate has an extra 24 px of transparent padding for its shadow.
+    left = MEMORIAL_IMAGE_WIDTH - 44 - 550
+    top = MEMORIAL_IMAGE_HEIGHT - 33 - 148
     try:
-        title_font = ImageFont.truetype(title_font_path or _TITLE_FONT_PATH, 34)
-        date_font = ImageFont.truetype(date_font_path or _DATE_FONT_PATH, 28)
+        with Image.open(_IMPRINT_PATH) as imprint:
+            if imprint.size != (598, 196) or imprint.mode != "RGBA":
+                raise MemorialFailure("MEMORIAL_CONFIGURATION_INVALID", 503)
+            canvas.alpha_composite(imprint, (left - 24, top - 24))
+        date_font = ImageFont.truetype(date_font_path or _DATE_FONT_PATH, 21.7)
     except OSError as error:
         raise MemorialFailure("MEMORIAL_CONFIGURATION_INVALID", 503) from error
-    overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    draw = ImageDraw.Draw(overlay)
-    panel = (1290, 925, 1870, 1040)
-    draw.rounded_rectangle(
-        panel,
-        radius=18,
-        fill=(5, 32, 49, 184),
-        outline=(104, 226, 245, 220),
-        width=2,
-    )
-    draw.line((1320, 982, 1840, 982), fill=(104, 226, 245, 184), width=2)
-    draw.text((1320, 938), "THE SHITTIM CHEST", fill=(225, 249, 255, 255), font=title_font)
-    draw.text(
-        (1320, 992),
-        f"{achieved.year}年{achieved.month}月{achieved.day}日",
-        fill=(181, 230, 240, 255),
-        font=date_font,
-    )
-    rendered = Image.alpha_composite(canvas, overlay).convert("RGB")
+
+    rendered = canvas.convert("RGB")
+    draw = ImageDraw.Draw(rendered, "RGBA")
+    label = achieved.isoformat().replace("-", ".")
+    # Line up the date with CHEST and centre the rule in the remaining gap.
+    spacing = 0.018 * date_font.size
+    cursor = left + 510.5
+    for char in reversed(label):
+        draw.text((cursor, top + 102), char, fill="#f6f1e5", font=date_font, anchor="rs")
+        cursor -= date_font.getlength(char) + spacing
+    rule = round((left + 348 + cursor + spacing) / 2)
+    draw.line((rule, top + 85, rule, top + 103), fill=(179, 188, 203, 204))
     output = io.BytesIO()
     rendered.save(output, format="PNG", optimize=False, compress_level=9)
     return output.getvalue()

@@ -1,7 +1,6 @@
 import { useState } from "react";
 
 import book from "../styles/book.module.css";
-import styles from "../styles/common.module.css";
 
 export function ArchiveSeal({ className }: { readonly className: string }) {
   return <span className={`${book.seal} ${className}`} aria-hidden="true" />;
@@ -32,12 +31,13 @@ export function BookIndex({
   );
 }
 
-export function BookSignature() {
+export function BookSignature({ textOnly = false }: { readonly textOnly?: boolean }) {
+  const Tag = textOnly ? "span" : "p";
   return (
-    <p className={book.signature} lang="en">
-      <ArchiveSeal className={book.imprint} />
+    <Tag className={textOnly ? book.wordmark : book.signature} lang="en">
+      {!textOnly && <ArchiveSeal className={book.imprint} />}
       <span>Shittim Chest</span> <span>Archive</span>
-    </p>
+    </Tag>
   );
 }
 
@@ -61,43 +61,5 @@ export function BookCover({
         <BookSignature />
       </header>
     </>
-  );
-}
-
-export function BrandMark({ compact = false }: { readonly compact?: boolean }) {
-  return (
-    <span className={compact ? styles.brandMarkCompact : styles.brandMark} aria-hidden="true">
-      <span />
-    </span>
-  );
-}
-
-function ProductNameLines() {
-  return (
-    <>
-      <span className={styles.productNameLine}>THE SHITTIM</span>
-      <span className={styles.productNameLine}>CHEST ARCHIVE</span>
-    </>
-  );
-}
-
-export function ProductName({ headingId }: { readonly headingId?: string }) {
-  const accessibleName = "The Shittim Chest Archive";
-  if (headingId) {
-    return (
-      <h1
-        id={headingId}
-        className={`${styles.productName} ${styles.japaneseHeading}`}
-        aria-label={accessibleName}
-        lang="en"
-      >
-        <ProductNameLines />
-      </h1>
-    );
-  }
-  return (
-    <span className={styles.productName} aria-label={accessibleName} lang="en">
-      <ProductNameLines />
-    </span>
   );
 }

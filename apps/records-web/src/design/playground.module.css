@@ -98,13 +98,10 @@
   gap: 1rem;
   font-size: 1.3rem;
 }
-.alphabet span:first-child {
-  font-family: var(--records-font-display);
-  font-size: min(14cqi, clamp(1.35rem, 4.5cqi, 2.625rem));
-  text-transform: uppercase;
-  color: var(--records-archive-seal);
-  letter-spacing: 0.04em;
-  line-height: 1.25;
+.alphabet > [lang="en"] {
+  --foil: var(--records-archive-seal);
+  font-size: min(8cqi, clamp(1.35rem, 4.5cqi, 2.625rem));
+  color: var(--foil);
 }
 .search,
 .keyboard {

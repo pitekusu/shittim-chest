@@ -116,7 +116,6 @@
 @container (width < 15rem) {
   .signatures p {
     grid-template-columns: auto;
-    justify-items: center;
     font-size: min(0.875rem, 8cqi);
     white-space: nowrap;
   }

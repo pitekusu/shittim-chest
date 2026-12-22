@@ -128,8 +128,10 @@ jobs:
         run: |
           uv export --quiet --frozen --all-groups --no-emit-local --no-annotate \
             --output-file "${RUNNER_TEMP}/records-audit-requirements.txt"
-          uv run --frozen pip-audit --strict --require-hashes \
-            --requirement "${RUNNER_TEMP}/records-audit-requirements.txt"
+          report="${RUNNER_TEMP}/records-pip-audit.json"
+          uv run --frozen pip-audit --strict --require-hashes --format json --desc off \
+            --requirement "${RUNNER_TEMP}/records-audit-requirements.txt" > "$report" || \
+            uv run --frozen python ../../tools/check_pillow_audit.py "$?" < "$report"
       - name: Check Records formatting and lint
         run: |
           uv run --frozen ruff format --check .

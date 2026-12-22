@@ -15,48 +15,6 @@
   pointer-events: none;
 }
 
-.brandMark,
-.brandMarkCompact {
-  position: relative;
-  display: grid;
-  width: 104px;
-  height: 104px;
-  place-items: center;
-  border: 2px solid var(--records-panel-border);
-  border-radius: 50%;
-  box-shadow: 0 0 0 13px rgb(88 217 232 / 13%);
-}
-
-.brandMarkCompact {
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
-  box-shadow: 0 0 0 5px rgb(88 217 232 / 12%);
-}
-
-.brandMark::before,
-.brandMarkCompact::before {
-  position: absolute;
-  width: 74%;
-  height: 74%;
-  border: 1px solid rgb(88 217 232 / 58%);
-  border-radius: 50%;
-  content: "";
-}
-
-.brandMark span,
-.brandMarkCompact span {
-  width: 38%;
-  height: 38%;
-  border: 9px solid var(--records-cyan-500);
-  background: var(--records-brand-fill);
-  transform: rotate(45deg);
-}
-
-.brandMarkCompact span {
-  border-width: 4px;
-}
-
 .eyebrow {
   margin: 0;
   color: var(--records-ink-600);
@@ -89,18 +47,6 @@
 
 .readableMeasure {
   max-inline-size: 48ic;
-}
-
-.productName {
-  display: block;
-  font-family: var(--records-font-display);
-  font-weight: 400;
-  letter-spacing: 0.045em;
-}
-
-.productNameLine {
-  display: block;
-  white-space: nowrap;
 }
 
 .primaryButton,

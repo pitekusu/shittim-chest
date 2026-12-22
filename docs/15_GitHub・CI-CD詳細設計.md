@@ -259,6 +259,19 @@ CDKをローカルで修正中は `npm run test:infra:failed` で直前の失敗
 
 資格情報の設定、必須の日本語更新情報、提出後の照合、競合・応答不明時の調査は [Androidアプリ設計](29_Androidアプリ設計.md#c39クローズドテスト配布の自動化) に定める。提出結果の照合、Playの審査・公開状態、実機更新はそれぞれ確認する。
 
+### Python依存の期限付きリスク受容
+
+CoreとRecordsの凍結依存は、全グループを `pip-audit --strict --require-hashes` で監査する。
+2026年12月22日の[Core](https://github.com/pitekusu/shittim-chest/actions/runs/51066231436)と[Records](https://github.com/pitekusu/shittim-chest/actions/runs/51066232087)で、
+両方に固定したPillow 13.0.0の[CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)を検出した。
+整数画像に対して `ImageMath` の除算・剰余を行うとプロセスが停止する可能性がある。
+PyPIに修正版がなく、両サービスが該当の演算を使わないため、事前承認に基づきこの1件だけを
+2026年12月29日00:00 UTCまで受容する。同時刻に失効する。
+
+`tools/check_pillow_audit.py` は監査の終了コードとJSON全体を確認し、受容時は警告を残す。
+未検査の依存、監査エラー、他の検出、版やIDの相違、修正版の記載、対象APIの参照、期限切れは拒否する。
+修正版の公開時に両lockを更新し、期限付き判定を削除する。コンテナの検査・承認は別に適用する。
+
 ### npm監査サービスの障害
 
 `npm audit`/`pnpm audit`は通常どおり必須である。
@@ -495,6 +508,12 @@ Grype 0.122.1の12月20日版DBで検出91組の識別子・対象パッケー�
 Criticalと修正可能なHighは0組。修正版のないHigh 19組（11 CVE、影響あり11組・調査中8組）を事前承認に基づき、
 実測config `sha256:d939fb0c7c16c8d5886d4dd2db716e8255f72091c11875020ae42b05f29d6e8e` に限り2026年12月28日09:00（日本時間）まで受容する。
 次の週次更新までの7日間に限定し、修正版の公開、VEX判定・検出内容・入力経路・イメージの変更、期限到達で再評価する。
+
+PR #988の[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/51067549100/artifacts/17550462443)と
+[Grype原本・VEX適用後の結果](https://github.com/pitekusu/shittim-chest/actions/runs/51067549100/artifacts/17551771755)をPR #972と照合した。
+実測configと97パッケージの版は同じで、TLS検査60件が成功した。Grype 0.122.1の12月22日版DBで
+Criticalと修正可能なHighは0組、VEXによる抑制は0組だった。検出されなくなったsetuptools・wheel系8組と
+libexpat1の1組を受容から削除した。残るHigh 10組の対象と期限（2026年12月28日09:00）は変えていない。
 
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。
