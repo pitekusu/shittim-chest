@@ -259,6 +259,19 @@ CDKをローカルで修正中は `npm run test:infra:failed` で直前の失敗
 
 資格情報の設定、必須の日本語更新情報、提出後の照合、競合・応答不明時の調査は [Androidアプリ設計](29_Androidアプリ設計.md#c39クローズドテスト配布の自動化) に定める。提出結果の照合、Playの審査・公開状態、実機更新はそれぞれ確認する。
 
+### Python依存の期限付きリスク受容
+
+CoreとRecordsの凍結依存は、全グループを `pip-audit --strict --require-hashes` で監査する。
+2026年12月22日の[Core](https://github.com/pitekusu/shittim-chest/actions/runs/51066231436)と[Records](https://github.com/pitekusu/shittim-chest/actions/runs/51066232087)で、
+両方に固定したPillow 13.0.0の[CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)を検出した。
+整数画像に対して `ImageMath` の除算・剰余を行うとプロセスが停止する可能性がある。
+PyPIに修正版がなく、両サービスが該当の演算を使わないため、事前承認に基づきこの1件だけを
+2026年12月29日00:00 UTCまで受容する。同時刻に失効する。
+
+`tools/check_pillow_audit.py` は監査の終了コードとJSON全体を確認し、受容時は警告を残す。
+未検査の依存、監査エラー、他の検出、版やIDの相違、修正版の記載、対象APIの参照、期限切れは拒否する。
+修正版の公開時に両lockを更新し、期限付き判定を削除する。コンテナの検査・承認は別に適用する。
+
 ### npm監査サービスの障害
 
 `npm audit`/`pnpm audit`は通常どおり必須である。
