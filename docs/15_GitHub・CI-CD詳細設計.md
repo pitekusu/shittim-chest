@@ -509,6 +509,12 @@ Criticalと修正可能なHighは0組。修正版のないHigh 19組（11 CVE、
 実測config `sha256:d939fb0c7c16c8d5886d4dd2db716e8255f72091c11875020ae42b05f29d6e8e` に限り2026年12月28日09:00（日本時間）まで受容する。
 次の週次更新までの7日間に限定し、修正版の公開、VEX判定・検出内容・入力経路・イメージの変更、期限到達で再評価する。
 
+PR #988の[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/51067549100/artifacts/17550462443)と
+[Grype原本・VEX適用後の結果](https://github.com/pitekusu/shittim-chest/actions/runs/51067549100/artifacts/17551771755)をPR #972と照合した。
+実測configと97パッケージの版は同じで、TLS検査60件が成功した。Grype 0.122.1の12月22日版DBで
+Criticalと修正可能なHighは0組、VEXによる抑制は0組だった。検出されなくなったsetuptools・wheel系8組と
+libexpat1の1組を受容から削除した。残るHigh 10組の対象と期限（2026年12月28日09:00）は変えていない。
+
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。
 
