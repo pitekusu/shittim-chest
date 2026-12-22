@@ -7,13 +7,20 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-22T01:10:29+09:00",
-    summary: "Web版とAndroid版で、日時や集計期間に添えていたタイムゾーンの注記を省きました。",
+    updatedAt: "2026-12-22T21:34:58+09:00",
+    summary:
+      "新しい記念画像の右下に、アカシアの蔵書印と達成日を添えました。表紙や共有画像でも、英字ロゴの「SHITTIM」と「ARCHIVE」の両端を揃えました。",
   },
   {
-    updatedAt: "2026-12-22T01:01:42+09:00",
+    updatedAt: "2026-12-22T01:44:03+09:00",
+    summary: "Web版とAndroid版で、日時や集計期間に添えていたタイムゾーンの注記を省きました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50847574020",
+  },
+  {
+    updatedAt: "2026-12-22T01:25:12+09:00",
     summary:
       "Web版のメモリアルロビーで、目次から紺の表紙が広がり、封を開くと便箋が舞い上がるようにしました。封蝋の「S」も型押しに変えました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/50843558700",
   },
   {
     updatedAt: "2026-12-22T00:57:33+09:00",

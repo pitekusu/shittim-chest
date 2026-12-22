@@ -8,7 +8,7 @@ import styles from "../styles/layout.module.css";
 import type { Theme } from "../theme";
 import { AccountIcon } from "./AccountIcon";
 import { Avatar } from "./Avatar";
-import { ArchiveSeal, BrandMark, ProductName } from "./Brand";
+import { ArchiveSeal, BookSignature } from "./Brand";
 import { SidebarAccount } from "./SidebarAccount";
 import { SystemInfoDialog } from "./SystemInfoDialog";
 import { UserInfoDialog } from "./UserInfoDialog";
@@ -233,8 +233,7 @@ export function Layout({
       )}
       <header className={styles.mobileHeader} data-mobile-bar="">
         <Link className={styles.mobileBrand} to="/">
-          <BrandMark compact />
-          <ProductName />
+          <BookSignature textOnly />
         </Link>
         <details className={styles.accountMenu} ref={accountMenu}>
           <summary

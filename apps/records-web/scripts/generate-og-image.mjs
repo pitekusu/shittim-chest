@@ -32,7 +32,7 @@ const style = output.find((asset) => asset.fileName.endsWith(".css"));
 if (!script || !style) throw new Error("og_image_entry_missing");
 
 const browser = await chromium.launch();
-let cover, detail;
+let cover, detail, memorial;
 try {
   const page = await browser.newPage({
     offline: true,
@@ -57,6 +57,10 @@ try {
   });
   cover = await page.locator("#common").screenshot({ animations: "disabled" });
   detail = await page.locator("#detail").screenshot({ animations: "disabled" });
+  memorial = await page.locator("#memorial").screenshot({
+    animations: "disabled",
+    omitBackground: true,
+  });
 } finally {
   await browser.close();
 }
@@ -85,6 +89,7 @@ await Promise.all([mkdir(assets, { recursive: true }), mkdir(templates, { recurs
 await Promise.all([
   writeFile(new URL(filename, assets), cover),
   writeFile(new URL("ogp-book.png", templates), detail),
+  writeFile(new URL("memorial-imprint.png", templates), memorial),
   ...updates.map(([path, source]) => writeFile(path, source)),
 ]);
-console.log(`Generated ${filename} and ogp-book.png (1200×630)`);
+console.log(`Generated ${filename}, ogp-book.png (1200×630) and memorial-imprint.png (598×196)`);

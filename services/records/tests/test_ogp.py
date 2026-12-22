@@ -188,7 +188,7 @@ def test_cached_previous_template_survives_the_new_image_version(
     store, renderer = MemoryStore(), CountingRenderer()
     service = PreviewService(store, renderer, ORIGIN)
     with monkeypatch.context() as old:
-        old.setattr("shittim_records.ogp.TEMPLATE_VERSION", "record-preview-v2")
+        old.setattr("shittim_records.ogp.TEMPLATE_VERSION", "record-preview-v3")
         previous_path = PREVIEW.image_path
         store.images[PREVIEW.cache_key] = b"original"
     assert previous_path != PREVIEW.image_path

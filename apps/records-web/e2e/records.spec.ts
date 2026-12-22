@@ -1119,6 +1119,28 @@ test("the account button keeps early keyboard input and its popup follows the de
   await expect(accountAction(page, "ログアウト")).toBeHidden();
 });
 
+async function expectAlignedArchive(logo: Locator) {
+  await expect(logo).toHaveText("Shittim Chest Archive");
+  const ends = await logo.evaluate(async (element) => {
+    await document.fonts.ready;
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.textRendering = "geometricPrecision";
+    return [...element.querySelectorAll(":scope > span:not([aria-hidden])")].map((line) => {
+      const style = getComputedStyle(line);
+      ctx.font = `${style.fontSize} ${style.fontFamily}`;
+      ctx.letterSpacing = style.letterSpacing;
+      const word = line.textContent.trim().split(" ")[0]!.toUpperCase();
+      const ink = ctx.measureText(word);
+      const x = line.getBoundingClientRect().left + parseFloat(style.paddingLeft);
+      return [x - ink.actualBoundingBoxLeft, x + ink.actualBoundingBoxRight];
+    });
+  });
+  expect(ends).toHaveLength(2);
+  for (const side of [0, 1]) {
+    expect(Math.abs(ends[0]![side]! - ends[1]![side]!)).toBeLessThanOrEqual(1);
+  }
+}
+
 test("light mode carries the login cover and paper through navigation and system information", async ({
   page,
   isMobile,
@@ -1151,6 +1173,7 @@ test("light mode carries the login cover and paper through navigation and system
   await expect(shell).toHaveCSS("background-color", paper);
   await expect(shell).toHaveCSS("background-image", "none");
   if (isMobile) {
+    await expectAlignedArchive(navigation.locator('a > [lang="en"]'));
     const bottom = page.getByRole("navigation", { name: "モバイルナビゲーション" });
     await expect(bottom).toHaveCSS("background-image", weave);
     await expect(bottom).toHaveCSS("background-color", "rgb(25, 70, 114)");
@@ -2646,6 +2669,7 @@ test("English login product name keeps the approved two-line break at narrow wid
     await page.setViewportSize(viewport);
     const brand = page.getByRole("paragraph").filter({ hasText: "Shittim Chest Archive" });
     await expect(brand).toBeVisible();
+    await expectAlignedArchive(brand);
     const logo = await brand.boundingBox();
     const theme = await page.getByRole("switch", { name: "ダークモード" }).boundingBox();
     expect(logo!.x + logo!.width).toBeLessThan(theme!.x);
@@ -3883,7 +3907,7 @@ test("Memorial opens the seal even with reduced motion and fits enlarged names @
   await expect(entry.locator('[data-open="true"]')).toBeVisible();
   await expect(entry.getByText("メモリアルロビー", { exact: true })).toHaveCount(0);
   const signature = entry.locator('[data-open] [lang="en"]');
-  await expect(signature).toHaveText("Shittim Chest Archive");
+  await expectAlignedArchive(signature);
   await expect(signature).toHaveCSS("text-transform", "uppercase");
   const stamp = entry.locator('[data-open] img[src*="memorial-wax"]');
   await expect(stamp).toBeVisible();
@@ -4421,7 +4445,9 @@ test("ready Memorial downloads the selected image and confirms reset", async ({
   await expect(page.getByText("1回目", { exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "メモリアル履歴" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "親愛度をリセット", exact: true })).toBeEnabled();
-  await expect(artwork).toHaveAccessibleDescription("THE SHITTIM CHEST、2026年9月3日 12:04 達成");
+  await expect(artwork).toHaveAccessibleDescription(
+    "SHITTIM CHEST ARCHIVE、2026年9月3日 12:04 達成",
+  );
   const sidebar = page.locator('aside[aria-label="主要ナビゲーション"]');
   await expect(page.getByText("THE SHITTIM CHEST", { exact: true })).toHaveCount(0);
   if (testInfo.project.name === "mobile-chromium") {

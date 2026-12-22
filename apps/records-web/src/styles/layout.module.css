@@ -671,22 +671,12 @@
     --records-focus: var(--records-book-foil);
   }
   .mobileBrand {
+    --foil: var(--records-book-foil);
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
-    min-width: 0;
     color: var(--records-book-title);
     text-decoration: none;
-  }
-  .mobileBrand > :last-child {
-    font-size: 0.68rem;
-    line-height: 1.45;
-  }
-  .mobileBrand > :first-child {
-    width: 34px;
-    height: 34px;
-    flex-basis: 34px;
+    font-size: 0.75rem;
   }
   .accountMenu {
     flex: 0 0 auto;

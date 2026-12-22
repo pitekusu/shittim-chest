@@ -101,7 +101,7 @@ function MemoryArtwork({
             onError={() => setImageFailed(true)}
           />
           <span id="memorial-inscription" hidden>
-            THE SHITTIM CHEST、{formatCompletedDateTime(memory.unlockedAt)} 達成
+            SHITTIM CHEST ARCHIVE、{formatCompletedDateTime(memory.unlockedAt)} 達成
           </span>
         </div>
       )}
