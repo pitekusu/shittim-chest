@@ -1903,6 +1903,92 @@ def test_release_requires_pre_attestation_referrer_baselines(directory: Path) ->
         validate_notification_workflows(directory)
 
 
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("--phase final", "--phase preflight"),
+        ("--phase preflight", "--phase final"),
+        ("normal.vulnerability.json", "preflight.vulnerability.json"),
+        (
+            "      - name: Attest normal image vulnerability assessment",
+            "      - name: Pause\n        run: sleep 60\n"
+            "      - name: Attest normal image vulnerability assessment",
+        ),
+    ],
+)
+def test_release_requires_fresh_evidence_at_vulnerability_signing(
+    directory: Path, before: str, after: str
+) -> None:
+    _replace(directory / RELEASE_WORKFLOW, before, after, 1)
+    with pytest.raises(WorkflowPolicyError, match=r"ECR and Inspector|refresh findings"):
+        validate_notification_workflows(directory)
+
+
+@pytest.mark.parametrize("failure", ["none", "provenance", "sbom", "vulnerability", "scan"])
+def test_plan_joins_all_three_oci_checks_and_propagates_any_failure(
+    tmp_path: Path, failure: str
+) -> None:
+    step = _workflow_step_block(
+        (WORKFLOW_DIRECTORY / RELEASE_WORKFLOW).read_text(),
+        "Strictly verify the Signer identity and four referrers",
+    )
+    script = step[step.index("jq --exit-status --slurpfile predicate") :]
+    (tmp_path / "normal.vulnerability.json").write_text('{"count": 1}')
+    (tmp_path / "normal.verification.json").write_text(
+        json.dumps({"scan": {"count": 0 if failure == "scan" else 1}})
+    )
+    # Every verifier must start before any can return. No registry or GitHub access.
+    stub = """
+gh() {
+  [[ "$1 $2 $3" == "attestation verify oci://example.test/image@digest" ]]
+  [[ "$*" == *"--bundle-from-oci --deny-self-hosted-runners"* ]]
+  [[ "$*" == *"--source-digest commit --source-ref refs/heads/main"* ]]
+  case "${!#}" in
+    https://slsa.dev/provenance/v1) kind=provenance ;;
+    https://spdx.dev/Document/v2.3) kind=sbom ;;
+    https://github.com/pitekusu/shittim-chest/attestations/vulnerability-assessment/v1)
+      kind=vulnerability ;;
+    *) return 2 ;;
+  esac
+  touch "$kind.started"
+  for _ in {1..100}; do
+    if [[ -f provenance.started && -f sbom.started && -f vulnerability.started ]]; then
+      touch "$kind.finished"
+      [[ "$kind" != "$FAILURE" ]]
+      return
+    fi
+    sleep 0.01
+  done
+  return 3
+}
+"""
+    result = subprocess.run(  # noqa: S603 - fixed workflow with a local gh function.
+        ["/usr/bin/bash", "--noprofile", "--norc", "-euo", "pipefail", "-c", stub + script],
+        cwd=tmp_path,
+        env={
+            "PATH": "/usr/bin:/bin",
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_SHA": "commit",
+            "ECR_REPOSITORY_URI": "example.test/image",
+            "NORMAL_DIGEST": "digest",
+            "FAILURE": failure,
+        },
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+    assert (result.returncode == 0) == (failure == "none"), result.stderr
+    if failure == "scan":
+        assert not list(tmp_path.glob("*.started"))
+    else:
+        assert {path.stem for path in tmp_path.glob("*.finished")} == {
+            "provenance",
+            "sbom",
+            "vulnerability",
+        }
+
+
 def test_release_requires_current_run_referrer_selection(directory: Path) -> None:
     _replace(directory / RELEASE_WORKFLOW, "select-release-referrers", "verify-image", 1)
 

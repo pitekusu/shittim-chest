@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from tools.release_supply_chain import create_vulnerability_predicate
 
 SCRIPT = Path(__file__).parents[3] / "tools" / "wait_release_image_evidence.sh"
 BASH = Path("/usr/bin/bash")
@@ -87,15 +88,21 @@ case "${operation}" in
     ;;
   ecr/describe-image-scan-findings)
     case "${FAKE_AWS_SCENARIO}" in
-      empty-active|stale-empty|stale-identity|permanent-mismatch)
+      empty-active|new-empty|matched|stale-empty|stale-identity|permanent-mismatch)
         result=""
-        if [[ "${FAKE_AWS_SCENARIO}" == stale-* && "${counter}" -gt 1 ]]; then
+        scanned_at="2026-07-31T00:00:00Z"
+        if [[ "${FAKE_AWS_SCENARIO}" == "new-empty" ]]; then
+          scanned_at="2026-07-31T00:01:00Z"
+        elif [[ "${FAKE_AWS_SCENARIO}" == "matched" ||
+                ( "${FAKE_AWS_SCENARIO}" == stale-* && "${counter}" -gt 1 ) ]]; then
           result="${finding}"
         elif [[ "${FAKE_AWS_SCENARIO}" == "stale-identity" ]]; then
           result="${finding/sample/previous}"
         fi
         printf '{"imageScanStatus":{"status":"ACTIVE"},'
-        printf '"imageScanFindings":{"enhancedFindings":[%s]}}' "${result}"
+        printf '"imageScanFindings":{"imageScanCompletedAt":"%s",' "${scanned_at}"
+        if [[ -n "${result}" ]]; then printf '"findingSeverityCounts":{"LOW":1},'; fi
+        printf '"enhancedFindings":[%s]}}' "${result}"
         exit 0
         ;;
       scan-terminal) status="UNSUPPORTED_IMAGE" ;;
@@ -122,13 +129,14 @@ case "${operation}" in
       .findingType == [{comparison:"EQUALS",value:"PACKAGE_VULNERABILITY"}]
     ' <<< "${filter}" >/dev/null
     case "${FAKE_AWS_SCENARIO}" in
-      stale-*|permanent-mismatch) printf '{"findings":[%s]}' "${finding}" ;;
+      matched|stale-*|permanent-mismatch) printf '{"findings":[%s]}' "${finding}" ;;
       incomplete-findings) printf '{"findings":[],"nextToken":"more"}' ;;
       *) printf '{"findings":[]}' ;;
     esac
     ;;
   inspector2/list-coverage)
     case "${FAKE_AWS_SCENARIO}" in
+      incomplete-coverage) printf '{"coveredResources":[],"nextToken":"more"}' ;;
       inspector-terminal)
         printf '{"coveredResources":[{"resourceType":"AWS_ECR_CONTAINER_IMAGE",'
         printf '"resourceId":"repo@%s","scanType":"PACKAGE",' "${EXPECTED_DIGEST}"
@@ -211,11 +219,14 @@ def _environment(
 def _run(
     environment: dict[str, str],
     output_directory: Path,
+    *,
+    phase: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: S603 - executable and script are fixed trusted paths.
         [
             str(BASH),
             str(SCRIPT),
+            *(["--phase", phase] if phase is not None else []),
             "--repository",
             REPOSITORY,
             "--digest",
@@ -229,6 +240,7 @@ def _run(
         capture_output=True,
         env=environment,
         text=True,
+        timeout=10,
     )
 
 
@@ -270,6 +282,96 @@ def test_empty_active_scan_requires_a_second_observation(tmp_path: Path) -> None
     assert _run(environment, output).returncode == 0
     assert _operations(environment).count("ecr/describe-image-scan-findings") == 2
     assert _operations(environment).count("inspector2/list-findings") == 2
+
+
+def test_late_finding_after_two_empty_reads_reaches_signed_predicate(tmp_path: Path) -> None:
+    environment, output = _environment(tmp_path, "empty-active", max_polls="2")
+    assert _run(environment, output, phase="preflight").returncode == 0
+    assert _operations(environment).count("inspector2/list-findings") == 2
+    assert not list(output.glob("normal.*"))
+
+    # The same digest and scan timestamp can return a finding after change-set preparation.
+    environment["FAKE_AWS_SCENARIO"] = "matched"
+    result = _run(environment, output, phase="final")
+    assert result.returncode == 0, result.stderr
+    assert not result.stdout and not result.stderr
+    assert _operations(environment).count("ecr/describe-image-scan-findings") == 3
+    assert _operations(environment).count("inspector2/list-findings") == 3
+    predicate = create_vulnerability_predicate(
+        digest=DIGEST,
+        scan=json.loads((output / "normal.scan.json").read_text()),
+        coverage=json.loads((output / "normal.coverage.json").read_text()),
+        risk_gate_passed=True,
+    )
+    assert predicate["scanned_at"] == "2026-07-31T00:00:00Z"
+    counts = predicate["severity_counts"]
+    assert isinstance(counts, dict) and counts["low"] == 1
+    assert "CVE-fixture" not in json.dumps(predicate)
+    assert {file.name for file in output.iterdir()} == {
+        "normal.image.json",
+        "normal.signing.json",
+        "normal.scan.json",
+        "normal.coverage.json",
+    }
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "observations"),
+    [
+        ("empty-active", "empty-active", 3),
+        ("empty-active", "new-empty", 4),
+        ("matched", "empty-active", 3),
+        ("matched", "matched", 2),
+    ],
+)
+def test_refresh_only_repeats_empty_confirmation_for_a_changed_scan(
+    tmp_path: Path, before: str, after: str, observations: int
+) -> None:
+    environment, output = _environment(tmp_path, before)
+    assert _run(environment, output, phase="preflight").returncode == 0
+    environment["FAKE_AWS_SCENARIO"] = after
+    result = _run(environment, output, phase="final")
+    assert result.returncode == 0, result.stderr
+    assert _operations(environment).count("inspector2/list-findings") == observations
+    assert _operations(environment).count("ecr/describe-image-scan-findings") == observations
+
+
+@pytest.mark.parametrize(
+    ("scenario", "message"),
+    [
+        ("permanent-mismatch", "timed out"),
+        ("incomplete-findings", "invalid Inspector findings"),
+        ("incomplete-coverage", "invalid Inspector evidence"),
+        ("signer-mismatch", "invalid signing evidence"),
+    ],
+)
+def test_failed_refresh_does_not_fall_back_to_preflight(
+    tmp_path: Path, scenario: str, message: str
+) -> None:
+    environment, output = _environment(tmp_path, "empty-active", max_polls="3")
+    assert _run(environment, output, phase="preflight").returncode == 0
+    environment["FAKE_AWS_SCENARIO"] = scenario
+    result = _run(environment, output, phase="final")
+    assert result.returncode != 0
+    assert message in result.stderr
+    assert "CVE-fixture" not in result.stderr
+    assert not list(output.iterdir())
+    if scenario == "permanent-mismatch":
+        # One retry during preflight leaves only one more retry at signing time.
+        assert _operations(environment).count("inspector2/list-findings") == 4
+
+
+def test_refresh_requires_a_preflight_for_this_image(tmp_path: Path) -> None:
+    environment, output = _environment(tmp_path, "matched")
+    assert _run(environment, output, phase="final").returncode != 0
+    assert _operations(environment) == []
+    assert _run(environment, output, phase="preflight").returncode == 0
+    checkpoint = output / ".release-scan-preflight.json"
+    checkpoint.write_text(checkpoint.read_text().replace(DIGEST, f"sha256:{'b' * 64}"))
+    result = _run(environment, output, phase="final")
+    assert result.returncode != 0
+    assert "invalid scan preflight" in result.stderr
+    assert not list(output.iterdir())
 
 
 @pytest.mark.parametrize(

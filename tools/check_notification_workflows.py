@@ -1552,6 +1552,11 @@ def _validate_release_referrer_delta(text: str) -> None:
         )
 
     try:
+        preflight = _workflow_step_block(text, "Wait for managed signing and enhanced ECR scans")
+        refresh = _workflow_step_block(
+            text, "Refresh ECR and Inspector findings immediately before vulnerability attestation"
+        )
+        vulnerability = _workflow_step_block(text, "Attest normal image vulnerability assessment")
         baseline = _workflow_step_block(
             text, "Capture ACTIVE referrer baselines before attestations"
         )
@@ -1567,11 +1572,35 @@ def _validate_release_referrer_delta(text: str) -> None:
         )
     except ValueError as error:
         raise WorkflowPolicyError("Release referrer delta steps are incomplete") from error
+    for step, phase in ((preflight, "preflight"), (refresh, "final")):
+        command = " ".join(step.replace("\\\n", " ").split())
+        if (
+            "if:" in step
+            or "continue-on-error:" in step
+            or (
+                f"bash tools/wait_release_image_evidence.sh --phase {phase} "
+                '--repository "${repository}" --digest "${NORMAL_DIGEST}" '
+                '--signing-profile-arn "${SIGNING_PROFILE_ARN}" --output-dir "${RUNNER_TEMP}"'
+            )
+            not in command
+        ):
+            raise WorkflowPolicyError("Release must collect both scoped ECR and Inspector checks")
+    if (
+        text.count("create-vulnerability-predicate") != 1
+        or refresh.find("create-vulnerability-predicate") < refresh.index("--phase final")
+        or '--scan "${RUNNER_TEMP}/normal.scan.json"' not in refresh
+        or '--coverage "${RUNNER_TEMP}/normal.coverage.json"' not in refresh
+        or '--output "${RUNNER_TEMP}/normal.vulnerability.json"' not in refresh
+        or "predicate-path: ${{ runner.temp }}/normal.vulnerability.json" not in vulnerability
+        or f"{refresh}\n{vulnerability}" not in text
+    ):
+        raise WorkflowPolicyError("Release must refresh findings immediately before signing")
     required_baseline = (
         "aws ecr list-image-referrers",
         '"${RUNNER_TEMP}/normal.referrers-before.json"',
     )
     required_plan = (
+        'notation inspect --output json "${NORMAL_REFERENCE}"',
         '"${RUNNER_TEMP}/normal.referrers-after.json"',
         "select-release-referrers",
         '--before-referrers "${RUNNER_TEMP}/normal.referrers-before.json"',
@@ -1580,6 +1609,8 @@ def _validate_release_referrer_delta(text: str) -> None:
         '--profile-arn "${SIGNING_PROFILE_ARN}"',
         '--output "${RUNNER_TEMP}/normal.referrers.json"',
         '--referrers "${RUNNER_TEMP}/normal.referrers.json"',
+        '--slurpfile predicate "${RUNNER_TEMP}/normal.vulnerability.json"',
+        ".scan == $predicate[0]",
     )
     required_deploy_identity = (
         'notation inspect --output json "${reference}"',
@@ -1623,22 +1654,32 @@ def _validate_release_referrer_delta(text: str) -> None:
         raise WorkflowPolicyError("Release deploy referrer delta verification is incomplete")
 
     try:
-        wait_index = text.index("name: Wait for managed signing and enhanced ECR scans")
+        risk_index = text.index("name: Apply signed vendor VEX and the time-bounded risk policy")
+        managed_index = text.index('notation verify "${NORMAL_REFERENCE}"')
+        bundle_index = text.index("name: Create and publish the content-addressed Lambda bundle")
+        prepare_index = text.index("name: Prepare immutable CloudFormation change sets")
         baseline_index = text.index("name: Capture ACTIVE referrer baselines before attestations")
         first_attestation_index = text.index("name: Attest normal image provenance")
         sbom_attestation_index = text.index("name: Attest normal image SBOM")
         last_attestation_index = text.index("name: Attest normal image vulnerability assessment")
         verify_index = text.index("name: Strictly verify the Signer identity and four referrers")
+        manifest_index = text.index("name: Create the canonical release manifest")
     except ValueError as error:
         raise WorkflowPolicyError("Release referrer delta step order is incomplete") from error
     if not (
-        wait_index
+        risk_index
+        < text.index(preflight)
+        < managed_index
+        < bundle_index
+        < prepare_index
         < baseline_index
         < first_attestation_index
         < sbom_attestation_index
+        < text.index(refresh)
         < last_attestation_index
         < text.index(publish)
         < verify_index
+        < manifest_index
     ):
         raise WorkflowPolicyError(
             "Release must capture referrers before creating and verifying attestations"

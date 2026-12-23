@@ -682,76 +682,16 @@ jobs:
         run: |
           repository="${ECR_REPOSITORY_URI##*/}"
           bash tools/wait_release_image_evidence.sh \
+            --phase preflight \
             --repository "${repository}" \
             --digest "${NORMAL_DIGEST}" \
             --signing-profile-arn "${SIGNING_PROFILE_ARN}" \
             --output-dir "${RUNNER_TEMP}"
-          uv run --frozen python tools/release_supply_chain.py \
-            create-vulnerability-predicate \
-            --digest "${NORMAL_DIGEST}" \
-            --coverage "${RUNNER_TEMP}/normal.coverage.json" \
-            --scan "${RUNNER_TEMP}/normal.scan.json" \
-            --risk-gate-passed \
-            --output "${RUNNER_TEMP}/normal.vulnerability.json"
-      - name: Capture ACTIVE referrer baselines before attestations
+      - name: Verify the managed image signature before preparing Lambda
         env:
           ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
-        run: |
-          repository="${ECR_REPOSITORY_URI##*/}"
-          aws ecr list-image-referrers \
-            --repository-name "${repository}" \
-            --subject-id "imageDigest=${NORMAL_DIGEST}" \
-            --output json > "${RUNNER_TEMP}/normal.referrers-before.json"
-      - name: Attest normal image provenance
-        id: attest_normal_provenance
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
-        with:
-          subject-name: ${{ vars.ECR_REPOSITORY_URI }}
-          subject-digest: ${{ steps.push-images.outputs.normal_digest }}
-          push-to-registry: false
-          create-storage-record: false
-          show-summary: false
-      - name: Attest normal image SBOM
-        id: attest_normal_sbom
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
-        with:
-          subject-name: ${{ vars.ECR_REPOSITORY_URI }}
-          subject-digest: ${{ steps.push-images.outputs.normal_digest }}
-          sbom-path: ${{ runner.temp }}/normal.spdx.json
-          push-to-registry: false
-          create-storage-record: false
-          show-summary: false
-      - name: Attest normal image vulnerability assessment
-        id: attest_normal_vulnerability
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
-        with:
-          subject-name: ${{ vars.ECR_REPOSITORY_URI }}
-          subject-digest: ${{ steps.push-images.outputs.normal_digest }}
-          predicate-type: https://github.com/pitekusu/shittim-chest/attestations/vulnerability-assessment/v1
-          predicate-path: ${{ runner.temp }}/normal.vulnerability.json
-          push-to-registry: false
-          create-storage-record: false
-          show-summary: false
-      # actions/attest reads Docker auths only. The pinned regctl honors credHelpers.
-      - name: Publish the signed image attestations to ECR
-        env:
-          ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
-          PROVENANCE_BUNDLE: ${{ steps.attest_normal_provenance.outputs.bundle-path }}
-          SBOM_BUNDLE: ${{ steps.attest_normal_sbom.outputs.bundle-path }}
-          VULNERABILITY_BUNDLE: ${{ steps.attest_normal_vulnerability.outputs.bundle-path }}
-        run: >-
-          uv run --frozen python tools/release_supply_chain.py publish-image-attestations
-          --regctl "${RUNNER_TEMP}/dhi-regctl"
-          --repository-uri "${ECR_REPOSITORY_URI}" --digest "${NORMAL_DIGEST}"
-          --provenance "${PROVENANCE_BUNDLE}" --sbom "${SBOM_BUNDLE}"
-          --vulnerability "${VULNERABILITY_BUNDLE}"
-      - name: Strictly verify the Signer identity and four referrers
-        env:
-          ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
-          GH_TOKEN: ${{ github.token }}
           SIGNING_PROFILE_ARN: ${{ vars.ECR_SIGNING_PROFILE_ARN }}
         run: |
-          repository="${ECR_REPOSITORY_URI##*/}"
           jq --null-input \
             --arg repository "${ECR_REPOSITORY_URI}" \
             --arg profile "${SIGNING_PROFILE_ARN}" \
@@ -759,44 +699,6 @@ jobs:
             > "${RUNNER_TEMP}/notation-trust-policy.json"
           notation policy import --force "${RUNNER_TEMP}/notation-trust-policy.json"
           notation verify "${NORMAL_REFERENCE}"
-          notation inspect --output json "${NORMAL_REFERENCE}" \
-            > "${RUNNER_TEMP}/normal.notation.json"
-          aws ecr list-image-referrers \
-            --repository-name "${repository}" \
-            --subject-id "imageDigest=${NORMAL_DIGEST}" \
-            --output json > "${RUNNER_TEMP}/normal.referrers-after.json"
-          uv run --frozen python tools/release_supply_chain.py \
-            select-release-referrers \
-            --before-referrers "${RUNNER_TEMP}/normal.referrers-before.json" \
-            --after-referrers "${RUNNER_TEMP}/normal.referrers-after.json" \
-            --notation-inspection "${RUNNER_TEMP}/normal.notation.json" \
-            --profile-arn "${SIGNING_PROFILE_ARN}" \
-            --output "${RUNNER_TEMP}/normal.referrers.json"
-          uv run --frozen python tools/release_supply_chain.py verify-image \
-            --digest "${NORMAL_DIGEST}" \
-            --coverage "${RUNNER_TEMP}/normal.coverage.json" \
-            --image-details "${RUNNER_TEMP}/normal.image.json" \
-            --profile-arn "${SIGNING_PROFILE_ARN}" \
-            --signing-status "${RUNNER_TEMP}/normal.signing.json" \
-            --referrers "${RUNNER_TEMP}/normal.referrers.json" \
-            --scan "${RUNNER_TEMP}/normal.scan.json" \
-            --risk-gate-passed \
-            --output "${RUNNER_TEMP}/normal.verification.json"
-          for predicate in \
-            https://slsa.dev/provenance/v1 \
-            https://spdx.dev/Document/v2.3 \
-            https://github.com/pitekusu/shittim-chest/attestations/vulnerability-assessment/v1
-          do
-            gh attestation verify "oci://${ECR_REPOSITORY_URI}@${NORMAL_DIGEST}" \
-              --bundle-from-oci \
-              --deny-self-hosted-runners \
-              --repo pitekusu/shittim-chest \
-              --signer-digest "${GITHUB_SHA}" \
-              --signer-workflow pitekusu/shittim-chest/.github/workflows/release.yml \
-              --source-digest "${GITHUB_SHA}" \
-              --source-ref refs/heads/main \
-              --predicate-type "${predicate}" >/dev/null
-          done
       - name: Create and publish the content-addressed Lambda bundle
         env:
           ASSET_BUCKET: ${{ vars.CDK_ASSET_BUCKET }}
@@ -1001,6 +903,132 @@ jobs:
           validate_change_set ShittimChest-Prod-CostGovernance CostGovernance \
             --expected-noecho-parameter OperatorNotificationEmail \
             --expected-parameter "ExistingServiceAnomalyMonitorArn=${MONITOR_ARN}"
+      - name: Capture ACTIVE referrer baselines before attestations
+        env:
+          ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
+        run: |
+          repository="${ECR_REPOSITORY_URI##*/}"
+          aws ecr list-image-referrers \
+            --repository-name "${repository}" \
+            --subject-id "imageDigest=${NORMAL_DIGEST}" \
+            --output json > "${RUNNER_TEMP}/normal.referrers-before.json"
+      - name: Attest normal image provenance
+        id: attest_normal_provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ${{ vars.ECR_REPOSITORY_URI }}
+          subject-digest: ${{ steps.push-images.outputs.normal_digest }}
+          push-to-registry: false
+          create-storage-record: false
+          show-summary: false
+      - name: Attest normal image SBOM
+        id: attest_normal_sbom
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ${{ vars.ECR_REPOSITORY_URI }}
+          subject-digest: ${{ steps.push-images.outputs.normal_digest }}
+          sbom-path: ${{ runner.temp }}/normal.spdx.json
+          push-to-registry: false
+          create-storage-record: false
+          show-summary: false
+      - name: Refresh ECR and Inspector findings immediately before vulnerability attestation
+        env:
+          ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
+          SIGNING_PROFILE_ARN: ${{ vars.ECR_SIGNING_PROFILE_ARN }}
+        run: |
+          repository="${ECR_REPOSITORY_URI##*/}"
+          bash tools/wait_release_image_evidence.sh \
+            --phase final \
+            --repository "${repository}" \
+            --digest "${NORMAL_DIGEST}" \
+            --signing-profile-arn "${SIGNING_PROFILE_ARN}" \
+            --output-dir "${RUNNER_TEMP}"
+          uv run --frozen python tools/release_supply_chain.py \
+            create-vulnerability-predicate \
+            --digest "${NORMAL_DIGEST}" \
+            --coverage "${RUNNER_TEMP}/normal.coverage.json" \
+            --scan "${RUNNER_TEMP}/normal.scan.json" \
+            --risk-gate-passed \
+            --output "${RUNNER_TEMP}/normal.vulnerability.json"
+      - name: Attest normal image vulnerability assessment
+        id: attest_normal_vulnerability
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ${{ vars.ECR_REPOSITORY_URI }}
+          subject-digest: ${{ steps.push-images.outputs.normal_digest }}
+          predicate-type: https://github.com/pitekusu/shittim-chest/attestations/vulnerability-assessment/v1
+          predicate-path: ${{ runner.temp }}/normal.vulnerability.json
+          push-to-registry: false
+          create-storage-record: false
+          show-summary: false
+      # actions/attest reads Docker auths only. The pinned regctl honors credHelpers.
+      - name: Publish the signed image attestations to ECR
+        env:
+          ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
+          PROVENANCE_BUNDLE: ${{ steps.attest_normal_provenance.outputs.bundle-path }}
+          SBOM_BUNDLE: ${{ steps.attest_normal_sbom.outputs.bundle-path }}
+          VULNERABILITY_BUNDLE: ${{ steps.attest_normal_vulnerability.outputs.bundle-path }}
+        run: >-
+          uv run --frozen python tools/release_supply_chain.py publish-image-attestations
+          --regctl "${RUNNER_TEMP}/dhi-regctl"
+          --repository-uri "${ECR_REPOSITORY_URI}" --digest "${NORMAL_DIGEST}"
+          --provenance "${PROVENANCE_BUNDLE}" --sbom "${SBOM_BUNDLE}"
+          --vulnerability "${VULNERABILITY_BUNDLE}"
+      - name: Strictly verify the Signer identity and four referrers
+        env:
+          ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_PROFILE_ARN: ${{ vars.ECR_SIGNING_PROFILE_ARN }}
+        run: |
+          repository="${ECR_REPOSITORY_URI##*/}"
+          notation inspect --output json "${NORMAL_REFERENCE}" \
+            > "${RUNNER_TEMP}/normal.notation.json"
+          aws ecr list-image-referrers \
+            --repository-name "${repository}" \
+            --subject-id "imageDigest=${NORMAL_DIGEST}" \
+            --output json > "${RUNNER_TEMP}/normal.referrers-after.json"
+          uv run --frozen python tools/release_supply_chain.py \
+            select-release-referrers \
+            --before-referrers "${RUNNER_TEMP}/normal.referrers-before.json" \
+            --after-referrers "${RUNNER_TEMP}/normal.referrers-after.json" \
+            --notation-inspection "${RUNNER_TEMP}/normal.notation.json" \
+            --profile-arn "${SIGNING_PROFILE_ARN}" \
+            --output "${RUNNER_TEMP}/normal.referrers.json"
+          uv run --frozen python tools/release_supply_chain.py verify-image \
+            --digest "${NORMAL_DIGEST}" \
+            --coverage "${RUNNER_TEMP}/normal.coverage.json" \
+            --image-details "${RUNNER_TEMP}/normal.image.json" \
+            --profile-arn "${SIGNING_PROFILE_ARN}" \
+            --signing-status "${RUNNER_TEMP}/normal.signing.json" \
+            --referrers "${RUNNER_TEMP}/normal.referrers.json" \
+            --scan "${RUNNER_TEMP}/normal.scan.json" \
+            --risk-gate-passed \
+            --output "${RUNNER_TEMP}/normal.verification.json"
+          jq --exit-status --slurpfile predicate "${RUNNER_TEMP}/normal.vulnerability.json" \
+            '.scan == $predicate[0]' "${RUNNER_TEMP}/normal.verification.json" >/dev/null
+          # All three attestations must verify. Join every child, including on failure.
+          verification_pids=()
+          for predicate in \
+            https://slsa.dev/provenance/v1 \
+            https://spdx.dev/Document/v2.3 \
+            https://github.com/pitekusu/shittim-chest/attestations/vulnerability-assessment/v1
+          do
+            gh attestation verify "oci://${ECR_REPOSITORY_URI}@${NORMAL_DIGEST}" \
+              --bundle-from-oci \
+              --deny-self-hosted-runners \
+              --repo pitekusu/shittim-chest \
+              --signer-digest "${GITHUB_SHA}" \
+              --signer-workflow pitekusu/shittim-chest/.github/workflows/release.yml \
+              --source-digest "${GITHUB_SHA}" \
+              --source-ref refs/heads/main \
+              --predicate-type "${predicate}" >/dev/null &
+            verification_pids+=("$!")
+          done
+          verification_result=0
+          for pid in "${verification_pids[@]}"; do
+            wait "${pid}" || verification_result=1
+          done
+          exit "${verification_result}"
       - name: Create the canonical release manifest
         env:
           ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
