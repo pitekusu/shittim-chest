@@ -440,12 +440,12 @@ jobs:
           --require-step audit-infra
           --require-step verify-infra
 
-  android-gate:
-    name: android-gate
+  android-lint:
+    name: android-lint
     runs-on: ubuntu-26.04
-    timeout-minutes: 25
+    timeout-minutes: 20
     needs: changes
-    if: always()
+    if: needs.changes.outputs.android == 'true'
     env:
       CI_CHANGES_RESULT: ${{ needs.changes.result }}
       CI_REQUIRED: ${{ needs.changes.outputs.android }}
@@ -457,28 +457,74 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Require an explicit CI scope
-        id: scope
-        run: >-
-          python3 tools/check_ci_scope.py --github-output "${GITHUB_OUTPUT}"
       - name: Configure the incident TLS trust policy
-        if: ${{ steps.scope.outputs.required == 'true' }}
         uses: ./.github/actions/configure-tls
       - name: Install the same JDK as local development
-        if: ${{ steps.scope.outputs.required == 'true' }}
         uses: ./.github/actions/setup-android-jdk
       - name: Select the filtered JDK trust store
-        if: ${{ steps.scope.outputs.required == 'true' }}
         run: >-
           python3 -m tools.configure_build_tls --java
           --output "${RUNNER_TEMP}/shittim-tls" --github-env "${GITHUB_ENV}"
       - name: Validate the Wrapper and set up Gradle caching
-        if: ${{ steps.scope.outputs.required == 'true' }}
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Install the compile SDK and build tools
-        if: ${{ steps.scope.outputs.required == 'true' }}
+        run: '"${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"'
+      - name: Check Kotlin formatting and run Android Lint
+        id: verify-android-lint
+        # Still produce Lint diagnostics on formatting errors. Either failure fails Gradle.
+        run: >-
+          apps/records-android/gradlew -p apps/records-android --continue
+          spotlessCheck :app:lintDebug
+      - name: Retain Android Lint reports
+        if: ${{ !cancelled() }}
+        id: reports-android-lint
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-lint-${{ github.sha }}
+          path: apps/records-android/app/build/reports/lint-results-debug.*
+          if-no-files-found: error
+          retention-days: 7
+      - name: Verify the required Android Lint steps
+        if: always()
+        env:
+          CI_STEP_RESULTS: ${{ toJSON(steps) }}
+        run: >-
+          python3 tools/check_ci_scope.py
+          --require-step verify-android-lint
+          --require-step reports-android-lint
+
+  android-device:
+    name: android-device
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    env:
+      CI_CHANGES_RESULT: ${{ needs.changes.result }}
+      CI_REQUIRED: ${{ needs.changes.outputs.android }}
+    steps:
+      - name: Verify hosted runner trust before checkout
+        working-directory: ${{ runner.temp }}
+        run: *verify-hosted-tls
+      - name: Check out the tested commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure the incident TLS trust policy
+        uses: ./.github/actions/configure-tls
+      - name: Install the same JDK as local development
+        uses: ./.github/actions/setup-android-jdk
+      - name: Select the filtered JDK trust store
+        run: >-
+          python3 -m tools.configure_build_tls --java
+          --output "${RUNNER_TEMP}/shittim-tls" --github-env "${GITHUB_ENV}"
+      - name: Validate the Wrapper and set up Gradle caching
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Install the compile SDK and build tools
         id: android-sdk
         run: |
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" \
@@ -488,31 +534,27 @@ jobs:
           echo "emulator=${version}" >> "${GITHUB_OUTPUT}"
           echo "home=${ANDROID_HOME}" >> "${GITHUB_OUTPUT}"
       - name: Restore the Android system image
-        if: ${{ steps.scope.outputs.required == 'true' }}
         id: android-image-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.android-sdk.outputs.home }}/system-images/android-36/google_apis/x86_64
           key: android-image-v1-ubuntu-26.04-${{ runner.arch }}-api36-google_apis-x86_64-emulator-${{ steps.android-sdk.outputs.emulator }}
       - name: Ensure the Android system image is installed
-        if: ${{ steps.scope.outputs.required == 'true' }}
         run: >-
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "system-images;android-36;google_apis;x86_64"
       - name: Save the main system image
-        if: ${{ steps.scope.outputs.required == 'true' && github.ref == 'refs/heads/main' && steps.android-image-cache.outputs.cache-hit != 'true' }}
+        if: ${{ github.ref == 'refs/heads/main' && steps.android-image-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.android-sdk.outputs.home }}/system-images/android-36/google_apis/x86_64
           key: ${{ steps.android-image-cache.outputs.cache-primary-key }}
       # Reuse the Gradle JVM for the device tests on this ephemeral runner.
-      - name: Build debug APKs and run Android Lint
-        if: ${{ steps.scope.outputs.required == 'true' }}
+      - name: Build debug APKs
         id: build-android
         run: >-
           apps/records-android/gradlew -p apps/records-android --daemon
-          :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+          :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Select Android instrumentation suite
-        if: ${{ steps.scope.outputs.required == 'true' }}
         id: android-tests
         env:
           RUN_SCREEN_TESTS: ${{ github.event_name == 'workflow_dispatch' && inputs.android_screen_tests }}
@@ -525,10 +567,8 @@ jobs:
             echo "Android: non-screen instrumentation suite; screen tests not requested." >> "${GITHUB_STEP_SUMMARY}"
           fi
       - name: Allow the ephemeral runner to use KVM
-        if: ${{ steps.scope.outputs.required == 'true' }}
         run: sudo chown "$(id -u):$(id -g)" /dev/kvm
       - name: Run the selected instrumentation tests on one emulator
-        if: ${{ steps.scope.outputs.required == 'true' }}
         id: verify-android
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -548,33 +588,64 @@ jobs:
             ${{ steps.android-tests.outputs.runner_args }}
             :app:connectedDebugAndroidTest
       - name: Require executed Android test results
-        if: ${{ steps.scope.outputs.required == 'true' }}
         id: verify-android-results
         run: >-
           python3 tools/check_ci_scope.py --junit-reports
           apps/records-android/app/build/outputs/androidTest-results/connected/debug
-      - name: Retain Android reports, not an unsigned distribution
-        if: ${{ steps.scope.outputs.required == 'true' && (!cancelled()) }}
+      - name: Retain Android test reports
+        if: ${{ !cancelled() }}
         id: reports-android
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-reports-${{ github.sha }}
           path: |
-            apps/records-android/app/build/reports/lint-results-debug.*
             apps/records-android/app/build/reports/androidTests/connected/debug/
             apps/records-android/app/build/outputs/androidTest-results/connected/debug/*.xml
           if-no-files-found: error
           retention-days: 7
-      - name: Verify the required work or report it as not applicable
+      - name: Verify the required Android device steps
         if: always()
         env:
           CI_STEP_RESULTS: ${{ toJSON(steps) }}
         run: >-
           python3 tools/check_ci_scope.py
           --require-step build-android
+          --require-step android-tests
           --require-step verify-android
           --require-step verify-android-results
           --require-step reports-android
+
+  android-gate:
+    name: android-gate
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    if: always()
+    needs:
+      - changes
+      - android-lint
+      - android-device
+    steps:
+      - name: Verify hosted runner trust before checkout
+        working-directory: ${{ runner.temp }}
+        run: *verify-hosted-tls
+      - name: Check out the tested commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/configure-tls
+            tools
+      - name: Configure the incident TLS trust policy
+        uses: ./.github/actions/configure-tls
+      - name: Preserve one required Android result
+        env:
+          CI_CHANGES_RESULT: ${{ needs.changes.result }}
+          CI_SCOPES: ${{ toJSON(needs.changes.outputs) }}
+          CI_DEPENDENCY_RESULTS: ${{ toJSON(needs) }}
+        run: >-
+          python3 tools/check_ci_scope.py
+          --job android-lint=android
+          --job android-device=android
 
   container-arm64:
     name: container-arm64

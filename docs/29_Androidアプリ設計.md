@@ -3,7 +3,7 @@ aliases: [シッテムの箱 Android, Records Android]
 tags: [project, shittim-chest, android]
 status: current
 created: 2026-09-16
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Androidアプリ設計
@@ -1288,8 +1288,14 @@ APK／AABと必要な報告は固定の出力先へ置く。配布後の大き�
 
 ### C03：Android CI
 
-[CI設計](15_GitHub・CI-CD詳細設計.md)の`android-gate`で、ローカルと同じJDK・Wrapper・SDKを使い、
-debug APK／テストAPK・LintとAPI 36の非画面instrumentation testを実行する。CIの検証範囲変更だけで、画面・認証・配布機能は追加しない。
+[CI設計](15_GitHub・CI-CD詳細設計.md)の`android-lint`と`android-device`でローカルと同じJDK・Wrapper・SDKを使い、
+静的検査と、debug APK／テストAPKのビルド・API 36の非画面instrumentation testを並列に実行する。`android-gate`で両方の結果を確認する。
+
+アプリとテストのKotlinソース、プロジェクトとアプリのGradle Kotlin DSLは[Spotless](https://github.com/diffplug/spotless/blob/main/plugin-gradle/README.md#kotlin)から
+[ktfmt](https://github.com/Kotlin/ktfmt)のGoogle Style（字下げ2スペース）で整形する。生成物は対象に含めない。
+両ツールはApache-2.0の開発用依存としてVersion Catalogで版を固定する。Spotlessは整形用の依存を別に解決するため、
+ktfmtにも[Guavaの修正版](https://github.com/advisories/GHSA-xxph-c9ww-hj94)の制約を適用する。
+ローカルでは[Android READMEの整形手順](https://github.com/pitekusu/shittim-chest/blob/main/apps/records-android/README.md#kotlinの整形)を使う。CIはソースを書き換えず、整形検査とAndroid Lintを両方とも必須とする。
 
 - 認証・鍵・暗号化保存・DB・API・同期などの非画面試験は必須として維持する。大量のテストや端末matrixは追加しない。
 - 画面の復元を確認する試験だけでなく、経路のシリアライズや履歴操作も端末で検証する。後者はComposeのRuleから分離してActivityの起動を省く。

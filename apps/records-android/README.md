@@ -78,6 +78,25 @@ CAの追加、ホストの恒久ストア変更、TLS検証の無効化は行わ
 - SDK・JDK・共有Gradle cache・秘密鍵は保持する。完了した使い捨てworktree／仮想環境は、未保存変更や実行中の参照がないことを確認して片付ける。署名済みの大きな配布成果物は直近2版に限定し、Play反映結果・SHAなどの小さな再送防止記録は残す。
 - ビルド失敗と後片付け失敗は成功扱いにしない。OS／CI全体のtemp設定は変更せず、このローカルAndroid処理だけを管理する。
 
+### Kotlinの整形
+
+リポジトリのrootから、SpotlessでktfmtのGoogle Style（字下げ2スペース）を適用する。
+アプリとテストの`app/src/**/*.kt`、Androidプロジェクト直下と`app/`直下の`*.gradle.kts`が対象。生成コードやXMLは変更しない。
+
+```sh
+# 差分の検査
+uv run --frozen python -m tools.run_android_build -- spotlessCheck
+# 整形違反がある場合に修正し、差分を確認
+uv run --frozen python -m tools.run_android_build -- spotlessApply
+git diff -- apps/records-android
+```
+
+CIと同じ静的検査を行うには次を実行する。整形違反があってもAndroid Lintを実行し、どちらかが失敗したら終了コードは非0になる。
+
+```sh
+uv run --frozen python -m tools.run_android_build -- --continue spotlessCheck :app:lintDebug
+```
+
 ### Kotlin Compiler Native Image（単体CLI）
 
 単体ソースのコンパイルには、導入・検証済みのKotlin 2.4.20の公式Native Image版を利用する。アプリの現行Kotlin／Compose Compiler 2.4.21とは別に管理する。
@@ -190,11 +209,11 @@ C16のログイン画面（API 36、未認証・実データなし）：
 
 ## C03のCI
 
-- 共通CIの`android-gate`でdebug APK・テストAPK・Lintを実行し、API 36のエミュレーター1台で認証・鍵・暗号化保存・DB・API・同期などの非画面instrumentation testを確認する。
+- `android-lint`の整形検査とAndroid Lintを、`android-device`のdebug APK・テストAPKのビルドと端末試験に並行して実行する。API 36のエミュレーター1台で認証・鍵・暗号化保存・DB・API・同期などの非画面instrumentation testを確認する。
 - Composeの画面・操作試験には実行時annotationの`@ScreenTest`を付け、通常のPR／main CIでは全件実行しない。試験自体は残し、UI変更時と配布前には影響する画面を選んで確認する。
 - JDKは`.java-version`、GradleはWrapperをローカルと共有する。CIにもアプリと同じSDK／Build Toolsを用意する。
 - Android配下と関連文書だけの差分ではCoreの全pytest・パッケージ・CDK検証を省略する。
-- `android-gate`は必要な処理の失敗・取消・skipを不合格にする。Gradleの終了コードだけで判断せず、JUnitレポートの実行済み試験を必須にし、結果欠落・0件・失敗・skipも拒否する。手動CIではAndroidも必ず検証する。
+- `android-device`はJUnitレポートの実行済み試験を必須にし、結果欠落・0件・失敗・skipを拒否する。`android-gate`は変更範囲の判定と両ジョブの結果を集約し、必要な処理の失敗・取消・skipを不合格にする。手動CIではAndroidも必ず検証する。
 - Lint・テストのレポートを7日保存する。APK配布は含めず、C04のCodeQL解析は独立したworkflowで実行する。
 
 ### instrumentation testの選択
