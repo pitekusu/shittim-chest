@@ -1099,6 +1099,7 @@ def _validate_release(directory: Path) -> None:
     if re.search(r"\bnotation\s+login\b", text):
         raise WorkflowPolicyError("Release must use the ECR credential helper for Notation")
     _validate_release_ecr_authentication(text)
+    _validate_release_plan_tasks(text)
     _validate_release_attestation_verifier(directory)
     _validate_release_referrer_delta(text)
     _validate_release_attestation_summary(text)
@@ -1534,6 +1535,30 @@ def _validate_release_ecr_authentication(text: str) -> None:
             )
 
 
+def _validate_release_plan_tasks(text: str) -> None:
+    """Every batch must finish successfully before its outputs are consumed."""
+    batches = (
+        ("Recover stale unexecuted release change sets before planning", ()),
+        ("Fail fast on unstable stacks, stale plans, and unavailable AWS APIs", (4, 4)),
+        ("Generate the pushed-digest SPDX SBOM", (2,)),
+        ("Prepare immutable CloudFormation change sets", (2, 2)),
+    )
+    for name, sizes in batches:
+        try:
+            step = _workflow_step_block(text, name)
+        except ValueError as error:
+            raise WorkflowPolicyError(f"Release plan step is missing: {name}") from error
+        if re.search(r"(?m)^\s*(?:if|continue-on-error):", step) or "|| true" in step:
+            raise WorkflowPolicyError(f"Release plan checks must be mandatory: {name}")
+        if not sizes:
+            continue
+        phases = re.split(r"(?m)^          wait_plan_tasks$", step)
+        if "source tools/release_plan_tasks.sh" not in phases[0] or tuple(
+            part.count("start_plan_task ") for part in phases
+        ) != (*sizes, 0):
+            raise WorkflowPolicyError(f"Release plan must wait for every batch: {name}")
+
+
 def _validate_release_attestation_verifier(directory: Path) -> None:
     path = directory.parents[1] / RELEASE_ATTESTATION_VERIFIER
     required = (
@@ -1892,9 +1917,18 @@ def _validate_dhi_vex_evidence(directory: Path) -> None:
             '--cosign "${RUNNER_TEMP}/dhi-cosign"',
             '--scout "${RUNNER_TEMP}/docker-scout"',
         )
+        base_inventory = (
+            (
+                'base_digest=$(cat "${RUNNER_TEMP}/dhi-evidence/base-digest.txt")',
+                '"registry:dhi.io/python@${base_digest}"',
+                '--base-digest "${base_digest}"',
+            )
+            if workflow == RELEASE_WORKFLOW
+            else ('"registry:dhi.io/python@$(cat "${RUNNER_TEMP}/dhi-evidence/base-digest.txt")"',)
+        )
         required_sbom = (
             "SYFT_FILE_METADATA_SELECTION: all",
-            '"registry:dhi.io/python@$(cat "${RUNNER_TEMP}/dhi-evidence/base-digest.txt")"',
+            *base_inventory,
             "python -m tools.derive_dhi_vex",
             '--vendor-sbom "${RUNNER_TEMP}/dhi-evidence/vendor-spdx.intoto.json"',
             '--vendor-vex-evidence "${RUNNER_TEMP}/dhi-evidence"',

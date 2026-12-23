@@ -200,12 +200,13 @@ list_change_sets() {
   error "list request failed for ${stack}"
 }
 
-cleanup_stale_change_sets() {
+readonly release_name_pattern='^release-[0-9a-f]{40}-[1-9][0-9]*-[1-9][0-9]*$'
+
+inspect_stale_change_sets() {
   local stack="$1"
   local region="$2"
   local list_file="${work_directory}/${stack}.list.json"
   local stale_file="${work_directory}/${stack}.stale.tsv"
-  local release_name_pattern='^release-[0-9a-f]{40}-[1-9][0-9]*-[1-9][0-9]*$'
   local stale_name stale_arn listed_stack listed_stack_arn status execution_status nested
   local parent_arn root_arn extra account
 
@@ -285,8 +286,16 @@ cleanup_stale_change_sets() {
     if [[ ! "${stale_arn}" =~ ^arn:aws:cloudformation:${region}:${account}:changeSet/${stale_name}/[A-Za-z0-9-]+$ ]]; then
       error "invalid stale change-set ARN for ${stack}"
     fi
+    printf '%s\n' "${stale_arn}"
+  done <"${stale_file}" >"${work_directory}/${stack}.arns"
+}
+
+cleanup_stale_change_sets() {
+  local stack="$1" region="$2" stale_arn
+  local list_file="${work_directory}/${stack}.list.json"
+  while IFS= read -r stale_arn; do
     cleanup_change_set "${stack}" "${region}" "${stale_arn}"
-  done <"${stale_file}"
+  done <"${work_directory}/${stack}.arns"
 
   list_change_sets "${stack}" "${region}" "${list_file}"
   jq --exit-status --arg pattern "${release_name_pattern}" '
@@ -307,18 +316,29 @@ cleanup_stale_change_sets() {
     ' "${list_file}" >/dev/null || error "stale change sets remain for ${stack}"
 }
 
-for mapping in \
-  'ShittimChest-Prod-Stateful=ap-northeast-1' \
-  'ShittimChest-Prod-Runtime=ap-northeast-1' \
-  'ShittimChest-Prod-Operations=ap-northeast-1' \
+targets=(
+  'ShittimChest-Prod-Stateful=ap-northeast-1'
+  'ShittimChest-Prod-Runtime=ap-northeast-1'
+  'ShittimChest-Prod-Operations=ap-northeast-1'
   'ShittimChest-Prod-CostGovernance=us-east-1'
-do
+)
+if [[ "${mode}" == "stale" ]]; then
+  source "$(dirname "${BASH_SOURCE[0]}")/release_plan_tasks.sh"
+  # Validate every inventory before deleting anything. Each stack then
+  # rechecks its candidates by ARN and confirms its own final inventory.
+  for phase in inspect_stale_change_sets cleanup_stale_change_sets; do
+    for mapping in "${targets[@]}"; do
+      start_plan_task "${mapping%%=*}" "${phase}" "${mapping%%=*}" "${mapping#*=}"
+    done
+    wait_plan_tasks
+  done
+  exit 0
+fi
+
+for mapping in "${targets[@]}"; do
   stack="${mapping%%=*}"
   region="${mapping#*=}"
-  if [[ "${mode}" == "stale" ]]; then
-    cleanup_stale_change_sets "${stack}" "${region}"
-    continue
-  elif [[ "${mode}" == "name" || "${mode}" == "attempt" ]]; then
+  if [[ "${mode}" == "name" || "${mode}" == "attempt" ]]; then
     locator="${change_set_name}"
   else
     if ! locator=$(jq --exit-status --raw-output --arg stack "${stack}" \

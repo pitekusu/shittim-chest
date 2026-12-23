@@ -2816,6 +2816,25 @@ def test_release_cdk_asset_publisher_must_force_republish(directory: Path) -> No
         validate_notification_workflows(directory)
 
 
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("          wait_plan_tasks\n", ""),
+        ("          wait_plan_tasks\n", "          wait_plan_tasks || true\n"),
+        (
+            "      - name: Generate the pushed-digest SPDX SBOM\n",
+            "      - name: Generate the pushed-digest SPDX SBOM\n        continue-on-error: true\n",
+        ),
+    ],
+)
+def test_release_cannot_bypass_parallel_plan_failures(
+    directory: Path, before: str, after: str
+) -> None:
+    _replace(directory / RELEASE_WORKFLOW, before, after, 1)
+    with pytest.raises(WorkflowPolicyError, match="Release plan"):
+        validate_notification_workflows(directory)
+
+
 def test_release_records_a_change_set_before_it_starts_polling(directory: Path) -> None:
     _replace(
         directory / RELEASE_WORKFLOW,

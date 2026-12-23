@@ -6,6 +6,7 @@ import hashlib
 import json
 import subprocess
 from pathlib import Path
+from threading import Barrier
 from typing import Any
 
 import pytest
@@ -191,6 +192,32 @@ def test_retains_originals_and_binds_every_signature(tmp_path: Path, key: bytes)
     assert receipt["transparency_log_checked"] is False
     for name, expected in receipt["files"].items():
         assert digest((path / name).read_bytes()) == expected
+
+
+@pytest.mark.parametrize("multiple", [False, True])
+def test_spdx_and_all_vex_manifests_start_together_after_index_verification(
+    tmp_path: Path, key: bytes, multiple: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry = Registry()
+    if multiple:
+        registry.add_vex()
+    barrier = Barrier(len(registry.descriptors), timeout=5)
+    original = registry.command
+    path = tmp_path / "output"
+
+    def command(args: list[str]) -> bytes:
+        if args[1:3] == ["manifest", "get"] and args[3].split("@")[1] in registry.blobs:
+            assert (path / "index.signature.json").is_file()
+            assert not (path / "verification-receipt.json").exists()
+            barrier.wait()
+        return original(args)
+
+    monkeypatch.setattr(registry, "command", command)
+    receipt = execute(registry, path)
+    assert receipt["schema_version"] == (2 if multiple else 1)
+    assert json.loads((path / "verification-receipt.json").read_text()) == receipt
+    for name, checksum in receipt["files"].items():
+        assert digest((path / name).read_bytes()) == checksum
 
 
 def test_verifies_all_vex_referrers_in_manifest_digest_order(tmp_path: Path, key: bytes) -> None:
