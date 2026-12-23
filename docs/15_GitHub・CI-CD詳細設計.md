@@ -4,7 +4,7 @@ aliases:
 tags: [project, shittim-chest, github, ci-cd, detailed-design]
 status: current
 created: 2026-07-16
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 
 # GitHub・CI-CD詳細設計
@@ -514,6 +514,16 @@ PR #988の[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/
 実測configと97パッケージの版は同じで、TLS検査60件が成功した。Grype 0.122.1の12月22日版DBで
 Criticalと修正可能なHighは0組、VEXによる抑制は0組だった。検出されなくなったsetuptools・wheel系8組と
 libexpat1の1組を受容から削除した。残るHigh 10組の対象と期限（2026年12月28日09:00）は変えていない。
+
+PR #990の[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17647937153)と
+[Grype原本・VEX適用後の結果](https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17648403317)を[更新前の検査](https://github.com/pitekusu/shittim-chest/actions/runs/51295951515)と比較した。
+Python 3.15.3の実行用イメージを更新し、97パッケージのうち7件の版が変わった。TLS検査60件が成功した。
+Grype 0.122.1の同じ12月23日版DBで検出は29組から22組に減り、新規検出、Critical、修正可能なHigh、VEXによる抑制はいずれも0組だった。
+`libsqlite3-0` の `3.46.1-7+deb13u2+dhi9` でCVE-2026-154739とCVE-2026-154740の解消を確認し、両方の受容を削除した。
+残るHigh 8組（6 CVE）のうち7組は署名付きVEXでも影響あり。残り1組の[CVE-2026-146837](https://security-tracker.debian.org/tracker/CVE-2026-146837)は
+署名付きVEXが `libc6` の `2.41-12+deb13u6+dhi3` を修正済みとする一方、Grypeは修正版を示さず検出しているため調査中とする。
+事前承認に基づき8組を実測config `sha256:363b6116ca7a511a2578972ec77a87ec87cd13b75323a5bf77d0c9625b928134` に限り、従来の2026年12月28日09:00（日本時間）まで受容する。
+検出・VEX判定・入力経路・イメージの変更または期限到達で再評価し、解消した項目は削除する。
 
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。

@@ -7,15 +7,15 @@
       "package": "libuuid1",
       "image_config_digests": {
         "production": [
-          "sha256:d939fb0c7c16c8d5886d4dd2db716e8255f72091c11875020ae42b05f29d6e8e"
+          "sha256:363b6116ca7a511a2578972ec77a87ec87cd13b75323a5bf77d0c9625b928134"
         ]
       },
       "status": "affected",
-      "justification": "PR #972の完成ARM64でCVE-2026-78408のHighを再確認した。更新前と当該パッケージの版・検出・署名付きVEXの判定が一致し、Grypeに修正版の記載はない。事前承認に基づき、この実測イメージに限り次の週次更新までの7日間受容する。",
+      "justification": "PR #990の完成ARM64でCVE-2026-78408を再評価した。署名付きDHI VEXは影響ありとし、GrypeのHighに修正版の記載はない。事前承認に基づき、この実測イメージに限り従来の失効日まで受容する。",
       "impact": "util-linuxのnsenterによる権限の境界を越えた操作の恐れがある。",
       "exploitability": "完成イメージのSyftのファイル一覧にnsenterはない。非rootで実行し、同じソース由来のlibuuid1の検出は維持する。",
-      "evidence": "libuuid1 2.41.5-0+deb13u1+dhi4（util-linux 2.41.5-0+deb13u1+dhi4）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397206006 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397266345 。",
-      "approved_on": "2026-12-21",
+      "evidence": "libuuid1 2.41.5-0+deb13u1+dhi5（util-linux 2.41.5-0+deb13u1+dhi5）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17647937153 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17648403317 。",
+      "approved_on": "2026-12-23",
       "expires_on": "2026-12-27",
       "reevaluation_conditions": "上流の修正、VEX判定・検出・バージョン・入力経路・イメージの変更、または期限到達時に再評価し、解消した項目は削除する。",
       "owner": "pitekusu"
@@ -25,15 +25,15 @@
       "package": "gcc-14-base",
       "image_config_digests": {
         "production": [
-          "sha256:d939fb0c7c16c8d5886d4dd2db716e8255f72091c11875020ae42b05f29d6e8e"
+          "sha256:363b6116ca7a511a2578972ec77a87ec87cd13b75323a5bf77d0c9625b928134"
         ]
       },
       "status": "affected",
-      "justification": "PR #972の完成ARM64でCVE-2026-95619のHighを再確認した。更新前と当該パッケージの版・検出・署名付きVEXの判定が一致し、Grypeに修正版の記載はない。事前承認に基づき、この実測イメージに限り次の週次更新までの7日間受容する。",
+      "justification": "PR #990の完成ARM64でCVE-2026-95619を再評価した。署名付きDHI VEXは影響ありとし、GrypeのHighに修正版の記載はない。事前承認に基づき、この実測イメージに限り従来の失効日まで受容する。",
       "impact": "libstdc++の巨大なアラインメント付きメモリ確保で整数オーバーフローによるメモリ破損の恐れがある。",
       "exploitability": "gcc-14由来の3パッケージを個別に追跡する。Pythonから直接この演算子を呼び出していないが、ネイティブ依存を経由する可能性を排除できない。",
-      "evidence": "gcc-14-base 14.2.0-19+deb13u0+dhi9（gcc-14 14.2.0-19+deb13u0+dhi9）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397206006 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397266345 。",
-      "approved_on": "2026-12-21",
+      "evidence": "gcc-14-base 14.2.0-19+deb13u0+dhi9（gcc-14 14.2.0-19+deb13u0+dhi9）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17647937153 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17648403317 。",
+      "approved_on": "2026-12-23",
       "expires_on": "2026-12-27",
       "reevaluation_conditions": "上流の修正、VEX判定・検出・バージョン・入力経路・イメージの変更、または期限到達時に再評価し、解消した項目は削除する。",
       "owner": "pitekusu"
@@ -43,15 +43,15 @@
       "package": "libgcc-s1",
       "image_config_digests": {
         "production": [
-          "sha256:d939fb0c7c16c8d5886d4dd2db716e8255f72091c11875020ae42b05f29d6e8e"
+          "sha256:363b6116ca7a511a2578972ec77a87ec87cd13b75323a5bf77d0c9625b928134"
         ]
       },
       "status": "affected",
-      "justification": "PR #972の完成ARM64でCVE-2026-95619のHighを再確認した。更新前と当該パッケージの版・検出・署名付きVEXの判定が一致し、Grypeに修正版の記載はない。事前承認に基づき、この実測イメージに限り次の週次更新までの7日間受容する。",
+      "justification": "PR #990の完成ARM64でCVE-2026-95619を再評価した。署名付きDHI VEXは影響ありとし、GrypeのHighに修正版の記載はない。事前承認に基づき、この実測イメージに限り従来の失効日まで受容する。",
       "impact": "libstdc++の巨大なアラインメント付きメモリ確保で整数オーバーフローによるメモリ破損の恐れがある。",
       "exploitability": "gcc-14由来の3パッケージを個別に追跡する。Pythonから直接この演算子を呼び出していないが、ネイティブ依存を経由する可能性を排除できない。",
-      "evidence": "libgcc-s1 14.2.0-19+deb13u0+dhi9（gcc-14 14.2.0-19+deb13u0+dhi9）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397206006 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397266345 。",
-      "approved_on": "2026-12-21",
+      "evidence": "libgcc-s1 14.2.0-19+deb13u0+dhi9（gcc-14 14.2.0-19+deb13u0+dhi9）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17647937153 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17648403317 。",
+      "approved_on": "2026-12-23",
       "expires_on": "2026-12-27",
       "reevaluation_conditions": "上流の修正、VEX判定・検出・バージョン・入力経路・イメージの変更、または期限到達時に再評価し、解消した項目は削除する。",
       "owner": "pitekusu"
@@ -61,15 +61,15 @@
       "package": "libstdc++6",
       "image_config_digests": {
         "production": [
-          "sha256:d939fb0c7c16c8d5886d4dd2db716e8255f72091c11875020ae42b05f29d6e8e"
+          "sha256:363b6116ca7a511a2578972ec77a87ec87cd13b75323a5bf77d0c9625b928134"
         ]
       },
       "status": "affected",
-      "justification": "PR #972の完成ARM64でCVE-2026-95619のHighを再確認した。更新前と当該パッケージの版・検出・署名付きVEXの判定が一致し、Grypeに修正版の記載はない。事前承認に基づき、この実測イメージに限り次の週次更新までの7日間受容する。",
+      "justification": "PR #990の完成ARM64でCVE-2026-95619を再評価した。署名付きDHI VEXは影響ありとし、GrypeのHighに修正版の記載はない。事前承認に基づき、この実測イメージに限り従来の失効日まで受容する。",
       "impact": "libstdc++の巨大なアラインメント付きメモリ確保で整数オーバーフローによるメモリ破損の恐れがある。",
       "exploitability": "gcc-14由来の3パッケージを個別に追跡する。Pythonから直接この演算子を呼び出していないが、ネイティブ依存を経由する可能性を排除できない。",
-      "evidence": "libstdc++6 14.2.0-19+deb13u0+dhi9（gcc-14 14.2.0-19+deb13u0+dhi9）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397206006 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397266345 。",
-      "approved_on": "2026-12-21",
+      "evidence": "libstdc++6 14.2.0-19+deb13u0+dhi9（gcc-14 14.2.0-19+deb13u0+dhi9）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17647937153 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17648403317 。",
+      "approved_on": "2026-12-23",
       "expires_on": "2026-12-27",
       "reevaluation_conditions": "上流の修正、VEX判定・検出・バージョン・入力経路・イメージの変更、または期限到達時に再評価し、解消した項目は削除する。",
       "owner": "pitekusu"
@@ -79,15 +79,15 @@
       "package": "libsqlite3-0",
       "image_config_digests": {
         "production": [
-          "sha256:d939fb0c7c16c8d5886d4dd2db716e8255f72091c11875020ae42b05f29d6e8e"
+          "sha256:363b6116ca7a511a2578972ec77a87ec87cd13b75323a5bf77d0c9625b928134"
         ]
       },
       "status": "affected",
-      "justification": "PR #972の完成ARM64でCVE-2026-119374のHighを再確認した。更新前と当該パッケージの版・検出・署名付きVEXの判定が一致し、Grypeに修正版の記載はない。事前承認に基づき、この実測イメージに限り次の週次更新までの7日間受容する。",
+      "justification": "PR #990の完成ARM64でCVE-2026-119374を再評価した。署名付きDHI VEXは影響ありとし、GrypeのHighに修正版の記載はない。事前承認に基づき、この実測イメージに限り従来の失効日まで受容する。",
       "impact": "SQLite FTS5の破損した索引の処理でヒープ破損の恐れがある。",
       "exploitability": "討論の永続化はDynamoDBを使い、利用者提供のSQLiteファイルやFTS5索引を開く処理は確認されていない。",
-      "evidence": "libsqlite3-0 3.46.1-7+deb13u2+dhi7（sqlite3 3.46.1-7+deb13u2+dhi7）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397206006 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397266345 。",
-      "approved_on": "2026-12-21",
+      "evidence": "libsqlite3-0 3.46.1-7+deb13u2+dhi9（sqlite3 3.46.1-7+deb13u2+dhi9）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17647937153 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17648403317 。",
+      "approved_on": "2026-12-23",
       "expires_on": "2026-12-27",
       "reevaluation_conditions": "上流の修正、VEX判定・検出・バージョン・入力経路・イメージの変更、または期限到達時に再評価し、解消した項目は削除する。",
       "owner": "pitekusu"
@@ -97,15 +97,15 @@
       "package": "libuuid1",
       "image_config_digests": {
         "production": [
-          "sha256:d939fb0c7c16c8d5886d4dd2db716e8255f72091c11875020ae42b05f29d6e8e"
+          "sha256:363b6116ca7a511a2578972ec77a87ec87cd13b75323a5bf77d0c9625b928134"
         ]
       },
       "status": "affected",
-      "justification": "PR #972の完成ARM64でCVE-2026-78410のHighを再確認した。更新前と当該パッケージの版・検出・署名付きVEXの判定が一致し、Grypeに修正版の記載はない。事前承認に基づき、この実測イメージに限り次の週次更新までの7日間受容する。",
+      "justification": "PR #990の完成ARM64でCVE-2026-78410を再評価した。署名付きDHI VEXは影響ありとし、GrypeのHighに修正版の記載はない。事前承認に基づき、この実測イメージに限り従来の失効日まで受容する。",
       "impact": "util-linuxの制限付きバインドマウントで承認した参照先が変更される恐れがある。",
       "exploitability": "完成イメージのSyftのファイル一覧にmountとfstabはない。非rootで実行し、同じソース由来のlibuuid1の検出は維持する。",
-      "evidence": "libuuid1 2.41.5-0+deb13u1+dhi4（util-linux 2.41.5-0+deb13u1+dhi4）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397206006 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397266345 。",
-      "approved_on": "2026-12-21",
+      "evidence": "libuuid1 2.41.5-0+deb13u1+dhi5（util-linux 2.41.5-0+deb13u1+dhi5）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17647937153 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17648403317 。",
+      "approved_on": "2026-12-23",
       "expires_on": "2026-12-27",
       "reevaluation_conditions": "上流の修正、VEX判定・検出・バージョン・入力経路・イメージの変更、または期限到達時に再評価し、解消した項目は削除する。",
       "owner": "pitekusu"
@@ -115,17 +115,17 @@
       "package": "libc6",
       "image_config_digests": {
         "production": [
-          "sha256:d939fb0c7c16c8d5886d4dd2db716e8255f72091c11875020ae42b05f29d6e8e"
+          "sha256:363b6116ca7a511a2578972ec77a87ec87cd13b75323a5bf77d0c9625b928134"
         ]
       },
-      "status": "affected",
-      "justification": "PR #972の完成ARM64でCVE-2026-146837のHighを再確認した。更新前と当該パッケージの版・検出・署名付きVEXの判定が一致し、Grypeに修正版の記載はない。事前承認に基づき、この実測イメージに限り次の週次更新までの7日間受容する。",
+      "status": "under_investigation",
+      "justification": "PR #990の完成ARM64でCVE-2026-146837を再評価した。署名付きDHI VEXはこの版を修正済みとするが、Grypeは修正版を示さずHighの検出を維持している。検出を抑制せず、判定の差を追跡する。事前承認に基づき、この実測イメージに限り従来の失効日まで受容する。",
       "impact": "glibcのcatopenがLANG環境変数に含まれる不正なパスを受け付ける恐れがある。",
       "exploitability": "コンテナ環境はタスク定義で管理し、利用者にLANGを設定させる処理は確認されていない。環境変更時に再評価する。",
-      "evidence": "libc6 2.41-12+deb13u6+dhi1（glibc 2.41-12+deb13u6+dhi1）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397206006 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397266345 。",
-      "approved_on": "2026-12-21",
+      "evidence": "libc6 2.41-12+deb13u6+dhi3（glibc 2.41-12+deb13u6+dhi3）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17647937153 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17648403317 。",
+      "approved_on": "2026-12-23",
       "expires_on": "2026-12-27",
-      "reevaluation_conditions": "上流の修正、VEX判定・検出・バージョン・入力経路・イメージの変更、または期限到達時に再評価し、解消した項目は削除する。",
+      "reevaluation_conditions": "GrypeのDHIフィード更新時に署名付きVEXと照合し、検出が解消したら削除する。判定・パッケージ・入力経路・イメージの変更、または期限到達時にも再評価する。",
       "owner": "pitekusu"
     },
     {
@@ -133,51 +133,15 @@
       "package": "libuuid1",
       "image_config_digests": {
         "production": [
-          "sha256:d939fb0c7c16c8d5886d4dd2db716e8255f72091c11875020ae42b05f29d6e8e"
+          "sha256:363b6116ca7a511a2578972ec77a87ec87cd13b75323a5bf77d0c9625b928134"
         ]
       },
       "status": "affected",
-      "justification": "PR #972の完成ARM64でCVE-2026-76642のHighを再確認した。更新前と当該パッケージの版・検出・署名付きVEXの判定が一致し、Grypeに修正版の記載はない。事前承認に基づき、この実測イメージに限り次の週次更新までの7日間受容する。",
+      "justification": "PR #990の完成ARM64でCVE-2026-76642を再評価した。署名付きDHI VEXは影響ありとし、GrypeのHighに修正版の記載はない。事前承認に基づき、この実測イメージに限り従来の失効日まで受容する。",
       "impact": "util-linuxのマウント失敗後の処理による権限変更の恐れがある。",
       "exploitability": "完成イメージのSyftのファイル一覧にmountやumountはない。非rootで実行し、同じソース由来のlibuuid1の検出は維持する。",
-      "evidence": "libuuid1 2.41.5-0+deb13u1+dhi4（util-linux 2.41.5-0+deb13u1+dhi4）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397206006 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397266345 。",
-      "approved_on": "2026-12-21",
-      "expires_on": "2026-12-27",
-      "reevaluation_conditions": "上流の修正、VEX判定・検出・バージョン・入力経路・イメージの変更、または期限到達時に再評価し、解消した項目は削除する。",
-      "owner": "pitekusu"
-    },
-    {
-      "vulnerability_id": "DHI-7gy7-spdf-m575-ce6b",
-      "package": "libsqlite3-0",
-      "image_config_digests": {
-        "production": [
-          "sha256:d939fb0c7c16c8d5886d4dd2db716e8255f72091c11875020ae42b05f29d6e8e"
-        ]
-      },
-      "status": "affected",
-      "justification": "PR #972の完成ARM64でCVE-2026-154739のHighを再確認した。更新前と当該パッケージの版・検出・署名付きVEXの判定が一致し、Grypeに修正版の記載はない。事前承認に基づき、この実測イメージに限り次の週次更新までの7日間受容する。",
-      "impact": "SQLite FTS5の近接検索でヒープ領域を破損し、処理中のプロセスでコードを実行される恐れがある。",
-      "exploitability": "討論と生徒募集の永続化にはDynamoDBを使う。Coreで利用者が指定したSQLを実行したり、利用者提供のSQLiteファイルやFTS5索引を開いたりする処理は確認されていない。",
-      "evidence": "libsqlite3-0 3.46.1-7+deb13u2+dhi7（sqlite3 3.46.1-7+deb13u2+dhi7）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397206006 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397266345 。Debianの判定 https://security-tracker.debian.org/tracker/CVE-2026-154739 。",
-      "approved_on": "2026-12-21",
-      "expires_on": "2026-12-27",
-      "reevaluation_conditions": "上流の修正、VEX判定・検出・バージョン・入力経路・イメージの変更、または期限到達時に再評価し、解消した項目は削除する。",
-      "owner": "pitekusu"
-    },
-    {
-      "vulnerability_id": "DHI-xtqg-jlip-bbik-s2ag",
-      "package": "libsqlite3-0",
-      "image_config_digests": {
-        "production": [
-          "sha256:d939fb0c7c16c8d5886d4dd2db716e8255f72091c11875020ae42b05f29d6e8e"
-        ]
-      },
-      "status": "affected",
-      "justification": "PR #972の完成ARM64でCVE-2026-154740のHighを再確認した。更新前と当該パッケージの版・検出・署名付きVEXの判定が一致し、Grypeに修正版の記載はない。事前承認に基づき、この実測イメージに限り次の週次更新までの7日間受容する。",
-      "impact": "SQLite FTS5の不正な索引を使った前方一致検索でヒープ領域を破損し、処理中のプロセスでコードを実行される恐れがある。",
-      "exploitability": "討論と生徒募集の永続化にはDynamoDBを使う。Coreで利用者が指定したSQLを実行したり、利用者提供のSQLiteファイルやFTS5索引を開いたりする処理は確認されていない。",
-      "evidence": "libsqlite3-0 3.46.1-7+deb13u2+dhi7（sqlite3 3.46.1-7+deb13u2+dhi7）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397206006 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/50702381567/artifacts/17397266345 。Debianの判定 https://security-tracker.debian.org/tracker/CVE-2026-154740 。",
-      "approved_on": "2026-12-21",
+      "evidence": "libuuid1 2.41.5-0+deb13u1+dhi5（util-linux 2.41.5-0+deb13u1+dhi5）。署名付きDHI VEXと完成SBOM・TLS 60件 https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17647937153 、Grype 0.122.1の原本とVEX適用後 https://github.com/pitekusu/shittim-chest/actions/runs/51299042575/artifacts/17648403317 。",
+      "approved_on": "2026-12-23",
       "expires_on": "2026-12-27",
       "reevaluation_conditions": "上流の修正、VEX判定・検出・バージョン・入力経路・イメージの変更、または期限到達時に再評価し、解消した項目は削除する。",
       "owner": "pitekusu"
