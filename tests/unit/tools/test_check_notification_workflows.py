@@ -22,6 +22,7 @@ from tools.check_notification_workflows import (
     RECORDS_BACKFILL_WORKFLOW,
     RECORDS_CI_WORKFLOW,
     RECORDS_RELEASE_WORKFLOW,
+    RELEASE_ATTESTATION_VERIFIER,
     RELEASE_WORKFLOW,
     ROSTER_PUBLISH_WORKFLOW,
     ROSTER_RELEASE_WORKFLOW,
@@ -57,6 +58,9 @@ def directory(tmp_path: Path) -> Path:
     ):
         (directory / name).write_bytes((WORKFLOW_DIRECTORY / name).read_bytes())
     shutil.copytree(WORKFLOW_DIRECTORY.parent / "actions", directory.parent / "actions")
+    verifier = tmp_path / RELEASE_ATTESTATION_VERIFIER
+    verifier.parent.mkdir()
+    shutil.copyfile(WORKFLOW_DIRECTORY.parents[1] / RELEASE_ATTESTATION_VERIFIER, verifier)
     relative_package = Path("apps/records-web/package.json")
     package = tmp_path / relative_package
     package.parent.mkdir(parents=True)
@@ -1924,25 +1928,49 @@ def test_release_requires_fresh_evidence_at_vulnerability_signing(
         validate_notification_workflows(directory)
 
 
-@pytest.mark.parametrize("failure", ["none", "provenance", "sbom", "vulnerability", "scan"])
-def test_plan_joins_all_three_oci_checks_and_propagates_any_failure(
-    tmp_path: Path, failure: str
+@pytest.mark.parametrize("phase", ["plan", "deploy"])
+@pytest.mark.parametrize(
+    "failure", ["none", "provenance", "sbom", "vulnerability", "all", "prerequisite"]
+)
+def test_release_joins_all_three_oci_checks_and_propagates_any_failure(
+    directory: Path, phase: str, failure: str
 ) -> None:
-    step = _workflow_step_block(
-        (WORKFLOW_DIRECTORY / RELEASE_WORKFLOW).read_text(),
-        "Strictly verify the Signer identity and four referrers",
-    )
-    script = step[step.index("jq --exit-status --slurpfile predicate") :]
-    (tmp_path / "normal.vulnerability.json").write_text('{"count": 1}')
-    (tmp_path / "normal.verification.json").write_text(
-        json.dumps({"scan": {"count": 0 if failure == "scan" else 1}})
-    )
+    tmp_path = directory.parents[1]
+    workflow = (directory / RELEASE_WORKFLOW).read_text()
+    if phase == "plan":
+        step = _workflow_step_block(
+            workflow, "Strictly verify the Signer identity and four referrers"
+        )
+        script = step[step.index("jq --exit-status --slurpfile predicate") :]
+        (tmp_path / "normal.vulnerability.json").write_text('{"count": 1}')
+        (tmp_path / "normal.verification.json").write_text(
+            json.dumps({"scan": {"count": 0 if failure == "prerequisite" else 1}})
+        )
+    else:
+        step = _workflow_step_block(workflow, "Cryptographically reverify the image identity")
+        script = step.split("        run: |\n", 1)[1]
+        (tmp_path / "release").mkdir()
+        (tmp_path / "release/release-manifest.json").write_text(
+            '{"images":{"normal":{"reference":"example.test/image@digest"}}}'
+        )
     # Every verifier must start before any can return. No registry or GitHub access.
     stub = """
+notation() {
+  case "$1" in
+    policy) [[ "$2" == import ]] ;;
+    verify) [[ "$2" == example.test/image@digest && "$FAILURE" != prerequisite ]] ;;
+    inspect) [[ "${!#}" == example.test/image@digest ]] ;;
+    *) return 2 ;;
+  esac
+}
 gh() {
-  [[ "$1 $2 $3" == "attestation verify oci://example.test/image@digest" ]]
-  [[ "$*" == *"--bundle-from-oci --deny-self-hosted-runners"* ]]
-  [[ "$*" == *"--source-digest commit --source-ref refs/heads/main"* ]]
+  expected=(
+    attestation verify oci://example.test/image@digest
+    --bundle-from-oci --deny-self-hosted-runners --repo pitekusu/shittim-chest
+    --signer-digest commit --signer-workflow pitekusu/shittim-chest/.github/workflows/release.yml
+    --source-digest commit --source-ref refs/heads/main --predicate-type "${!#}"
+  )
+  [[ "$*" == "${expected[*]}" ]] || return 2
   case "${!#}" in
     https://slsa.dev/provenance/v1) kind=provenance ;;
     https://spdx.dev/Document/v2.3) kind=sbom ;;
@@ -1954,13 +1982,14 @@ gh() {
   for _ in {1..100}; do
     if [[ -f provenance.started && -f sbom.started && -f vulnerability.started ]]; then
       touch "$kind.finished"
-      [[ "$kind" != "$FAILURE" ]]
+      [[ "$kind" != "$FAILURE" && "$FAILURE" != all ]]
       return
     fi
     sleep 0.01
   done
   return 3
 }
+export -f gh
 """
     result = subprocess.run(  # noqa: S603 - fixed workflow with a local gh function.
         ["/usr/bin/bash", "--noprofile", "--norc", "-euo", "pipefail", "-c", stub + script],
@@ -1970,7 +1999,8 @@ gh() {
             "RUNNER_TEMP": str(tmp_path),
             "GITHUB_SHA": "commit",
             "ECR_REPOSITORY_URI": "example.test/image",
-            "NORMAL_DIGEST": "digest",
+            "SIGNING_PROFILE_ARN": "test-profile",
+            "NORMAL_REFERENCE": "example.test/image@digest" if phase == "plan" else "unused",
             "FAILURE": failure,
         },
         capture_output=True,
@@ -1979,14 +2009,40 @@ gh() {
         check=False,
     )
     assert (result.returncode == 0) == (failure == "none"), result.stderr
-    if failure == "scan":
+    if failure == "prerequisite":
         assert not list(tmp_path.glob("*.started"))
     else:
+        expected_errors = 3 if failure == "all" else int(failure != "none")
+        assert result.stderr.count("::error::Failed to verify") == expected_errors
         assert {path.stem for path in tmp_path.glob("*.finished")} == {
             "provenance",
             "sbom",
             "vulnerability",
         }
+
+
+@pytest.mark.parametrize("reference", ["NORMAL_REFERENCE", "reference"])
+def test_release_cannot_ignore_oci_verification_failure(directory: Path, reference: str) -> None:
+    command = f'bash {RELEASE_ATTESTATION_VERIFIER} "${{{reference}}}"'
+    _replace(directory / RELEASE_WORKFLOW, command, command + " || true", 1)
+    with pytest.raises(WorkflowPolicyError, match="require all OCI attestations"):
+        validate_notification_workflows(directory)
+
+
+def test_release_requires_oci_bundles_in_the_shared_verifier(directory: Path) -> None:
+    _replace(directory.parents[1] / RELEASE_ATTESTATION_VERIFIER, "--bundle-from-oci", "")
+    with pytest.raises(WorkflowPolicyError, match="OCI attestations from the exact main SHA"):
+        validate_notification_workflows(directory)
+
+
+def test_release_requires_live_aws_checks_after_oci_verification(directory: Path) -> None:
+    path = directory / RELEASE_WORKFLOW
+    workflow = path.read_text()
+    identity = _workflow_step_block(workflow, "Cryptographically reverify the image identity")
+    evidence = _workflow_step_block(workflow, "Reverify AWS evidence and immutable change sets")
+    _replace(path, f"{identity}\n{evidence}", f"{evidence}\n{identity}", 1)
+    with pytest.raises(WorkflowPolicyError, match="reverify OCI and AWS evidence before locking"):
+        validate_notification_workflows(directory)
 
 
 def test_release_requires_current_run_referrer_selection(directory: Path) -> None:

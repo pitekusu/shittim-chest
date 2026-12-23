@@ -1006,29 +1006,7 @@ jobs:
             --output "${RUNNER_TEMP}/normal.verification.json"
           jq --exit-status --slurpfile predicate "${RUNNER_TEMP}/normal.vulnerability.json" \
             '.scan == $predicate[0]' "${RUNNER_TEMP}/normal.verification.json" >/dev/null
-          # All three attestations must verify. Join every child, including on failure.
-          verification_pids=()
-          for predicate in \
-            https://slsa.dev/provenance/v1 \
-            https://spdx.dev/Document/v2.3 \
-            https://github.com/pitekusu/shittim-chest/attestations/vulnerability-assessment/v1
-          do
-            gh attestation verify "oci://${ECR_REPOSITORY_URI}@${NORMAL_DIGEST}" \
-              --bundle-from-oci \
-              --deny-self-hosted-runners \
-              --repo pitekusu/shittim-chest \
-              --signer-digest "${GITHUB_SHA}" \
-              --signer-workflow pitekusu/shittim-chest/.github/workflows/release.yml \
-              --source-digest "${GITHUB_SHA}" \
-              --source-ref refs/heads/main \
-              --predicate-type "${predicate}" >/dev/null &
-            verification_pids+=("$!")
-          done
-          verification_result=0
-          for pid in "${verification_pids[@]}"; do
-            wait "${pid}" || verification_result=1
-          done
-          exit "${verification_result}"
+          bash tools/verify_release_image_attestations.sh "${NORMAL_REFERENCE}"
       - name: Create the canonical release manifest
         env:
           ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
@@ -1360,21 +1338,7 @@ jobs:
           notation verify "${reference}"
           notation inspect --output json "${reference}" \
             > "${RUNNER_TEMP}/normal.notation.json"
-          for predicate in \
-            https://slsa.dev/provenance/v1 \
-            https://spdx.dev/Document/v2.3 \
-            https://github.com/pitekusu/shittim-chest/attestations/vulnerability-assessment/v1
-          do
-            gh attestation verify "oci://${reference}" \
-              --bundle-from-oci \
-              --deny-self-hosted-runners \
-              --repo pitekusu/shittim-chest \
-              --signer-digest "${GITHUB_SHA}" \
-              --signer-workflow pitekusu/shittim-chest/.github/workflows/release.yml \
-              --source-digest "${GITHUB_SHA}" \
-              --source-ref refs/heads/main \
-              --predicate-type "${predicate}" >/dev/null
-          done
+          bash tools/verify_release_image_attestations.sh "${reference}"
       - name: Reverify AWS evidence and immutable change sets
         env:
           ASSET_BUCKET: ${{ vars.CDK_ASSET_BUCKET }}

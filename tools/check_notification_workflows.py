@@ -14,6 +14,7 @@ WORKFLOW_DIRECTORY = REPOSITORY_ROOT / ".github" / "workflows"
 ALLOWED_TARGET_WORKFLOW = "discord-repository-events.yml"
 DEPLOY_GUARD_WORKFLOW = "production-deploy-guard.yml"
 RELEASE_WORKFLOW = "release.yml"
+RELEASE_ATTESTATION_VERIFIER = "tools/verify_release_image_attestations.sh"
 DRIFT_WORKFLOW = "drift.yml"
 RECORDS_CI_WORKFLOW = "records-ci.yml"
 RECORDS_RELEASE_WORKFLOW = "records-release.yml"
@@ -849,7 +850,6 @@ def _validate_release(directory: Path) -> None:
         "notation verify",
         "describe-images",
         "list-image-referrers",
-        "--bundle-from-oci",
         "--deny-self-hosted-runners",
         "--signer-digest",
         "tools/check_container_risk_acceptance.py",
@@ -1099,6 +1099,7 @@ def _validate_release(directory: Path) -> None:
     if re.search(r"\bnotation\s+login\b", text):
         raise WorkflowPolicyError("Release must use the ECR credential helper for Notation")
     _validate_release_ecr_authentication(text)
+    _validate_release_attestation_verifier(directory)
     _validate_release_referrer_delta(text)
     _validate_release_attestation_summary(text)
     if text.count("${RUNNER_TEMP}/release/cdk.out/${artifact}.template.json") != 2:
@@ -1533,6 +1534,24 @@ def _validate_release_ecr_authentication(text: str) -> None:
             )
 
 
+def _validate_release_attestation_verifier(directory: Path) -> None:
+    path = directory.parents[1] / RELEASE_ATTESTATION_VERIFIER
+    required = (
+        'gh attestation verify "oci://${reference}"',
+        "--bundle-from-oci",
+        "--deny-self-hosted-runners",
+        "--repo pitekusu/shittim-chest",
+        '--signer-digest "${GITHUB_SHA}"',
+        "--signer-workflow pitekusu/shittim-chest/.github/workflows/release.yml",
+        '--source-digest "${GITHUB_SHA}"',
+        "--source-ref refs/heads/main",
+        '--predicate-type "${predicate}"',
+    )
+    script = path.read_text(encoding="utf-8") if path.is_file() else ""
+    if any(marker not in script for marker in required):
+        raise WorkflowPolicyError("Release must verify OCI attestations from the exact main SHA")
+
+
 def _validate_release_referrer_delta(text: str) -> None:
     if text.count("aws ecr list-image-referrers") != 3:
         raise WorkflowPolicyError(
@@ -1570,6 +1589,7 @@ def _validate_release_referrer_delta(text: str) -> None:
         deploy_verify = _workflow_step_block(
             text, "Reverify AWS evidence and immutable change sets"
         )
+        acquire = _workflow_step_block(text, "Acquire the fenced production deployment lock")
     except ValueError as error:
         raise WorkflowPolicyError("Release referrer delta steps are incomplete") from error
     for step, phase in ((preflight, "preflight"), (refresh, "final")):
@@ -1613,6 +1633,8 @@ def _validate_release_referrer_delta(text: str) -> None:
         ".scan == $predicate[0]",
     )
     required_deploy_identity = (
+        """reference=$(jq --raw-output '.images.normal.reference' "${manifest}")""",
+        'notation verify "${reference}"',
         'notation inspect --output json "${reference}"',
         '> "${RUNNER_TEMP}/normal.notation.json"',
     )
@@ -1652,6 +1674,17 @@ def _validate_release_referrer_delta(text: str) -> None:
         raise WorkflowPolicyError("Release deploy Notation identity inspection is incomplete")
     if any(marker not in deploy_verify for marker in required_deploy):
         raise WorkflowPolicyError("Release deploy referrer delta verification is incomplete")
+    for step, reference in ((plan_verify, "NORMAL_REFERENCE"), (deploy_identity, "reference")):
+        command = f'          bash {RELEASE_ATTESTATION_VERIFIER} "${{{reference}}}"'
+        if "if:" in step or "continue-on-error:" in step or not step.endswith(f"\n{command}"):
+            raise WorkflowPolicyError("Release plan and deploy must require all OCI attestations")
+    if (
+        not text.index(deploy_identity) < text.index(deploy_verify) < text.index(acquire)
+        or "if:" in deploy_verify
+        or "continue-on-error:" in deploy_verify
+        or "if:" in acquire
+    ):
+        raise WorkflowPolicyError("Release must reverify OCI and AWS evidence before locking")
 
     try:
         risk_index = text.index("name: Apply signed vendor VEX and the time-bounded risk policy")
