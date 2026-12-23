@@ -20,6 +20,7 @@ buildscript {
 }
 
 plugins {
+  alias(libs.plugins.spotless)
   alias(libs.plugins.android.application) apply false
   alias(libs.plugins.compose.compiler) apply false
   alias(libs.plugins.serialization) apply false
@@ -27,4 +28,24 @@ plugins {
   alias(libs.plugins.ksp) apply false
   alias(libs.plugins.room3) apply false
   alias(libs.plugins.google.services) apply false
+}
+
+// Spotless resolves ktfmt separately from the buildscript classpath (GHSA-xxph-c9ww-hj94).
+val formatter = libs.ktfmt.get()
+val guavaVersion = libs.versions.guava.get()
+
+dependencies.components.withModule(formatter.module.toString()) {
+  allVariants { withDependencyConstraints { add("com.google.guava:guava:$guavaVersion") } }
+}
+
+spotless {
+  val ktfmtVersion = formatter.versionConstraint.requiredVersion
+  kotlin {
+    target("app/src/**/*.kt")
+    ktfmt(ktfmtVersion).googleStyle()
+  }
+  kotlinGradle {
+    target("*.gradle.kts", "app/*.gradle.kts")
+    ktfmt(ktfmtVersion).googleStyle()
+  }
 }
