@@ -11,6 +11,7 @@ repository=""
 digest=""
 signing_profile_arn=""
 output_directory=""
+phase=""
 repository_set="false"
 digest_set="false"
 profile_set="false"
@@ -40,6 +41,10 @@ while (($#)); do
       [[ "${output_set}" == "false" ]] || error "invalid arguments"
       output_directory="$2"
       output_set="true"
+      ;;
+    --phase)
+      [[ -z "${phase}" && ( "$2" == "preflight" || "$2" == "final" ) ]] || error "invalid phase"
+      phase="$2"
       ;;
     *)
       error "invalid arguments"
@@ -89,7 +94,25 @@ image_ready="false"
 signing_ready="false"
 scan_ready="false"
 coverage_ready="false"
-empty_scan_seen="false"
+empty_scan=""
+
+# The preflight can spend part of the retry budget. Only carry the number of
+# retries and an already confirmed empty scan across planning, never the evidence.
+checkpoint="${output_directory}/.release-scan-preflight.json"
+first_attempt=1
+if [[ "${phase}" == "final" ]]; then
+  [[ -f "${checkpoint}" && ! -L "${checkpoint}" ]] || error "missing scan preflight"
+  mv -- "${checkpoint}" "${work_directory}/preflight.json"
+  first_attempt=$(jq -ers --arg repo "${repository}" --arg digest "${digest}" \
+    --arg profile "${signing_profile_arn}" '
+      select(length == 1) | .[0] |
+      select(.repository == $repo and .digest == $digest and .profile == $profile and
+             (.empty_scan | type) == "string" and (.attempt | type) == "number") | .attempt
+    ' "${work_directory}/preflight.json" 2>/dev/null) || error "invalid scan preflight"
+  [[ "${first_attempt}" =~ ^[1-9][0-9]*$ ]] || error "invalid scan preflight"
+  ((first_attempt <= max_polls)) || error "invalid scan preflight"
+  empty_scan=$(jq -r .empty_scan "${work_directory}/preflight.json")
+fi
 
 is_retryable_aws_error() {
   grep --extended-regexp --quiet \
@@ -110,7 +133,7 @@ findings_filter=$(jq -cn --arg repository "${repository}" --arg digest "${digest
    findingStatus:eq("ACTIVE"),findingType:eq("PACKAGE_VULNERABILITY")}
 ') || error "unable to prepare Inspector findings query"
 
-for ((attempt = 1; attempt <= max_polls; attempt++)); do
+for ((attempt = first_attempt; attempt <= max_polls; attempt++)); do
   if [[ "${image_ready}" == "false" ]]; then
     if aws ecr describe-images \
       --repository-name "${repository}" \
@@ -200,7 +223,7 @@ for ((attempt = 1; attempt <= max_polls; attempt++)); do
       --output json >"${coverage_file}" 2>"${error_file}"
     then
       coverage_state=$(jq --raw-output --arg digest "${digest}" '
-        if (.coveredResources | type) != "array" then
+        if .nextToken or (.coveredResources | type) != "array" then
           "invalid"
         else
           [.coveredResources[] | select(
@@ -262,14 +285,21 @@ for ((attempt = 1; attempt <= max_polls; attempt++)); do
         else "ready" end
       ' "${scan_file}" 2>/dev/null) || error "invalid Inspector findings evidence"
       case "${agreement}" in
-        ready) ;;
+        ready) empty_scan="" ;;
         empty)
-          if [[ "${empty_scan_seen}" == "false" ]]; then
-            empty_scan_seen="true"
+          # A different scan needs its own confirmation, even on the same digest.
+          current_scan=$(jq -ce --arg digest "${digest}" --slurpfile coverage "${coverage_file}" '
+            [.imageScanFindings.imageScanCompletedAt, .imageScanFindings.vulnerabilitySourceUpdatedAt,
+             ($coverage[0].coveredResources[] | select(.scanType == "PACKAGE" and
+               .resourceType == "AWS_ECR_CONTAINER_IMAGE" and (.resourceId | endswith($digest)))
+              | .lastScannedAt)]
+          ' "${scan_file}" 2>/dev/null) || error "invalid scan timestamp"
+          if [[ "${current_scan}" != "${empty_scan}" ]]; then
+            empty_scan="${current_scan}"
             scan_ready="false"
           fi
           ;;
-        pending) empty_scan_seen="false"; scan_ready="false" ;;
+        pending) empty_scan=""; scan_ready="false" ;;
         *) error "invalid Inspector findings evidence" ;;
       esac
     elif is_retryable_aws_error "${error_file}"; then
@@ -278,11 +308,22 @@ for ((attempt = 1; attempt <= max_polls; attempt++)); do
       error "Inspector findings query failed"
     fi
     if [[ "${scan_ready}" == "true" ]]; then
+      if [[ "${phase}" == "preflight" ]]; then
+        jq -n --arg repo "${repository}" --arg digest "${digest}" --arg profile "${signing_profile_arn}" \
+          --argjson attempt "${attempt}" --arg empty "${empty_scan}" '
+            {repository:$repo, digest:$digest, profile:$profile, attempt:$attempt, empty_scan:$empty}
+          ' > "${work_directory}/preflight.json"
+        mv -- "${work_directory}/preflight.json" "${checkpoint}"
+        exit 0
+      fi
       mv -- "${image_file}" "${signing_file}" "${scan_file}" "${coverage_file}" \
         "${output_directory}/"
       exit 0
     fi
   fi
+  # Re-read mutable scan data after a pending response or a mismatch.
+  scan_ready="false"
+  coverage_ready="false"
   if ((attempt < max_polls && poll_seconds > 0)); then
     sleep "${poll_seconds}"
   fi
