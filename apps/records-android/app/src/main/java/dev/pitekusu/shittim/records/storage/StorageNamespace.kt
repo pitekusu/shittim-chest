@@ -5,8 +5,9 @@ internal enum class StorageNamespace {
   PRODUCTION,
   DEMO;
 
-  fun name(productionName: String): String = when (this) {
-    PRODUCTION -> productionName
-    DEMO -> "review-demo-$productionName"
-  }
+  fun name(productionName: String): String =
+    when (this) {
+      PRODUCTION -> productionName
+      DEMO -> "review-demo-$productionName"
+    }
 }

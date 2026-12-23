@@ -12,8 +12,14 @@ import java.util.Base64
 internal const val MOBILE_CALLBACK_URL = "$RECORDS_ORIGIN/auth/mobile/callback"
 
 internal enum class MobileLoginStatus {
-  SIGNED_IN, CANCELLED, REJECTED, EXPIRED, NETWORK, UNAVAILABLE,
-  STORAGE_UNAVAILABLE, BROWSER_UNAVAILABLE,
+  SIGNED_IN,
+  CANCELLED,
+  REJECTED,
+  EXPIRED,
+  NETWORK,
+  UNAVAILABLE,
+  STORAGE_UNAVAILABLE,
+  BROWSER_UNAVAILABLE,
 }
 
 internal class MobileLoginException(val status: MobileLoginStatus) :
@@ -38,7 +44,8 @@ internal class MobileLoginFlow(
     val attempt = Attempt(randomValue(), randomValue(), returnTo, elapsedMillis() + 600_000, epoch)
     pending = attempt
     try {
-      val response = client.start(MobileStartRequest(s256(attempt.verifier), attempt.state, returnTo))
+      val response =
+        client.start(MobileStartRequest(s256(attempt.verifier), attempt.state, returnTo))
       requireCurrent(attempt)
       val remaining = Duration.between(clock.instant(), response.expiresAt).toMillis()
       attempt.deadline = minOf(attempt.deadline, elapsedMillis() + remaining.coerceIn(0, 600_000))
@@ -54,16 +61,25 @@ internal class MobileLoginFlow(
   suspend fun complete(callbackUrl: String): MobileExchangeResponse {
     val attempt = pending ?: throw MobileLoginException(MobileLoginStatus.REJECTED)
     requireCurrent(attempt)
-    if (attempt.claimed || attempt.transaction == null) throw MobileLoginException(MobileLoginStatus.REJECTED)
+    if (attempt.claimed || attempt.transaction == null)
+      throw MobileLoginException(MobileLoginStatus.REJECTED)
     val callback = parseMobileCallback(callbackUrl)
-    if (callback.transaction != attempt.transaction || !MessageDigest.isEqual(
-        callback.state.toByteArray(Charsets.US_ASCII), attempt.state.toByteArray(Charsets.US_ASCII),
-      )) throw MobileLoginException(MobileLoginStatus.REJECTED)
+    if (
+      callback.transaction != attempt.transaction ||
+        !MessageDigest.isEqual(
+          callback.state.toByteArray(Charsets.US_ASCII),
+          attempt.state.toByteArray(Charsets.US_ASCII),
+        )
+    )
+      throw MobileLoginException(MobileLoginStatus.REJECTED)
     // Claim before the first suspension; a second Intent cannot exchange the same code.
     attempt.claimed = true
     try {
       requireUnexpired(attempt)
-      val response = client.exchange(MobileExchangeRequest(callback.transaction, callback.code, attempt.verifier))
+      val response =
+        client.exchange(
+          MobileExchangeRequest(callback.transaction, callback.code, attempt.verifier),
+        )
       requireCurrent(attempt) // Cancellation during HTTP cannot later become a successful login.
       if (response.returnTo != attempt.returnTo || !response.expiresAt.isAfter(clock.instant())) {
         throw MobileLoginException(MobileLoginStatus.REJECTED)
@@ -74,29 +90,42 @@ internal class MobileLoginFlow(
     }
   }
 
-  fun cancel() { pending = null; activeEpoch = null }
+  fun cancel() {
+    pending = null
+    activeEpoch = null
+  }
 
   fun productionPermitted(): Boolean = activeEpoch != null && productionEpoch() == activeEpoch
 
   private fun requireCurrent(attempt: Attempt) {
-    if (pending !== attempt || productionEpoch() != attempt.epoch) throw MobileLoginException(MobileLoginStatus.CANCELLED)
+    if (pending !== attempt || productionEpoch() != attempt.epoch)
+      throw MobileLoginException(MobileLoginStatus.CANCELLED)
   }
 
   private fun requireUnexpired(attempt: Attempt) {
     if (elapsedMillis() >= attempt.deadline) throw MobileLoginException(MobileLoginStatus.EXPIRED)
   }
 
-  private fun randomValue(): String = Base64.getUrlEncoder().withoutPadding()
-    .encodeToString(ByteArray(32).also(random::nextBytes))
+  private fun randomValue(): String =
+    Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(random::nextBytes))
 
   private class Attempt(
-    val verifier: String, val state: String, val returnTo: String, var deadline: Long, val epoch: Long,
-    var transaction: String? = null, var claimed: Boolean = false,
+    val verifier: String,
+    val state: String,
+    val returnTo: String,
+    var deadline: Long,
+    val epoch: Long,
+    var transaction: String? = null,
+    var claimed: Boolean = false,
   )
 }
 
-internal fun s256(verifier: String): String = Base64.getUrlEncoder().withoutPadding()
-  .encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
+internal fun s256(verifier: String): String =
+  Base64.getUrlEncoder()
+    .withoutPadding()
+    .encodeToString(
+      MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
+    )
 
 // No data-class rendering: callback values must not leak through toString or exceptions.
 internal class MobileCallback(val transaction: String, val code: String, val state: String)
@@ -105,17 +134,28 @@ internal fun parseMobileCallback(value: String): MobileCallback {
   try {
     require(value.length <= 512)
     val uri = URI(value)
-    require(uri.scheme == "https" && uri.rawAuthority == "shittim.pitekusu.dev" &&
-      uri.rawPath == "/auth/mobile/callback" && uri.rawFragment == null)
-    val fields = requireNotNull(uri.rawQuery).split('&').map {
-      // The server only emits ASCII base64url. Reject escapes, duplicates and extra fields.
-      val pair = it.split('=')
-      require(pair.size == 2 && mobileOpaqueValue.matches(pair[1]))
-      pair[0] to pair[1]
-    }
-    require(fields.size == 3 && fields.map { it.first }.toSet() == setOf("transaction", "code", "state"))
+    require(
+      uri.scheme == "https" &&
+        uri.rawAuthority == "shittim.pitekusu.dev" &&
+        uri.rawPath == "/auth/mobile/callback" &&
+        uri.rawFragment == null,
+    )
+    val fields =
+      requireNotNull(uri.rawQuery).split('&').map {
+        // The server only emits ASCII base64url. Reject escapes, duplicates and extra fields.
+        val pair = it.split('=')
+        require(pair.size == 2 && mobileOpaqueValue.matches(pair[1]))
+        pair[0] to pair[1]
+      }
+    require(
+      fields.size == 3 && fields.map { it.first }.toSet() == setOf("transaction", "code", "state"),
+    )
     val query = fields.toMap()
-    return MobileCallback(query.getValue("transaction"), query.getValue("code"), query.getValue("state"))
+    return MobileCallback(
+      query.getValue("transaction"),
+      query.getValue("code"),
+      query.getValue("state"),
+    )
   } catch (_: Exception) {
     throw MobileLoginException(MobileLoginStatus.REJECTED)
   }

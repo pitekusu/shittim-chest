@@ -4,15 +4,17 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.net.Uri
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.runner.lifecycle.ActivityLifecycleCallback
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
-import androidx.lifecycle.ViewModelProvider
 import dev.pitekusu.shittim.records.auth.MobileSessionModel
 import dev.pitekusu.shittim.records.auth.PendingDestination
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -20,14 +22,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class RecordAppLinkTest {
-  @Test fun coldLinkIsQueuedOnceAndRecreationDoesNotReplaceThePendingRequest() {
+  @Test
+  fun coldLinkIsQueuedOnceAndRecreationDoesNotReplaceThePendingRequest() {
     val destination = "/records/${"a".repeat(43)}"
     ActivityScenario.launch<MainActivity>(link(destination)).use { scenario ->
       awaitReady(scenario)
@@ -46,7 +47,8 @@ class RecordAppLinkTest {
     }
   }
 
-  @Test fun warmLinkUsesTheSameValidationAndDiscardedLinksCannotReappearAfterRecreation() {
+  @Test
+  fun warmLinkUsesTheSameValidationAndDiscardedLinksCannotReappearAfterRecreation() {
     val first = "/records/${"a".repeat(43)}"
     val second = "/records/${"b".repeat(43)}"
     ActivityScenario.launch<MainActivity>(link(first)).use { scenario ->
@@ -72,10 +74,12 @@ class RecordAppLinkTest {
     }
   }
 
-  @Test fun staleNotificationCannotQueueAColdLinkOrReplaceAWarmDestination() {
+  @Test
+  fun staleNotificationCannotQueueAColdLinkOrReplaceAWarmDestination() {
     val destination = "/records/${"a".repeat(43)}"
     val staleBinding = "s".repeat(43)
-    val coldStale = link("/records/${"b".repeat(43)}").putExtra(RECORD_NOTIFICATION_BINDING, staleBinding)
+    val coldStale =
+      link("/records/${"b".repeat(43)}").putExtra(RECORD_NOTIFICATION_BINDING, staleBinding)
     ActivityScenario.launch<MainActivity>(coldStale).use { scenario ->
       awaitReady(scenario)
       var pending: PendingDestination? = null
@@ -87,7 +91,8 @@ class RecordAppLinkTest {
         pending = normalSession(it).pendingDestination.value
         assertEquals(destination, pending?.returnTo)
       }
-      val warmStale = link("/records/${"c".repeat(43)}").putExtra(RECORD_NOTIFICATION_BINDING, staleBinding)
+      val warmStale =
+        link("/records/${"c".repeat(43)}").putExtra(RECORD_NOTIFICATION_BINDING, staleBinding)
       deliver(scenario, warmStale)
       scenario.onActivity {
         val session = normalSession(it)
@@ -96,10 +101,14 @@ class RecordAppLinkTest {
     }
   }
 
-  @Test fun galleryLinkResolvesAndQueuesTheColdDestinationAcrossRecreation() {
+  @Test
+  fun galleryLinkResolvesAndQueuesTheColdDestinationAcrossRecreation() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val gallery = galleryLink(context)
-    assertEquals(MainActivity::class.java.name, gallery.resolveActivity(context.packageManager)?.className)
+    assertEquals(
+      MainActivity::class.java.name,
+      gallery.resolveActivity(context.packageManager)?.className,
+    )
     ActivityScenario.launch<MainActivity>(gallery).use { scenario ->
       awaitReady(scenario)
       var pending: PendingDestination? = null
@@ -121,10 +130,14 @@ class RecordAppLinkTest {
     }
   }
 
-  @Test fun galleryLinkFromOutsideTheTaskReusesTheActivityAndIsNotReplayed() {
+  @Test
+  fun galleryLinkFromOutsideTheTaskReusesTheActivityAndIsNotReplayed() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val component = requireNotNull(galleryLink(context).resolveActivity(context.packageManager))
-    assertEquals(ActivityInfo.LAUNCH_SINGLE_TASK, context.packageManager.getActivityInfo(component, 0).launchMode)
+    assertEquals(
+      ActivityInfo.LAUNCH_SINGLE_TASK,
+      context.packageManager.getActivityInfo(component, 0).launchMode,
+    )
     ActivityScenario.launch<MainActivity>(link("/records/${"a".repeat(43)}")).use { scenario ->
       awaitReady(scenario)
       deliver(scenario, galleryLink(context))
@@ -144,12 +157,17 @@ class RecordAppLinkTest {
       .setPackage(context.packageName)
       .addCategory(Intent.CATEGORY_BROWSABLE)
 
-  private fun link(path: String) = Intent(Intent.ACTION_VIEW, Uri.parse("https://shittim.pitekusu.dev$path"))
-    .setClass(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+  private fun link(path: String) =
+    Intent(Intent.ACTION_VIEW, Uri.parse("https://shittim.pitekusu.dev$path"))
+      .setClass(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
 
-  private fun normalSession(activity: MainActivity): MobileSessionModel = requireNotNull(
-    (ViewModelProvider(activity)[RecordsAppModel::class.java].state.value as RecordsAppState.Ready).runtime.session,
-  )
+  private fun normalSession(activity: MainActivity): MobileSessionModel =
+    requireNotNull(
+      (ViewModelProvider(activity)[RecordsAppModel::class.java].state.value
+          as RecordsAppState.Ready)
+        .runtime
+        .session,
+    )
 
   private fun awaitReady(scenario: ActivityScenario<MainActivity>) {
     lateinit var app: RecordsAppModel
@@ -180,35 +198,44 @@ class RecordAppLinkTest {
     }
   }
 
-  @Test fun acceptsOnlyCanonicalRecordLinks() {
+  @Test
+  fun acceptsOnlyCanonicalRecordLinks() {
     val id = "a".repeat(43)
     val path = "/records/$id"
     assertEquals(path, recordsAppLinkDestination("https://shittim.pitekusu.dev$path"))
-    for (url in listOf(
-      null,
-      "https://shittim.pitekusu.dev/records/short",
-      "https://shittim.pitekusu.dev$path?next=/admin",
-      "https://shittim.pitekusu.dev$path#fragment",
-      "https://shittim.pitekusu.dev$path%",
-      "https://shittim.pitekusu.dev/records/%61${"a".repeat(42)}",
-      "https://shittim.pitekusu.dev.evil.example$path",
-      "http://shittim.pitekusu.dev$path",
-      "https://shittim.pitekusu.dev:443$path",
-    )) assertNull(recordsAppLinkDestination(url))
+    for (url in
+      listOf(
+        null,
+        "https://shittim.pitekusu.dev/records/short",
+        "https://shittim.pitekusu.dev$path?next=/admin",
+        "https://shittim.pitekusu.dev$path#fragment",
+        "https://shittim.pitekusu.dev$path%",
+        "https://shittim.pitekusu.dev/records/%61${"a".repeat(42)}",
+        "https://shittim.pitekusu.dev.evil.example$path",
+        "http://shittim.pitekusu.dev$path",
+        "https://shittim.pitekusu.dev:443$path",
+      )) assertNull(recordsAppLinkDestination(url))
   }
 
-  @Test fun acceptsOnlyCanonicalGalleryLinks() {
-    assertEquals(STUDENT_GALLERY_PATH, recordsAppLinkDestination("https://shittim.pitekusu.dev/gallery"))
-    for (url in listOf(
-      "https://shittim.pitekusu.dev/gallery/",
-      "https://shittim.pitekusu.dev/gallery/card",
-      "https://shittim.pitekusu.dev/gallery?",
-      "https://shittim.pitekusu.dev/gallery#",
-      "https://shittim.pitekusu.dev/%67allery",
-      "https://shittim.pitekusu.dev.evil.example/gallery",
-      java.net.URI("https", "user", "shittim.pitekusu.dev", -1, "/gallery", null, null).toString(),
-      "https://shittim.pitekusu.dev:443/gallery",
-      "http://shittim.pitekusu.dev/gallery",
-    )) assertNull(recordsAppLinkDestination(url))
+  @Test
+  fun acceptsOnlyCanonicalGalleryLinks() {
+    assertEquals(
+      STUDENT_GALLERY_PATH,
+      recordsAppLinkDestination("https://shittim.pitekusu.dev/gallery"),
+    )
+    for (url in
+      listOf(
+        "https://shittim.pitekusu.dev/gallery/",
+        "https://shittim.pitekusu.dev/gallery/card",
+        "https://shittim.pitekusu.dev/gallery?",
+        "https://shittim.pitekusu.dev/gallery#",
+        "https://shittim.pitekusu.dev/%67allery",
+        "https://shittim.pitekusu.dev.evil.example/gallery",
+        java.net
+          .URI("https", "user", "shittim.pitekusu.dev", -1, "/gallery", null, null)
+          .toString(),
+        "https://shittim.pitekusu.dev:443/gallery",
+        "http://shittim.pitekusu.dev/gallery",
+      )) assertNull(recordsAppLinkDestination(url))
   }
 }

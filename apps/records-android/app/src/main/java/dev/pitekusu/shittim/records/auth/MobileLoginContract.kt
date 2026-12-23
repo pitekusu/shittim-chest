@@ -16,13 +16,16 @@ internal class MobileLoginContract : ActivityResultContract<String, MobileLoginS
   }
 
   override fun parseResult(resultCode: Int, intent: Intent?): MobileLoginStep.Finished {
-    if (resultCode != Activity.RESULT_OK) return MobileLoginStep.Finished(MobileLoginStatus.CANCELLED)
-    val status = MobileLoginStatus.entries.find { it.name == intent?.getStringExtra(LOGIN_STATUS) }
-      ?: return MobileLoginStep.Finished(MobileLoginStatus.REJECTED)
+    if (resultCode != Activity.RESULT_OK)
+      return MobileLoginStep.Finished(MobileLoginStatus.CANCELLED)
+    val status =
+      MobileLoginStatus.entries.find { it.name == intent?.getStringExtra(LOGIN_STATUS) }
+        ?: return MobileLoginStep.Finished(MobileLoginStatus.REJECTED)
     val returnTo = intent?.getStringExtra(LOGIN_RETURN_TO)
     return if (status == MobileLoginStatus.SIGNED_IN && !isMobileReturnTo(returnTo)) {
       MobileLoginStep.Finished(MobileLoginStatus.REJECTED)
-    } else MobileLoginStep.Finished(status, returnTo.takeIf { status == MobileLoginStatus.SIGNED_IN })
+    } else
+      MobileLoginStep.Finished(status, returnTo.takeIf { status == MobileLoginStatus.SIGNED_IN })
   }
 }
 

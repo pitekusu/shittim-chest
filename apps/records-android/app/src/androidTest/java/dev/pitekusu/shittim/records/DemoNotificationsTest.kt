@@ -15,8 +15,8 @@ import java.io.File
 import java.nio.file.Files
 import java.time.Instant
 import java.util.UUID
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.*
@@ -33,47 +33,78 @@ class DemoNotificationsTest {
   private val record = "d".repeat(43)
   private val now = Instant.parse("2030-01-01T00:00:00Z")
 
-  @Before fun setup() {
+  @Before
+  fun setup() {
     val app = InstrumentationRegistry.getInstrumentation().targetContext
-    directory = Files.createTempDirectory(app.noBackupFilesDir.toPath(), "demo-notifications-test-").toFile()
-    notificationContext = object : ContextWrapper(app) {
-      override fun getNoBackupFilesDir() = directory
-      override fun getPackageName() = app.packageName
-      override fun getSharedPreferences(name: String, mode: Int) = app.getSharedPreferences("${directory.name}-$name", mode)
-    }
-    context = object : ContextWrapper(notificationContext) {
-      override fun getPackageName() = "${app.packageName}.demo.notifications.${directory.name}"
-    }
+    directory =
+      Files.createTempDirectory(app.noBackupFilesDir.toPath(), "demo-notifications-test-").toFile()
+    notificationContext =
+      object : ContextWrapper(app) {
+        override fun getNoBackupFilesDir() = directory
+
+        override fun getPackageName() = app.packageName
+
+        override fun getSharedPreferences(name: String, mode: Int) =
+          app.getSharedPreferences("${directory.name}-$name", mode)
+      }
+    context =
+      object : ContextWrapper(notificationContext) {
+        override fun getPackageName() = "${app.packageName}.demo.notifications.${directory.name}"
+      }
     ReviewDemoModeStore(context).write(ReviewDemoMode(ReviewDemoPhase.DEMO, entry))
   }
 
-  @After fun cleanup() {
+  @After
+  fun cleanup() {
     DemoNotifications.clear(context)
     KeystoreTokenStore(context).clear()
     KeystoreTokenStore(context).completeLogout()
-    for (name in listOf("record-notification-v1", "review-demo-notifications-v1"))
-      context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
-    context.getSystemService(NotificationManager::class.java).deleteNotificationChannel(REVIEW_DEMO_NOTIFICATION_CHANNEL)
+    for (name in listOf("record-notification-v1", "review-demo-notifications-v1")) context
+      .getSharedPreferences(name, Context.MODE_PRIVATE)
+      .edit()
+      .clear()
+      .commit()
+    context
+      .getSystemService(NotificationManager::class.java)
+      .deleteNotificationChannel(REVIEW_DEMO_NOTIFICATION_CHANNEL)
     directory.deleteRecursively()
   }
 
-  @Test fun demoDoesNotReadAProductionSessionRegisterFirebaseOrCallAnApi() = runBlocking {
-    KeystoreTokenStore(context).save(StoredToken("t".repeat(43), now.plusSeconds(3600),
-      CacheAuthorization("a".repeat(43), now.minusSeconds(60), now.plusSeconds(3600))))
-    val result = registerRecordNotifications(context, 0,
-      client = { error("demo_must_not_create_a_production_auth_client") },
-      installation = { error("demo_must_not_register_firebase") }, clock = { now })
+  @Test
+  fun demoDoesNotReadAProductionSessionRegisterFirebaseOrCallAnApi() = runBlocking {
+    KeystoreTokenStore(context)
+      .save(
+        StoredToken(
+          "t".repeat(43),
+          now.plusSeconds(3600),
+          CacheAuthorization("a".repeat(43), now.minusSeconds(60), now.plusSeconds(3600)),
+        ),
+      )
+    val result =
+      registerRecordNotifications(
+        context,
+        0,
+        client = { error("demo_must_not_create_a_production_auth_client") },
+        installation = { error("demo_must_not_register_firebase") },
+        clock = { now },
+      )
     assertEquals(ListenableWorker.Result.success(), result)
     assertFalse(hasLocalNotificationPermit(context))
     assertFalse(showRecordNotification(context, emptyMap()))
     RecordNotificationRegistration.onRegistered(context, "synthetic-installation-id")
-    assertTrue(context.getSharedPreferences("record-notification-v1", Context.MODE_PRIVATE).all.isEmpty())
+    assertTrue(
+      context.getSharedPreferences("record-notification-v1", Context.MODE_PRIVATE).all.isEmpty(),
+    )
   }
 
-  @Test fun localOptInAndNotificationDestinationAreBoundToOneDemoEntry() = runBlocking {
+  @Test
+  fun localOptInAndNotificationDestinationAreBoundToOneDemoEntry() = runBlocking {
     val app = InstrumentationRegistry.getInstrumentation().targetContext
     val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-    if (app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+    if (
+      app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
+    )
       automation.grantRuntimePermission(app.packageName, Manifest.permission.POST_NOTIFICATIONS)
     RecordNotificationSettings(context).disable()
     assertFalse(DemoNotifications.optedIn(context, entry))
@@ -91,13 +122,21 @@ class DemoNotificationsTest {
     assertFalse(DemoNotifications.show(notificationContext, entry, record, "架空の依頼者"))
     val manager = context.getSystemService(NotificationManager::class.java)
     withTimeout(5_000) {
-      while (manager.activeNotifications.none { it.notification.channelId == REVIEW_DEMO_NOTIFICATION_CHANNEL }) delay(20)
+      while (
+        manager.activeNotifications.none {
+          it.notification.channelId == REVIEW_DEMO_NOTIFICATION_CHANNEL
+        }
+      ) delay(20)
     }
     ReviewDemoModeStore(context).write(ReviewDemoMode(ReviewDemoPhase.RESETTING, entry))
     assertFalse(DemoNotifications.show(notificationContext, entry, "e".repeat(43), "架空の依頼者"))
     DemoNotifications.clear(context)
     withTimeout(5_000) {
-      while (manager.activeNotifications.any { it.notification.channelId == REVIEW_DEMO_NOTIFICATION_CHANNEL }) delay(20)
+      while (
+        manager.activeNotifications.any {
+          it.notification.channelId == REVIEW_DEMO_NOTIFICATION_CHANNEL
+        }
+      ) delay(20)
     }
     val next = UUID.randomUUID().toString()
     ReviewDemoModeStore(context).write(ReviewDemoMode(ReviewDemoPhase.DEMO, next))
@@ -106,7 +145,8 @@ class DemoNotificationsTest {
     assertFalse(RecordNotificationSettings(context).optedIn)
   }
 
-  @Test fun repeatedDemoEntriesKeepAnOsDenialWithoutChangingTheProductionPreference() {
+  @Test
+  fun repeatedDemoEntriesKeepAnOsDenialWithoutChangingTheProductionPreference() {
     DemoNotifications.enable(context, entry)
     assertTrue(DemoNotifications.claimPermissionRequest(context, entry, alreadyGranted = false))
     DemoNotifications.permissionResult(context, entry, false)
@@ -119,20 +159,38 @@ class DemoNotificationsTest {
     assertFalse(RecordNotificationSettings(context).permissionRequested)
   }
 
-  @Test fun aLateFirebaseResultCannotRegisterAfterADemoRoundTrip() = runBlocking {
+  @Test
+  fun aLateFirebaseResultCannotRegisterAfterADemoRoundTrip() = runBlocking {
     ReviewDemoModeStore(context).write(ReviewDemoMode(ReviewDemoPhase.NORMAL))
-    KeystoreTokenStore(context).save(StoredToken("t".repeat(43), now.plusSeconds(3600),
-      CacheAuthorization("a".repeat(43), now.minusSeconds(60), now.plusSeconds(3600))))
+    KeystoreTokenStore(context)
+      .save(
+        StoredToken(
+          "t".repeat(43),
+          now.plusSeconds(3600),
+          CacheAuthorization("a".repeat(43), now.minusSeconds(60), now.plusSeconds(3600)),
+        ),
+      )
     val app = InstrumentationRegistry.getInstrumentation().targetContext
-    if (app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-      InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.POST_NOTIFICATIONS)
+    if (
+      app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
+    )
+      InstrumentationRegistry.getInstrumentation()
+        .uiAutomation
+        .grantRuntimePermission(app.packageName, Manifest.permission.POST_NOTIFICATIONS)
     RecordNotifications.locallyRevoked = false
-    val result = registerRecordNotifications(context, 0,
-      client = { error("stale_firebase_result_must_not_reach_the_production_api") }, installation = {
-        ReviewDemoModeStore(context).write(ReviewDemoMode(ReviewDemoPhase.DEMO, entry))
-        ReviewDemoModeStore(context).write(ReviewDemoMode(ReviewDemoPhase.NORMAL))
-        "synthetic-installation-id"
-      }, clock = { now })
+    val result =
+      registerRecordNotifications(
+        context,
+        0,
+        client = { error("stale_firebase_result_must_not_reach_the_production_api") },
+        installation = {
+          ReviewDemoModeStore(context).write(ReviewDemoMode(ReviewDemoPhase.DEMO, entry))
+          ReviewDemoModeStore(context).write(ReviewDemoMode(ReviewDemoPhase.NORMAL))
+          "synthetic-installation-id"
+        },
+        clock = { now },
+      )
     assertEquals(ListenableWorker.Result.success(), result)
     assertNull(RecordNotificationSettings(context).binding)
     assertNull(RecordNotificationSettings(context).registeredAt)

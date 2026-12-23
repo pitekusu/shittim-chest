@@ -35,7 +35,8 @@ internal class RecordDataKeyProtector(private val privateKeys: KeystorePrivateKe
     val pair = loadPair(accountId, hpke) ?: throw RecordKeyProtectionException()
     try {
       val recipient = hpke.setupBaseR(wrappedKey.copyOfRange(1, 1 + encSize), pair, INFO)
-      recipient.open(aad(accountId, recordId), wrappedKey.copyOfRange(1 + encSize, wrappedKey.size))
+      recipient
+        .open(aad(accountId, recordId), wrappedKey.copyOfRange(1 + encSize, wrappedKey.size))
         .also {
           if (it.size != DATA_KEY_BYTES) {
             it.fill(0)
@@ -91,20 +92,25 @@ internal class RecordDataKeyProtector(private val privateKeys: KeystorePrivateKe
   private fun aad(accountId: String, recordId: String): ByteArray =
     "$AAD_PREFIX|$accountId|$recordId".toByteArray(Charsets.US_ASCII)
 
-  private fun suite(): HPKE = HPKE(
-    HPKE.mode_base, HPKE.kem_ML_KEM_768, HPKE.kdf_HKDF_SHA256, HPKE.aead_AES_GCM256,
-  )
+  private fun suite(): HPKE =
+    HPKE(
+      HPKE.mode_base,
+      HPKE.kem_ML_KEM_768,
+      HPKE.kdf_HKDF_SHA256,
+      HPKE.aead_AES_GCM256,
+    )
 
   private fun destroy(pair: AsymmetricCipherKeyPair) {
     (pair.getPrivate() as? MLKEMPrivateKeyParameters)?.destroy()
   }
 
-  private fun <T> guarded(operation: () -> T): T = try {
-    operation()
-  } catch (_: Exception) {
-    // Neither identifiers, key bytes nor provider error details belong in logs or UI.
-    throw RecordKeyProtectionException()
-  }
+  private fun <T> guarded(operation: () -> T): T =
+    try {
+      operation()
+    } catch (_: Exception) {
+      // Neither identifiers, key bytes nor provider error details belong in logs or UI.
+      throw RecordKeyProtectionException()
+    }
 
   private companion object {
     val OPAQUE_ID = Regex("[A-Za-z0-9_-]{1,128}")

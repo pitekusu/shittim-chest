@@ -59,53 +59,83 @@ class ReviewDemoAppModelTest {
   private val authCalls = AtomicInteger()
   private var originallyRevoked = false
 
-  @Before fun prepare() {
+  @Before
+  fun prepare() {
     val base = InstrumentationRegistry.getInstrumentation().targetContext
-    directory = Files.createTempDirectory(base.noBackupFilesDir.toPath(), "review-app-model-test-").toFile()
+    directory =
+      Files.createTempDirectory(base.noBackupFilesDir.toPath(), "review-app-model-test-").toFile()
     val prefix = directory.name
-    app = object : Application() {
-      init { attachBaseContext(base) }
-      override fun getApplicationContext(): Context = this
-      override fun getNoBackupFilesDir(): File = directory
-      override fun getDatabasePath(name: String): File = File(directory, name)
-      override fun getPackageName(): String = "${base.packageName}.$prefix"
-      override fun getSharedPreferences(name: String, mode: Int) =
-        base.getSharedPreferences("$prefix-$name", mode)
-    }
+    app =
+      object : Application() {
+        init {
+          attachBaseContext(base)
+        }
+
+        override fun getApplicationContext(): Context = this
+
+        override fun getNoBackupFilesDir(): File = directory
+
+        override fun getDatabasePath(name: String): File = File(directory, name)
+
+        override fun getPackageName(): String = "${base.packageName}.$prefix"
+
+        override fun getSharedPreferences(name: String, mode: Int) =
+          base.getSharedPreferences("$prefix-$name", mode)
+      }
     modes = ReviewDemoModeStore(app)
-    synchronized(RecordNotifications.lock) { originallyRevoked = RecordNotifications.locallyRevoked }
+    synchronized(RecordNotifications.lock) {
+      originallyRevoked = RecordNotifications.locallyRevoked
+    }
   }
 
-  @After fun cleanup() = runBlocking {
+  @After
+  fun cleanup() = runBlocking {
     withContext(Dispatchers.Main) { owners.forEach(ViewModelStore::clear) }
     RecordSyncScheduler.cancelAndAwait(app)
     RecordNotificationRegistration.cancelAndAwait(app)
     RecordCacheAccount.clear(app)
     RecordCacheAccount.clear(app, StorageNamespace.DEMO)
-    KeystoreTokenStore(app).let { it.clear(); it.completeLogout() }
-    for (name in listOf("record-notification-v1", "review-demo-notifications-v1"))
-      app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
-    synchronized(RecordNotifications.lock) { RecordNotifications.locallyRevoked = originallyRevoked }
+    KeystoreTokenStore(app).let {
+      it.clear()
+      it.completeLogout()
+    }
+    for (name in listOf("record-notification-v1", "review-demo-notifications-v1")) app
+      .getSharedPreferences(name, Context.MODE_PRIVATE)
+      .edit()
+      .clear()
+      .commit()
+    synchronized(RecordNotifications.lock) {
+      RecordNotifications.locallyRevoked = originallyRevoked
+    }
     directory.deleteRecursively()
     Unit
   }
 
-  @Test fun coldDemoRestoreNeverConstructsAuthenticationAndResetInvalidatesOldIntents() = runBlocking {
+  @Test
+  fun coldDemoRestoreNeverConstructsAuthenticationAndResetInvalidatesOldIntents() = runBlocking {
     val entry = UUID.randomUUID().toString()
     modes.write(ReviewDemoMode(ReviewDemoPhase.DEMO, entry))
     val constructions = AtomicInteger()
-    val model = start { constructions.incrementAndGet(); error("demo_must_not_construct_authentication") }
+    val model = start {
+      constructions.incrementAndGet()
+      error("demo_must_not_construct_authentication")
+    }
     val first = ready(model, demo = true)
     assertNull(first.session)
     assertEquals(entry, first.demoEntryId)
     val record = DemoFixtures.records.first().entry.recordId
-    for (intent in listOf(
+    for (intent in
+      listOf(
         demoNotificationIntent(app, UUID.randomUUID().toString(), record),
         demoNotificationIntent(app, entry, "x".repeat(43)),
         Intent(REVIEW_DEMO_NOTIFICATION_ACTION).putExtra(REVIEW_DEMO_NOTIFICATION_ENTRY, 17),
         Intent(Intent.ACTION_VIEW, Uri.parse("https://shittim.pitekusu.dev/records/$record")),
-        Intent(Intent.ACTION_VIEW, Uri.parse("https://shittim.pitekusu.dev/auth/mobile/callback")))) {
-      withContext(Dispatchers.Main) { model.openIntent(intent); model.onForeground() }
+        Intent(Intent.ACTION_VIEW, Uri.parse("https://shittim.pitekusu.dev/auth/mobile/callback")),
+      )) {
+      withContext(Dispatchers.Main) {
+        model.openIntent(intent)
+        model.onForeground()
+      }
       assertNull(first.demoDestination.value)
       assertEquals(ReviewDemoMode(ReviewDemoPhase.DEMO, entry), modes.read())
     }
@@ -137,104 +167,151 @@ class ReviewDemoAppModelTest {
     assertEquals(0, constructions.get())
   }
 
-  @Test fun demoEntryErasesNormalCacheForValidExpiredMissingAndCorruptCredentialsAndExitErasesDemo() = runBlocking {
-    for (credential in listOf("valid", "expired", "missing", "corrupt")) {
-      val callsBefore = authCalls.get()
-      modes.write(ReviewDemoMode(ReviewDemoPhase.NORMAL))
-      seedStorage(StorageNamespace.PRODUCTION, normalAccount)
-      val store = KeystoreTokenStore(app)
-      if (credential != "missing") {
-        val expires = if (credential == "expired") now.minusSeconds(60) else now.plusSeconds(3600)
-        store.save(StoredToken("t".repeat(43), expires,
-          CacheAuthorization(normalAccount, now.minusSeconds(120), expires)))
-        if (credential == "corrupt") {
-          val file = File(directory, "mobile-session.v1")
-          file.writeBytes(file.readBytes().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() })
+  @Test
+  fun demoEntryErasesNormalCacheForValidExpiredMissingAndCorruptCredentialsAndExitErasesDemo() =
+    runBlocking {
+      for (credential in listOf("valid", "expired", "missing", "corrupt")) {
+        val callsBefore = authCalls.get()
+        modes.write(ReviewDemoMode(ReviewDemoPhase.NORMAL))
+        seedStorage(StorageNamespace.PRODUCTION, normalAccount)
+        val store = KeystoreTokenStore(app)
+        if (credential != "missing") {
+          val expires = if (credential == "expired") now.minusSeconds(60) else now.plusSeconds(3600)
+          store.save(
+            StoredToken(
+              "t".repeat(43),
+              expires,
+              CacheAuthorization(normalAccount, now.minusSeconds(120), expires),
+            ),
+          )
+          if (credential == "corrupt") {
+            val file = File(directory, "mobile-session.v1")
+            file.writeBytes(
+              file.readBytes().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() },
+            )
+          }
         }
-      }
-      val model = start(::fakeSession)
-      val normal = ready(model, demo = false)
-      val session = requireNotNull(normal.session)
-      withTimeout(5_000) { session.state.first {
-        when (credential) {
-          "valid" -> it is SessionState.SignedIn
-          "corrupt" -> it == SessionState.StorageError
-          else -> it is SessionState.SignedOut
+        val model = start(::fakeSession)
+        val normal = ready(model, demo = false)
+        val session = requireNotNull(normal.session)
+        withTimeout(5_000) {
+          session.state.first {
+            when (credential) {
+              "valid" -> it is SessionState.SignedIn
+              "corrupt" -> it == SessionState.StorageError
+              else -> it is SessionState.SignedOut
+            }
+          }
         }
-      } }
-      assertTrue(File(directory, "records-private-key.v1").exists())
-      withContext(Dispatchers.Main) { normal.enterDemo() }
-      val demo = ready(model, demo = true, previous = normal)
-      assertStorageErased(StorageNamespace.PRODUCTION)
-      assertNull(store.read())
-      assertFalse(store.isLogoutPending())
-      assertNull(demo.session)
-      val callsAfterTransition = authCalls.get()
-      if (credential == "corrupt") assertEquals(callsBefore, callsAfterTransition)
-      val sandbox = requireNotNull(demo.demo)
-      val image = sandbox.importImage(DEMO_SAMPLE_IMAGE_URI)
-      sandbox.save(DebateWorkspace(draft = "架空のデモ下書き", attachments = listOf(image)))
-      assertTrue(File(directory, "review-demo-records-private-key.v1").exists())
-      withContext(Dispatchers.Main) { model.onForeground(); demo.exitDemo() }
-      val after = ready(model, demo = false, previous = demo)
-      withTimeout(5_000) { requireNotNull(after.session).state.first { it is SessionState.SignedOut } }
-      assertStorageErased(StorageNamespace.DEMO)
-      assertStorageErased(StorageNamespace.PRODUCTION)
-      assertEquals(callsAfterTransition, authCalls.get())
-      withContext(Dispatchers.Main) { release(model) }
-    }
-  }
-
-  @Test fun interruptedEnteringExitingAndResettingFinishCleanupBeforeAuthenticationConstruction() = runBlocking {
-    for (phase in listOf(ReviewDemoPhase.ENTERING, ReviewDemoPhase.EXITING, ReviewDemoPhase.RESETTING)) {
-      val entry = UUID.randomUUID().toString()
-      val namespace = if (phase == ReviewDemoPhase.ENTERING) StorageNamespace.PRODUCTION else StorageNamespace.DEMO
-      seedStorage(namespace, if (namespace == StorageNamespace.PRODUCTION) normalAccount else DEMO_ACCOUNT_ID)
-      File(directory, namespace.name("records-cache-delete.v1")).writeBytes(byteArrayOf(1))
-      if (phase == ReviewDemoPhase.ENTERING) KeystoreTokenStore(app).beginLogout()
-      modes.write(ReviewDemoMode(phase, entry.takeUnless { phase == ReviewDemoPhase.ENTERING }))
-      val constructions = AtomicInteger()
-      val model = start { context ->
-        check(modes.read().phase == ReviewDemoPhase.NORMAL) { "authentication_before_cleanup" }
-        assertStorageErased(namespace)
-        constructions.incrementAndGet()
-        fakeSession(context)
+        assertTrue(File(directory, "records-private-key.v1").exists())
+        withContext(Dispatchers.Main) { normal.enterDemo() }
+        val demo = ready(model, demo = true, previous = normal)
+        assertStorageErased(StorageNamespace.PRODUCTION)
+        assertNull(store.read())
+        assertFalse(store.isLogoutPending())
+        assertNull(demo.session)
+        val callsAfterTransition = authCalls.get()
+        if (credential == "corrupt") assertEquals(callsBefore, callsAfterTransition)
+        val sandbox = requireNotNull(demo.demo)
+        val image = sandbox.importImage(DEMO_SAMPLE_IMAGE_URI)
+        sandbox.save(DebateWorkspace(draft = "架空のデモ下書き", attachments = listOf(image)))
+        assertTrue(File(directory, "review-demo-records-private-key.v1").exists())
+        withContext(Dispatchers.Main) {
+          model.onForeground()
+          demo.exitDemo()
+        }
+        val after = ready(model, demo = false, previous = demo)
+        withTimeout(5_000) {
+          requireNotNull(after.session).state.first { it is SessionState.SignedOut }
+        }
+        assertStorageErased(StorageNamespace.DEMO)
+        assertStorageErased(StorageNamespace.PRODUCTION)
+        assertEquals(callsAfterTransition, authCalls.get())
+        withContext(Dispatchers.Main) { release(model) }
       }
-      val runtime = ready(model, demo = phase != ReviewDemoPhase.EXITING)
-      assertStorageErased(namespace, expectOwner = namespace == StorageNamespace.DEMO && phase == ReviewDemoPhase.RESETTING)
-      assertFalse(KeystoreTokenStore(app).isLogoutPending())
-      if (phase == ReviewDemoPhase.EXITING) {
-        assertEquals(1, constructions.get())
-        assertEquals(ReviewDemoPhase.NORMAL, modes.read().phase)
-      } else {
-        assertEquals(0, constructions.get())
-        assertNotEquals(entry, runtime.demoEntryId)
-        assertNotNull(runtime.demo)
-      }
-      withContext(Dispatchers.Main) { release(model) }
-      RecordCacheAccount.clear(app, StorageNamespace.DEMO)
     }
-    assertEquals(0, authCalls.get())
-  }
 
-  @Test fun ownedControllerCompletesALocalRequestWithoutAVisibleProgressScreen() = runBlocking {
+  @Test
+  fun interruptedEnteringExitingAndResettingFinishCleanupBeforeAuthenticationConstruction() =
+    runBlocking {
+      for (phase in
+        listOf(ReviewDemoPhase.ENTERING, ReviewDemoPhase.EXITING, ReviewDemoPhase.RESETTING)) {
+        val entry = UUID.randomUUID().toString()
+        val namespace =
+          if (phase == ReviewDemoPhase.ENTERING) StorageNamespace.PRODUCTION
+          else StorageNamespace.DEMO
+        seedStorage(
+          namespace,
+          if (namespace == StorageNamespace.PRODUCTION) normalAccount else DEMO_ACCOUNT_ID,
+        )
+        File(directory, namespace.name("records-cache-delete.v1")).writeBytes(byteArrayOf(1))
+        if (phase == ReviewDemoPhase.ENTERING) KeystoreTokenStore(app).beginLogout()
+        modes.write(ReviewDemoMode(phase, entry.takeUnless { phase == ReviewDemoPhase.ENTERING }))
+        val constructions = AtomicInteger()
+        val model = start { context ->
+          check(modes.read().phase == ReviewDemoPhase.NORMAL) { "authentication_before_cleanup" }
+          assertStorageErased(namespace)
+          constructions.incrementAndGet()
+          fakeSession(context)
+        }
+        val runtime = ready(model, demo = phase != ReviewDemoPhase.EXITING)
+        assertStorageErased(
+          namespace,
+          expectOwner = namespace == StorageNamespace.DEMO && phase == ReviewDemoPhase.RESETTING,
+        )
+        assertFalse(KeystoreTokenStore(app).isLogoutPending())
+        if (phase == ReviewDemoPhase.EXITING) {
+          assertEquals(1, constructions.get())
+          assertEquals(ReviewDemoPhase.NORMAL, modes.read().phase)
+        } else {
+          assertEquals(0, constructions.get())
+          assertNotEquals(entry, runtime.demoEntryId)
+          assertNotNull(runtime.demo)
+        }
+        withContext(Dispatchers.Main) { release(model) }
+        RecordCacheAccount.clear(app, StorageNamespace.DEMO)
+      }
+      assertEquals(0, authCalls.get())
+    }
+
+  @Test
+  fun ownedControllerCompletesALocalRequestWithoutAVisibleProgressScreen() = runBlocking {
     val entry = UUID.randomUUID().toString()
     modes.write(ReviewDemoMode(ReviewDemoPhase.DEMO, entry))
     val model = start { error("local_driver_must_not_construct_authentication") }
     val runtime = ready(model, demo = true)
     val sandbox = requireNotNull(runtime.demo)
-    val submission = withContext(Dispatchers.Main) {
-      DebateSubmissionModel({ runtime.isActive(DEMO_ACCOUNT_ID) }, sandbox::load, sandbox::save,
-        { id, question -> sandbox.submit(id, question) }, sandbox::find, {}, sandbox::list,
-        importImage = sandbox::importImage, readImage = sandbox::readImage, sendWithImages = sandbox::submit)
-        .also { runtime.viewModelStore.put("debate", it); it.restore() }
-    }
+    val submission =
+      withContext(Dispatchers.Main) {
+        DebateSubmissionModel(
+            { runtime.isActive(DEMO_ACCOUNT_ID) },
+            sandbox::load,
+            sandbox::save,
+            { id, question -> sandbox.submit(id, question) },
+            sandbox::find,
+            {},
+            sandbox::list,
+            importImage = sandbox::importImage,
+            readImage = sandbox::readImage,
+            sendWithImages = sandbox::submit,
+          )
+          .also {
+            runtime.viewModelStore.put("debate", it)
+            it.restore()
+          }
+      }
     withTimeout(5_000) { submission.state.first { it.workspace != null } }
     val question = "架空の背景進行確認：ピクニックを計画してください。"
-    withContext(Dispatchers.Main) { submission.edit(question); submission.addImages(listOf(DEMO_SAMPLE_IMAGE_URI)) }
-    withTimeout(5_000) { submission.state.first { !it.busy && it.workspace?.attachments?.size == 1 } }
+    withContext(Dispatchers.Main) {
+      submission.edit(question)
+      submission.addImages(listOf(DEMO_SAMPLE_IMAGE_URI))
+    }
+    withTimeout(5_000) {
+      submission.state.first { !it.busy && it.workspace?.attachments?.size == 1 }
+    }
     withContext(Dispatchers.Main) { submission.submit() }
-    val submitted = withTimeout(5_000) { submission.state.first { !it.busy && it.workspace?.receipt != null } }
+    val submitted =
+      withTimeout(5_000) { submission.state.first { !it.busy && it.workspace?.receipt != null } }
     val id = requireNotNull(submitted.workspace?.requestId)
     val submittedGeneration = sandbox.changes.value
     // Observe only a publication signal; calling find/list here would advance the request manually.
@@ -245,8 +322,15 @@ class ReviewDemoAppModelTest {
     val recordId = requireNotNull(receipt.recordId)
     val detail = requireNotNull(sandbox.cachedRecord(DEMO_ACCOUNT_ID, recordId))
     assertEquals(question, detail.question)
-    val bytes = requireNotNull(sandbox.cachedAttachment(DEMO_ACCOUNT_ID, recordId, detail.attachments.single()))
-    try { validateAttachmentBytes(bytes, detail.attachments.single()) } finally { bytes.fill(0) }
+    val bytes =
+      requireNotNull(
+        sandbox.cachedAttachment(DEMO_ACCOUNT_ID, recordId, detail.attachments.single()),
+      )
+    try {
+      validateAttachmentBytes(bytes, detail.attachments.single())
+    } finally {
+      bytes.fill(0)
+    }
     withContext(Dispatchers.Main) { release(model) }
     assertNull(submission.state.value.workspace)
     assertTrue(submission.images.value.isEmpty())
@@ -258,24 +342,39 @@ class ReviewDemoAppModelTest {
     assertEquals(0, authCalls.get())
   }
 
-  @Test fun retryAfterAModeWriteFailureStopsTheOldDemoAndItsOwnedModels() = runBlocking {
+  @Test
+  fun retryAfterAModeWriteFailureStopsTheOldDemoAndItsOwnedModels() = runBlocking {
     val entry = UUID.randomUUID().toString()
     modes.write(ReviewDemoMode(ReviewDemoPhase.DEMO, entry))
     val model = start { error("demo_retry_must_not_construct_authentication") }
     val previous = ready(model, demo = true)
     val oldDemo = requireNotNull(previous.demo)
     val draft = "架空の消去失敗回復確認"
-    val child = withContext(Dispatchers.Main) {
-      DebateSubmissionModel({ previous.isActive(DEMO_ACCOUNT_ID) }, oldDemo::load, oldDemo::save,
-        { id, question -> oldDemo.submit(id, question) }, oldDemo::find, {}, oldDemo::list,
-        importImage = oldDemo::importImage, readImage = oldDemo::readImage, sendWithImages = oldDemo::submit)
-        .also { previous.viewModelStore.put("debate", it); it.restore() }
-    }
+    val child =
+      withContext(Dispatchers.Main) {
+        DebateSubmissionModel(
+            { previous.isActive(DEMO_ACCOUNT_ID) },
+            oldDemo::load,
+            oldDemo::save,
+            { id, question -> oldDemo.submit(id, question) },
+            oldDemo::find,
+            {},
+            oldDemo::list,
+            importImage = oldDemo::importImage,
+            readImage = oldDemo::readImage,
+            sendWithImages = oldDemo::submit,
+          )
+          .also {
+            previous.viewModelStore.put("debate", it)
+            it.restore()
+          }
+      }
     withTimeout(5_000) { child.state.first { it.workspace != null } }
     withContext(Dispatchers.Main) { child.edit(draft) }
     withTimeout(5_000) { child.state.first { it.workspace?.draft == draft && !it.saving } }
 
-    // A nonempty directory blocks AtomicFile's next write while its committed DEMO remains readable.
+    // A nonempty directory blocks AtomicFile's next write while its committed DEMO remains
+    // readable.
     val interrupted = File(directory, "review-demo-mode.v1.new")
     assertTrue(interrupted.mkdir())
     val blocker = File(interrupted, "write-blocker").apply { writeBytes(byteArrayOf(1)) }
@@ -299,67 +398,91 @@ class ReviewDemoAppModelTest {
     assertEquals(0, authCalls.get())
   }
 
-  @Test fun demoNotificationAndWrongAppLinksCannotSwitchANormalSessionOrGrantRecordAccess() = runBlocking {
-    val model = start(::fakeSession)
-    val normal = ready(model, demo = false)
-    val session = requireNotNull(normal.session)
-    withTimeout(5_000) { session.state.first { it is SessionState.SignedOut } }
-    for (intent in listOf(
-        demoNotificationIntent(app, UUID.randomUUID().toString(), DemoFixtures.records.first().entry.recordId),
-        Intent(Intent.ACTION_VIEW, Uri.parse("https://example.invalid/records/$normalRecord")),
-        Intent(Intent.ACTION_VIEW, Uri.parse("https://shittim.pitekusu.dev/auth/mobile/callback")))) {
-      withContext(Dispatchers.Main) { model.openIntent(intent) }
-      assertEquals(ReviewDemoPhase.NORMAL, modes.read().phase)
-      assertNull(normal.demoDestination.value)
-      assertNull(session.pendingDestination.value)
+  @Test
+  fun demoNotificationAndWrongAppLinksCannotSwitchANormalSessionOrGrantRecordAccess() =
+    runBlocking {
+      val model = start(::fakeSession)
+      val normal = ready(model, demo = false)
+      val session = requireNotNull(normal.session)
+      withTimeout(5_000) { session.state.first { it is SessionState.SignedOut } }
+      for (intent in
+        listOf(
+          demoNotificationIntent(
+            app,
+            UUID.randomUUID().toString(),
+            DemoFixtures.records.first().entry.recordId,
+          ),
+          Intent(Intent.ACTION_VIEW, Uri.parse("https://example.invalid/records/$normalRecord")),
+          Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://shittim.pitekusu.dev/auth/mobile/callback"),
+          ),
+        )) {
+        withContext(Dispatchers.Main) { model.openIntent(intent) }
+        assertEquals(ReviewDemoPhase.NORMAL, modes.read().phase)
+        assertNull(normal.demoDestination.value)
+        assertNull(session.pendingDestination.value)
+      }
+      withContext(Dispatchers.Main) {
+        model.openIntent(
+          Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://shittim.pitekusu.dev/records/$normalRecord"),
+          ),
+        )
+      }
+      assertEquals("/records/$normalRecord", session.pendingDestination.value?.returnTo)
+      assertNull(session.offlineCacheAccountId)
+      assertFalse(normal.isActive(normalAccount))
+      assertEquals(0, authCalls.get())
     }
-    withContext(Dispatchers.Main) {
-      model.openIntent(Intent(Intent.ACTION_VIEW, Uri.parse("https://shittim.pitekusu.dev/records/$normalRecord")))
-    }
-    assertEquals("/records/$normalRecord", session.pendingDestination.value?.returnTo)
-    assertNull(session.offlineCacheAccountId)
-    assertFalse(normal.isActive(normalAccount))
-    assertEquals(0, authCalls.get())
-  }
 
-  @Test fun retainedNormalEntryCallbackCannotEraseANewAuthenticatedSessionAfterADemoRoundTrip() = runBlocking {
-    val model = start(::fakeSession)
-    val first = ready(model, demo = false)
-    val oldEnter = first.enterDemo
-    withContext(Dispatchers.Main) { first.enterDemo() }
-    val demo = ready(model, demo = true, previous = first)
-    withContext(Dispatchers.Main) { demo.exitDemo() }
-    val current = ready(model, demo = false, previous = demo)
-    val session = requireNotNull(current.session)
-    withTimeout(5_000) { session.state.first { it is SessionState.SignedOut } }
-    seedStorage(StorageNamespace.PRODUCTION, normalAccount)
-    val store = KeystoreTokenStore(app)
-    store.save(StoredToken("t".repeat(43), now.plusSeconds(3600),
-      CacheAuthorization(normalAccount, now.minusSeconds(60), now.plusSeconds(3600))))
-    withContext(Dispatchers.Main) {
-      assertTrue(session.beginLogin())
-      session.loginResult(MobileLoginStep.Finished(MobileLoginStatus.SIGNED_IN))
+  @Test
+  fun retainedNormalEntryCallbackCannotEraseANewAuthenticatedSessionAfterADemoRoundTrip() =
+    runBlocking {
+      val model = start(::fakeSession)
+      val first = ready(model, demo = false)
+      val oldEnter = first.enterDemo
+      withContext(Dispatchers.Main) { first.enterDemo() }
+      val demo = ready(model, demo = true, previous = first)
+      withContext(Dispatchers.Main) { demo.exitDemo() }
+      val current = ready(model, demo = false, previous = demo)
+      val session = requireNotNull(current.session)
+      withTimeout(5_000) { session.state.first { it is SessionState.SignedOut } }
+      seedStorage(StorageNamespace.PRODUCTION, normalAccount)
+      val store = KeystoreTokenStore(app)
+      store.save(
+        StoredToken(
+          "t".repeat(43),
+          now.plusSeconds(3600),
+          CacheAuthorization(normalAccount, now.minusSeconds(60), now.plusSeconds(3600)),
+        ),
+      )
+      withContext(Dispatchers.Main) {
+        assertTrue(session.beginLogin())
+        session.loginResult(MobileLoginStep.Finished(MobileLoginStatus.SIGNED_IN))
+      }
+      withTimeout(5_000) { session.state.first { it is SessionState.SignedIn } }
+      val callsBefore = authCalls.get()
+      assertFalse(first.isActive(normalAccount))
+      assertTrue(current.isActive(normalAccount))
+      withContext(Dispatchers.Main) { oldEnter() }
+      assertSame(current, (model.state.value as? RecordsAppState.Ready)?.runtime)
+      assertEquals(ReviewDemoMode(ReviewDemoPhase.NORMAL), modes.read())
+      assertTrue(session.state.value is SessionState.SignedIn)
+      assertNotNull(store.read())
+      DebateWorkspaceStore.open(app, normalAccount, current::isActive).use { workspace ->
+        assertEquals("架空の隔離確認下書き", workspace.load(normalAccount).draft)
+        assertEquals(1, workspace.load(normalAccount).attachments.size)
+      }
+      assertEquals(callsBefore, authCalls.get())
     }
-    withTimeout(5_000) { session.state.first { it is SessionState.SignedIn } }
-    val callsBefore = authCalls.get()
-    assertFalse(first.isActive(normalAccount))
-    assertTrue(current.isActive(normalAccount))
-    withContext(Dispatchers.Main) { oldEnter() }
-    assertSame(current, (model.state.value as? RecordsAppState.Ready)?.runtime)
-    assertEquals(ReviewDemoMode(ReviewDemoPhase.NORMAL), modes.read())
-    assertTrue(session.state.value is SessionState.SignedIn)
-    assertNotNull(store.read())
-    DebateWorkspaceStore.open(app, normalAccount, current::isActive).use { workspace ->
-      assertEquals("架空の隔離確認下書き", workspace.load(normalAccount).draft)
-      assertEquals(1, workspace.load(normalAccount).attachments.size)
-    }
-    assertEquals(callsBefore, authCalls.get())
-  }
 
-  private suspend fun start(factory: (Context) -> MobileSessionModel): RecordsAppModel = withContext(Dispatchers.Main) {
-    val owner = ViewModelStore().also(owners::add)
-    RecordsAppModel(app, factory).also { owner.put("controller", it) }
-  }
+  private suspend fun start(factory: (Context) -> MobileSessionModel): RecordsAppModel =
+    withContext(Dispatchers.Main) {
+      val owner = ViewModelStore().also(owners::add)
+      RecordsAppModel(app, factory).also { owner.put("controller", it) }
+    }
 
   private fun release(model: RecordsAppModel) {
     val owner = owners.first { it["controller"] === model }
@@ -367,33 +490,54 @@ class ReviewDemoAppModelTest {
     owners.remove(owner)
   }
 
-  private suspend fun ready(model: RecordsAppModel, demo: Boolean,
-    previous: RecordsRuntime? = null): RecordsRuntime = withTimeout(10_000) {
-    val state = model.state.first {
-      if (it == RecordsAppState.StorageError) error("controller_storage_error")
-      it is RecordsAppState.Ready && it.runtime !== previous && (it.runtime.demo != null) == demo
-    } as RecordsAppState.Ready
-    state.runtime
-  }
+  private suspend fun ready(
+    model: RecordsAppModel,
+    demo: Boolean,
+    previous: RecordsRuntime? = null,
+  ): RecordsRuntime =
+    withTimeout(10_000) {
+      val state =
+        model.state.first {
+          if (it == RecordsAppState.StorageError) error("controller_storage_error")
+          it is RecordsAppState.Ready &&
+            it.runtime !== previous &&
+            (it.runtime.demo != null) == demo
+        } as RecordsAppState.Ready
+      state.runtime
+    }
 
   private fun fakeSession(context: Context): MobileSessionModel {
     val store = KeystoreTokenStore(context)
-    val client = MobileAuthClient(MockEngine { request ->
-      authCalls.incrementAndGet()
-      when {
-        request.method == HttpMethod.Get && request.url.encodedPath.endsWith("/session") -> respond(
-          """{"schemaVersion":1,"cacheAccountId":"$normalAccount","isAdmin":false,"expiresAt":"${now.plusSeconds(3600)}",
+    val client =
+      MobileAuthClient(
+        MockEngine { request ->
+          authCalls.incrementAndGet()
+          when {
+            request.method == HttpMethod.Get && request.url.encodedPath.endsWith("/session") ->
+              respond(
+                """{"schemaVersion":1,"cacheAccountId":"$normalAccount","isAdmin":false,"expiresAt":"${now.plusSeconds(3600)}",
             "user":{"displayName":"架空の通常利用者","avatar":{"kind":"placeholder","alt":"架空","fallbackVariant":"cyan"}}}""",
-          headers = headersOf(HttpHeaders.ContentType, "application/json"))
-        request.method == HttpMethod.Post && request.url.encodedPath.endsWith("/logout") ->
-          respond("", HttpStatusCode.NoContent)
-        else -> error("unexpected_mock_auth_route")
-      }
-    })
-    return MobileSessionModel(client, store::read, store::save, store::clear,
-      store::invalidateCacheAuthorization, store::beginLogout, store::isLogoutPending, store::completeLogout,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+              )
+            request.method == HttpMethod.Post && request.url.encodedPath.endsWith("/logout") ->
+              respond("", HttpStatusCode.NoContent)
+            else -> error("unexpected_mock_auth_route")
+          }
+        },
+      )
+    return MobileSessionModel(
+      client,
+      store::read,
+      store::save,
+      store::clear,
+      store::invalidateCacheAuthorization,
+      store::beginLogout,
+      store::isLogoutPending,
+      store::completeLogout,
       { RecordCacheAccount.activate(context, it) },
-      { RecordCacheAccount.clear(context) }, clock = Clock.fixed(now, ZoneOffset.UTC))
+      { RecordCacheAccount.clear(context) },
+      clock = Clock.fixed(now, ZoneOffset.UTC),
+    )
   }
 
   private suspend fun seedStorage(namespace: StorageNamespace, account: String) {
@@ -401,12 +545,24 @@ class ReviewDemoAppModelTest {
     val database = EncryptedRecordsDatabase.open(app, namespace)
     try {
       val keys = KeystorePrivateKeyStore(app, namespace)
-      EncryptedRecordStore(database, RecordDataKeyProtector(keys)).save(account, normalRecord,
-        CachedRecordPart.DETAIL, "架空の隔離確認本文".encodeToByteArray())
-    } finally { database.close() }
+      EncryptedRecordStore(database, RecordDataKeyProtector(keys))
+        .save(
+          account,
+          normalRecord,
+          CachedRecordPart.DETAIL,
+          "架空の隔離確認本文".encodeToByteArray(),
+        )
+    } finally {
+      database.close()
+    }
     DebateWorkspaceStore.open(app, account, { true }, namespace).use { workspace ->
       val bytes = DemoFixtures.sampleImageBytes()
-      val image = try { workspace.importBytes(account, bytes) } finally { bytes.fill(0) }
+      val image =
+        try {
+          workspace.importBytes(account, bytes)
+        } finally {
+          bytes.fill(0)
+        }
       workspace.save(account, DebateWorkspace(draft = "架空の隔離確認下書き", attachments = listOf(image)))
     }
   }
@@ -418,13 +574,21 @@ class ReviewDemoAppModelTest {
     assertEquals(expectOwner, File(directory, namespace.name("records-cache-account.v1")).exists())
     val database = EncryptedRecordsDatabase.open(app, namespace)
     try {
-      // Database queries are suspend operations; this helper is also used by the Main-only factory spy.
+      // Database queries are suspend operations; this helper is also used by the Main-only factory
+      // spy.
       runBlocking(Dispatchers.IO) {
-        val account = if (namespace == StorageNamespace.PRODUCTION) normalAccount else DEMO_ACCOUNT_ID
-        val cache = EncryptedRecordStore(database, RecordDataKeyProtector(KeystorePrivateKeyStore(app, namespace)))
+        val account =
+          if (namespace == StorageNamespace.PRODUCTION) normalAccount else DEMO_ACCOUNT_ID
+        val cache =
+          EncryptedRecordStore(
+            database,
+            RecordDataKeyProtector(KeystorePrivateKeyStore(app, namespace)),
+          )
         assertTrue(cache.rows(account, CachedRecordPart.DETAIL).isEmpty())
         assertTrue(cache.rows(account, CachedRecordPart.DEBATE_WORKSPACE).isEmpty())
       }
-    } finally { database.close() }
+    } finally {
+      database.close()
+    }
   }
 }

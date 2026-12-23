@@ -52,11 +52,19 @@ internal fun AboutHistory(history: List<AboutUpdate>, wide: Boolean) {
   val entries = remember(history, month) { history.filter { month == null || it.month == month } }
   Column {
     val enlarged = LocalDensity.current.fontScale >= 1.3f
-    FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), itemVerticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween) {
-      Text(stringResource(if (enlarged) R.string.about_history else R.string.about_version_history),
-        Modifier.semantics { heading() }, fontWeight = FontWeight.Bold,
-        fontSize = 19.sp, letterSpacing = (-0.5).sp, lineHeight = 25.sp)
+    FlowRow(
+      Modifier.fillMaxWidth().padding(top = 8.dp),
+      itemVerticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Text(
+        stringResource(if (enlarged) R.string.about_history else R.string.about_version_history),
+        Modifier.semantics { heading() },
+        fontWeight = FontWeight.Bold,
+        fontSize = 19.sp,
+        letterSpacing = (-0.5).sp,
+        lineHeight = 25.sp,
+      )
       Box {
         TextButton(onClick = { expanded = true }, modifier = Modifier.testTag("about-month")) {
           Text(monthLabel(month))
@@ -64,10 +72,14 @@ internal fun AboutHistory(history: List<AboutUpdate>, wide: Boolean) {
         }
         DropdownMenu(expanded, { expanded = false }) {
           (listOf(null) + months).forEach { value ->
-            DropdownMenuItem(text = { Text(monthLabel(value)) }, onClick = {
-              month = value
-              expanded = false
-            }, modifier = Modifier.testTag("about-month-$value"))
+            DropdownMenuItem(
+              text = { Text(monthLabel(value)) },
+              onClick = {
+                month = value
+                expanded = false
+              },
+              modifier = Modifier.testTag("about-month-$value"),
+            )
           }
         }
       }
@@ -91,9 +103,12 @@ private fun monthLabel(month: String?): String {
 
 @Composable
 private fun UpdateRow(update: AboutUpdate, wide: Boolean) {
-  val status = stringResource(if (update.link == null) R.string.about_logged else R.string.about_deployed)
-  Row(Modifier.fillMaxWidth().aboutLink(update.link).padding(vertical = 12.dp),
-    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+  val status =
+    stringResource(if (update.link == null) R.string.about_logged else R.string.about_deployed)
+  Row(
+    Modifier.fillMaxWidth().aboutLink(update.link).padding(vertical = 12.dp),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
     if (wide) {
       Column(Modifier.width(166.dp)) {
         UpdateTime(update)
@@ -102,8 +117,11 @@ private fun UpdateRow(update: AboutUpdate, wide: Boolean) {
     }
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
       if (!wide) {
-        FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(
+          Modifier.fillMaxWidth(),
+          itemVerticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
           UpdateTime(update)
           AboutNote(status)
         }
@@ -117,5 +135,11 @@ private fun UpdateRow(update: AboutUpdate, wide: Boolean) {
 
 @Composable
 private fun UpdateTime(update: AboutUpdate) {
-  Text(update.date, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = 0.sp)
+  Text(
+    update.date,
+    fontWeight = FontWeight.Bold,
+    fontSize = 14.sp,
+    lineHeight = 21.sp,
+    letterSpacing = 0.sp,
+  )
 }

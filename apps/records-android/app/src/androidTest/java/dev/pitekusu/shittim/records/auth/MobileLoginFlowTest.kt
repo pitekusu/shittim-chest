@@ -25,13 +25,17 @@ class MobileLoginFlowTest {
   fun independentPkceAndStateBindTheBrowserToOneExchangeAndOriginalDestination() = runBlocking {
     withContext(Dispatchers.Main) {
       // RFC 7636 Appendix B, a public test vector (not an application credential).
-      assertEquals("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
-        s256("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"))
+      assertEquals(
+        "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+        s256("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+      )
       MobileLoginFixture().use { fixture ->
         val flow = flow(fixture)
         val destination = "/records/${"r".repeat(43)}"
-        assertEquals("$RECORDS_ORIGIN/api/v1/auth/mobile/authorize?transaction=${"t".repeat(42)}1",
-          flow.begin(destination))
+        assertEquals(
+          "$RECORDS_ORIGIN/api/v1/auth/mobile/authorize?transaction=${"t".repeat(42)}1",
+          flow.begin(destination),
+        )
         val first = fixture.startBody
         assertEquals(setOf("codeChallenge", "codeChallengeMethod", "state", "returnTo"), first.keys)
         assertEquals("S256", first["codeChallengeMethod"])
@@ -58,15 +62,21 @@ class MobileLoginFlowTest {
         val flow = flow(fixture)
         flow.begin("/")
         val callback = fixture.callback()
-        val invalid = listOf(
-          callback.replace("https:", "http:"), callback.replace("shittim.pitekusu.dev", "untrusted.invalid"),
-          callback.replace("://", "://user@"),
-          callback.replace("shittim.pitekusu.dev", "shittim.pitekusu.dev:443"),
-          callback.replace("/callback?", "/callback/extra?"), callback + "#ignored",
-          callback + "&extra=value", callback + "&code=${"c".repeat(43)}",
-          callback.replace("state=", "code="), callback.replace("code=c", "code=%63"),
-          callback.substringBefore("&state="), "x".repeat(513),
-        )
+        val invalid =
+          listOf(
+            callback.replace("https:", "http:"),
+            callback.replace("shittim.pitekusu.dev", "untrusted.invalid"),
+            callback.replace("://", "://user@"),
+            callback.replace("shittim.pitekusu.dev", "shittim.pitekusu.dev:443"),
+            callback.replace("/callback?", "/callback/extra?"),
+            callback + "#ignored",
+            callback + "&extra=value",
+            callback + "&code=${"c".repeat(43)}",
+            callback.replace("state=", "code="),
+            callback.replace("code=c", "code=%63"),
+            callback.substringBefore("&state="),
+            "x".repeat(513),
+          )
         for (url in invalid) {
           val error = assertThrows(MobileLoginException::class.java) { parseMobileCallback(url) }
           assertEquals("mobile_login_rejected", error.message)
@@ -74,7 +84,9 @@ class MobileLoginFlowTest {
         }
         rejected { flow.complete(callback.replace("state=", "state=${"s".repeat(43)}&discard=")) }
         rejected { flow.complete(callback.replace(fixture.transaction, "z".repeat(43))) }
-        rejected { flow.complete(callback.replace(fixture.startBody.getValue("state"), "s".repeat(43))) }
+        rejected {
+          flow.complete(callback.replace(fixture.startBody.getValue("state"), "s".repeat(43)))
+        }
         assertEquals(0, fixture.exchanges)
         assertEquals(fixture.token, flow.complete(callback).accessToken)
       }
@@ -117,8 +129,12 @@ class MobileLoginFlowTest {
         fixture.exchangeGate = CompletableDeferred()
         fixture.failExchange = true
         val attempt = async {
-          try { flow.complete(callback); fail("expected network failure") }
-          catch (error: MobileAuthException) { assertEquals(MobileAuthFailure.NETWORK, error.failure) }
+          try {
+            flow.complete(callback)
+            fail("expected network failure")
+          } catch (error: MobileAuthException) {
+            assertEquals(MobileAuthFailure.NETWORK, error.failure)
+          }
         }
         withTimeout(5_000) { fixture.exchanging.await() }
         rejected { flow.complete(callback) }
@@ -136,8 +152,13 @@ class MobileLoginFlowTest {
     withContext(Dispatchers.Main) {
       MobileLoginFixture().use { fixture ->
         var epoch: Long? = null
-        val flow = MobileLoginFlow(fixture.client, Clock.fixed(fixture.now, ZoneOffset.UTC),
-          { fixture.elapsed }, productionEpoch = { epoch })
+        val flow =
+          MobileLoginFlow(
+            fixture.client,
+            Clock.fixed(fixture.now, ZoneOffset.UTC),
+            { fixture.elapsed },
+            productionEpoch = { epoch },
+          )
         rejected { flow.begin("/") }
         assertEquals(0, fixture.starts)
         epoch = 1L
@@ -156,12 +177,23 @@ class MobileLoginFlowTest {
     }
   }
 
-  private fun flow(fixture: MobileLoginFixture) = MobileLoginFlow(
-    fixture.client, Clock.fixed(fixture.now, ZoneOffset.UTC), { fixture.elapsed },
-  )
+  private fun flow(fixture: MobileLoginFixture) =
+    MobileLoginFlow(
+      fixture.client,
+      Clock.fixed(fixture.now, ZoneOffset.UTC),
+      { fixture.elapsed },
+    )
 
-  private suspend fun rejected(status: MobileLoginStatus = MobileLoginStatus.REJECTED, block: suspend () -> Any) {
-    try { block(); fail("expected rejected handoff") }
-    catch (error: MobileLoginException) { assertEquals(status, error.status); assertNull(error.cause) }
+  private suspend fun rejected(
+    status: MobileLoginStatus = MobileLoginStatus.REJECTED,
+    block: suspend () -> Any,
+  ) {
+    try {
+      block()
+      fail("expected rejected handoff")
+    } catch (error: MobileLoginException) {
+      assertEquals(status, error.status)
+      assertNull(error.cause)
+    }
   }
 }

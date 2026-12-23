@@ -708,6 +708,44 @@ def test_android_ci_cannot_remove_device_checks_or_mask_failures(
         validate_notification_workflows(directory)
 
 
+@pytest.mark.parametrize(
+    "before,after,error",
+    (
+        ("spotlessCheck :app:lintDebug", ":app:lintDebug", "Spotless and Lint"),
+        ("spotlessCheck :app:lintDebug", "spotlessCheck", "Spotless and Lint"),
+        ("spotlessCheck", "spotlessApply", "Spotless and Lint"),
+        ("--continue\n          spotlessCheck", "\n          spotlessCheck", "Spotless and Lint"),
+        (":app:assembleDebugAndroidTest", ":app:lintDebug", "Spotless and Lint"),
+        ("--require-step reports-android-lint", "", "step outcome"),
+        ("--require-step verify-android-results", "", "step outcome"),
+        ("--job android-lint=android", "", "aggregate both jobs"),
+        ("--job android-device=android", "--job android-device=infra", "aggregate both jobs"),
+        ("      - android-lint\n", "", "aggregate both jobs"),
+        (
+            "      - name: Preserve one required Android result",
+            "      - name: Preserve one required Android result\n        if: success()",
+            "aggregate both jobs",
+        ),
+        (
+            "    needs: changes\n    if: needs.changes.outputs.android == 'true'",
+            "    needs: [changes, android-device]\n    if: needs.changes.outputs.android == 'true'",
+            "independently",
+        ),
+        (
+            "id: verify-android-lint",
+            "id: verify-android-lint\n        continue-on-error: true",
+            "must not mask",
+        ),
+    ),
+)
+def test_android_ci_requires_parallel_format_lint_and_device_checks(
+    directory: Path, before: str, after: str, error: str
+) -> None:
+    _replace(directory / "ci.yml", before, after, 1)
+    with pytest.raises(WorkflowPolicyError, match=error):
+        validate_notification_workflows(directory)
+
+
 def test_records_ci_rejects_trigger_path_filters(directory: Path) -> None:
     _replace(
         directory / RECORDS_CI_WORKFLOW,

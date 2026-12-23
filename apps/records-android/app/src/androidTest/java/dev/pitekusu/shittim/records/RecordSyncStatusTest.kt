@@ -13,11 +13,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
@@ -35,17 +35,24 @@ import org.junit.runner.RunWith
 class RecordSyncStatusTest {
   @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-  @Test fun automaticStatusHasNoActionsAndRemainsReadableInBothThemesAndLargeText() {
+  @Test
+  fun automaticStatusHasNoActionsAndRemainsReadableInBothThemesAndLargeText() {
     val state = mutableStateOf<RecordSyncState>(RecordSyncState.Idle)
     val dark = mutableStateOf(false)
     val largeText = mutableStateOf(false)
     compose.activityRule.scenario.onActivity { activity ->
       activity.setContent {
         val density = LocalDensity.current
-        CompositionLocalProvider(LocalDensity provides Density(density.density, if (largeText.value) 2f else 1f)) {
+        CompositionLocalProvider(
+          LocalDensity provides Density(density.density, if (largeText.value) 2f else 1f),
+        ) {
           ShittimTheme(dark.value) {
             Surface(color = MaterialTheme.colorScheme.background) {
-              Box((if (largeText.value) Modifier.width(320.dp) else Modifier.fillMaxWidth()).padding(24.dp)) {
+              Box(
+                (if (largeText.value) Modifier.width(320.dp) else Modifier.fillMaxWidth()).padding(
+                  24.dp,
+                ),
+              ) {
                 RecordSyncStatus(state.value)
               }
             }
@@ -63,7 +70,10 @@ class RecordSyncStatusTest {
     capture("sync-dark")
     compose.runOnIdle { state.value = RecordSyncState.Completed }
     compose.onNodeWithText(label(R.string.record_sync_running)).assertDoesNotExist()
-    compose.runOnIdle { state.value = RecordSyncState.Failed(RecordReadFailure.STORAGE_UNAVAILABLE); largeText.value = true }
+    compose.runOnIdle {
+      state.value = RecordSyncState.Failed(RecordReadFailure.STORAGE_UNAVAILABLE)
+      largeText.value = true
+    }
     compose.onNodeWithText(label(R.string.record_sync_storage_error)).assertIsDisplayed()
     compose.onAllNodes(hasClickAction()).assertCountEquals(0)
     capture("sync-large-text")

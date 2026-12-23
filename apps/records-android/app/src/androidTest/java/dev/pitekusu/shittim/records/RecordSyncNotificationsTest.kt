@@ -9,7 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecordSyncNotificationsTest {
-  @Test fun anUnchangedRunDoesNotInvalidateTheCacheAtStartOrFinish() = runBlocking {
+  @Test
+  fun anUnchangedRunDoesNotInvalidateTheCacheAtStartOrFinish() = runBlocking {
     var notifications = 0
     var timers = 0
     val changes = RecordSyncNotifications(this, { notifications++ }, { 0L }, { timers++ })
@@ -19,21 +20,28 @@ class RecordSyncNotificationsTest {
     assertEquals(0, timers)
   }
 
-  @Test fun trailingSaveAppearsWithinTheWindowEvenWhenTheNextNetworkReadStalls() = runBlocking {
+  @Test
+  fun trailingSaveAppearsWithinTheWindowEvenWhenTheNextNetworkReadStalls() = runBlocking {
     var time = 0L
     var notifications = 0
     var timers = 0
     val timerStarted = CompletableDeferred<Long>()
     val releaseTimer = CompletableDeferred<Unit>()
     val trailingNotification = CompletableDeferred<Unit>()
-    val changes = RecordSyncNotifications(this, {
-      notifications++
-      if (notifications == 2) trailingNotification.complete(Unit)
-    }, { time }, { duration ->
-      timers++
-      timerStarted.complete(duration)
-      releaseTimer.await()
-    })
+    val changes =
+      RecordSyncNotifications(
+        this,
+        {
+          notifications++
+          if (notifications == 2) trailingNotification.complete(Unit)
+        },
+        { time },
+        { duration ->
+          timers++
+          timerStarted.complete(duration)
+          releaseTimer.await()
+        },
+      )
     assertTrue(changes.saved())
     assertEquals(1, notifications)
     time = 100
@@ -51,17 +59,26 @@ class RecordSyncNotificationsTest {
     assertFalse(changes.close())
   }
 
-  @Test fun completionFlushesTheBurstAndCancelsItsTimerWithoutDuplicateNotification() = runBlocking {
+  @Test
+  fun completionFlushesTheBurstAndCancelsItsTimerWithoutDuplicateNotification() = runBlocking {
     var time = 0L
     var notifications = 0
     val timerStarted = CompletableDeferred<Unit>()
     val timerCanceled = CompletableDeferred<Unit>()
-    val changes = RecordSyncNotifications(this, { notifications++ }, { time }, {
-      try {
-        timerStarted.complete(Unit)
-        awaitCancellation()
-      } finally { timerCanceled.complete(Unit) }
-    })
+    val changes =
+      RecordSyncNotifications(
+        this,
+        { notifications++ },
+        { time },
+        {
+          try {
+            timerStarted.complete(Unit)
+            awaitCancellation()
+          } finally {
+            timerCanceled.complete(Unit)
+          }
+        },
+      )
     assertTrue(changes.saved())
     for (value in 1L..499L) {
       time = value

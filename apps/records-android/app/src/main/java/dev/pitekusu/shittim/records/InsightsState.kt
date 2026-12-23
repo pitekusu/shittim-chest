@@ -1,7 +1,15 @@
 package dev.pitekusu.shittim.records
 
-internal enum class InsightsTab { Affection, Rankings, Costs }
-internal enum class InsightsAffectionView { Participants, Requesters }
+internal enum class InsightsTab {
+  Affection,
+  Rankings,
+  Costs,
+}
+
+internal enum class InsightsAffectionView {
+  Participants,
+  Requesters,
+}
 
 internal data class InsightsResource<T>(
   val data: T? = null,
@@ -27,17 +35,27 @@ internal data class InsightsUiState(
 
 internal sealed interface InsightsEvent {
   data class Tab(val value: InsightsTab) : InsightsEvent
+
   data class View(val value: InsightsAffectionView) : InsightsEvent
+
   data class Participant(val value: String) : InsightsEvent
+
   data class Period(val value: InsightsPeriod) : InsightsEvent
+
   data object PreviousRequester : InsightsEvent
+
   data object NextRequester : InsightsEvent
+
   data object MoreParticipants : InsightsEvent
+
   data object Refresh : InsightsEvent
+
   data object Back : InsightsEvent
 }
 
-/** Finite choices survive a fresh verification without retaining the old permit's decrypted data. */
+/**
+ * Finite choices survive a fresh verification without retaining the old permit's decrypted data.
+ */
 internal data class InsightsSelection(
   val tab: InsightsTab = InsightsTab.Affection,
   val view: InsightsAffectionView = InsightsAffectionView.Participants,
@@ -45,4 +63,6 @@ internal data class InsightsSelection(
   val period: InsightsPeriod = InsightsPeriod.Week,
   val requesterPage: Int = 0,
 )
-internal fun InsightsUiState.selection() = InsightsSelection(tab, view, participant, period, requesterPage)
+
+internal fun InsightsUiState.selection() =
+  InsightsSelection(tab, view, participant, period, requesterPage)

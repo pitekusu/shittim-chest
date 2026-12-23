@@ -28,12 +28,13 @@ internal class KeystoreTokenStore(context: Context) {
   }
 
   fun read(): StoredToken? = guarded {
-    val envelope = try {
-      readEnvelope()
-    } catch (error: FileNotFoundException) {
-      if (file.baseFile.exists()) throw error
-      return@guarded null
-    }
+    val envelope =
+      try {
+        readEnvelope()
+      } catch (error: FileNotFoundException) {
+        if (file.baseFile.exists()) throw error
+        return@guarded null
+      }
     val version = envelope[0]
     check(envelope.size == envelopeSize(version))
     // A lost or invalidated key is not silently replaced while reading old ciphertext.
@@ -47,10 +48,15 @@ internal class KeystoreTokenStore(context: Context) {
       val expiry = Instant.ofEpochSecond(payload.long)
       val token = ByteArray(TOKEN_BYTES).also(payload::get)
       try {
-        val authorization = if (version == AUTHORIZED_VERSION) {
-          val account = ByteArray(TOKEN_BYTES).also(payload::get).toString(Charsets.US_ASCII)
-          CacheAuthorization(account, Instant.ofEpochSecond(payload.long), Instant.ofEpochSecond(payload.long))
-        } else null
+        val authorization =
+          if (version == AUTHORIZED_VERSION) {
+            val account = ByteArray(TOKEN_BYTES).also(payload::get).toString(Charsets.US_ASCII)
+            CacheAuthorization(
+              account,
+              Instant.ofEpochSecond(payload.long),
+              Instant.ofEpochSecond(payload.long),
+            )
+          } else null
         StoredToken(token.toString(Charsets.US_ASCII), expiry, authorization)
       } finally {
         token.fill(0)
@@ -68,19 +74,23 @@ internal class KeystoreTokenStore(context: Context) {
     cipher.init(Cipher.ENCRYPT_MODE, encryptionKey()) // Keystore chooses a fresh random IV.
     cipher.updateAAD(keyAlias.toByteArray(Charsets.UTF_8) + version)
     check(cipher.iv.size == IV_BYTES)
-    val payload = ByteBuffer.allocate(payloadSize(version))
-      .putLong(token.expiresAt.epochSecond)
-      .put(token.accessToken.toByteArray(Charsets.US_ASCII))
+    val payload =
+      ByteBuffer.allocate(payloadSize(version))
+        .putLong(token.expiresAt.epochSecond)
+        .put(token.accessToken.toByteArray(Charsets.US_ASCII))
     if (authorization != null) {
-      payload.put(authorization.accountId.toByteArray(Charsets.US_ASCII))
-        .putLong(authorization.verifiedAt.epochSecond).putLong(authorization.expiresAt.epochSecond)
+      payload
+        .put(authorization.accountId.toByteArray(Charsets.US_ASCII))
+        .putLong(authorization.verifiedAt.epochSecond)
+        .putLong(authorization.expiresAt.epochSecond)
     }
     val plaintext = payload.array()
-    val ciphertext = try {
-      cipher.doFinal(plaintext)
-    } finally {
-      plaintext.fill(0)
-    }
+    val ciphertext =
+      try {
+        cipher.doFinal(plaintext)
+      } finally {
+        plaintext.fill(0)
+      }
     val envelope = byteArrayOf(version) + cipher.iv + ciphertext
     val output = file.startWrite()
     try {
@@ -114,8 +124,9 @@ internal class KeystoreTokenStore(context: Context) {
     if (!hasLogoutIntent()) {
       val current = read()
       if (current?.accessToken == expectedToken) {
-        try { save(StoredToken(current.accessToken, current.expiresAt)) }
-        catch (_: TokenStorageException) {
+        try {
+          save(StoredToken(current.accessToken, current.expiresAt))
+        } catch (_: TokenStorageException) {
           // AtomicFile may retain the old authorized envelope after a failed write.
           // Revoke its Keystore key before cleanup; never restore a known-denied permit.
           clear()
@@ -141,18 +152,19 @@ internal class KeystoreTokenStore(context: Context) {
     check(!hasLogoutIntent())
   }
 
-  private fun hasLogoutIntent(): Boolean = listOf("", ".new", ".bak")
-    .any { File(logoutIntent.baseFile.path + it).exists() }
+  private fun hasLogoutIntent(): Boolean =
+    listOf("", ".new", ".bak").any { File(logoutIntent.baseFile.path + it).exists() }
 
-  private fun readEnvelope(): ByteArray = DataInputStream(file.openRead()).use { input ->
-    // Read the authenticated version with a strict bound; accept the deployed v1 format.
-    val version = input.readByte()
-    ByteArray(envelopeSize(version)).also { bytes ->
-      bytes[0] = version
-      input.readFully(bytes, 1, bytes.size - 1)
-      check(input.read() == -1)
+  private fun readEnvelope(): ByteArray =
+    DataInputStream(file.openRead()).use { input ->
+      // Read the authenticated version with a strict bound; accept the deployed v1 format.
+      val version = input.readByte()
+      ByteArray(envelopeSize(version)).also { bytes ->
+        bytes[0] = version
+        input.readFully(bytes, 1, bytes.size - 1)
+        check(input.read() == -1)
+      }
     }
-  }
 
   private fun encryptionKey(): SecretKey {
     val keys = keyStore()
@@ -160,29 +172,33 @@ internal class KeystoreTokenStore(context: Context) {
       return keys.getKey(keyAlias, null) as? SecretKey ?: throw TokenStorageException()
     }
     check(listOf("", ".new", ".bak").none { File(file.baseFile.path + it).exists() })
-    return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE).apply {
-      init(
-        KeyGenParameterSpec.Builder(
-          keyAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+    return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
+      .apply {
+        init(
+          KeyGenParameterSpec.Builder(
+              keyAlias,
+              KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+            .setKeySize(256)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .build(),
         )
-          .setKeySize(256)
-          .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-          .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-          .setRandomizedEncryptionRequired(true)
-          .build()
-      )
-    }.generateKey()
+      }
+      .generateKey()
   }
 
   private fun keyStore(): KeyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
 
-  private fun <T> guarded(operation: () -> T): T = synchronized(lock) {
-    try {
-      operation()
-    } catch (_: Exception) {
-      throw TokenStorageException()
+  private fun <T> guarded(operation: () -> T): T =
+    synchronized(lock) {
+      try {
+        operation()
+      } catch (_: Exception) {
+        throw TokenStorageException()
+      }
     }
-  }
 
   private companion object {
     // Covers all instances, not just one Activity's store; no multi-process consumer exists.
@@ -195,11 +211,14 @@ internal class KeystoreTokenStore(context: Context) {
     const val IV_BYTES = 12
     const val TAG_BITS = 128
     const val PAYLOAD_BYTES = Long.SIZE_BYTES + TOKEN_BYTES
-    fun payloadSize(version: Byte): Int = when (version) {
-      VERSION -> PAYLOAD_BYTES
-      AUTHORIZED_VERSION -> PAYLOAD_BYTES + TOKEN_BYTES + 2 * Long.SIZE_BYTES
-      else -> throw TokenStorageException()
-    }
+
+    fun payloadSize(version: Byte): Int =
+      when (version) {
+        VERSION -> PAYLOAD_BYTES
+        AUTHORIZED_VERSION -> PAYLOAD_BYTES + TOKEN_BYTES + 2 * Long.SIZE_BYTES
+        else -> throw TokenStorageException()
+      }
+
     fun envelopeSize(version: Byte): Int = 1 + IV_BYTES + payloadSize(version) + TAG_BITS / 8
   }
 }

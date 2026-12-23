@@ -37,12 +37,15 @@ class EncryptedRecordStoreTest {
   @Before
   fun setUp() {
     app = InstrumentationRegistry.getInstrumentation().targetContext
-    directory = Files.createTempDirectory(app.noBackupFilesDir.toPath(), "encrypted-room-test-").toFile()
+    directory =
+      Files.createTempDirectory(app.noBackupFilesDir.toPath(), "encrypted-room-test-").toFile()
     val packageName = "${app.packageName}.test.${UUID.randomUUID()}"
-    val privateKeyContext = object : ContextWrapper(app) {
-      override fun getNoBackupFilesDir(): File = directory
-      override fun getPackageName(): String = packageName
-    }
+    val privateKeyContext =
+      object : ContextWrapper(app) {
+        override fun getNoBackupFilesDir(): File = directory
+
+        override fun getPackageName(): String = packageName
+      }
     privateKeys = KeystorePrivateKeyStore(privateKeyContext)
     databaseName = "encrypted-records-test-${UUID.randomUUID()}.db"
     database = openDatabase()
@@ -67,8 +70,10 @@ class EncryptedRecordStoreTest {
     assertArrayEquals(detail, store.load(account, record, CachedRecordPart.DETAIL))
     assertNull(store.load("different_account", record, CachedRecordPart.LIST))
     database.close()
-    val files = app.getDatabasePath(databaseName).parentFile!!.listFiles()!!
-      .filter { it.name.startsWith(databaseName) && it.isFile }
+    val files =
+      app.getDatabasePath(databaseName).parentFile!!.listFiles()!!.filter {
+        it.name.startsWith(databaseName) && it.isFile
+      }
     assertFalse(files.isEmpty())
     for (file in files) {
       val bytes = file.readBytes().toString(Charsets.ISO_8859_1)
@@ -87,10 +92,13 @@ class EncryptedRecordStoreTest {
     val payload = "synthetic encrypted record".toByteArray()
     store.save(account, record, CachedRecordPart.DETAIL, payload)
     val row = database.records().get(accountKey(), record, CachedRecordPart.DETAIL.code)!!
-    val tampered = row.encryptedPayload.copyOf().apply {
-      this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte()
-    }
-    database.records().put(EncryptedRecordRow(row.accountKey, row.recordId, row.part, row.wrappedKey, tampered))
+    val tampered =
+      row.encryptedPayload.copyOf().apply {
+        this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte()
+      }
+    database
+      .records()
+      .put(EncryptedRecordRow(row.accountKey, row.recordId, row.part, row.wrappedKey, tampered))
     assertCacheFailure { store.load(account, record, CachedRecordPart.DETAIL) }
     store.save(account, record, CachedRecordPart.DETAIL, payload)
     privateKeys.clear()
@@ -102,7 +110,9 @@ class EncryptedRecordStoreTest {
   @Test
   fun invalidInputsNeverPersistARecord() = runBlocking {
     assertCacheFailure { store.save(account, record, CachedRecordPart.LIST, byteArrayOf()) }
-    assertCacheFailure { store.save(account, "invalid/record", CachedRecordPart.LIST, byteArrayOf(1)) }
+    assertCacheFailure {
+      store.save(account, "invalid/record", CachedRecordPart.LIST, byteArrayOf(1))
+    }
     assertNull(database.records().get(accountKey(), record, CachedRecordPart.LIST.code))
     assertNull(privateKeys.read(account))
   }
@@ -111,15 +121,25 @@ class EncryptedRecordStoreTest {
   fun nativeDraftAndFrozenReceiptUseTheExistingEncryptedPartWithoutChangingSchema() = runBlocking {
     val plaintext = "PRIVATE_DRAFT_QUESTION and frozen request state".toByteArray()
     store.save(account, "debate-workspace-v1", CachedRecordPart.DEBATE_WORKSPACE, plaintext)
-    assertArrayEquals(plaintext, store.load(account, "debate-workspace-v1", CachedRecordPart.DEBATE_WORKSPACE))
+    assertArrayEquals(
+      plaintext,
+      store.load(account, "debate-workspace-v1", CachedRecordPart.DEBATE_WORKSPACE),
+    )
     assertTrue(store.rows(account, CachedRecordPart.LIST).isEmpty())
     database.close()
-    val files = app.getDatabasePath(databaseName).parentFile!!.listFiles()!!
-      .filter { it.name.startsWith(databaseName) && it.isFile }
-    files.forEach { assertFalse(it.readBytes().toString(Charsets.ISO_8859_1).contains("PRIVATE_DRAFT_QUESTION")) }
+    val files =
+      app.getDatabasePath(databaseName).parentFile!!.listFiles()!!.filter {
+        it.name.startsWith(databaseName) && it.isFile
+      }
+    files.forEach {
+      assertFalse(it.readBytes().toString(Charsets.ISO_8859_1).contains("PRIVATE_DRAFT_QUESTION"))
+    }
     database = openDatabase()
     store = EncryptedRecordStore(database, RecordDataKeyProtector(privateKeys))
-    assertArrayEquals(plaintext, store.load(account, "debate-workspace-v1", CachedRecordPart.DEBATE_WORKSPACE))
+    assertArrayEquals(
+      plaintext,
+      store.load(account, "debate-workspace-v1", CachedRecordPart.DEBATE_WORKSPACE),
+    )
     store.deleteAccount(account)
     assertNull(store.load(account, "debate-workspace-v1", CachedRecordPart.DEBATE_WORKSPACE))
   }
@@ -131,9 +151,14 @@ class EncryptedRecordStoreTest {
     store.save(account, record, CachedRecordPart.DETAIL, "synthetic detail".toByteArray())
     val rows = store.rows(account, CachedRecordPart.LIST)
     assertEquals(listOf(record), rows.map { it.recordId })
-    assertEquals(emptyList<EncryptedRecordRow>(), store.rows("different_account", CachedRecordPart.LIST))
+    assertEquals(
+      emptyList<EncryptedRecordRow>(),
+      store.rows("different_account", CachedRecordPart.LIST),
+    )
     assertArrayEquals(payload, store.decryptRow(account, rows.single(), CachedRecordPart.LIST))
-    assertCacheFailure { store.decryptRow("different_account", rows.single(), CachedRecordPart.LIST) }
+    assertCacheFailure {
+      store.decryptRow("different_account", rows.single(), CachedRecordPart.LIST)
+    }
     assertCacheFailure { store.decryptRow(account, rows.single(), CachedRecordPart.DETAIL) }
   }
 
@@ -142,7 +167,9 @@ class EncryptedRecordStoreTest {
     val payload = ByteArray(1024 * 1024) { (it % 251).toByte() }
     store.save(account, record, CachedRecordPart.DETAIL, payload)
     assertArrayEquals(payload, store.load(account, record, CachedRecordPart.DETAIL))
-    assertCacheFailure { store.save(account, record, CachedRecordPart.DETAIL, ByteArray(payload.size + 1)) }
+    assertCacheFailure {
+      store.save(account, record, CachedRecordPart.DETAIL, ByteArray(payload.size + 1))
+    }
     assertArrayEquals(payload, store.load(account, record, CachedRecordPart.DETAIL))
   }
 
@@ -151,20 +178,22 @@ class EncryptedRecordStoreTest {
       .setDriver(AndroidSQLiteDriver())
       .build()
 
-  private fun accountKey(): String = Base64.encodeToString(
-    MessageDigest.getInstance("SHA-256")
-      .digest("shittim-records|account-index|v1|$account".toByteArray(Charsets.US_ASCII)),
-    Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP,
-  )
+  private fun accountKey(): String =
+    Base64.encodeToString(
+      MessageDigest.getInstance("SHA-256")
+        .digest("shittim-records|account-index|v1|$account".toByteArray(Charsets.US_ASCII)),
+      Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP,
+    )
 
   private suspend fun assertCacheFailure(operation: suspend () -> Any?) {
-    val error = try {
-      operation()
-      fail("expected record cache failure")
-      return
-    } catch (error: RecordCacheException) {
-      error
-    }
+    val error =
+      try {
+        operation()
+        fail("expected record cache failure")
+        return
+      } catch (error: RecordCacheException) {
+        error
+      }
     assertEquals("record_cache_unavailable", error.message)
     assertNull(error.cause)
   }

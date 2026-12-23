@@ -28,14 +28,17 @@ internal fun recordJournalDate(entry: RecordListEntry): LocalDate =
   entry.completedAt.atZone(recordJournalZone).toLocalDate()
 
 /** Paging owns page-boundary separators, including the first loaded day in either sort order. */
-internal fun PagingData<RecordListEntry>.asRecordJournal(): PagingData<RecordJournalRow> =
-  map { RecordJournalRow.Record(it) }.insertSeparators { before, after ->
+internal fun PagingData<RecordListEntry>.asRecordJournal(): PagingData<RecordJournalRow> = map {
+  RecordJournalRow.Record(it)
+}
+  .insertSeparators { before, after ->
     after?.let { row ->
       val day = recordJournalDate(row.entry)
-      if (before == null || recordJournalDate(before.entry) != day) RecordJournalRow.DateHeading(day)
+      if (before == null || recordJournalDate(before.entry) != day)
+        RecordJournalRow.DateHeading(day)
       else null
     }
   }
 
-internal fun Flow<PagingData<RecordListEntry>>.asRecordJournal(): Flow<PagingData<RecordJournalRow>> =
-  map { it.asRecordJournal() }
+internal fun Flow<PagingData<RecordListEntry>>.asRecordJournal():
+  Flow<PagingData<RecordJournalRow>> = map { it.asRecordJournal() }

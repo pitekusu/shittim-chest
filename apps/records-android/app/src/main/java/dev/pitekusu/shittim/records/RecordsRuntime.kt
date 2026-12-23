@@ -25,7 +25,9 @@ internal class RecordsRuntime(
   private val exitDemoAction = exitDemo
   private val resetDemoAction = resetDemo
   // Retained UI callbacks belong to this runtime and cannot act on its replacement.
-  val enterDemo: () -> Unit = { if (active && demo == null && productionAllowed()) enterDemoAction() }
+  val enterDemo: () -> Unit = {
+    if (active && demo == null && productionAllowed()) enterDemoAction()
+  }
   val exitDemo: () -> Unit = { if (active && demo?.isActive() == true) exitDemoAction() }
   val resetDemo: () -> Unit = { if (active && demo?.isActive() == true) resetDemoAction() }
   private val destination = MutableStateFlow<String?>(null)
@@ -53,12 +55,17 @@ internal class RecordsRuntime(
     launch(page)
   }
 
-  fun isActive(accountId: String): Boolean = active && when {
-    demo != null -> accountId == DEMO_ACCOUNT_ID && demo.isActive()
-    else -> productionAllowed() && session?.isCacheAuthorized(accountId) == true
+  fun isActive(accountId: String): Boolean =
+    active &&
+      when {
+        demo != null -> accountId == DEMO_ACCOUNT_ID && demo.isActive()
+        else -> productionAllowed() && session?.isCacheAuthorized(accountId) == true
+      }
+
+  fun openDemoRecord(recordId: String) {
+    if (isActive(DEMO_ACCOUNT_ID)) destination.value = recordId
   }
 
-  fun openDemoRecord(recordId: String) { if (isActive(DEMO_ACCOUNT_ID)) destination.value = recordId }
   fun consumeDemoRecord(recordId: String): Boolean {
     if (!isActive(DEMO_ACCOUNT_ID) || destination.value != recordId) return false
     destination.value = null

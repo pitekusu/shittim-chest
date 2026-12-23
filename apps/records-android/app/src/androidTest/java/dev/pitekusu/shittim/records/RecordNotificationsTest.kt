@@ -1,9 +1,9 @@
 package dev.pitekusu.shittim.records
 
-import android.content.Intent
-import android.content.Context
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.pitekusu.shittim.records.auth.CacheAuthorization
@@ -24,40 +24,92 @@ class RecordNotificationsTest {
   private val record = "r".repeat(43)
   private val binding = "b".repeat(43)
   private val account = "a".repeat(43)
-  private val stored = StoredToken("t".repeat(43), now.plus(Duration.ofDays(1)),
-    CacheAuthorization(account, now.minusSeconds(60), now.plus(Duration.ofDays(1))))
-  private fun payload() = mapOf("type" to "record_published", "schemaVersion" to "1",
-    "recordId" to record, "bindingId" to binding, "publishedAt" to now.toString(),
-    "requesterName" to "架空の依頼者")
-  private fun allowed(data: Map<String, String> = payload(), token: StoredToken? = stored,
-    opted: Boolean = true, permission: Boolean = true, id: String = binding,
-    fingerprint: String = notificationSessionFingerprint(stored.accessToken), pending: Boolean = false,
-    registered: Instant = now.minusSeconds(30), expires: Instant = now.plusSeconds(60)): Boolean {
+  private val stored =
+    StoredToken(
+      "t".repeat(43),
+      now.plus(Duration.ofDays(1)),
+      CacheAuthorization(account, now.minusSeconds(60), now.plus(Duration.ofDays(1))),
+    )
+
+  private fun payload() =
+    mapOf(
+      "type" to "record_published",
+      "schemaVersion" to "1",
+      "recordId" to record,
+      "bindingId" to binding,
+      "publishedAt" to now.toString(),
+      "requesterName" to "架空の依頼者",
+    )
+
+  private fun allowed(
+    data: Map<String, String> = payload(),
+    token: StoredToken? = stored,
+    opted: Boolean = true,
+    permission: Boolean = true,
+    id: String = binding,
+    fingerprint: String = notificationSessionFingerprint(stored.accessToken),
+    pending: Boolean = false,
+    registered: Instant = now.minusSeconds(30),
+    expires: Instant = now.plusSeconds(60),
+  ): Boolean {
     val hint = RecordPublishedHint.parse(data) ?: return false
-    return notificationAllowed(hint, token, opted, permission, id, fingerprint, registered, expires, pending, now)
+    return notificationAllowed(
+      hint,
+      token,
+      opted,
+      permission,
+      id,
+      fingerprint,
+      registered,
+      expires,
+      pending,
+      now,
+    )
   }
 
-  @Test fun malformedUnknownOrRecordContentBearingPayloadCannotBecomeNotification() {
+  @Test
+  fun malformedUnknownOrRecordContentBearingPayloadCannotBecomeNotification() {
     assertTrue(allowed())
     assertNull(RecordPublishedHint.parse(payload() - "bindingId"))
-    for ((key, value) in listOf("schemaVersion" to "2", "type" to "other", "recordId" to "../private",
-      "bindingId" to "short", "publishedAt" to "2030-01-01T09:00:00+09:00", "publishedAt" to "not-a-date")) {
+    for ((key, value) in
+      listOf(
+        "schemaVersion" to "2",
+        "type" to "other",
+        "recordId" to "../private",
+        "bindingId" to "short",
+        "publishedAt" to "2030-01-01T09:00:00+09:00",
+        "publishedAt" to "not-a-date",
+      )) {
       assertFalse(allowed(payload() + (key to value)))
     }
     assertFalse(allowed(payload() + ("topic" to "must never display user text")))
     assertNull(RecordPublishedHint.parse(payload() - "requesterName"))
-    for (name in listOf("", "name\nbody", "name\rbody", "name\u0000", "name\u2028body",
-      " name ", "e\u0301", "name\uD800", "name\u202E", "あ".repeat(101))) {
+    for (name in
+      listOf(
+        "",
+        "name\nbody",
+        "name\rbody",
+        "name\u0000",
+        "name\u2028body",
+        " name ",
+        "e\u0301",
+        "name\uD800",
+        "name\u202E",
+        "あ".repeat(101),
+      )) {
       assertFalse(allowed(payload() + ("requesterName" to name)))
     }
     assertTrue(allowed(payload() + ("requesterName" to "🐟".repeat(100))))
     val hint = RecordPublishedHint.parse(payload())!!
     val context = InstrumentationRegistry.getInstrumentation().targetContext
-    assertEquals("依頼者：架空の依頼者\nタップして議論の記録を確認できます。",
-      context.getString(R.string.notification_body, hint.requesterName))
+    assertEquals(
+      "依頼者：架空の依頼者\nタップして議論の記録を確認できます。",
+      context.getString(R.string.notification_body, hint.requesterName),
+    )
   }
 
-  @Test fun logoutRevokedPermissionsWrongAccountAndExpiredAuthorizationDropMessages() {
+  @Test
+  fun logoutRevokedPermissionsWrongAccountAndExpiredAuthorizationDropMessages() {
     assertFalse(allowed(token = null))
     assertFalse(allowed(opted = false))
     assertFalse(allowed(permission = false))
@@ -69,11 +121,16 @@ class RecordNotificationsTest {
     assertFalse(allowed(expires = now))
     assertFalse(allowed(registered = now.plusSeconds(1)))
     assertFalse(allowed(payload() + ("publishedAt" to now.plusSeconds(61).toString())))
-    assertFalse(allowed(payload() + ("publishedAt" to now.minus(Duration.ofDays(2)).toString()),
-      registered = now.minus(Duration.ofDays(3))))
+    assertFalse(
+      allowed(
+        payload() + ("publishedAt" to now.minus(Duration.ofDays(2)).toString()),
+        registered = now.minus(Duration.ofDays(3)),
+      ),
+    )
   }
 
-  @Test fun notificationLinkIsExplicitContentFreeAndUsesExistingFixedOriginParser() {
+  @Test
+  fun notificationLinkIsExplicitContentFreeAndUsesExistingFixedOriginParser() {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val intent = recordNotificationIntent(context, RecordPublishedHint.parse(payload())!!)
     assertEquals(Intent.ACTION_VIEW, intent.action)
@@ -84,7 +141,8 @@ class RecordNotificationsTest {
     assertFalse(intent.toUri(0).contains(stored.accessToken))
   }
 
-  @Test fun localBindingDedupIsBoundedAndRotatesAcrossSessionAndFcmGenerations() {
+  @Test
+  fun localBindingDedupIsBoundedAndRotatesAcrossSessionAndFcmGenerations() {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     synchronized(RecordNotifications.lock) {
       val settings = RecordNotificationSettings(context)
@@ -114,11 +172,14 @@ class RecordNotificationsTest {
         settings.revoke()
         assertNull(settings.binding)
         assertNull(settings.sessionFingerprint)
-      } finally { check(preferences.edit().clear().commit()) }
+      } finally {
+        check(preferences.edit().clear().commit())
+      }
     }
   }
 
-  @Test fun defaultOnRequestsPermissionOnceButExplicitOffSurvivesSessionCleanupAndRestart() {
+  @Test
+  fun defaultOnRequestsPermissionOnceButExplicitOffSurvivesSessionCleanupAndRestart() {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     synchronized(RecordNotifications.lock) {
       val preferences = context.getSharedPreferences("record-notification-v1", Context.MODE_PRIVATE)
@@ -151,16 +212,22 @@ class RecordNotificationsTest {
         restored.clearRegistration() // OS permission revocation is not an app-side OFF.
         assertTrue(restored.optedIn)
         assertNull(restored.expiresAt)
-        assertEquals(first, RecordNotificationSettings(context).bindingFor(stored.accessToken, "fake-fid"))
+        assertEquals(
+          first,
+          RecordNotificationSettings(context).bindingFor(stored.accessToken, "fake-fid"),
+        )
         restored.revoke()
         assertNull(restored.binding)
         assertTrue(restored.permissionRequested)
         assertTrue(restored.optedIn)
-      } finally { check(preferences.edit().clear().commit()) }
+      } finally {
+        check(preferences.edit().clear().commit())
+      }
     }
   }
 
-  @Test fun preGrantedPermissionAndLegacyOffNeverTriggerAnAutomaticRequest() {
+  @Test
+  fun preGrantedPermissionAndLegacyOffNeverTriggerAnAutomaticRequest() {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     synchronized(RecordNotifications.lock) {
       val preferences = context.getSharedPreferences("record-notification-v1", Context.MODE_PRIVATE)
@@ -176,16 +243,33 @@ class RecordNotificationsTest {
         check(preferences.edit().clear().putBoolean("permissionDenied", true).commit())
         assertTrue(settings.permissionRequested) // Existing denial migrates without a new dialog.
         assertFalse(settings.claimPermissionRequest(true, false))
-      } finally { check(preferences.edit().clear().commit()) }
+      } finally {
+        check(preferences.edit().clear().commit())
+      }
     }
   }
 
-  @Test fun absentChannelIsAllowedButBlockedRecordChannelPreventsDelivery() {
+  @Test
+  fun absentChannelIsAllowedButBlockedRecordChannelPreventsDelivery() {
     assertTrue(notificationChannelAllowed(null))
-    assertTrue(notificationChannelAllowed(NotificationChannel(RECORD_NOTIFICATION_CHANNEL,
-      "架空の議論結果", NotificationManager.IMPORTANCE_DEFAULT)))
-    assertFalse(notificationChannelAllowed(NotificationChannel(RECORD_NOTIFICATION_CHANNEL,
-      "架空の議論結果", NotificationManager.IMPORTANCE_NONE)))
+    assertTrue(
+      notificationChannelAllowed(
+        NotificationChannel(
+          RECORD_NOTIFICATION_CHANNEL,
+          "架空の議論結果",
+          NotificationManager.IMPORTANCE_DEFAULT,
+        ),
+      ),
+    )
+    assertFalse(
+      notificationChannelAllowed(
+        NotificationChannel(
+          RECORD_NOTIFICATION_CHANNEL,
+          "架空の議論結果",
+          NotificationManager.IMPORTANCE_NONE,
+        ),
+      ),
+    )
     // Do not create a blocked OS channel: its user-controlled state cannot be reset by the app.
   }
 }

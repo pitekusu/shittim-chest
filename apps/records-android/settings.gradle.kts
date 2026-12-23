@@ -15,4 +15,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "shittim-records-android"
+
 include(":app")

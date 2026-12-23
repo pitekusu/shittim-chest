@@ -15,7 +15,10 @@ internal enum class NotificationRegistrationStage(val label: Int) {
   SAVE(R.string.notification_stage_save),
 }
 
-internal enum class NotificationRegistrationFailure(val label: Int, val retryable: Boolean = false) {
+internal enum class NotificationRegistrationFailure(
+  val label: Int,
+  val retryable: Boolean = false,
+) {
   NETWORK(R.string.notification_failure_network, true),
   THROTTLED(R.string.notification_failure_throttled, true),
   UNAVAILABLE(R.string.notification_failure_unavailable, true),
@@ -29,26 +32,36 @@ internal enum class NotificationRegistrationFailure(val label: Int, val retryabl
 }
 
 /** Allowlisted categories only. No exception message, cause, credentials or device identifiers. */
-internal fun notificationRegistrationFailure(stage: NotificationRegistrationStage, error: Exception):
-  NotificationRegistrationFailure = when {
-    error is MobileAuthException -> when (error.failure) {
-      MobileAuthFailure.NETWORK -> NotificationRegistrationFailure.NETWORK
-      MobileAuthFailure.THROTTLED -> NotificationRegistrationFailure.THROTTLED
-      MobileAuthFailure.UNAVAILABLE -> NotificationRegistrationFailure.UNAVAILABLE
-      MobileAuthFailure.AUTHENTICATION_REQUIRED, MobileAuthFailure.FORBIDDEN -> NotificationRegistrationFailure.AUTHORIZATION
-      else -> NotificationRegistrationFailure.RESPONSE
-    }
+internal fun notificationRegistrationFailure(
+  stage: NotificationRegistrationStage,
+  error: Exception,
+): NotificationRegistrationFailure =
+  when {
+    error is MobileAuthException ->
+      when (error.failure) {
+        MobileAuthFailure.NETWORK -> NotificationRegistrationFailure.NETWORK
+        MobileAuthFailure.THROTTLED -> NotificationRegistrationFailure.THROTTLED
+        MobileAuthFailure.UNAVAILABLE -> NotificationRegistrationFailure.UNAVAILABLE
+        MobileAuthFailure.AUTHENTICATION_REQUIRED,
+        MobileAuthFailure.FORBIDDEN -> NotificationRegistrationFailure.AUTHORIZATION
+        else -> NotificationRegistrationFailure.RESPONSE
+      }
     error is TokenStorageException -> NotificationRegistrationFailure.STORAGE
-    error is FirebaseInstallationsException -> when (error.status) {
-      FirebaseInstallationsException.Status.BAD_CONFIG -> NotificationRegistrationFailure.CONFIGURATION
-      FirebaseInstallationsException.Status.UNAVAILABLE -> NotificationRegistrationFailure.UNAVAILABLE
-      FirebaseInstallationsException.Status.TOO_MANY_REQUESTS -> NotificationRegistrationFailure.THROTTLED
-    }
+    error is FirebaseInstallationsException ->
+      when (error.status) {
+        FirebaseInstallationsException.Status.BAD_CONFIG ->
+          NotificationRegistrationFailure.CONFIGURATION
+        FirebaseInstallationsException.Status.UNAVAILABLE ->
+          NotificationRegistrationFailure.UNAVAILABLE
+        FirebaseInstallationsException.Status.TOO_MANY_REQUESTS ->
+          NotificationRegistrationFailure.THROTTLED
+      }
     error is IOException -> NotificationRegistrationFailure.NETWORK
     stage == NotificationRegistrationStage.EXPIRY -> NotificationRegistrationFailure.EXPIRY
     stage == NotificationRegistrationStage.SAVE -> NotificationRegistrationFailure.STORAGE
     stage == NotificationRegistrationStage.FIREBASE ->
-      if (error is IllegalStateException || error is IllegalArgumentException) NotificationRegistrationFailure.CONFIGURATION
+      if (error is IllegalStateException || error is IllegalArgumentException)
+        NotificationRegistrationFailure.CONFIGURATION
       else NotificationRegistrationFailure.FIREBASE
     else -> NotificationRegistrationFailure.UNEXPECTED
   }

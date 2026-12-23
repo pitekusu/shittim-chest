@@ -20,13 +20,22 @@ internal data class MomotalkUiState(
 
 internal sealed interface MomotalkEvent {
   data class SelectWeek(val value: String) : MomotalkEvent
+
   data class SelectRoom(val value: String) : MomotalkEvent
+
   data object MoreWeeks : MomotalkEvent
+
   data object MoreRooms : MomotalkEvent
+
   data object Refresh : MomotalkEvent
+
   data object Back : MomotalkEvent
 }
 
 /** Only navigation identifiers may survive a fresh verification. */
-internal data class MomotalkSelection(val selectedWeek: String? = null, val selectedRoom: String? = null)
+internal data class MomotalkSelection(
+  val selectedWeek: String? = null,
+  val selectedRoom: String? = null,
+)
+
 internal fun MomotalkUiState.selection() = MomotalkSelection(selectedWeek, selectedRoom)

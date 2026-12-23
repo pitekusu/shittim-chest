@@ -55,98 +55,161 @@ import org.junit.runner.RunWith
 class BootstrapRefreshTest {
   @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-  @SuppressLint("RestrictedApi") // Restore the WorkManager test delegate; never close the Activity's real manager.
-  @Test fun manualRefreshQueuesOfflineDeltaSyncWithoutResettingTheSavedListAndRejectsStaleCallbacks() {
+  @SuppressLint(
+    "RestrictedApi",
+  ) // Restore the WorkManager test delegate; never close the Activity's real manager.
+  @Test
+  fun manualRefreshQueuesOfflineDeltaSyncWithoutResettingTheSavedListAndRejectsStaleCallbacks() {
     val app = compose.activity.applicationContext
     val directory = Files.createTempDirectory(app.noBackupFilesDir.toPath(), "refresh-").toFile()
-    val context = object : ContextWrapper(compose.activity) {
-      override fun getApplicationContext(): Context = this
-      override fun getNoBackupFilesDir(): File = directory
-      override fun getPackageName(): String = "${app.packageName}.${directory.name}"
-      override fun getDatabasePath(name: String): File = File(directory, name)
-    }
+    val context =
+      object : ContextWrapper(compose.activity) {
+        override fun getApplicationContext(): Context = this
+
+        override fun getNoBackupFilesDir(): File = directory
+
+        override fun getPackageName(): String = "${app.packageName}.${directory.name}"
+
+        override fun getDatabasePath(name: String): File = File(directory, name)
+      }
     val originalManager = WorkManager.getInstance(app) as WorkManagerImpl
     val owner = ViewModelStore()
     val accountId = "u".repeat(43)
     val recordId = "r".repeat(43)
     val now = Instant.ofEpochSecond(Instant.now().epochSecond)
     val deadline = now.plusSeconds(600)
-    var stored: StoredToken? = StoredToken("t".repeat(43), deadline, CacheAuthorization(accountId, now, deadline))
+    var stored: StoredToken? =
+      StoredToken("t".repeat(43), deadline, CacheAuthorization(accountId, now, deadline))
     val client = MobileAuthClient(MockEngine { throw IOException("fake_offline") })
     val workerGate = CompletableDeferred<Unit>()
     val starts = AtomicInteger()
-    val factory = object : WorkerFactory() {
-      override fun createWorker(appContext: Context, workerClassName: String,
-        workerParameters: WorkerParameters): ListenableWorker {
-        check(workerClassName == RecordSyncWorker::class.java.name)
-        return object : CoroutineWorker(appContext, workerParameters) {
-          override suspend fun doWork(): Result {
-            starts.incrementAndGet()
-            workerGate.await()
-            return Result.success(Data.Builder().putLong("finishedAt", now.toEpochMilli()).build())
+    val factory =
+      object : WorkerFactory() {
+        override fun createWorker(
+          appContext: Context,
+          workerClassName: String,
+          workerParameters: WorkerParameters,
+        ): ListenableWorker {
+          check(workerClassName == RecordSyncWorker::class.java.name)
+          return object : CoroutineWorker(appContext, workerParameters) {
+            override suspend fun doWork(): Result {
+              starts.incrementAndGet()
+              workerGate.await()
+              return Result.success(
+                Data.Builder().putLong("finishedAt", now.toEpochMilli()).build(),
+              )
+            }
           }
         }
       }
-    }
     var testManager: WorkManager? = null
     try {
-      WorkManagerTestInitHelper.initializeTestWorkManager(context, Configuration.Builder()
-        .setExecutor(SynchronousExecutor()).setWorkerFactory(factory).build())
+      WorkManagerTestInitHelper.initializeTestWorkManager(
+        context,
+        Configuration.Builder()
+          .setExecutor(SynchronousExecutor())
+          .setWorkerFactory(factory)
+          .build(),
+      )
       val manager = WorkManager.getInstance(context)
       testManager = manager
       val driver = checkNotNull(WorkManagerTestInitHelper.getTestDriver(context))
-      fun requests() = manager.getWorkInfosForUniqueWork("records-immediate-sync-v1").get(10, TimeUnit.SECONDS)
+      fun requests() =
+        manager.getWorkInfosForUniqueWork("records-immediate-sync-v1").get(10, TimeUnit.SECONDS)
       fun unfinished() = requests().filterNot { it.state.isFinished }
       runBlocking {
         RecordCacheAccount.activate(context, accountId)
         val database = EncryptedRecordsDatabase.open(context)
         try {
-          val cache = EncryptedRecordStore(database, RecordDataKeyProtector(KeystorePrivateKeyStore(context)))
-          val entry = RecordListEntry(recordId, "架空の保存済み記録", "架空の依頼者",
-            RecordAvatar(null, "cyan"), now, "アロナ")
-          val payload = """{"schemaVersion":1,"entry":${Json.encodeToString(entry)}}""".toByteArray()
-          try { cache.save(accountId, recordId, CachedRecordPart.LIST, payload) }
-          finally { payload.fill(0) }
-        } finally { database.close() }
+          val cache =
+            EncryptedRecordStore(database, RecordDataKeyProtector(KeystorePrivateKeyStore(context)))
+          val entry =
+            RecordListEntry(
+              recordId,
+              "架空の保存済み記録",
+              "架空の依頼者",
+              RecordAvatar(null, "cyan"),
+              now,
+              "アロナ",
+            )
+          val payload =
+            """{"schemaVersion":1,"entry":${Json.encodeToString(entry)}}""".toByteArray()
+          try {
+            cache.save(accountId, recordId, CachedRecordPart.LIST, payload)
+          } finally {
+            payload.fill(0)
+          }
+        } finally {
+          database.close()
+        }
       }
       lateinit var model: MobileSessionModel
       var rendered: BootstrapScreen.State? = null
       compose.activityRule.scenario.onActivity { activity ->
-        model = MobileSessionModel(client, { stored }, { stored = it }, { stored = null },
-          { expected -> stored?.takeIf { it.accessToken == expected }?.let {
-            stored = StoredToken(it.accessToken, it.expiresAt)
-          } }, {}, { false }, {}, { RecordCacheAccount.activate(context, it) }, { RecordCacheAccount.clear(context) })
+        model =
+          MobileSessionModel(
+            client,
+            { stored },
+            { stored = it },
+            { stored = null },
+            { expected ->
+              stored
+                ?.takeIf { it.accessToken == expected }
+                ?.let {
+                  stored = StoredToken(it.accessToken, it.expiresAt)
+                }
+            },
+            {},
+            { false },
+            {},
+            { RecordCacheAccount.activate(context, it) },
+            { RecordCacheAccount.clear(context) },
+          )
         owner.put("session", model)
         val presenter = BootstrapPresenter(model)
         activity.setContent {
-          CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides activity) {
+          CompositionLocalProvider(
+            LocalContext provides context,
+            LocalActivityResultRegistryOwner provides activity,
+          ) {
             rendered = presenter.present()
           }
         }
       }
       compose.waitUntil(10_000) {
-        rendered?.let { it.session == SessionState.Unavailable && it.records is RecordListState.Ready } == true
+        rendered?.let {
+          it.session == SessionState.Unavailable && it.records is RecordListState.Ready
+        } == true
       }
       compose.runOnIdle { rendered!!.eventSink(BootstrapScreen.Event.SearchRecords("架空")) }
       compose.waitUntil(10_000) {
-        rendered?.let { !it.searching && it.listQuery.text == "架空" &&
-          (it.records as? RecordListState.Ready)?.loadedIds == setOf(recordId) } == true
+        rendered?.let {
+          !it.searching &&
+            it.listQuery.text == "架空" &&
+            (it.records as? RecordListState.Ready)?.loadedIds == setOf(recordId)
+        } == true
       }
       compose.runOnIdle {
         assertEquals(listOf("架空の依頼者"), rendered!!.requesters.map { it.displayName })
         rendered!!.eventSink(BootstrapScreen.Event.SelectRequester("記録のない架空の依頼者"))
       }
       compose.waitUntil(10_000) {
-        rendered?.let { !it.searching && it.listQuery.requesterName == "記録のない架空の依頼者" &&
-          (it.records as? RecordListState.Ready)?.loadedIds == emptySet<String>() } == true
+        rendered?.let {
+          !it.searching &&
+            it.listQuery.requesterName == "記録のない架空の依頼者" &&
+            (it.records as? RecordListState.Ready)?.loadedIds == emptySet<String>()
+        } == true
       }
       compose.runOnIdle {
         assertEquals(listOf("架空の依頼者"), rendered!!.requesters.map { it.displayName })
         rendered!!.eventSink(BootstrapScreen.Event.SelectRequester("架空の依頼者"))
       }
       compose.waitUntil(10_000) {
-        rendered?.let { !it.searching && it.listQuery.requesterName == "架空の依頼者" &&
-          (it.records as? RecordListState.Ready)?.loadedIds == setOf(recordId) } == true
+        rendered?.let {
+          !it.searching &&
+            it.listQuery.requesterName == "架空の依頼者" &&
+            (it.records as? RecordListState.Ready)?.loadedIds == setOf(recordId)
+        } == true
       }
       val savedList = rendered!!.records
       val query = rendered!!.listQuery
@@ -186,7 +249,9 @@ class BootstrapRefreshTest {
         assertSame(savedList, rendered!!.records)
         assertEquals(query, rendered!!.listQuery)
         model.logout()
-        retainedSink(BootstrapScreen.Event.RefreshRecords) // Live permit is gone before the next frame.
+        retainedSink(
+          BootstrapScreen.Event.RefreshRecords,
+        ) // Live permit is gone before the next frame.
       }
       assertTrue(unfinished().isEmpty())
       compose.waitUntil(10_000) {
@@ -199,7 +264,10 @@ class BootstrapRefreshTest {
       compose.runOnIdle { rendered!!.eventSink(BootstrapScreen.Event.RefreshRecords) }
       assertTrue(unfinished().isEmpty())
     } finally {
-      compose.activityRule.scenario.onActivity { it.setContent {}; owner.clear() }
+      compose.activityRule.scenario.onActivity {
+        it.setContent {}
+        owner.clear()
+      }
       workerGate.complete(Unit)
       try {
         testManager?.cancelAllWork()?.result?.get(10, TimeUnit.SECONDS)

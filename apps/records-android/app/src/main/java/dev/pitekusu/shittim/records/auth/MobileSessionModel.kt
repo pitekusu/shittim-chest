@@ -21,17 +21,33 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal enum class SessionNotice { EXPIRED, CANCELLED, LOGIN_FAILED, BROWSER_UNAVAILABLE, LOCAL_LOGOUT, REAUTH_REQUIRED }
+internal enum class SessionNotice {
+  EXPIRED,
+  CANCELLED,
+  LOGIN_FAILED,
+  BROWSER_UNAVAILABLE,
+  LOCAL_LOGOUT,
+  REAUTH_REQUIRED,
+}
 
 // No credentials or saved UI state. Leaving SignedIn drops the previous user's profile.
 internal sealed interface SessionState {
   data object Checking : SessionState
+
   class SignedOut(val notice: SessionNotice? = null) : SessionState
+
   data object Browser : SessionState
-  class SignedIn(val user: MobileSessionUser, val cacheAccountId: String,
-    val expiresAt: Instant) : SessionState
+
+  class SignedIn(
+    val user: MobileSessionUser,
+    val cacheAccountId: String,
+    val expiresAt: Instant,
+  ) : SessionState
+
   data object SigningOut : SessionState
+
   data object Unavailable : SessionState
+
   data object StorageError : SessionState
 }
 
@@ -71,27 +87,36 @@ internal class MobileSessionModel(
   private var offlineAllowed = false
   private var cacheAccessBlocked = false
 
-  val loginDestination: String get() = if (state.value == SessionState.Browser) loginReturnTo
-    else mutablePendingDestination.value?.returnTo ?: "/"
+  val loginDestination: String
+    get() =
+      if (state.value == SessionState.Browser) loginReturnTo
+      else mutablePendingDestination.value?.returnTo ?: "/"
 
   // Offline readers receive neither credentials nor a persisted profile.
-  val offlineCacheAccountId: String? get() {
-    val currentState = state.value
-    val active = token ?: return null
-    val authorization = active.cacheAuthorization ?: return null
-    if (mutableCachePermit.value !== authorization) return null
-    val readable = (currentState is SessionState.SignedIn &&
-      currentState.cacheAccountId == authorization.accountId) ||
-      currentState == SessionState.Checking ||
-      (currentState == SessionState.Unavailable && offlineAllowed)
-    return authorization.accountId.takeIf {
-      readable && authorization.permits(clock.instant()) && state.value === currentState && token === active
+  val offlineCacheAccountId: String?
+    get() {
+      val currentState = state.value
+      val active = token ?: return null
+      val authorization = active.cacheAuthorization ?: return null
+      if (mutableCachePermit.value !== authorization) return null
+      val readable =
+        (currentState is SessionState.SignedIn &&
+          currentState.cacheAccountId == authorization.accountId) ||
+          currentState == SessionState.Checking ||
+          (currentState == SessionState.Unavailable && offlineAllowed)
+      return authorization.accountId.takeIf {
+        readable &&
+          authorization.permits(clock.instant()) &&
+          state.value === currentState &&
+          token === active
+      }
     }
-  }
 
   fun isCacheAuthorized(accountId: String): Boolean = offlineCacheAccountId == accountId
 
-  init { refresh() }
+  init {
+    refresh()
+  }
 
   fun onForeground() {
     if (state.value is SessionState.SignedIn || state.value == SessionState.Unavailable) refresh()
@@ -120,8 +145,9 @@ internal class MobileSessionModel(
           operation = null
           refresh() // Only a check started after the durable lock may reopen records.
         }
-      } catch (error: CancellationException) { throw error }
-      catch (_: TokenStorageException) {
+      } catch (error: CancellationException) {
+        throw error
+      } catch (_: TokenStorageException) {
         if (token === rejected) mutableState.value = SessionState.StorageError
       }
     }
@@ -132,18 +158,23 @@ internal class MobileSessionModel(
     // invalidates its own stored permit with a token comparison; inspect that result.
     viewModelScope.launch {
       val active = token ?: return@launch
-      val stored = try { withContext(Dispatchers.IO) { readToken() } }
-      catch (_: TokenStorageException) {
-        if (token === active) {
-          mutableCachePermit.value = null
-          mutableState.value = SessionState.StorageError
+      val stored =
+        try {
+          withContext(Dispatchers.IO) { readToken() }
+        } catch (_: TokenStorageException) {
+          if (token === active) {
+            mutableCachePermit.value = null
+            mutableState.value = SessionState.StorageError
+          }
+          return@launch
         }
-        return@launch
-      }
       if (token !== active) return@launch
-      if (stored?.accessToken == active.accessToken &&
-        stored.cacheAuthorization?.accountId == active.cacheAuthorization?.accountId &&
-        stored.cacheAuthorization?.permits(clock.instant()) == true) onForeground()
+      if (
+        stored?.accessToken == active.accessToken &&
+          stored.cacheAuthorization?.accountId == active.cacheAuthorization?.accountId &&
+          stored.cacheAuthorization?.permits(clock.instant()) == true
+      )
+        onForeground()
       else onAuthenticationRequired()
     }
   }
@@ -152,7 +183,9 @@ internal class MobileSessionModel(
     if (state.value == SessionState.Unavailable) refresh()
   }
 
-  /** Permission upgrade is not logout: keep encrypted drafts and record keys for the same account. */
+  /**
+   * Permission upgrade is not logout: keep encrypted drafts and record keys for the same account.
+   */
   fun reauthenticate(onReady: () -> Unit) {
     if (state.value !is SessionState.SignedIn || operation?.isActive == true) return
     val verification = operation
@@ -172,15 +205,21 @@ internal class MobileSessionModel(
         mutableState.value = SessionState.SignedOut(SessionNotice.REAUTH_REQUIRED)
         operation = null
         onReady()
-      } catch (error: CancellationException) { throw error }
-      catch (_: TokenStorageException) { mutableState.value = SessionState.StorageError }
+      } catch (error: CancellationException) {
+        throw error
+      } catch (_: TokenStorageException) {
+        mutableState.value = SessionState.StorageError
+      }
     }
   }
 
   fun openDestination(destination: String) {
-    if (!isRecordsAppLinkPath(destination) ||
-      (state.value == SessionState.Browser && destination != STUDENT_GALLERY_PATH) ||
-      state.value == SessionState.SigningOut) return
+    if (
+      !isRecordsAppLinkPath(destination) ||
+        (state.value == SessionState.Browser && destination != STUDENT_GALLERY_PATH) ||
+        state.value == SessionState.SigningOut
+    )
+      return
     mutablePendingDestination.value = PendingDestination(destination)
   }
 
@@ -190,24 +229,32 @@ internal class MobileSessionModel(
     return true
   }
 
-  fun discardDestination() { mutablePendingDestination.value = null }
+  fun discardDestination() {
+    mutablePendingDestination.value = null
+  }
 
   // The token is available only inside the request callback, never in a UI state or saved value.
   // A response that finishes after logout, expiry, or a new session cannot be displayed.
   suspend fun <T> withAuthorizedToken(request: suspend (String) -> T): T? {
     val signedIn = state.value as? SessionState.SignedIn ?: return null
     val active = token ?: return null
-    if (!active.expiresAt.isAfter(clock.instant()) || !isCacheAuthorized(signedIn.cacheAccountId)) return null
-    val result = try { request(active.accessToken) }
-    catch (error: CancellationException) { throw error }
-    catch (error: Exception) {
-      // An old credential's failure cannot lock a newly authenticated session.
-      // The same credential's rejection still matters during a foreground check.
-      if (token?.accessToken != active.accessToken) return null
-      throw error
-    }
+    if (!active.expiresAt.isAfter(clock.instant()) || !isCacheAuthorized(signedIn.cacheAccountId))
+      return null
+    val result =
+      try {
+        request(active.accessToken)
+      } catch (error: CancellationException) {
+        throw error
+      } catch (error: Exception) {
+        // An old credential's failure cannot lock a newly authenticated session.
+        // The same credential's rejection still matters during a foreground check.
+        if (token?.accessToken != active.accessToken) return null
+        throw error
+      }
     return result.takeIf {
-      state.value === signedIn && token === active && active.expiresAt.isAfter(clock.instant()) &&
+      state.value === signedIn &&
+        token === active &&
+        active.expiresAt.isAfter(clock.instant()) &&
         isCacheAuthorized(signedIn.cacheAccountId)
     }
   }
@@ -216,8 +263,12 @@ internal class MobileSessionModel(
   fun beginLogin(destination: String = loginDestination): Boolean {
     // The gallery remains queued in this model. The OAuth API only needs the home return path.
     val returnTo = if (destination == STUDENT_GALLERY_PATH) "/" else destination
-    if (!isMobileReturnTo(returnTo) || state.value !is SessionState.SignedOut ||
-      operation?.isActive == true) return false
+    if (
+      !isMobileReturnTo(returnTo) ||
+        state.value !is SessionState.SignedOut ||
+        operation?.isActive == true
+    )
+      return false
     loginReturnTo = returnTo
     mutableState.value = SessionState.Browser
     return true
@@ -229,21 +280,26 @@ internal class MobileSessionModel(
       loginReturnTo = result.returnTo?.takeIf(::isMobileReturnTo) ?: "/"
       refresh(afterLogin = true) // Re-read and validate the saved token, not the Activity result.
     } else {
-      mutableState.value = when (result.status) {
-        MobileLoginStatus.STORAGE_UNAVAILABLE -> SessionState.StorageError
-        MobileLoginStatus.CANCELLED -> SessionState.SignedOut(SessionNotice.CANCELLED)
-        MobileLoginStatus.EXPIRED -> SessionState.SignedOut(SessionNotice.EXPIRED)
-        MobileLoginStatus.BROWSER_UNAVAILABLE -> SessionState.SignedOut(SessionNotice.BROWSER_UNAVAILABLE)
-        else -> SessionState.SignedOut(SessionNotice.LOGIN_FAILED)
-      }
+      mutableState.value =
+        when (result.status) {
+          MobileLoginStatus.STORAGE_UNAVAILABLE -> SessionState.StorageError
+          MobileLoginStatus.CANCELLED -> SessionState.SignedOut(SessionNotice.CANCELLED)
+          MobileLoginStatus.EXPIRED -> SessionState.SignedOut(SessionNotice.EXPIRED)
+          MobileLoginStatus.BROWSER_UNAVAILABLE ->
+            SessionState.SignedOut(SessionNotice.BROWSER_UNAVAILABLE)
+          else -> SessionState.SignedOut(SessionNotice.LOGIN_FAILED)
+        }
     }
   }
 
   fun logout() {
     val restoredCheck = state.value == SessionState.Checking && offlineCacheAccountId != null
-    if (((operation?.isActive == true || state.value == SessionState.Checking) && !restoredCheck) ||
-      state.value == SessionState.Browser ||
-      state.value is SessionState.SignedOut) return
+    if (
+      ((operation?.isActive == true || state.value == SessionState.Checking) && !restoredCheck) ||
+        state.value == SessionState.Browser ||
+        state.value is SessionState.SignedOut
+    )
+      return
     val verification = operation.takeIf { restoredCheck }
     verification?.cancel()
     expiry?.cancel()
@@ -259,9 +315,13 @@ internal class MobileSessionModel(
     operation = viewModelScope.launch {
       try {
         finishLogout(previous, verification)
-      } catch (error: CancellationException) { throw error }
-      catch (_: TokenStorageException) { mutableState.value = SessionState.StorageError }
-      catch (_: RecordCacheException) { mutableState.value = SessionState.StorageError }
+      } catch (error: CancellationException) {
+        throw error
+      } catch (_: TokenStorageException) {
+        mutableState.value = SessionState.StorageError
+      } catch (_: RecordCacheException) {
+        mutableState.value = SessionState.StorageError
+      }
     }
   }
 
@@ -278,8 +338,13 @@ internal class MobileSessionModel(
     mutableState.value = SessionState.SigningOut
     verification?.join()
     // A cancelled startup read may not have populated the in-memory token yet.
-    val stored = previous ?: try { withContext(Dispatchers.IO) { readToken() } }
-    catch (_: TokenStorageException) { null } // An unreadable token can still be erased safely.
+    val stored =
+      previous
+        ?: try {
+          withContext(Dispatchers.IO) { readToken() }
+        } catch (_: TokenStorageException) {
+          null
+        } // An unreadable token can still be erased safely.
     finishLogout(stored)
     operation = null
   }
@@ -297,17 +362,22 @@ internal class MobileSessionModel(
       withContext(Dispatchers.IO) { beginLocalLogout() }
       // Persist deletion intent before waiting; an Activity exit cannot resume the old check.
       verification?.join()
-      try { clearRecords() }
-      finally { withContext(Dispatchers.IO) { clearToken() } }
+      try {
+        clearRecords()
+      } finally {
+        withContext(Dispatchers.IO) { clearToken() }
+      }
       // Do not acknowledge intent if record deletion failed before its own marker was written.
       withContext(Dispatchers.IO) { completeLocalLogout() }
     }
     pendingLogoutToken = null // Claim before the one POST; never replay an uncertain request.
     var notice: SessionNotice? = null
     if (previous != null) {
-      try { client.logout(previous.accessToken) }
-      catch (error: MobileAuthException) {
-        if (error.failure != MobileAuthFailure.AUTHENTICATION_REQUIRED) notice = SessionNotice.LOCAL_LOGOUT
+      try {
+        client.logout(previous.accessToken)
+      } catch (error: MobileAuthException) {
+        if (error.failure != MobileAuthFailure.AUTHENTICATION_REQUIRED)
+          notice = SessionNotice.LOCAL_LOGOUT
       }
     }
     mutableState.value = SessionState.SignedOut(notice)
@@ -320,10 +390,15 @@ internal class MobileSessionModel(
     operation = viewModelScope.launch {
       try {
         if (withContext(Dispatchers.IO) { isLocalLogoutPending() }) {
-          val previous = withContext(Dispatchers.IO) {
-            // Credential loss must not block the independent, durable record cleanup request.
-            try { readToken() } catch (_: TokenStorageException) { null }
-          }
+          val previous =
+            withContext(Dispatchers.IO) {
+              // Credential loss must not block the independent, durable record cleanup request.
+              try {
+                readToken()
+              } catch (_: TokenStorageException) {
+                null
+              }
+            }
           finishLogout(previous)
           return@launch
         }
@@ -337,31 +412,41 @@ internal class MobileSessionModel(
         } else {
           // Restore only an already-verified, unexpired local permit, never a profile.
           // Repository reads still require the matching existing cache owner on disk.
-          mutableCachePermit.value = stored.cacheAuthorization?.takeIf {
-            !cacheAccessBlocked && it.permits(clock.instant())
-          }
-          scheduleExpiry(minOf(stored.expiresAt, stored.cacheAuthorization?.expiresAt ?: stored.expiresAt))
+          mutableCachePermit.value =
+            stored.cacheAuthorization?.takeIf {
+              !cacheAccessBlocked && it.permits(clock.instant())
+            }
+          scheduleExpiry(
+            minOf(stored.expiresAt, stored.cacheAuthorization?.expiresAt ?: stored.expiresAt),
+          )
           val response = client.session(stored.accessToken)
           // Neither a stale response nor a longer server value can extend the saved deadline.
           val verifiedAt = clock.instant().truncatedTo(ChronoUnit.SECONDS)
-          val deadline = minOf(stored.expiresAt, response.expiresAt, verifiedAt.plus(Duration.ofDays(90)))
+          val deadline =
+            minOf(stored.expiresAt, response.expiresAt, verifiedAt.plus(Duration.ofDays(90)))
           if (!deadline.isAfter(clock.instant())) expire()
           else {
             // Switch/erase before issuing a new permit, even when no record is fetched afterward.
             if (stored.cacheAuthorization?.accountId != response.cacheAccountId) {
               revokeSessionWork()
             }
-            if (mutableCachePermit.value?.accountId != response.cacheAccountId) mutableCachePermit.value = null
+            if (mutableCachePermit.value?.accountId != response.cacheAccountId)
+              mutableCachePermit.value = null
             activateCacheAccount(response.cacheAccountId)
-            val authorized = StoredToken(stored.accessToken, deadline,
-              CacheAuthorization(response.cacheAccountId, verifiedAt, deadline))
+            val authorized =
+              StoredToken(
+                stored.accessToken,
+                deadline,
+                CacheAuthorization(response.cacheAccountId, verifiedAt, deadline),
+              )
             withContext(Dispatchers.IO) { saveToken(authorized) }
             token = authorized
             if (!deadline.isAfter(clock.instant())) expire()
             else {
               cacheAccessBlocked = false
               mutableCachePermit.value = authorized.cacheAuthorization
-              mutableState.value = SessionState.SignedIn(response.user, response.cacheAccountId, deadline)
+              mutableState.value =
+                SessionState.SignedIn(response.user, response.cacheAccountId, deadline)
               if (afterLogin) {
                 if (mutablePendingDestination.value == null && loginReturnTo != "/") {
                   mutablePendingDestination.value = PendingDestination(loginReturnTo)
@@ -372,29 +457,37 @@ internal class MobileSessionModel(
             }
           }
         }
-      } catch (error: CancellationException) { throw error }
-      catch (_: TokenStorageException) {
+      } catch (error: CancellationException) {
+        throw error
+      } catch (_: TokenStorageException) {
         revokeSessionWork()
         mutableCachePermit.value = null
         mutableState.value = SessionState.StorageError
-      }
-      catch (_: RecordCacheException) {
+      } catch (_: RecordCacheException) {
         revokeSessionWork()
         mutableCachePermit.value = null
         mutableState.value = SessionState.StorageError
-      }
-      catch (error: MobileAuthException) {
-        if (error.failure in setOf(MobileAuthFailure.AUTHENTICATION_REQUIRED, MobileAuthFailure.FORBIDDEN)) {
-          try { expire() }
-          catch (_: TokenStorageException) { mutableState.value = SessionState.StorageError }
+      } catch (error: MobileAuthException) {
+        if (
+          error.failure in
+            setOf(MobileAuthFailure.AUTHENTICATION_REQUIRED, MobileAuthFailure.FORBIDDEN)
+        ) {
+          try {
+            expire()
+          } catch (_: TokenStorageException) {
+            mutableState.value = SessionState.StorageError
+          }
         } else {
           // Only connectivity/service failures allow the already-verified offline permit.
-          offlineAllowed = !cacheAccessBlocked &&
-            error.failure in setOf(MobileAuthFailure.NETWORK, MobileAuthFailure.UNAVAILABLE)
+          offlineAllowed =
+            !cacheAccessBlocked &&
+              error.failure in setOf(MobileAuthFailure.NETWORK, MobileAuthFailure.UNAVAILABLE)
           if (!offlineAllowed) mutableCachePermit.value = null
           mutableState.value = SessionState.Unavailable
           token?.let { stored ->
-            scheduleExpiry(minOf(stored.expiresAt, stored.cacheAuthorization?.expiresAt ?: stored.expiresAt))
+            scheduleExpiry(
+              minOf(stored.expiresAt, stored.cacheAuthorization?.expiresAt ?: stored.expiresAt),
+            )
           }
         }
       }
@@ -410,8 +503,11 @@ internal class MobileSessionModel(
       mutableState.value = SessionState.Checking
       // Join any token-storage write before deletion; a late check cannot restore access.
       operation?.cancelAndJoin()
-      try { expire() }
-      catch (_: TokenStorageException) { mutableState.value = SessionState.StorageError }
+      try {
+        expire()
+      } catch (_: TokenStorageException) {
+        mutableState.value = SessionState.StorageError
+      }
     }
   }
 

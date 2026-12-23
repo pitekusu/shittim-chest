@@ -26,11 +26,12 @@ class MobileLoginModelTest {
     withContext(Dispatchers.Main) {
       MobileLoginFixture().use { fixture ->
         var saves = 0
-        val model = MobileLoginModel(fixture.client) { token ->
-          assertTrue(Looper.myLooper() != Looper.getMainLooper())
-          assertEquals(fixture.token, token.accessToken)
-          saves++
-        }
+        val model =
+          MobileLoginModel(fixture.client) { token ->
+            assertTrue(Looper.myLooper() != Looper.getMainLooper())
+            assertEquals(fixture.token, token.accessToken)
+            saves++
+          }
         val owner = ViewModelStore().apply { put("login", model) }
         try {
           model.begin("/")
@@ -49,7 +50,9 @@ class MobileLoginModelTest {
           assertEquals(1, fixture.starts)
           assertEquals(1, fixture.exchanges)
           assertEquals(1, saves)
-        } finally { owner.clear() }
+        } finally {
+          owner.clear()
+        }
       }
     }
   }
@@ -74,7 +77,9 @@ class MobileLoginModelTest {
           assertEquals(MobileLoginStatus.REJECTED, finished(cold).status)
           assertEquals(1, fixture.starts)
           assertEquals(0, fixture.exchanges)
-        } finally { owner.clear() }
+        } finally {
+          owner.clear()
+        }
       }
     }
   }
@@ -82,8 +87,13 @@ class MobileLoginModelTest {
   @Test
   fun failedHttpsVerificationAndMissingResultNeverExchangeOrFallback() = runBlocking {
     withContext(Dispatchers.Main) {
-      for (code in listOf(AuthTabIntent.RESULT_VERIFICATION_FAILED,
-        AuthTabIntent.RESULT_VERIFICATION_TIMED_OUT, AuthTabIntent.RESULT_OK, 12345)) {
+      for (code in
+        listOf(
+          AuthTabIntent.RESULT_VERIFICATION_FAILED,
+          AuthTabIntent.RESULT_VERIFICATION_TIMED_OUT,
+          AuthTabIntent.RESULT_OK,
+          12345,
+        )) {
         MobileLoginFixture().use { fixture ->
           val model = MobileLoginModel(fixture.client) { error("must_not_save") }
           val owner = ViewModelStore().apply { put("login", model) }
@@ -96,7 +106,9 @@ class MobileLoginModelTest {
             assertEquals(MobileLoginStatus.REJECTED, finished(model).status)
             assertEquals(1, fixture.starts)
             assertEquals(0, fixture.exchanges)
-          } finally { owner.clear() }
+          } finally {
+            owner.clear()
+          }
         }
       }
     }
@@ -107,7 +119,11 @@ class MobileLoginModelTest {
     withContext(Dispatchers.Main) {
       MobileLoginFixture().use { fixture ->
         var saves = 0
-        val model = MobileLoginModel(fixture.client) { saves++; throw TokenStorageException() }
+        val model =
+          MobileLoginModel(fixture.client) {
+            saves++
+            throw TokenStorageException()
+          }
         val owner = ViewModelStore().apply { put("login", model) }
         try {
           model.begin("/")
@@ -120,7 +136,9 @@ class MobileLoginModelTest {
           model.complete(fixture.callback())
           assertEquals(1, fixture.exchanges)
           assertEquals(1, saves)
-        } finally { owner.clear() }
+        } finally {
+          owner.clear()
+        }
       }
     }
   }
@@ -146,16 +164,22 @@ class MobileLoginModelTest {
           assertEquals(MobileLoginStatus.CANCELLED, finished(model).status)
           assertEquals(0, saves)
           assertEquals(1, fixture.exchanges)
-        } finally { owner.clear() }
+        } finally {
+          owner.clear()
+        }
       }
     }
   }
 
-  private suspend fun finished(model: MobileLoginModel): MobileLoginStep.Finished = withTimeout(5_000) {
-    model.step.first { it is MobileLoginStep.Finished } as MobileLoginStep.Finished
-  }
+  private suspend fun finished(model: MobileLoginModel): MobileLoginStep.Finished =
+    withTimeout(5_000) {
+      model.step.first { it is MobileLoginStep.Finished } as MobileLoginStep.Finished
+    }
 
   private fun browserResult(code: Int, url: String? = null): AuthTabIntent.AuthResult =
-    AuthTabIntent.AuthenticateUserResultContract().parseResult(code,
-      url?.let { Intent().setData(Uri.parse(it)) })
+    AuthTabIntent.AuthenticateUserResultContract()
+      .parseResult(
+        code,
+        url?.let { Intent().setData(Uri.parse(it)) },
+      )
 }

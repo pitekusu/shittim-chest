@@ -6,20 +6,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
-import com.slack.circuit.foundation.CircuitContent
-import coil3.ImageLoader
-import coil3.SingletonImageLoader
-import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import coil3.request.CachePolicy
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.CachePolicy
+import com.slack.circuit.foundation.CircuitContent
 import dev.zacsweers.metro.createGraphFactory
 import okhttp3.OkHttpClient
 
@@ -31,12 +29,18 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     // Presigned requester avatars must not become plaintext files on the device.
     SingletonImageLoader.setSafe { context ->
-      ImageLoader.Builder(context).diskCachePolicy(CachePolicy.DISABLED)
+      ImageLoader.Builder(context)
+        .diskCachePolicy(CachePolicy.DISABLED)
         .components {
-          add(OkHttpNetworkFetcherFactory(callFactory = {
-            OkHttpClient.Builder().addNetworkInterceptor(CompromisedCaKeys).build()
-          }))
-        }.build()
+          add(
+            OkHttpNetworkFetcherFactory(
+              callFactory = {
+                OkHttpClient.Builder().addNetworkInterceptor(CompromisedCaKeys).build()
+              },
+            ),
+          )
+        }
+        .build()
     }
     // A recreated Activity must not replay an App Link the user already closed.
     if (savedInstanceState == null) app.openIntent(intent)
@@ -45,15 +49,19 @@ class MainActivity : ComponentActivity() {
     setContent {
       val state by app.state.collectAsState()
       when (val ready = state) {
-        is RecordsAppState.Ready -> key(ready.runtime.demoEntryId ?: "normal") {
-          val graph = remember(ready.runtime) {
-            createGraphFactory<RecordsGraph.Factory>().create(ready.runtime)
+        is RecordsAppState.Ready ->
+          key(ready.runtime.demoEntryId ?: "normal") {
+            val graph =
+              remember(ready.runtime) {
+                createGraphFactory<RecordsGraph.Factory>().create(ready.runtime)
+              }
+            CompositionLocalProvider(
+              LocalStartupIntro provides firstLaunch,
+              LocalViewModelStoreOwner provides ready.runtime,
+            ) {
+              CircuitContent(screen = BootstrapScreen, circuit = graph.circuit)
+            }
           }
-          CompositionLocalProvider(LocalStartupIntro provides firstLaunch,
-            LocalViewModelStoreOwner provides ready.runtime) {
-            CircuitContent(screen = BootstrapScreen, circuit = graph.circuit)
-          }
-        }
         else -> ReviewDemoTransitionUi(state == RecordsAppState.StorageError, app::recover)
       }
     }

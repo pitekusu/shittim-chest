@@ -55,22 +55,34 @@ internal fun DebateVersusHeader(animationsEnabled: Boolean = ValueAnimator.areAn
     }
   }
   val label = stringResource(R.string.debate_versus_label)
-  BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 12.dp)
-    .testTag("debate-versus").semantics { contentDescription = label }) {
+  BoxWithConstraints(
+    Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("debate-versus").semantics {
+      contentDescription = label
+    },
+  ) {
     val size = if (maxWidth < 360.dp || LocalDensity.current.fontScale > 1.5f) 56.dp else 72.dp
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically) {
+    Row(
+      Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
       for ((index, name) in listOf("アロナ", "プラナ", "安倍晋三AI").withIndex()) {
         val slot = "participant-${'a' + index}"
         val accent = shittimParticipantColor(name, slot)
         val progress = (entrance.value * 1.3f - index * .13f).coerceIn(0f, 1f)
-        ShittimParticipantAvatar(name, slot, size, modifier = Modifier.graphicsLayer {
-          alpha = .3f + .7f * progress
-          scaleX = .82f + .18f * progress
-          scaleY = scaleX
-          translationX = (index - 1) * 16.dp.toPx() * (1f - progress)
-          rotationZ = (index - 1) * 8f * (1f - progress)
-        })
+        ShittimParticipantAvatar(
+          name,
+          slot,
+          size,
+          modifier =
+            Modifier.graphicsLayer {
+              alpha = .3f + .7f * progress
+              scaleX = .82f + .18f * progress
+              scaleY = scaleX
+              translationX = (index - 1) * 16.dp.toPx() * (1f - progress)
+              rotationZ = (index - 1) * 8f * (1f - progress)
+            },
+        )
         if (index < 2) VersusBadge(accent, entrance.value.coerceIn(0f, 1f))
       }
     }
@@ -79,17 +91,25 @@ internal fun DebateVersusHeader(animationsEnabled: Boolean = ValueAnimator.areAn
 
 @Composable
 private fun VersusBadge(accent: Color, progress: Float) {
-  Surface(shape = CutCornerShape(8.dp), color = accent.copy(alpha = .13f),
+  Surface(
+    shape = CutCornerShape(8.dp),
+    color = accent.copy(alpha = .13f),
     border = BorderStroke(1.dp, accent.copy(alpha = .45f)),
-    modifier = Modifier.graphicsLayer {
-      rotationZ = -10f
-      alpha = .2f + .8f * progress
-      scaleX = .65f + .35f * progress
-      scaleY = scaleX
-    }) {
-    Text(stringResource(R.string.debate_versus), color = accent,
-      fontStyle = FontStyle.Italic, fontWeight = FontWeight.Black,
+    modifier =
+      Modifier.graphicsLayer {
+        rotationZ = -10f
+        alpha = .2f + .8f * progress
+        scaleX = .65f + .35f * progress
+        scaleY = scaleX
+      },
+  ) {
+    Text(
+      stringResource(R.string.debate_versus),
+      color = accent,
+      fontStyle = FontStyle.Italic,
+      fontWeight = FontWeight.Black,
       style = MaterialTheme.typography.titleMediumEmphasized,
-      modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
+      modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+    )
   }
 }

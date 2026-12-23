@@ -26,13 +26,21 @@ internal fun momotalkGraphemeEnds(text: String): List<Int> {
   val iterator = BreakIterator.getCharacterInstance(Locale.ROOT).apply { setText(text) }
   return buildList {
     var end = iterator.next()
-    while (end != BreakIterator.DONE) { add(end); end = iterator.next() }
+    while (end != BreakIterator.DONE) {
+      add(end)
+      end = iterator.next()
+    }
   }
 }
 
 @Stable
-internal class MomotalkPlaybackState(completed: Int = 0, skipped: Boolean = false,
-  progress: Float = 0f, following: Boolean = true, paused: Boolean = false) {
+internal class MomotalkPlaybackState(
+  completed: Int = 0,
+  skipped: Boolean = false,
+  progress: Float = 0f,
+  following: Boolean = true,
+  paused: Boolean = false,
+) {
   var completed by mutableIntStateOf(completed)
   var skipped by mutableStateOf(skipped)
   val turn = Animatable(progress)
@@ -41,10 +49,19 @@ internal class MomotalkPlaybackState(completed: Int = 0, skipped: Boolean = fals
 
   companion object {
     // Rotation retains only numeric progress and playback choices, never conversation content.
-    val Saver = listSaver<MomotalkPlaybackState, Any>(
-      save = { listOf(it.completed, it.skipped, it.turn.value, it.following, it.paused) },
-      restore = { MomotalkPlaybackState((it[0] as Int).coerceAtLeast(0), it[1] as Boolean,
-        (it[2] as Float).coerceIn(0f, 1f), it[3] as Boolean, it.getOrNull(4) == true) })
+    val Saver =
+      listSaver<MomotalkPlaybackState, Any>(
+        save = { listOf(it.completed, it.skipped, it.turn.value, it.following, it.paused) },
+        restore = {
+          MomotalkPlaybackState(
+            (it[0] as Int).coerceAtLeast(0),
+            it[1] as Boolean,
+            (it[2] as Float).coerceIn(0f, 1f),
+            it[3] as Boolean,
+            it.getOrNull(4) == true,
+          )
+        },
+      )
   }
 }
 
@@ -55,15 +72,22 @@ internal data class MomotalkPlayback(
   val done: Boolean,
   val motionAllowed: Boolean,
 ) {
-  fun skip() { state.skipped = true }
+  fun skip() {
+    state.skipped = true
+  }
 }
 
 @Composable
-internal fun rememberMomotalkPlayback(messages: List<MomotalkMessage>, active: Boolean,
-  motionAllowed: Boolean, replay: Int): MomotalkPlayback {
+internal fun rememberMomotalkPlayback(
+  messages: List<MomotalkMessage>,
+  active: Boolean,
+  motionAllowed: Boolean,
+  replay: Int,
+): MomotalkPlayback {
   // Only this visit owns playback. Refreshed media must not restart the conversation,
   // and neither text nor image references enter rememberSaveable or persistent storage.
-  val state = rememberSaveable(replay, saver = MomotalkPlaybackState.Saver) { MomotalkPlaybackState() }
+  val state =
+    rememberSaveable(replay, saver = MomotalkPlaybackState.Saver) { MomotalkPlaybackState() }
   val boundaries = remember(messages) { messages.map { momotalkGraphemeEnds(it.text) } }
   LaunchedEffect(messages, active, motionAllowed, replay, state.skipped, state.paused) {
     if (!motionAllowed) state.skipped = true
@@ -72,7 +96,10 @@ internal fun rememberMomotalkPlayback(messages: List<MomotalkMessage>, active: B
         val duration = 700 + boundaries[state.completed].size * 35 + 600
         // Animatable shares Compose's frame clock and the system duration scale.
         // Cancellation on backgrounding retains progress; resume takes only the remaining time.
-        state.turn.animateTo(1f, tween(((1f - state.turn.value) * duration).roundToInt(), easing = LinearEasing))
+        state.turn.animateTo(
+          1f,
+          tween(((1f - state.turn.value) * duration).roundToInt(), easing = LinearEasing),
+        )
         state.completed++
         state.turn.snapTo(0f)
       }
@@ -80,16 +107,22 @@ internal fun rememberMomotalkPlayback(messages: List<MomotalkMessage>, active: B
   }
   val done = !motionAllowed || state.skipped || state.completed >= messages.size
   // Read the frame clock only in the active bubble. The rest of the list changes once per turn.
-  val visibleEnd = remember(state, boundaries) {
-    derivedStateOf {
-      val ends = boundaries.getOrNull(state.completed).orEmpty()
-      val elapsed = state.turn.value * (700 + ends.size * 35 + 600)
-      val letters = ((elapsed - 700) / 35).toInt().coerceIn(0, ends.size)
-      ends.getOrNull(letters - 1) ?: 0
+  val visibleEnd =
+    remember(state, boundaries) {
+      derivedStateOf {
+        val ends = boundaries.getOrNull(state.completed).orEmpty()
+        val elapsed = state.turn.value * (700 + ends.size * 35 + 600)
+        val letters = ((elapsed - 700) / 35).toInt().coerceIn(0, ends.size)
+        ends.getOrNull(letters - 1) ?: 0
+      }
     }
-  }
-  return MomotalkPlayback(state, if (done) messages.size else (state.completed + 1).coerceAtMost(messages.size),
-    visibleEnd, done, motionAllowed)
+  return MomotalkPlayback(
+    state,
+    if (done) messages.size else (state.completed + 1).coerceAtMost(messages.size),
+    visibleEnd,
+    done,
+    motionAllowed,
+  )
 }
 
 @Composable

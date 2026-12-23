@@ -16,7 +16,9 @@ import kotlin.math.abs
 internal fun Modifier.onRecordSectionVisibilityChanged(
   minimumVisibleTop: () -> Float = { Float.NEGATIVE_INFINITY },
   onVisibilityChanged: (Boolean) -> Unit,
-): Modifier = onGloballyPositioned { onVisibilityChanged(it.isFullyVisibleInWindow(minimumVisibleTop())) }
+): Modifier = onGloballyPositioned {
+  onVisibilityChanged(it.isFullyVisibleInWindow(minimumVisibleTop()))
+}
 
 /** A section larger than any containing viewport can never satisfy full visibility. */
 internal fun Modifier.onRecordSectionCannotFit(onCannotFit: (Boolean) -> Unit): Modifier =
@@ -24,8 +26,10 @@ internal fun Modifier.onRecordSectionCannotFit(onCannotFit: (Boolean) -> Unit): 
     var parent = coordinates.parentLayoutCoordinates
     var cannotFit = false
     while (parent != null) {
-      if (coordinates.size.width > parent.size.width + 1 ||
-        coordinates.size.height > parent.size.height + 1) {
+      if (
+        coordinates.size.width > parent.size.width + 1 ||
+          coordinates.size.height > parent.size.height + 1
+      ) {
         cannotFit = true
         break
       }
@@ -36,12 +40,15 @@ internal fun Modifier.onRecordSectionCannotFit(onCannotFit: (Boolean) -> Unit): 
     onCannotFit(cannotFit)
   }
 
-private fun LayoutCoordinates.isFullyVisibleInWindow(minimumVisibleTop: Float = Float.NEGATIVE_INFINITY): Boolean {
+private fun LayoutCoordinates.isFullyVisibleInWindow(
+  minimumVisibleTop: Float = Float.NEGATIVE_INFINITY,
+): Boolean {
   if (!isAttached) return false
   val bounds = boundsInWindow(clipBounds = false)
   val visibleBounds = boundsInWindow(clipBounds = true)
   val tolerance = 1f // Fractional pixels must not prevent a fully visible section from playing.
-  return bounds.width > 0f && bounds.height > 0f &&
+  return bounds.width > 0f &&
+    bounds.height > 0f &&
     bounds.top >= minimumVisibleTop - tolerance &&
     abs(bounds.left - visibleBounds.left) <= tolerance &&
     abs(bounds.top - visibleBounds.top) <= tolerance &&
@@ -50,8 +57,11 @@ private fun LayoutCoordinates.isFullyVisibleInWindow(minimumVisibleTop: Float = 
 }
 
 @Composable
-internal fun Modifier.markRecordSectionSeen(key: String?, alreadySeen: Boolean,
-  onSeen: (String) -> Unit): Modifier {
+internal fun Modifier.markRecordSectionSeen(
+  key: String?,
+  alreadySeen: Boolean,
+  onSeen: (String) -> Unit,
+): Modifier {
   if (key == null || alreadySeen) return this
   var visible by remember(key) { mutableStateOf(false) }
   LaunchedEffect(key, visible) { if (visible) onSeen(key) }

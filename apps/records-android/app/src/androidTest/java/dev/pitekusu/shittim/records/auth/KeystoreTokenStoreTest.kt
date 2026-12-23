@@ -27,18 +27,22 @@ class KeystoreTokenStoreTest {
   private lateinit var store: KeystoreTokenStore
   private lateinit var alias: String
   private val token = StoredToken("t".repeat(43), Instant.parse("2030-01-01T00:00:00Z"))
-  private val file get() = File(directory, "mobile-session.v1")
+  private val file
+    get() = File(directory, "mobile-session.v1")
 
   @Before
   fun setUp() {
     val app = InstrumentationRegistry.getInstrumentation().targetContext
-    directory = Files.createTempDirectory(app.noBackupFilesDir.toPath(), "token-store-test-").toFile()
+    directory =
+      Files.createTempDirectory(app.noBackupFilesDir.toPath(), "token-store-test-").toFile()
     val testPackage = "${app.packageName}.test.${UUID.randomUUID()}"
     // Keep real Android Keystore and files, isolated from any installed user's credentials.
-    context = object : ContextWrapper(app) {
-      override fun getNoBackupFilesDir(): File = directory
-      override fun getPackageName(): String = testPackage
-    }
+    context =
+      object : ContextWrapper(app) {
+        override fun getNoBackupFilesDir(): File = directory
+
+        override fun getPackageName(): String = testPackage
+      }
     alias = "$testPackage.mobile-session.v1"
     store = KeystoreTokenStore(context)
   }
@@ -86,7 +90,9 @@ class KeystoreTokenStoreTest {
     assertThrows(IllegalArgumentException::class.java) {
       StoredToken(token.accessToken, token.expiresAt.minusSeconds(1), permit)
     }
-    file.writeBytes(file.readBytes().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() })
+    file.writeBytes(
+      file.readBytes().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() },
+    )
     assertThrows(TokenStorageException::class.java) { store.read() }
   }
 
@@ -113,12 +119,13 @@ class KeystoreTokenStoreTest {
   fun tamperingAndInvalidEnvelopesFailClosedWithoutDisclosingContents() {
     store.save(token)
     val original = file.readBytes()
-    val invalid = listOf(
-      original.copyOf().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() },
-      original.copyOf().apply { this[0] = 2 },
-      original.copyOf(original.size - 1),
-      original + 0.toByte(),
-    )
+    val invalid =
+      listOf(
+        original.copyOf().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() },
+        original.copyOf().apply { this[0] = 2 },
+        original.copyOf(original.size - 1),
+        original + 0.toByte(),
+      )
     for (bytes in invalid) {
       file.writeBytes(bytes)
       val error = assertThrows(TokenStorageException::class.java) { store.read() }
@@ -156,12 +163,14 @@ class KeystoreTokenStoreTest {
   @Test
   fun failedSaveDoesNotFallBackToPlaintextOrExposeTheToken() {
     val blocked = File(directory, "blocked-parent").apply { writeText("keep") }
-    val blockedContext = object : ContextWrapper(context) {
-      override fun getNoBackupFilesDir(): File = blocked
-    }
-    val error = assertThrows(TokenStorageException::class.java) {
-      KeystoreTokenStore(blockedContext).save(token)
-    }
+    val blockedContext =
+      object : ContextWrapper(context) {
+        override fun getNoBackupFilesDir(): File = blocked
+      }
+    val error =
+      assertThrows(TokenStorageException::class.java) {
+        KeystoreTokenStore(blockedContext).save(token)
+      }
     assertEquals("token_storage_unavailable", error.message)
     assertNull(error.cause)
     assertEquals("keep", blocked.readText())
@@ -172,18 +181,24 @@ class KeystoreTokenStoreTest {
 
   @Test
   fun failedPermitInvalidationRevokesTheKeyBeforeReportingCleanupFailure() {
-    val permit = CacheAuthorization("u".repeat(43), token.expiresAt.minusSeconds(600), token.expiresAt)
+    val permit =
+      CacheAuthorization("u".repeat(43), token.expiresAt.minusSeconds(600), token.expiresAt)
     store.save(StoredToken(token.accessToken, token.expiresAt, permit))
     // A nonempty directory prevents AtomicFile from replacing its existing envelope.
-    val blockedWrite = File(file.path + ".new").apply {
-      assertTrue(mkdir())
-      File(this, "write-blocker").writeText("fixture")
-    }
+    val blockedWrite =
+      File(file.path + ".new").apply {
+        assertTrue(mkdir())
+        File(this, "write-blocker").writeText("fixture")
+      }
     try {
-      assertThrows(TokenStorageException::class.java) { store.invalidateCacheAuthorization(token.accessToken) }
+      assertThrows(TokenStorageException::class.java) {
+        store.invalidateCacheAuthorization(token.accessToken)
+      }
       assertFalse(keys().containsAlias(alias))
       assertNull(KeystoreTokenStore(context).read())
-    } finally { blockedWrite.deleteRecursively() }
+    } finally {
+      blockedWrite.deleteRecursively()
+    }
   }
 
   @Test
@@ -191,9 +206,10 @@ class KeystoreTokenStoreTest {
     val app = InstrumentationRegistry.getInstrumentation().targetContext
     assertTrue(directory.canonicalPath.startsWith(app.noBackupFilesDir.canonicalPath + "/"))
     assertEquals(0, app.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP)
-    val error = assertThrows(IllegalArgumentException::class.java) {
-      StoredToken("invalid-private-token", token.expiresAt)
-    }
+    val error =
+      assertThrows(IllegalArgumentException::class.java) {
+        StoredToken("invalid-private-token", token.expiresAt)
+      }
     assertEquals("invalid_stored_token", error.message)
   }
 

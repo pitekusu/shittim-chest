@@ -34,8 +34,12 @@ internal class GalleryDownload(
 
   private suspend fun download(cards: List<GalleryCard>) {
     // Scan in short batches under the account lock, then pack only gaps into each ticket request.
-    val thumbnails = cards.filter { it.thumbnailReady }.map { it.cardId }
-      .chunked(GALLERY_THUMBNAIL_BATCH_SIZE).flatMap { missing(it, thumbnail = true) }
+    val thumbnails =
+      cards
+        .filter { it.thumbnailReady }
+        .map { it.cardId }
+        .chunked(GALLERY_THUMBNAIL_BATCH_SIZE)
+        .flatMap { missing(it, thumbnail = true) }
     for (ids in thumbnails.chunked(GALLERY_THUMBNAIL_BATCH_SIZE)) attempt {
       checkAccess()
       val tickets = api.galleryThumbnails(token, ids)
@@ -59,15 +63,20 @@ internal class GalleryDownload(
 
   private suspend fun collection(openedAt: Long): StudentCollection {
     // Closing the screen may cancel its refresh before it writes a complete index.
-    local { it.readGalleryIndex(account, openedAt) }?.let { return it }
+    local { it.readGalleryIndex(account, openedAt) }
+      ?.let {
+        return it
+      }
     val fetched = api.galleryCollection(token, checkAccess)
     return local { store ->
-      store.readGalleryIndex(account, openedAt) ?: fetched.also { store.saveGalleryIndex(account, it) }
+      store.readGalleryIndex(account, openedAt)
+        ?: fetched.also { store.saveGalleryIndex(account, it) }
     }
   }
 
-  private suspend fun missing(ids: List<String>, thumbnail: Boolean): List<String> =
-    local { it.missingGalleryImages(account, ids, thumbnail) }
+  private suspend fun missing(ids: List<String>, thumbnail: Boolean): List<String> = local {
+    it.missingGalleryImages(account, ids, thumbnail)
+  }
 
   private suspend fun save(id: String, url: String, expiresAt: String, thumbnail: Boolean) {
     checkAccess()
@@ -75,29 +84,37 @@ internal class GalleryDownload(
     try {
       local { it.saveGallery(account, id, thumbnail, bytes) }
       onSaved()
-    } finally { bytes.fill(0) }
+    } finally {
+      bytes.fill(0)
+    }
   }
 
   private suspend fun <T> local(block: suspend (EncryptedRecordImageStore) -> T): T =
     records.withGalleryStore(account, block)
 
   private suspend fun attempt(block: suspend () -> Unit) {
-    try { block() }
-    catch (error: GalleryReadException) {
+    try {
+      block()
+    } catch (error: GalleryReadException) {
       // A removed card must not strand the remainder. Retry only transient gaps via WorkManager.
       when (error.failure) {
         GalleryReadFailure.AUTH_REQUIRED -> throw error
         GalleryReadFailure.NOT_FOUND -> Unit
         GalleryReadFailure.UNAVAILABLE -> failed = RecordReadFailure.UNAVAILABLE
-        GalleryReadFailure.INVALID_RESPONSE -> if (failed == null) failed = RecordReadFailure.INVALID_RESPONSE
+        GalleryReadFailure.INVALID_RESPONSE ->
+          if (failed == null) failed = RecordReadFailure.INVALID_RESPONSE
       }
     }
   }
 
-  private fun GalleryReadException.asRecordFailure() = RecordReadException(when (failure) {
-    GalleryReadFailure.AUTH_REQUIRED -> RecordReadFailure.AUTH_REQUIRED
-    GalleryReadFailure.UNAVAILABLE -> RecordReadFailure.UNAVAILABLE
-    GalleryReadFailure.NOT_FOUND -> RecordReadFailure.NOT_FOUND
-    GalleryReadFailure.INVALID_RESPONSE -> RecordReadFailure.INVALID_RESPONSE
-  }, serverRejectedSession)
+  private fun GalleryReadException.asRecordFailure() =
+    RecordReadException(
+      when (failure) {
+        GalleryReadFailure.AUTH_REQUIRED -> RecordReadFailure.AUTH_REQUIRED
+        GalleryReadFailure.UNAVAILABLE -> RecordReadFailure.UNAVAILABLE
+        GalleryReadFailure.NOT_FOUND -> RecordReadFailure.NOT_FOUND
+        GalleryReadFailure.INVALID_RESPONSE -> RecordReadFailure.INVALID_RESPONSE
+      },
+      serverRejectedSession,
+    )
 }

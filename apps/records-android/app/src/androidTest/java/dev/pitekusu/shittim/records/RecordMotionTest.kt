@@ -11,12 +11,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pitekusu.shittim.records.ui.ShittimTheme
@@ -38,16 +38,22 @@ class RecordMotionTest {
     val seen = AtomicInteger()
     val played = mutableStateOf(false)
     compose.activityRule.scenario.onActivity { activity ->
-      activity.setContent { ShittimTheme(false) {
-        Column(Modifier.height(300.dp).verticalScroll(rememberScrollState())) {
-          Spacer(Modifier.height(250.dp))
-          Box(Modifier.fillMaxWidth().height(100.dp)
-            .markRecordSectionSeen("section", played.value) {
-              seen.incrementAndGet()
-              played.value = true
-            }.testTag("section"))
+      activity.setContent {
+        ShittimTheme(false) {
+          Column(Modifier.height(300.dp).verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(250.dp))
+            Box(
+              Modifier.fillMaxWidth()
+                .height(100.dp)
+                .markRecordSectionSeen("section", played.value) {
+                  seen.incrementAndGet()
+                  played.value = true
+                }
+                .testTag("section"),
+            )
+          }
         }
-      } }
+      }
     }
     compose.runOnIdle { assertEquals(0, seen.get()) }
     compose.onNodeWithTag("section").performScrollTo()
@@ -60,20 +66,38 @@ class RecordMotionTest {
     val played = mutableStateOf(emptySet<String>())
     val calls = AtomicInteger()
     val reason = "一緒に考えられてうれしく感じました。\n".repeat(20)
-    val affection = RecordAffection(RecordAffectionStatus.APPLIED, listOf(
-      RecordAffectionChange("アロナ", 500, 10, 10, 510, reason = reason,
-        reasonStatus = RecordAffectionReasonStatus.AVAILABLE)))
+    val affection =
+      RecordAffection(
+        RecordAffectionStatus.APPLIED,
+        listOf(
+          RecordAffectionChange(
+            "アロナ",
+            500,
+            10,
+            10,
+            510,
+            reason = reason,
+            reasonStatus = RecordAffectionReasonStatus.AVAILABLE,
+          ),
+        ),
+      )
     compose.activityRule.scenario.onActivity { activity ->
-      activity.setContent { ShittimTheme(false) {
-        Column(Modifier.height(300.dp).verticalScroll(rememberScrollState())) {
-          Spacer(Modifier.height(250.dp))
-          RecordAffectionPanel(affection, "affection:sample", played.value,
-            animationsEnabled = true) { key ->
-            calls.incrementAndGet()
-            played.value = played.value + key
+      activity.setContent {
+        ShittimTheme(false) {
+          Column(Modifier.height(300.dp).verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(250.dp))
+            RecordAffectionPanel(
+              affection,
+              "affection:sample",
+              played.value,
+              animationsEnabled = true,
+            ) { key ->
+              calls.incrementAndGet()
+              played.value = played.value + key
+            }
           }
         }
-      } }
+      }
     }
     compose.runOnIdle {
       assertTrue(played.value.isEmpty())
@@ -91,17 +115,28 @@ class RecordMotionTest {
   @Test
   fun affectionTooTallForViewportShowsSavedFinalValueWithoutAnimation() {
     val played = mutableStateOf(emptySet<String>())
-    val affection = RecordAffection(RecordAffectionStatus.APPLIED, listOf(
-      RecordAffectionChange("アロナ", 500, 10, 10, 510)))
+    val affection =
+      RecordAffection(
+        RecordAffectionStatus.APPLIED,
+        listOf(
+          RecordAffectionChange("アロナ", 500, 10, 10, 510),
+        ),
+      )
     compose.activityRule.scenario.onActivity { activity ->
-      activity.setContent { ShittimTheme(false) {
-        Column(Modifier.height(120.dp).verticalScroll(rememberScrollState())) {
-          RecordAffectionPanel(affection, "affection:oversize", played.value,
-            animationsEnabled = true) { key ->
-            played.value = played.value + key
+      activity.setContent {
+        ShittimTheme(false) {
+          Column(Modifier.height(120.dp).verticalScroll(rememberScrollState())) {
+            RecordAffectionPanel(
+              affection,
+              "affection:oversize",
+              played.value,
+              animationsEnabled = true,
+            ) { key ->
+              played.value = played.value + key
+            }
           }
         }
-      } }
+      }
     }
     compose.runOnIdle { assertTrue(played.value.isEmpty()) }
     compose.onNodeWithText("親愛度：500 → 510", useUnmergedTree = true).assertExists()
@@ -112,18 +147,30 @@ class RecordMotionTest {
     val active = mutableStateOf(false)
     val played = mutableStateOf(emptySet<String>())
     val calls = AtomicInteger()
-    val affection = RecordAffection(RecordAffectionStatus.APPLIED, listOf(
-      RecordAffectionChange("アロナ", 5, -10, -5, 0)))
+    val affection =
+      RecordAffection(
+        RecordAffectionStatus.APPLIED,
+        listOf(
+          RecordAffectionChange("アロナ", 5, -10, -5, 0),
+        ),
+      )
     compose.activityRule.scenario.onActivity { activity ->
-      activity.setContent { ShittimTheme(false) {
-        Column {
-          RecordAffectionPanel(affection, "affection:disabled", played.value,
-            animationsEnabled = false, motionActive = active.value) { key ->
-            calls.incrementAndGet()
-            played.value = played.value + key
+      activity.setContent {
+        ShittimTheme(false) {
+          Column {
+            RecordAffectionPanel(
+              affection,
+              "affection:disabled",
+              played.value,
+              animationsEnabled = false,
+              motionActive = active.value,
+            ) { key ->
+              calls.incrementAndGet()
+              played.value = played.value + key
+            }
           }
         }
-      } }
+      }
     }
     compose.onNodeWithText("親愛度：5 → 0").assertExists()
     compose.onNodeWithText("実増減：-5点").assertExists()
@@ -136,20 +183,33 @@ class RecordMotionTest {
     compose.onNodeWithText("親愛度：5 → 0").assertExists()
   }
 
-  @Test fun everyPersonAnimatesItsOwnScoreAndCanPlayAfterViewportGrows() {
+  @Test
+  fun everyPersonAnimatesItsOwnScoreAndCanPlayAfterViewportGrows() {
     val selected = mutableStateOf(0)
     val height = mutableStateOf(120.dp)
     val played = mutableStateOf(emptySet<String>())
-    val affection = RecordAffection(RecordAffectionStatus.APPLIED,
-      listOf("アロナ", "プラナ", "安倍晋三AI").map { RecordAffectionChange(it, 500, 100, 100, 600) })
-    compose.activityRule.scenario.onActivity { it.setContent { ShittimTheme(false) {
-      Column(Modifier.height(height.value).verticalScroll(rememberScrollState())) {
-        RecordAffectionPanel(affection, "person", played.value,
-          animationsEnabled = true, selectedIndex = selected.value) {
-          played.value = played.value + it
+    val affection =
+      RecordAffection(
+        RecordAffectionStatus.APPLIED,
+        listOf("アロナ", "プラナ", "安倍晋三AI").map { RecordAffectionChange(it, 500, 100, 100, 600) },
+      )
+    compose.activityRule.scenario.onActivity {
+      it.setContent {
+        ShittimTheme(false) {
+          Column(Modifier.height(height.value).verticalScroll(rememberScrollState())) {
+            RecordAffectionPanel(
+              affection,
+              "person",
+              played.value,
+              animationsEnabled = true,
+              selectedIndex = selected.value,
+            ) {
+              played.value = played.value + it
+            }
+          }
         }
       }
-    } } }
+    }
     compose.runOnIdle { assertTrue(played.value.isEmpty()) }
     compose.mainClock.autoAdvance = false
     try {
@@ -160,9 +220,15 @@ class RecordMotionTest {
         // Global bounds are delivered by the Android layout pass, not the test animation clock.
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(96)
-        assertTrue("Person $index should not already show the completed score; played=${played.value}",
-          compose.onNodeWithTag("affection-score").fetchSemanticsNode()
-            .config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text != "親愛度：500 → 600")
+        assertTrue(
+          "Person $index should not already show the completed score; played=${played.value}",
+          compose
+            .onNodeWithTag("affection-score")
+            .fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.Text]
+            .single()
+            .text != "親愛度：500 → 600",
+        )
         compose.mainClock.advanceTimeBy(1_200)
         compose.onNodeWithTag("affection-score").assertTextEquals("親愛度：500 → 600")
         compose.runOnIdle { assertTrue("person:$index" in played.value) }
@@ -180,17 +246,30 @@ class RecordMotionTest {
 
   private fun assertHeartsFollowScore(before: Int, after: Int) {
     val played = mutableStateOf(emptySet<String>())
-    val affection = RecordAffection(RecordAffectionStatus.APPLIED, listOf(
-      RecordAffectionChange("アロナ", before, after - before, after - before, after)))
+    val affection =
+      RecordAffection(
+        RecordAffectionStatus.APPLIED,
+        listOf(
+          RecordAffectionChange("アロナ", before, after - before, after - before, after),
+        ),
+      )
     compose.mainClock.autoAdvance = false
     try {
       compose.activityRule.scenario.onActivity { activity ->
-        activity.setContent { ShittimTheme(false) {
-          Column {
-            RecordAffectionPanel(affection, "hearts", played.value,
-              animationsEnabled = true) { played.value = played.value + it }
+        activity.setContent {
+          ShittimTheme(false) {
+            Column {
+              RecordAffectionPanel(
+                affection,
+                "hearts",
+                played.value,
+                animationsEnabled = true,
+              ) {
+                played.value = played.value + it
+              }
+            }
           }
-        } }
+        }
       }
       compose.mainClock.advanceTimeByFrame()
       compose.waitForIdle()
@@ -200,13 +279,19 @@ class RecordMotionTest {
       val bounds = compose.onNodeWithTag("affection-hearts").fetchSemanticsNode().boundsInRoot
       compose.mainClock.advanceTimeBy(450)
       val middle = displayedAffection()
-      assertTrue("Score must move towards the saved value", if (after > before) middle > initial else middle < initial)
+      assertTrue(
+        "Score must move towards the saved value",
+        if (after > before) middle > initial else middle < initial,
+      )
       assertTrue("Score must still be in progress", middle != after)
       compose.mainClock.advanceTimeBy(800)
       assertEquals(after, displayedAffection())
       compose.mainClock.advanceTimeBy(500)
-      assertEquals("Heart fill must not change the layout", bounds,
-        compose.onNodeWithTag("affection-hearts").fetchSemanticsNode().boundsInRoot)
+      assertEquals(
+        "Heart fill must not change the layout",
+        bounds,
+        compose.onNodeWithTag("affection-hearts").fetchSemanticsNode().boundsInRoot,
+      )
       // A recomposition caused by the seen callback must not restart the shared animation.
       compose.runOnIdle { played.value = played.value + "unrelated" }
       compose.mainClock.advanceTimeBy(200)
@@ -217,10 +302,21 @@ class RecordMotionTest {
   }
 
   private fun displayedAffection(): Int {
-    val score = compose.onNodeWithTag("affection-score").fetchSemanticsNode()
-      .config[SemanticsProperties.Text].single().text.substringAfter(" → ").toInt()
-    val hearts = compose.onNodeWithTag("affection-hearts").fetchSemanticsNode()
-      .config[SemanticsProperties.ProgressBarRangeInfo].current
+    val score =
+      compose
+        .onNodeWithTag("affection-score")
+        .fetchSemanticsNode()
+        .config[SemanticsProperties.Text]
+        .single()
+        .text
+        .substringAfter(" → ")
+        .toInt()
+    val hearts =
+      compose
+        .onNodeWithTag("affection-hearts")
+        .fetchSemanticsNode()
+        .config[SemanticsProperties.ProgressBarRangeInfo]
+        .current
     assertEquals("Hearts and digits must use the same score", score.toFloat(), hearts, 0f)
     return score
   }

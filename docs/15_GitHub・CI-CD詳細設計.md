@@ -166,7 +166,8 @@ trace・動画・HTML report・他の添付画像はアップロードしない�
 
 共通の必須ジョブ`cdk`は依存を一度インストールし、明示的な監査、TypeScript、全インフラのVitest、CoreとRecordsのテンプレート生成を実行する。
 対象外PRでも`records-gate`は明示的な対象外の成功結果を返す。
-`tests`・`package`・`cdk`・`android-gate`・`container-arm64`・`grype`は、必須チェックと実処理を同じジョブで実行する。
+`tests`・`package`・`cdk`・`container-arm64`・`grype`は、必須チェックと実処理を同じジョブで実行する。
+Androidの必須チェックは`android-gate`に集約する。
 分類成功と明示的な対象フラグを先に検証し、対象外だけ重い処理を省く。終了時には必要な試験・成果物の
 step outcomeとconclusionを検査し、未実行・失敗・キャンセルやcontinue-on-errorによる失敗の隠蔽を通さない。
 対象外と実行成功は各ジョブのSummaryで区別する。
@@ -218,16 +219,19 @@ default setupからの移行判断と当時の抽出結果は[整理前の記録
 
 ### Android検証（C03）
 
-Androidは同じ`ci.yml`の`android-gate`で検証し、独立した大規模matrixは作らない。
+`ci.yml`の`changes`がAndroidを対象と判定したら、同じコミットで`android-lint`と`android-device`を別のrunnerで並列に実行する。
+端末試験はLintの終了を待たずに開始できる。両ジョブはそれぞれ必須stepのoutcomeとconclusionを検証する。
+マージ・配信に必要な`android-gate`は常に実行し、分類成功と両ジョブの結果を`tools/check_ci_scope.py`で確認する。
+対象なら両方の成功、明示的な対象外なら両方のskipを要求する。
 
 | 検証 | 内容 |
 |---|---|
 | ツールチェーン | JDKはAndroidの`.java-version`、GradleはWrapper、SDK／Build Toolsはアプリの固定値と一致 |
-| ビルド・静的確認 | debug APK、テストAPK、Android Lint |
-| 通常の端末試験 | API 36 x86_64のエミュレーター1台で認証・鍵・暗号化保存・DB・API・同期などの非画面instrumentation test |
+| `android-lint` | Spotless＋ktfmtのGoogle StyleでKotlinとGradle Kotlin DSLを検査し、Android Lintを実行する。`--continue`で整形違反時もLintを試み、どちらの失敗も不合格にする |
+| `android-device` | debug APKとテストAPKをビルドし、API 36 x86_64のエミュレーター1台で認証・鍵・暗号化保存・DB・API・同期などの非画面instrumentation testを実行する |
 | 画面・操作の確認 | 既存試験を保持し、UI変更時と配布前に対象を選んで実行。手動CIの`android_screen_tests`で全試験を選択可能 |
-| 結果 | `android-gate`で分類成功と実行済みJUnit結果を確認。結果欠落・0件・失敗・取消・skipは不合格 |
-| 成果物 | Lint・テストのレポートのみ7日保持。APK配布・署名・Play認証は行わない |
+| 端末試験の結果 | `android-device`が実行済みJUnit結果を確認する。結果欠落・0件・失敗・取消・skipは不合格 |
+| 成果物 | Lintと端末試験のレポートを各ジョブで別々に7日保持。APK配布・署名・Play認証は行わない |
 
 通常のPRとmainではAndroidJUnitRunnerの `notAnnotation` で `@ScreenTest` を除く。
 UI変更時・配布前には関連する画面試験を選び、手動CIで全件を確認する場合は `android_screen_tests` を使う。

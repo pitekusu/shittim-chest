@@ -12,7 +12,8 @@ internal enum class RecordsPublicPage(@StringRes val title: Int, private val pat
   PrivacyPolicy(R.string.privacy_policy, "/privacy-policy"),
   DataDeletion(R.string.data_deletion_request, "/data-deletion");
 
-  val url: String get() = "$RECORDS_ORIGIN$path"
+  val url: String
+    get() = "$RECORDS_ORIGIN$path"
 }
 
 internal fun launchRecordsPublicPage(context: Context, page: RecordsPublicPage): Boolean =
@@ -21,11 +22,12 @@ internal fun launchRecordsPublicPage(context: Context, page: RecordsPublicPage):
 internal fun launchRecordsWebPage(context: Context, page: RecordsWebPage): Boolean =
   launchRecordsBrowserPage(context, page.url)
 
-internal fun launchRecordsBrowserPage(context: Context, url: String): Boolean = try {
-  CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(url))
-  true
-} catch (_: ActivityNotFoundException) {
-  false
-} catch (_: SecurityException) {
-  false
-}
+internal fun launchRecordsBrowserPage(context: Context, url: String): Boolean =
+  try {
+    CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(url))
+    true
+  } catch (_: ActivityNotFoundException) {
+    false
+  } catch (_: SecurityException) {
+    false
+  }

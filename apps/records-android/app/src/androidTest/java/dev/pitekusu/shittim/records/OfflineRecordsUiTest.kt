@@ -9,11 +9,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
@@ -33,28 +33,43 @@ import org.junit.runner.RunWith
 class OfflineRecordsUiTest {
   @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-  @Test fun savedDetailAndUpdateFailureRemainReadableWithoutSyncControls() {
+  @Test
+  fun savedDetailAndUpdateFailureRemainReadableWithoutSyncControls() {
     val dark = mutableStateOf(false)
     val large = mutableStateOf(false)
     compose.activityRule.scenario.onActivity { activity ->
       activity.setContent {
         val density = LocalDensity.current
-        CompositionLocalProvider(LocalDensity provides Density(density.density, if (large.value) 2f else 1f)) {
+        CompositionLocalProvider(
+          LocalDensity provides Density(density.density, if (large.value) 2f else 1f),
+        ) {
           ShittimTheme(dark.value) {
             LazyColumn(Modifier.width(if (large.value) 320.dp else 360.dp)) {
               item {
-                RecordPreviewPanel(RecordPreviewState.Ready(
-                  RecordPreview("秋の休日をどう過ごす？", "近所の公園へ、散歩に出かけましょう。", "アロナ"),
-                  saved = true, refreshFailure = RecordReadFailure.UNAVAILABLE), {})
+                RecordPreviewPanel(
+                  RecordPreviewState.Ready(
+                    RecordPreview("秋の休日をどう過ごす？", "近所の公園へ、散歩に出かけましょう。", "アロナ"),
+                    saved = true,
+                    refreshFailure = RecordReadFailure.UNAVAILABLE,
+                  ),
+                  {},
+                )
               }
             }
           }
         }
       }
     }
-    for ((name, isDark, isLarge) in listOf(Triple("offline-light", false, false),
-      Triple("offline-dark", true, false), Triple("offline-large-text", true, true))) {
-      compose.runOnIdle { dark.value = isDark; large.value = isLarge }
+    for ((name, isDark, isLarge) in
+      listOf(
+        Triple("offline-light", false, false),
+        Triple("offline-dark", true, false),
+        Triple("offline-large-text", true, true),
+      )) {
+      compose.runOnIdle {
+        dark.value = isDark
+        large.value = isLarge
+      }
       compose.onNodeWithText(label(R.string.record_saved)).assertDoesNotExist()
       compose.onNodeWithText(label(R.string.record_refresh_failed)).assertIsDisplayed()
       compose.onAllNodes(hasClickAction()).assertCountEquals(0)
@@ -63,11 +78,21 @@ class OfflineRecordsUiTest {
     }
   }
 
-  @Test fun authorizedOfflineDetailClosesOnBackAndDisappearsWhenLocked() {
+  @Test
+  fun authorizedOfflineDetailClosesOnBackAndDisappearsWhenLocked() {
     val events = mutableListOf<BootstrapScreen.Event>()
-    val state = mutableStateOf(BootstrapScreen.State(ThemeChoice.Dark, SessionState.Unavailable,
-      record = RecordPreviewState.Ready(RecordPreview("保存済みの架空議題", "架空の結論", "プラナ"), saved = true),
-      selectedRecordId = "r".repeat(43), canReadRecords = true, eventSink = events::add))
+    val state =
+      mutableStateOf(
+        BootstrapScreen.State(
+          ThemeChoice.Dark,
+          SessionState.Unavailable,
+          record =
+            RecordPreviewState.Ready(RecordPreview("保存済みの架空議題", "架空の結論", "プラナ"), saved = true),
+          selectedRecordId = "r".repeat(43),
+          canReadRecords = true,
+          eventSink = events::add,
+        ),
+      )
     compose.activityRule.scenario.onActivity { it.setContent { BootstrapUi(state.value) } }
     compose.waitForIdle()
     compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }

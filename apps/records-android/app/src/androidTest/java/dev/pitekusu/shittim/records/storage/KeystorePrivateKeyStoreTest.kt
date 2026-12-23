@@ -27,17 +27,21 @@ class KeystorePrivateKeyStoreTest {
   private lateinit var store: KeystorePrivateKeyStore
   private val owner = "synthetic_account"
   private val privateKey = ByteArray(2_400) { it.toByte() }
-  private val file get() = File(directory, "records-private-key.v1")
+  private val file
+    get() = File(directory, "records-private-key.v1")
 
   @Before
   fun setUp() {
     val app = InstrumentationRegistry.getInstrumentation().targetContext
-    directory = Files.createTempDirectory(app.noBackupFilesDir.toPath(), "private-key-test-").toFile()
+    directory =
+      Files.createTempDirectory(app.noBackupFilesDir.toPath(), "private-key-test-").toFile()
     val testPackage = "${app.packageName}.test.${UUID.randomUUID()}"
-    context = object : ContextWrapper(app) {
-      override fun getNoBackupFilesDir(): File = directory
-      override fun getPackageName(): String = testPackage
-    }
+    context =
+      object : ContextWrapper(app) {
+        override fun getNoBackupFilesDir(): File = directory
+
+        override fun getPackageName(): String = testPackage
+      }
     alias = "$testPackage.records-private-key.v1"
     store = KeystorePrivateKeyStore(context)
   }
@@ -54,7 +58,9 @@ class KeystorePrivateKeyStoreTest {
     store.save(owner, privateKey)
     val first = file.readBytes()
     assertEquals(1.toByte(), first[0])
-    assertFalse(first.toString(Charsets.ISO_8859_1).contains(privateKey.toString(Charsets.ISO_8859_1)))
+    assertFalse(
+      first.toString(Charsets.ISO_8859_1).contains(privateKey.toString(Charsets.ISO_8859_1)),
+    )
     assertNull(keys().getKey(alias, null).encoded)
     assertArrayEquals(privateKey, KeystorePrivateKeyStore(context).read(owner))
     store.save(owner, privateKey)
@@ -69,12 +75,13 @@ class KeystorePrivateKeyStoreTest {
     assertStorageFailure { store.save("another_account", privateKey) }
     assertStorageFailure { store.save(owner, ByteArray(privateKey.size) { 7 }) }
     assertArrayEquals(original, file.readBytes())
-    for (invalid in listOf(
-      original.copyOf().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() },
-      original.copyOf().apply { this[0] = 2 },
-      original.copyOf(original.size - 1),
-      ByteArray(16 * 1024 + 31),
-    )) {
+    for (invalid in
+      listOf(
+        original.copyOf().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() },
+        original.copyOf().apply { this[0] = 2 },
+        original.copyOf(original.size - 1),
+        ByteArray(16 * 1024 + 31),
+      )) {
       file.writeBytes(invalid)
       assertStorageFailure { store.read(owner) }
       assertStorageFailure { store.save(owner, privateKey) }
@@ -103,16 +110,21 @@ class KeystorePrivateKeyStoreTest {
     assertStorageFailure { store.save(owner, ByteArray(16 * 1024 + 1)) }
     assertFalse(file.exists())
     assertFalse(keys().containsAlias(alias))
-    assertTrue(directory.canonicalPath.startsWith(
-      InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir.canonicalPath + "/"))
+    assertTrue(
+      directory.canonicalPath.startsWith(
+        InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir.canonicalPath +
+          "/",
+      ),
+    )
   }
 
   @Test
   fun failedFirstWriteReleasesItsNewKeyForSafeRetry() {
     val blocked = File(directory, "blocked-parent").apply { writeText("keep") }
-    val blockedContext = object : ContextWrapper(context) {
-      override fun getNoBackupFilesDir(): File = blocked
-    }
+    val blockedContext =
+      object : ContextWrapper(context) {
+        override fun getNoBackupFilesDir(): File = blocked
+      }
     assertStorageFailure { KeystorePrivateKeyStore(blockedContext).save(owner, privateKey) }
     assertFalse(keys().containsAlias(alias))
     assertEquals("keep", blocked.readText())

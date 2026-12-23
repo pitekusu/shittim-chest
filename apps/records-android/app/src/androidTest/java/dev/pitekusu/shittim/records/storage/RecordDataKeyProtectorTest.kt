@@ -30,12 +30,15 @@ class RecordDataKeyProtectorTest {
   @Before
   fun setUp() {
     val app = InstrumentationRegistry.getInstrumentation().targetContext
-    directory = Files.createTempDirectory(app.noBackupFilesDir.toPath(), "record-key-test-").toFile()
+    directory =
+      Files.createTempDirectory(app.noBackupFilesDir.toPath(), "record-key-test-").toFile()
     val testPackage = "${app.packageName}.test.${UUID.randomUUID()}"
-    context = object : ContextWrapper(app) {
-      override fun getNoBackupFilesDir(): File = directory
-      override fun getPackageName(): String = testPackage
-    }
+    context =
+      object : ContextWrapper(app) {
+        override fun getNoBackupFilesDir(): File = directory
+
+        override fun getPackageName(): String = testPackage
+      }
     privateKeys = KeystorePrivateKeyStore(context)
     protector = RecordDataKeyProtector(privateKeys)
   }
@@ -69,12 +72,13 @@ class RecordDataKeyProtectorTest {
     assertProtectionFailure { protector.unwrap(account, "another_record", wrapped) }
     assertProtectionFailure { protector.unwrap("another_account", record, wrapped) }
     assertProtectionFailure { protector.wrap("another_account", record, dataKey) }
-    for (altered in listOf(
-      wrapped.copyOf().apply { this[0] = 2 },
-      wrapped.copyOf().apply { this[20] = (this[20].toInt() xor 1).toByte() },
-      wrapped.copyOf().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() },
-      wrapped.copyOf(wrapped.size - 1),
-    )) {
+    for (altered in
+      listOf(
+        wrapped.copyOf().apply { this[0] = 2 },
+        wrapped.copyOf().apply { this[20] = (this[20].toInt() xor 1).toByte() },
+        wrapped.copyOf().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() },
+        wrapped.copyOf(wrapped.size - 1),
+      )) {
       assertProtectionFailure { protector.unwrap(account, record, altered) }
     }
     assertArrayEquals(dataKey, protector.unwrap(account, record, wrapped))

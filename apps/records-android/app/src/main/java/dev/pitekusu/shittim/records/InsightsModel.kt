@@ -9,7 +9,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Screen-lifetime requests use the existing session and encrypted store through typed operations. */
+/**
+ * Screen-lifetime requests use the existing session and encrypted store through typed operations.
+ */
 internal class InsightsModel(
   private val active: () -> Boolean,
   private val cachedRankings: suspend () -> InsightsRankings?,
@@ -29,8 +31,16 @@ internal class InsightsModel(
   private val warmRequesters: suspend () -> List<InsightsRequesterPage>? = { null },
   initial: InsightsSelection = InsightsSelection(),
 ) : ViewModel() {
-  private val mutableState = MutableStateFlow(InsightsUiState(tab = initial.tab, view = initial.view,
-    participant = initial.participant, period = initial.period, requesterPage = initial.requesterPage))
+  private val mutableState =
+    MutableStateFlow(
+      InsightsUiState(
+        tab = initial.tab,
+        view = initial.view,
+        participant = initial.participant,
+        period = initial.period,
+        requesterPage = initial.requesterPage,
+      ),
+    )
   val state = mutableState.asStateFlow()
   private val jobs = mutableMapOf<String, Job>()
   private val visited = mutableSetOf<String>()
@@ -63,12 +73,14 @@ internal class InsightsModel(
     when (event) {
       is InsightsEvent.Tab -> mutableState.update { it.copy(tab = event.value) }
       is InsightsEvent.View -> mutableState.update { it.copy(view = event.value) }
-      is InsightsEvent.Participant -> if (event.value in INSIGHTS_PARTICIPANTS)
-        mutableState.update { it.copy(participant = event.value) }
+      is InsightsEvent.Participant ->
+        if (event.value in INSIGHTS_PARTICIPANTS)
+          mutableState.update { it.copy(participant = event.value) }
       is InsightsEvent.Period -> mutableState.update { it.copy(period = event.value) }
-      InsightsEvent.PreviousRequester -> mutableState.update {
-        it.copy(requesterPage = (it.requesterPage - 1).coerceAtLeast(0))
-      }
+      InsightsEvent.PreviousRequester ->
+        mutableState.update {
+          it.copy(requesterPage = (it.requesterPage - 1).coerceAtLeast(0))
+        }
       InsightsEvent.NextRequester -> {
         val value = state.value
         if (value.requesterPage + 1 < value.requesters.data.orEmpty().size) {
@@ -85,11 +97,13 @@ internal class InsightsModel(
     ensureCurrent()
   }
 
-  private fun key(): String = when (state.value.tab) {
-    InsightsTab.Rankings -> "rankings"
-    InsightsTab.Affection -> if (state.value.view == InsightsAffectionView.Participants) "participants" else "requesters"
-    InsightsTab.Costs -> "costs-${state.value.period.name}"
-  }
+  private fun key(): String =
+    when (state.value.tab) {
+      InsightsTab.Rankings -> "rankings"
+      InsightsTab.Affection ->
+        if (state.value.view == InsightsAffectionView.Participants) "participants" else "requesters"
+      InsightsTab.Costs -> "costs-${state.value.period.name}"
+    }
 
   private fun ensureCurrent() {
     val key = key()
@@ -99,8 +113,10 @@ internal class InsightsModel(
   private fun loadCurrent(refresh: Boolean) {
     when (state.value.tab) {
       InsightsTab.Rankings -> loadRankings(refresh)
-      InsightsTab.Affection -> if (state.value.view == InsightsAffectionView.Participants)
-        loadParticipants(refresh = refresh) else loadRequesters(refresh = refresh)
+      InsightsTab.Affection ->
+        if (state.value.view == InsightsAffectionView.Participants)
+          loadParticipants(refresh = refresh)
+        else loadRequesters(refresh = refresh)
       InsightsTab.Costs -> loadCosts(state.value.period, refresh)
     }
   }
@@ -138,44 +154,76 @@ internal class InsightsModel(
         }
         val value = remote()
         if (!permitted()) return@launch
-        update(InsightsResource(data = value, saved = false,
-          revision = current().revision + if (refresh) 1L else 0L))
+        update(
+          InsightsResource(
+            data = value,
+            saved = false,
+            revision = current().revision + if (refresh) 1L else 0L,
+          ),
+        )
         afterSuccess()
         // Optional avatars never delay the numeric result or replace it with an image error.
-        val warmed = try { warm() }
-        catch (error: CancellationException) { throw error }
-        catch (_: Exception) { null }
+        val warmed =
+          try {
+            warm()
+          } catch (error: CancellationException) {
+            throw error
+          } catch (_: Exception) {
+            null
+          }
         if (permitted() && warmed != null) update(current().copy(data = warmed))
-      } catch (error: CancellationException) { throw error }
-      catch (error: InsightsException) {
+      } catch (error: CancellationException) {
+        throw error
+      } catch (error: InsightsException) {
         if (!permitted()) return@launch
         update(current().copy(loading = false, error = error.failure))
-        if (error.failure == InsightsFailure.AUTH_REQUIRED) { lock(); authenticationRequired() }
+        if (error.failure == InsightsFailure.AUTH_REQUIRED) {
+          lock()
+          authenticationRequired()
+        }
       } catch (_: Exception) {
-        if (permitted()) update(current().copy(loading = false, error = InsightsFailure.UNAVAILABLE))
+        if (permitted())
+          update(current().copy(loading = false, error = InsightsFailure.UNAVAILABLE))
       }
     }
   }
 
-  private fun loadRankings(refresh: Boolean) = load("rankings", refresh,
-    current = { state.value.rankings }, update = { value -> mutableState.update { it.copy(rankings = value) } },
-    cached = cachedRankings, remote = refreshRankings, warm = warmRankings)
+  private fun loadRankings(refresh: Boolean) =
+    load(
+      "rankings",
+      refresh,
+      current = { state.value.rankings },
+      update = { value -> mutableState.update { it.copy(rankings = value) } },
+      cached = cachedRankings,
+      remote = refreshRankings,
+      warm = warmRankings,
+    )
 
   private fun loadParticipants(refresh: Boolean = false, more: Boolean = false) {
     val cursor = state.value.participants.data?.lastOrNull()?.nextCursor
     if (more && cursor == null) return
-    load("participants", refresh, more,
-      current = { state.value.participants }, update = { value -> mutableState.update { it.copy(participants = value) } },
+    load(
+      "participants",
+      refresh,
+      more,
+      current = { state.value.participants },
+      update = { value -> mutableState.update { it.copy(participants = value) } },
       cached = { cachedParticipants().takeIf { it.isNotEmpty() } },
-      remote = { if (more) appendParticipants(requireNotNull(cursor)) else refreshParticipants() }, warm = warmParticipants)
+      remote = { if (more) appendParticipants(requireNotNull(cursor)) else refreshParticipants() },
+      warm = warmParticipants,
+    )
   }
 
   private fun loadRequesters(refresh: Boolean = false, more: Boolean = false) {
     val cursor = state.value.requesters.data?.lastOrNull()?.nextCursor
     if (more && cursor == null) return
     var previousGeneration: String? = null
-    load("requesters", refresh, more,
-      current = { state.value.requesters }, update = { value -> mutableState.update { it.copy(requesters = value) } },
+    load(
+      "requesters",
+      refresh,
+      more,
+      current = { state.value.requesters },
+      update = { value -> mutableState.update { it.copy(requesters = value) } },
       cached = { cachedRequesters().takeIf { it.isNotEmpty() } },
       remote = {
         previousGeneration = state.value.requesters.data?.firstOrNull()?.generatedAt
@@ -183,19 +231,43 @@ internal class InsightsModel(
       },
       warm = warmRequesters,
       afterSuccess = {
-        mutableState.update { it.copy(requesterPage = if (more)
-          (it.requesterPage + 1).coerceAtMost(it.requesters.data.orEmpty().lastIndex.coerceAtLeast(0))
-          else if (refresh || previousGeneration != it.requesters.data?.firstOrNull()?.generatedAt) 0
-          else it.requesterPage.coerceAtMost(it.requesters.data.orEmpty().lastIndex.coerceAtLeast(0))) }
-      })
+        mutableState.update {
+          it.copy(
+            requesterPage =
+              if (more)
+                (it.requesterPage + 1).coerceAtMost(
+                  it.requesters.data.orEmpty().lastIndex.coerceAtLeast(0),
+                )
+              else if (
+                refresh || previousGeneration != it.requesters.data?.firstOrNull()?.generatedAt
+              )
+                0
+              else
+                it.requesterPage.coerceAtMost(
+                  it.requesters.data.orEmpty().lastIndex.coerceAtLeast(0),
+                ),
+          )
+        }
+      },
+    )
   }
 
-  private fun loadCosts(period: InsightsPeriod, refresh: Boolean) = load("costs-${period.name}", refresh,
-    current = { state.value.costs[period] ?: InsightsResource() },
-    update = { value -> mutableState.update { it.copy(costs = it.costs + (period to value)) } },
-    cached = { cachedCosts(period) }, remote = { refreshCosts(period) })
+  private fun loadCosts(period: InsightsPeriod, refresh: Boolean) =
+    load(
+      "costs-${period.name}",
+      refresh,
+      current = { state.value.costs[period] ?: InsightsResource() },
+      update = { value -> mutableState.update { it.copy(costs = it.costs + (period to value)) } },
+      cached = { cachedCosts(period) },
+      remote = { refreshCosts(period) },
+    )
 
-  fun endSession() { lock(); close() }
+  fun endSession() {
+    lock()
+    close()
+  }
 
-  override fun onCleared() { endSession() }
+  override fun onCleared() {
+    endSession()
+  }
 }

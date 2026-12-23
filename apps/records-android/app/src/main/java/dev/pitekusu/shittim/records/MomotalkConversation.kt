@@ -87,9 +87,17 @@ import kotlin.math.sin
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun MomotalkConversation(state: MomotalkUiState, onEvent: (MomotalkEvent) -> Unit,
-  playback: MomotalkPlayback?, active: Boolean, onReplay: () -> Unit, list: LazyListState,
-  loadAnimation: suspend (String) -> ByteArray?, short: Boolean, modifier: Modifier) {
+internal fun MomotalkConversation(
+  state: MomotalkUiState,
+  onEvent: (MomotalkEvent) -> Unit,
+  playback: MomotalkPlayback?,
+  active: Boolean,
+  onReplay: () -> Unit,
+  list: LazyListState,
+  loadAnimation: suspend (String) -> ByteArray?,
+  short: Boolean,
+  modifier: Modifier,
+) {
   val scope = rememberCoroutineScope()
   val following = playback?.state?.following ?: false
   var scrollingToTail by remember { mutableStateOf(false) }
@@ -97,9 +105,10 @@ internal fun MomotalkConversation(state: MomotalkUiState, onEvent: (MomotalkEven
   val detail = state.detail.data
   // User scrolling interrupts following; automatic scrolling never claims the reader's intent.
   LaunchedEffect(list, playback?.state) {
-    snapshotFlow { list.isScrollInProgress && !scrollingToTail }.collect { scrolling ->
-      if (scrolling) playback?.state?.following = false
-    }
+    snapshotFlow { list.isScrollInProgress && !scrollingToTail }
+      .collect { scrolling ->
+        if (scrolling) playback?.state?.following = false
+      }
   }
   suspend fun followTail() {
     scrollingToTail = true
@@ -109,11 +118,15 @@ internal fun MomotalkConversation(state: MomotalkUiState, onEvent: (MomotalkEven
         if (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index != last) list.scrollToItem(last)
         // A large-text bubble can be taller than the viewport. Keep its latest line visible.
         list.layoutInfo.visibleItemsInfo.lastOrNull()?.let { item ->
-          val overflow = item.offset + item.size + list.layoutInfo.afterContentPadding - list.layoutInfo.viewportEndOffset
+          val overflow =
+            item.offset + item.size + list.layoutInfo.afterContentPadding -
+              list.layoutInfo.viewportEndOffset
           if (overflow > 0) list.scrollBy(overflow.toFloat())
         }
       }
-    } finally { scrollingToTail = false }
+    } finally {
+      scrollingToTail = false
+    }
   }
   LaunchedEffect(list, playback?.state, playback?.motionAllowed, following, active, touching) {
     if (playback != null && playback.motionAllowed && following && active && !touching) {
@@ -121,48 +134,74 @@ internal fun MomotalkConversation(state: MomotalkUiState, onEvent: (MomotalkEven
       snapshotFlow {
         val info = list.layoutInfo
         val last = info.visibleItemsInfo.lastOrNull()
-        Triple(info.totalItemsCount, last?.index,
-          last?.let { it.offset + it.size + info.afterContentPadding - info.viewportEndOffset })
-      }.collect {
-        // A drag can start before Compose cancels the follow effect. Never race that gesture.
-        if (playback.state.following && !touching && !list.isScrollInProgress) followTail()
+        Triple(
+          info.totalItemsCount,
+          last?.index,
+          last?.let { it.offset + it.size + info.afterContentPadding - info.viewportEndOffset },
+        )
       }
+        .collect {
+          // A drag can start before Compose cancels the follow effect. Never race that gesture.
+          if (playback.state.following && !touching && !list.isScrollInProgress) followTail()
+        }
     }
   }
 
   val colors = momotalkColors()
-  val room = detail?.room ?: state.rooms.data.orEmpty().flatMap { it.rooms }.find { it.roomId == state.selectedRoom }
+  val room =
+    detail?.room
+      ?: state.rooms.data.orEmpty().flatMap { it.rooms }.find { it.roomId == state.selectedRoom }
   // A tall header in a short landscape window must scroll away with the transcript.
   val nameLength = room?.requester?.displayName?.length ?: 0
   val scrollHeading = short || nameLength * LocalDensity.current.fontScale > 24
   Column(modifier.fillMaxSize().background(colors.sky)) {
     if (!scrollHeading) ConversationHeading(room)
-    LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("momotalk-content").pointerInput(list) {
-      // Stop following on initial contact, before a drag crosses touch slop. Leave selection,
-      // taps and scrolling to Compose. A tap alone never switches off the reader's preference.
-      awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        touching = true
-        try {
-          do {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-          } while (event.changes.any { it.pressed })
-        } finally { touching = false }
-      }
-    }, state = list,
-      contentPadding = PaddingValues(bottom = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    LazyColumn(
+      Modifier.weight(1f).fillMaxWidth().testTag("momotalk-content").pointerInput(list) {
+        // Stop following on initial contact, before a drag crosses touch slop. Leave selection,
+        // taps and scrolling to Compose. A tap alone never switches off the reader's preference.
+        awaitEachGesture {
+          awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+          touching = true
+          try {
+            do {
+              val event = awaitPointerEvent(PointerEventPass.Initial)
+            } while (event.changes.any { it.pressed })
+          } finally {
+            touching = false
+          }
+        }
+      },
+      state = list,
+      contentPadding = PaddingValues(bottom = 22.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
       if (scrollHeading) item { ConversationHeading(room) }
       momotalkStatus(state.detail, state.online, onEvent)
-      if (detail != null) conversationContent(detail, state.online, state.detail.loading, playback, active,
-        onRetry = { onEvent(MomotalkEvent.Refresh) }, loadAnimation = loadAnimation)
+      if (detail != null)
+        conversationContent(
+          detail,
+          state.online,
+          state.detail.loading,
+          playback,
+          active,
+          onRetry = { onEvent(MomotalkEvent.Refresh) },
+          loadAnimation = loadAnimation,
+        )
     }
     if (playback != null && detail != null && detail.messages.isNotEmpty()) {
-      PlaybackBar(detail, playback, list,
+      PlaybackBar(
+        detail,
+        playback,
+        list,
         onFollow = {
-          if (playback.done) scope.launch { followTail() }
-          else playback.state.following = true
+          if (playback.done) scope.launch { followTail() } else playback.state.following = true
         },
-        onReplay = { onReplay(); scope.launch { list.scrollToItem(0) } })
+        onReplay = {
+          onReplay()
+          scope.launch { list.scrollToItem(0) }
+        },
+      )
     }
   }
 }
@@ -170,21 +209,41 @@ internal fun MomotalkConversation(state: MomotalkUiState, onEvent: (MomotalkEven
 @Composable
 private fun ConversationHeading(room: MomotalkRoomSummary?) {
   Surface(color = momotalkColors().bar, contentColor = Color.White) {
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-      .semantics(mergeDescendants = true) { heading() },
-      horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-      Text(room?.requester?.displayName ?: stringResource(R.string.momotalk_messages_title),
-        Modifier.padding(end = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-        fontSize = 18.sp, letterSpacing = 0.sp)
-      if (room != null) Text(stringResource(R.string.momotalk_question_count, room.questionCount),
-        style = MaterialTheme.typography.bodyMedium, color = Color(0xFFC9EAFC))
+    FlowRow(
+      Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).semantics(
+        mergeDescendants = true,
+      ) {
+        heading()
+      },
+      horizontalArrangement = Arrangement.SpaceBetween,
+      itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        room?.requester?.displayName ?: stringResource(R.string.momotalk_messages_title),
+        Modifier.padding(end = 12.dp),
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        fontSize = 18.sp,
+        letterSpacing = 0.sp,
+      )
+      if (room != null)
+        Text(
+          stringResource(R.string.momotalk_question_count, room.questionCount),
+          style = MaterialTheme.typography.bodyMedium,
+          color = Color(0xFFC9EAFC),
+        )
     }
   }
 }
 
 @Composable
-private fun PlaybackBar(detail: MomotalkRoomDetail, playback: MomotalkPlayback, list: LazyListState,
-  onFollow: () -> Unit, onReplay: () -> Unit) {
+private fun PlaybackBar(
+  detail: MomotalkRoomDetail,
+  playback: MomotalkPlayback,
+  list: LazyListState,
+  onFollow: () -> Unit,
+  onReplay: () -> Unit,
+) {
   val scope = rememberCoroutineScope()
   val paused = playback.state.paused
   val leader = detail.participants.firstOrNull { it.slot == detail.affectionLeader }
@@ -192,64 +251,112 @@ private fun PlaybackBar(detail: MomotalkRoomDetail, playback: MomotalkPlayback, 
   val done = playback.done
   val forward = if (done) list.canScrollForward else !playback.state.following
   val top = done && !forward && list.canScrollBackward
-  val status = stringResource(when {
-    done -> R.string.momotalk_playback_done
-    paused -> R.string.momotalk_playback_paused
-    else -> R.string.momotalk_playback_playing
-  }, total)
+  val status =
+    stringResource(
+      when {
+        done -> R.string.momotalk_playback_done
+        paused -> R.string.momotalk_playback_paused
+        else -> R.string.momotalk_playback_playing
+      },
+      total,
+    )
   val progress = stringResource(R.string.momotalk_playback_progress, playback.shown, total)
   Surface(color = momotalkColors().bar, contentColor = Color.White) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
       val compact = maxWidth / LocalDensity.current.fontScale < 340.dp
       val face = if (compact) 48.dp else 64.dp
-      Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 56.dp else 64.dp).padding(start = 14.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically) {
+      Row(
+        Modifier.fillMaxWidth()
+          .heightIn(min = if (compact) 56.dp else 64.dp)
+          .padding(start = 14.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
         Column(Modifier.weight(1f).padding(vertical = 4.dp).semantics(mergeDescendants = true) {}) {
           if (!compact || done) {
             Text(status, style = MaterialTheme.typography.labelLarge, color = Color(0xFFD2EAFC))
           }
-          if (!done) Text(if (compact) progress.replace(" ", "") else progress, style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold, modifier = Modifier.semantics { stateDescription = status })
+          if (!done)
+            Text(
+              if (compact) progress.replace(" ", "") else progress,
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+              modifier = Modifier.semantics { stateDescription = status },
+            )
         }
         if (forward || top) {
-          val label = stringResource(if (top) R.string.momotalk_playback_top else R.string.momotalk_playback_follow)
+          val label =
+            stringResource(
+              if (top) R.string.momotalk_playback_top else R.string.momotalk_playback_follow,
+            )
           val tag = if (top) "momotalk-playback-top" else "momotalk-playback-follow"
-          val action: () -> Unit = if (top) ({
-            playback.state.following = false
-            scope.launch { list.scrollToItem(0) }
-          }) else onFollow
+          val action: () -> Unit =
+            if (top)
+              ({
+                playback.state.following = false
+                scope.launch { list.scrollToItem(0) }
+              })
+            else onFollow
           val arrow = painterResource(R.drawable.ic_momotalk_down)
           val rotation = Modifier.rotate(if (top) 180f else 0f)
           if (!playback.motionAllowed && !compact) {
-            TextButton(onClick = action, modifier = Modifier.testTag(tag),
-              colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
+            TextButton(
+              onClick = action,
+              modifier = Modifier.testTag(tag),
+              colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+            ) {
               Icon(arrow, null, rotation)
-              Text(stringResource(if (top) R.string.momotalk_playback_top_label else R.string.momotalk_playback_forward_label),
-                fontWeight = FontWeight.Bold)
+              Text(
+                stringResource(
+                  if (top) R.string.momotalk_playback_top_label
+                  else R.string.momotalk_playback_forward_label,
+                ),
+                fontWeight = FontWeight.Bold,
+              )
             }
-          } else IconButton(onClick = action, modifier = Modifier.testTag(tag)) {
-            Icon(arrow, label, rotation)
-          }
+          } else
+            IconButton(onClick = action, modifier = Modifier.testTag(tag)) {
+              Icon(arrow, label, rotation)
+            }
         }
         if (!done) {
-          IconButton(onClick = { playback.state.paused = !paused },
-            modifier = Modifier.testTag("momotalk-playback-pause")) {
-            Icon(painterResource(if (paused) R.drawable.ic_momotalk_play else R.drawable.ic_momotalk_pause),
-              stringResource(if (paused) R.string.momotalk_playback_resume else R.string.momotalk_playback_pause))
+          IconButton(
+            onClick = { playback.state.paused = !paused },
+            modifier = Modifier.testTag("momotalk-playback-pause"),
+          ) {
+            Icon(
+              painterResource(
+                if (paused) R.drawable.ic_momotalk_play else R.drawable.ic_momotalk_pause,
+              ),
+              stringResource(
+                if (paused) R.string.momotalk_playback_resume else R.string.momotalk_playback_pause,
+              ),
+            )
           }
         }
         if (playback.motionAllowed) {
           val action = if (done) onReplay else playback::skip
-          val label = stringResource(if (done) R.string.momotalk_playback_replay else R.string.momotalk_playback_skip)
-          val icon = painterResource(if (done) R.drawable.ic_momotalk_replay else R.drawable.ic_momotalk_skip)
+          val label =
+            stringResource(
+              if (done) R.string.momotalk_playback_replay else R.string.momotalk_playback_skip,
+            )
+          val icon =
+            painterResource(
+              if (done) R.drawable.ic_momotalk_replay else R.drawable.ic_momotalk_skip,
+            )
           val tag = if (done) "momotalk-playback-replay" else "momotalk-playback-skip"
-          if (compact) IconButton(onClick = action, modifier = Modifier.testTag(tag)) {
-            Icon(icon, label)
-          } else TextButton(onClick = action, modifier = Modifier.testTag(tag),
-            colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
-            Icon(icon, null, Modifier.size(21.dp))
-            Text(label, Modifier.padding(start = 4.dp), fontWeight = FontWeight.Bold)
-          }
+          if (compact)
+            IconButton(onClick = action, modifier = Modifier.testTag(tag)) {
+              Icon(icon, label)
+            }
+          else
+            TextButton(
+              onClick = action,
+              modifier = Modifier.testTag(tag),
+              colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+            ) {
+              Icon(icon, null, Modifier.size(21.dp))
+              Text(label, Modifier.padding(start = 4.dp), fontWeight = FontWeight.Bold)
+            }
         }
         if (leader != null) WeeklyLeader(leader, face, Modifier.align(Alignment.Bottom))
       }
@@ -263,52 +370,107 @@ private fun WeeklyLeader(leader: MomotalkParticipant, size: Dp, modifier: Modifi
   val reason = stringResource(R.string.momotalk_leader, leader.displayName)
   val tooltip = rememberTooltipState()
   val scope = rememberCoroutineScope()
-  TooltipBox(positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-    tooltip = { PlainTooltip { Text(reason) } }, state = tooltip, modifier = modifier) {
-    InsightsPortrait(leader.displayName, leader.slot, size, Modifier.testTag("momotalk-leader")
-      .semantics { contentDescription = reason }
-      .clickable(role = Role.Button) { scope.launch { tooltip.show() } })
+  TooltipBox(
+    positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+    tooltip = { PlainTooltip { Text(reason) } },
+    state = tooltip,
+    modifier = modifier,
+  ) {
+    InsightsPortrait(
+      leader.displayName,
+      leader.slot,
+      size,
+      Modifier.testTag("momotalk-leader")
+        .semantics { contentDescription = reason }
+        .clickable(role = Role.Button) { scope.launch { tooltip.show() } },
+    )
   }
 }
 
-private fun LazyListScope.conversationContent(detail: MomotalkRoomDetail, online: Boolean, loading: Boolean,
-  playback: MomotalkPlayback?, active: Boolean, onRetry: () -> Unit, loadAnimation: suspend (String) -> ByteArray?) {
-  if (detail.room.state != "ready") item { Text(stringResource(detail.room.stateTitle()), Modifier.padding(16.dp)) }
-  else if (detail.messages.isEmpty()) item { Text(stringResource(R.string.momotalk_empty_messages), Modifier.padding(16.dp)) }
-  items(detail.messages.take(playback?.shown ?: detail.messages.size), key = { "message-${it.id}" }) { message ->
+private fun LazyListScope.conversationContent(
+  detail: MomotalkRoomDetail,
+  online: Boolean,
+  loading: Boolean,
+  playback: MomotalkPlayback?,
+  active: Boolean,
+  onRetry: () -> Unit,
+  loadAnimation: suspend (String) -> ByteArray?,
+) {
+  if (detail.room.state != "ready")
+    item { Text(stringResource(detail.room.stateTitle()), Modifier.padding(16.dp)) }
+  else if (detail.messages.isEmpty())
+    item { Text(stringResource(R.string.momotalk_empty_messages), Modifier.padding(16.dp)) }
+  items(
+    detail.messages.take(playback?.shown ?: detail.messages.size),
+    key = { "message-${it.id}" },
+  ) { message ->
     val speaker = detail.participants.firstOrNull { it.slot == message.participant }
     val current = playback?.takeIf { !it.done && message.id == it.shown }
     if (speaker != null) MomotalkBubble(message, speaker, current, active)
   }
   if (detail.images.isNotEmpty() && playback?.done != false) {
     items(detail.images, key = { "image-${it.key}" }) { image ->
-      MomotalkSelfieCard(image, detail, online, loading, onRetry, autoPlay = playback?.motionAllowed == true,
-        loadAnimation = loadAnimation)
+      MomotalkSelfieCard(
+        image,
+        detail,
+        online,
+        loading,
+        onRetry,
+        autoPlay = playback?.motionAllowed == true,
+        loadAnimation = loadAnimation,
+      )
     }
   }
 }
 
 @Composable
-private fun MomotalkBubble(message: MomotalkMessage, participant: MomotalkParticipant,
-  current: MomotalkPlayback?, active: Boolean) {
+private fun MomotalkBubble(
+  message: MomotalkMessage,
+  participant: MomotalkParticipant,
+  current: MomotalkPlayback?,
+  active: Boolean,
+) {
   val colors = momotalkColors()
   val enlarged = LocalDensity.current.fontScale >= 1.5f
-  Row(Modifier.widthIn(max = 598.dp).fillMaxWidth().padding(start = 12.dp, end = 14.dp, top = 18.dp)
-    .testTag("momotalk-message-${message.id}").then(if (current == null) Modifier.semantics(mergeDescendants = true) {}
-      else Modifier.clearAndSetSemantics {}), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+  Row(
+    Modifier.widthIn(max = 598.dp)
+      .fillMaxWidth()
+      .padding(start = 12.dp, end = 14.dp, top = 18.dp)
+      .testTag("momotalk-message-${message.id}")
+      .then(
+        if (current == null) Modifier.semantics(mergeDescendants = true) {}
+        else Modifier.clearAndSetSemantics {},
+      ),
+    horizontalArrangement = Arrangement.spacedBy(9.dp),
+  ) {
     if (!enlarged) MomotalkAvatar(participant.slot, 44.dp)
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
         if (enlarged) MomotalkAvatar(participant.slot, 36.dp)
-        Text(participant.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-          letterSpacing = 0.sp, color = colors.speaker(participant.slot))
+        Text(
+          participant.displayName,
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.Bold,
+          letterSpacing = 0.sp,
+          color = colors.speaker(participant.slot),
+        )
       }
-      Box(Modifier.background(colors.bubble, RoundedCornerShape(3.dp, 16.dp, 16.dp, 16.dp))
-        .padding(horizontal = 13.dp, vertical = 10.dp)) {
+      Box(
+        Modifier.background(colors.bubble, RoundedCornerShape(3.dp, 16.dp, 16.dp, 16.dp))
+          .padding(horizontal = 13.dp, vertical = 10.dp),
+      ) {
         val end = current?.visibleEnd?.value ?: message.text.length
-        val style = MaterialTheme.typography.bodyLarge.copy(
-          color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, lineHeight = 27.sp, letterSpacing = 0.sp,
-          lineBreak = LineBreak.Paragraph.copy(strictness = LineBreak.Strictness.Strict))
+        val style =
+          MaterialTheme.typography.bodyLarge.copy(
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 16.sp,
+            lineHeight = 27.sp,
+            letterSpacing = 0.sp,
+            lineBreak = LineBreak.Paragraph.copy(strictness = LineBreak.Strictness.Strict),
+          )
         when {
           current == null -> SelectionContainer { Text(message.text, style = style) }
           end == 0 -> MomotalkTyping(active && !current.state.paused)
@@ -327,35 +489,56 @@ private fun MomotalkBubble(message: MomotalkMessage, participant: MomotalkPartic
 @Composable
 internal fun RevealedMessage(text: String, end: Int, style: TextStyle) {
   var paragraph by remember(text, style) { mutableStateOf<TextLayoutResult?>(null) }
-  Text(text, style = style, onTextLayout = { paragraph = it },
-    modifier = Modifier.testTag("momotalk-partial-text").clipToBounds()
-      .layout { measurable, constraints ->
-        val placeable = measurable.measure(constraints)
-        val height = paragraph?.let {
-          ceil(it.getLineBottom(it.getLineForOffset(end - 1))).toInt()
-        } ?: 0
-        layout(placeable.width, height.coerceAtMost(placeable.height)) { placeable.place(0, 0) }
-      }
-      .drawWithContent {
-        val result = paragraph ?: return@drawWithContent
-        val content = this
-        clipPath(result.getPathForRange(0, end)) { content.drawContent() }
-      })
+  Text(
+    text,
+    style = style,
+    onTextLayout = { paragraph = it },
+    modifier =
+      Modifier.testTag("momotalk-partial-text")
+        .clipToBounds()
+        .layout { measurable, constraints ->
+          val placeable = measurable.measure(constraints)
+          val height =
+            paragraph?.let {
+              ceil(it.getLineBottom(it.getLineForOffset(end - 1))).toInt()
+            } ?: 0
+          layout(placeable.width, height.coerceAtMost(placeable.height)) { placeable.place(0, 0) }
+        }
+        .drawWithContent {
+          val result = paragraph ?: return@drawWithContent
+          val content = this
+          clipPath(result.getPathForRange(0, end)) { content.drawContent() }
+        },
+  )
 }
 
 @Composable
 private fun MomotalkTyping(active: Boolean) {
-  val cycle = if (active) rememberInfiniteTransition(label = "momotalk typing").animateFloat(0f, 1f,
-    infiniteRepeatable(tween(1_200, easing = LinearEasing)), label = "momotalk typing dots")
+  val cycle =
+    if (active)
+      rememberInfiniteTransition(label = "momotalk typing")
+        .animateFloat(
+          0f,
+          1f,
+          infiniteRepeatable(tween(1_200, easing = LinearEasing)),
+          label = "momotalk typing dots",
+        )
     else rememberUpdatedState(0f)
-  Row(Modifier.height(27.dp).testTag("momotalk-typing"),
-    horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(
+    Modifier.height(27.dp).testTag("momotalk-typing"),
+    horizontalArrangement = Arrangement.spacedBy(5.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
     repeat(3) { dot ->
-      Surface(Modifier.size(6.dp).graphicsLayer {
-        val wave = sin((cycle.value - dot * .125f) * 2 * PI).toFloat()
-        translationY = if (active) -3.dp.toPx() * wave else 0f
-        alpha = .65f + .35f * wave
-      }, shape = CircleShape, color = MaterialTheme.colorScheme.onSurfaceVariant) {}
+      Surface(
+        Modifier.size(6.dp).graphicsLayer {
+          val wave = sin((cycle.value - dot * .125f) * 2 * PI).toFloat()
+          translationY = if (active) -3.dp.toPx() * wave else 0f
+          alpha = .65f + .35f * wave
+        },
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      ) {}
     }
   }
 }

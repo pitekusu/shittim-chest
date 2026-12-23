@@ -22,16 +22,31 @@ internal data class RecordSyncCheckpoint(
   val needsAvatarPrune: Boolean = false,
 ) {
   fun validate() {
-    check(schemaVersion == 1 && readContractVersion in 0..4 &&
-      (cursor == null || validRecordCursor(cursor)))
-    check(pendingIds.size <= (if (indexBased) 50 else 12) && pendingIds.distinct().size == pendingIds.size &&
-      pendingIds.all(mobileOpaqueValue::matches) && cursorHashes.all(mobileOpaqueValue::matches))
+    check(
+      schemaVersion == 1 &&
+        readContractVersion in 0..4 &&
+        (cursor == null || validRecordCursor(cursor)),
+    )
+    check(
+      pendingIds.size <= (if (indexBased) 50 else 12) &&
+        pendingIds.distinct().size == pendingIds.size &&
+        pendingIds.all(mobileOpaqueValue::matches) &&
+        cursorHashes.all(mobileOpaqueValue::matches),
+    )
     check(pageLoaded || pendingIds.isEmpty())
     check(removalCandidates?.all(mobileOpaqueValue::matches) != false)
     check(!complete || (pageLoaded && cursor == null && pendingIds.isEmpty()))
     check(!indexBased || pendingReferences.map { it.recordId } == pendingIds)
-    check(pendingReferences.all { mobileOpaqueValue.matches(it.revision) && mobileOpaqueValue.matches(it.avatarRevision) })
-    check(committedRevisions.all { (id, revision) -> mobileOpaqueValue.matches(id) && mobileOpaqueValue.matches(revision) })
+    check(
+      pendingReferences.all {
+        mobileOpaqueValue.matches(it.revision) && mobileOpaqueValue.matches(it.avatarRevision)
+      },
+    )
+    check(
+      committedRevisions.all { (id, revision) ->
+        mobileOpaqueValue.matches(id) && mobileOpaqueValue.matches(revision)
+      },
+    )
     check(pendingAvatars.all(mobileOpaqueValue::matches))
     check(!complete || pendingAvatars.isEmpty())
   }

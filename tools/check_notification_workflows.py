@@ -123,7 +123,7 @@ def validate_notification_workflows(directory: Path = WORKFLOW_DIRECTORY) -> int
     _validate_ci_container_risk(directory)
     _validate_dhi_vex_evidence(directory)
     _validate_ci_path_isolation(directory)
-    _validate_android_test_selection(directory)
+    _validate_android_ci(directory)
     _validate_records_workflows(directory)
     _validate_android_release(directory)
     _validate_drift(directory)
@@ -1859,13 +1859,17 @@ def _validate_dhi_vex_evidence(directory: Path) -> None:
                 raise WorkflowPolicyError("DHI VEX deploy must replay its evidence exactly")
 
 
-def _validate_android_test_selection(directory: Path) -> None:
+def _validate_android_ci(directory: Path) -> None:
     """Only screen execution is optional; builds and device-bound checks remain required."""
 
     text = (directory / "ci.yml").read_text(encoding="utf-8")
-    android = _workflow_job_block(text, "android-gate")
     try:
-        build = _workflow_step_block(android, "Build debug APKs and run Android Lint")
+        gate = _workflow_job_block(text, "android-gate")
+        lint = _workflow_job_block(text, "android-lint")
+        android = _workflow_job_block(text, "android-device")
+        aggregate = _workflow_step_block(gate, "Preserve one required Android result")
+        checks = _workflow_step_block(lint, "Check Kotlin formatting and run Android Lint")
+        build = _workflow_step_block(android, "Build debug APKs")
         selection = _workflow_step_block(android, "Select Android instrumentation suite")
         verify = _workflow_step_block(
             android, "Run the selected instrumentation tests on one emulator"
@@ -1873,13 +1877,67 @@ def _validate_android_test_selection(directory: Path) -> None:
         results = _workflow_step_block(android, "Require executed Android test results")
     except ValueError as error:
         raise WorkflowPolicyError(
-            "Android CI must retain its build and device test steps"
+            "Android CI must retain its static checks, device tests and aggregate gate"
         ) from error
-    if any(
-        task not in build.split()
-        for task in (":app:assembleDebug", ":app:assembleDebugAndroidTest", ":app:lintDebug")
+    if (
+        "    if: always()" not in gate.splitlines()
+        or "    needs:\n      - changes\n      - android-lint\n      - android-device\n" not in gate
+        or "if:" in aggregate
+        or not {
+            "CI_CHANGES_RESULT: ${{ needs.changes.result }}",
+            "CI_SCOPES: ${{ toJSON(needs.changes.outputs) }}",
+            "CI_DEPENDENCY_RESULTS: ${{ toJSON(needs) }}",
+            "python3 tools/check_ci_scope.py",
+            "--job android-lint=android",
+            "--job android-device=android",
+        }.issubset(line.strip() for line in aggregate.splitlines())
     ):
-        raise WorkflowPolicyError("Android CI must retain APK builds and Lint")
+        raise WorkflowPolicyError("Android gate must aggregate both jobs and the path decision")
+    for job, required_steps in (
+        (lint, ("verify-android-lint", "reports-android-lint")),
+        (
+            android,
+            (
+                "build-android",
+                "android-tests",
+                "verify-android",
+                "verify-android-results",
+                "reports-android",
+            ),
+        ),
+    ):
+        header = job.split("    steps:\n", 1)[0]
+        if not {
+            "    needs: changes",
+            "    if: needs.changes.outputs.android == 'true'",
+            "      CI_CHANGES_RESULT: ${{ needs.changes.result }}",
+            "      CI_REQUIRED: ${{ needs.changes.outputs.android }}",
+        }.issubset(header.splitlines()):
+            raise WorkflowPolicyError("Android jobs must run independently for the same scope")
+        final = job.rsplit("\n      - name:", 1)[-1]
+        if not {
+            "if: always()",
+            "CI_STEP_RESULTS: ${{ toJSON(steps) }}",
+            "python3 tools/check_ci_scope.py",
+            *(f"--require-step {step}" for step in required_steps),
+        }.issubset(line.strip() for line in final.splitlines()):
+            raise WorkflowPolicyError("Android jobs must verify every required step outcome")
+
+    if (
+        "spotlessCheck :app:lintDebug" not in checks
+        or "apps/records-android/gradlew -p apps/records-android --continue" not in checks
+        or "spotlessApply" in lint
+        or ":app:lintDebug" in android
+        or "apps/records-android/app/build/reports/lint-results-debug.*" not in lint
+        or "if-no-files-found: error" not in lint
+        or any(
+            task not in build.split()
+            for task in (":app:assembleDebug", ":app:assembleDebugAndroidTest")
+        )
+    ):
+        raise WorkflowPolicyError(
+            "Android CI must check Spotless and Lint separately from APK builds"
+        )
     required_verify = (
         "timeout 12m",
         "-Pandroid.testInstrumentationRunnerArguments.timeout_msec=120000",
@@ -1912,9 +1970,7 @@ def _validate_android_test_selection(directory: Path) -> None:
         or any(marker not in selection for marker in required_selection)
     ):
         raise WorkflowPolicyError("Android screen tests must be an explicit manual opt-in")
-    if "continue-on-error:" in android or any(
-        "|| true" in step for step in (build, selection, verify, results)
-    ):
+    if any("continue-on-error:" in job or "|| true" in job for job in (lint, android, gate)):
         raise WorkflowPolicyError("Android CI must not mask build or instrumentation failures")
 
 
@@ -1991,10 +2047,6 @@ def _validate_ci_path_isolation(directory: Path) -> None:
         "tests": ("core_tests", ("verify-tests",)),
         "package": ("core_package", ("build-package", "verify-package")),
         "cdk": ("infra", ("audit-infra", "verify-infra")),
-        "android-gate": (
-            "android",
-            ("build-android", "verify-android", "verify-android-results", "reports-android"),
-        ),
         "container-arm64": (
             "runtime_container",
             ("verify-container", "verify-tls", "verify-sbom", "verify-record", "retain-sbom"),

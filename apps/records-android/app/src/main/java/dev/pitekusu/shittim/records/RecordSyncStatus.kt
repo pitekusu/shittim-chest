@@ -13,29 +13,39 @@ import dev.pitekusu.shittim.records.ui.ShittimProgress
 
 internal sealed interface RecordSyncState {
   data object Idle : RecordSyncState
+
   data object Running : RecordSyncState
+
   data object Completed : RecordSyncState
+
   class Failed(val reason: RecordReadFailure) : RecordSyncState
 }
 
 @Composable
 internal fun RecordSyncStatus(state: RecordSyncState) {
-  val description = when (state) {
-    RecordSyncState.Running -> R.string.record_sync_running
-    is RecordSyncState.Failed -> when (state.reason) {
-      RecordReadFailure.AUTH_REQUIRED -> R.string.record_sync_auth_error
-      RecordReadFailure.STORAGE_UNAVAILABLE -> R.string.record_sync_storage_error
-      else -> R.string.record_sync_error
+  val description =
+    when (state) {
+      RecordSyncState.Running -> R.string.record_sync_running
+      is RecordSyncState.Failed ->
+        when (state.reason) {
+          RecordReadFailure.AUTH_REQUIRED -> R.string.record_sync_auth_error
+          RecordReadFailure.STORAGE_UNAVAILABLE -> R.string.record_sync_storage_error
+          else -> R.string.record_sync_error
+        }
+      RecordSyncState.Idle,
+      RecordSyncState.Completed -> return
     }
-    RecordSyncState.Idle, RecordSyncState.Completed -> return
-  }
   if (state == RecordSyncState.Running) {
     // Background enumeration has no known total; do not invent a percentage.
     ShittimProgress(stringResource(description))
   } else {
-    Text(stringResource(description), style = MaterialTheme.typography.bodySmall,
-      color = if (state is RecordSyncState.Failed) MaterialTheme.colorScheme.error
+    Text(
+      stringResource(description),
+      style = MaterialTheme.typography.bodySmall,
+      color =
+        if (state is RecordSyncState.Failed) MaterialTheme.colorScheme.error
         else MaterialTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite })
+      modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+    )
   }
 }

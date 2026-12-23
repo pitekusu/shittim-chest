@@ -52,8 +52,8 @@ import coil3.compose.AsyncImage
 import coil3.intercept.Interceptor
 import coil3.request.CachePolicy
 import coil3.request.ErrorResult
-import coil3.request.ImageResult
 import coil3.request.ImageRequest
+import coil3.request.ImageResult
 import com.mikepenz.markdown.model.MarkdownState
 import com.mikepenz.markdown.model.rememberMarkdownState
 import dev.pitekusu.shittim.records.ui.ShittimBackdrop
@@ -74,26 +74,38 @@ import org.junit.runner.RunWith
 class RecordMarkdownHighlightTest {
   @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-  @Test fun highlightsFollowThemeChangesWithoutReplacingParsedContent() {
+  @Test
+  fun highlightsFollowThemeChangesWithoutReplacingParsedContent() {
     val dark = mutableStateOf(false)
     val highlighted = "大切な結論と理由を、本文の流れを保ちながら読み進められます。"
     val source = "# 強調表示\n\n==$highlighted==\n\n通常の本文も読みやすく表示します。"
     var state: MarkdownState? = null
     var expected = Color.Unspecified to Color.Unspecified
-    compose.activityRule.scenario.onActivity { it.setContent { ShittimTheme(dark.value) {
-      val density = LocalDensity.current
-      expected = MaterialTheme.colorScheme.onSecondaryContainer to MaterialTheme.colorScheme.secondaryContainer
-      val parsed = rememberMarkdownState(source)
-      state = parsed
-      CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
-        ShittimBackdrop {
-          Column(Modifier.width(320.dp).fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing)
-            .verticalScroll(rememberScrollState()).padding(16.dp)) {
-            RecordMarkdown(source, markdownState = parsed)
+    compose.activityRule.scenario.onActivity {
+      it.setContent {
+        ShittimTheme(dark.value) {
+          val density = LocalDensity.current
+          expected =
+            MaterialTheme.colorScheme.onSecondaryContainer to
+              MaterialTheme.colorScheme.secondaryContainer
+          val parsed = rememberMarkdownState(source)
+          state = parsed
+          CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+            ShittimBackdrop {
+              Column(
+                Modifier.width(320.dp)
+                  .fillMaxHeight()
+                  .windowInsetsPadding(WindowInsets.safeDrawing)
+                  .verticalScroll(rememberScrollState())
+                  .padding(16.dp),
+              ) {
+                RecordMarkdown(source, markdownState = parsed)
+              }
+            }
           }
         }
       }
-    } } }
+    }
     waitForText(highlighted)
     val originalState = compose.runOnIdle { checkNotNull(state) }
     val renderedColors = mutableSetOf<Pair<Color, Color>>()
@@ -104,13 +116,18 @@ class RecordMarkdownHighlightTest {
       val colors = compose.runOnIdle { expected }
       assertSame(originalState, compose.runOnIdle { state })
       assertEquals(highlighted, result.layoutInput.text.text)
-      val style = result.layoutInput.text.spanStyles.firstOrNull {
-        it.start == 0 && it.end == highlighted.length &&
-          it.item.color == colors.first && it.item.background == colors.second
-      }
+      val style =
+        result.layoutInput.text.spanStyles.firstOrNull {
+          it.start == 0 &&
+            it.end == highlighted.length &&
+            it.item.color == colors.first &&
+            it.item.background == colors.second
+        }
       assertTrue("Rendered text must use the current theme's highlight colors", style != null)
       val actual = checkNotNull(style).item
-      assertTrue(ColorUtils.calculateContrast(actual.color.toArgb(), actual.background.toArgb()) >= 4.5)
+      assertTrue(
+        ColorUtils.calculateContrast(actual.color.toArgb(), actual.background.toArgb()) >= 4.5,
+      )
       renderedColors += actual.color to actual.background
       assertTrue(result.lineCount > 1)
       assertFalse(result.hasVisualOverflow)
@@ -119,51 +136,70 @@ class RecordMarkdownHighlightTest {
     assertEquals("Light and dark must render different highlight colors", 2, renderedColors.size)
   }
 
-  @Test fun nestedFormattingAndLiteralEqualsRemainReadable() {
+  @Test
+  fun nestedFormattingAndLiteralEqualsRemainReadable() {
     val nested = "大切な 結論 と 理由 を読む"
     val literal = "等号 a = b と a == b と ==未強調== を残す。"
     val code = "==block==\na == b"
-    val source = "==大切な **結論** と *理由* を読む==\n\n" +
-      "等号 a = b と a == b と \\=\\=未強調\\=\\= を残す。\n\n" +
-      "インライン `==code==` と `a == b`。\n\n```text\n$code\n```"
+    val source =
+      "==大切な **結論** と *理由* を読む==\n\n" +
+        "等号 a = b と a == b と \\=\\=未強調\\=\\= を残す。\n\n" +
+        "インライン `==code==` と `a == b`。\n\n```text\n$code\n```"
     var highlightBackground = Color.Unspecified
-    compose.activityRule.scenario.onActivity { it.setContent { ShittimTheme(false) {
-      highlightBackground = MaterialTheme.colorScheme.secondaryContainer
-      Column(Modifier.width(320.dp).verticalScroll(rememberScrollState())) { RecordMarkdown(source) }
-    } } }
+    compose.activityRule.scenario.onActivity {
+      it.setContent {
+        ShittimTheme(false) {
+          highlightBackground = MaterialTheme.colorScheme.secondaryContainer
+          Column(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
+            RecordMarkdown(source)
+          }
+        }
+      }
+    }
     for (text in listOf(nested, literal, code)) waitForText(text)
     waitForText("インライン", substring = true)
     val formatted = layout(nested).layoutInput.text
     assertEquals(nested, formatted.text)
-    assertTrue(formatted.spanStyles.any {
-      it.item.fontWeight == FontWeight.Bold && nested.substring(it.start, it.end) == "結論"
-    })
-    assertTrue(formatted.spanStyles.any {
-      it.item.fontStyle == FontStyle.Italic && nested.substring(it.start, it.end) == "理由"
-    })
+    assertTrue(
+      formatted.spanStyles.any {
+        it.item.fontWeight == FontWeight.Bold && nested.substring(it.start, it.end) == "結論"
+      },
+    )
+    assertTrue(
+      formatted.spanStyles.any {
+        it.item.fontStyle == FontStyle.Italic && nested.substring(it.start, it.end) == "理由"
+      },
+    )
     for (text in listOf(literal, code)) {
       val result = layout(text)
       assertEquals(text, result.layoutInput.text.text)
-      assertFalse(result.layoutInput.text.spanStyles.any { it.item.background == highlightBackground })
+      assertFalse(
+        result.layoutInput.text.spanStyles.any { it.item.background == highlightBackground },
+      )
     }
     val inline = layout("インライン", substring = true).layoutInput.text
     assertFalse(inline.spanStyles.any { it.item.background == highlightBackground })
     for (expectedCode in listOf("==code==", "a == b")) {
-      assertTrue(inline.spanStyles.any {
-        // The renderer pads inline code; compare the code contents without that presentation spacing.
-        it.item.fontFamily == FontFamily.Monospace &&
-          inline.text.substring(it.start, it.end).trim() == expectedCode
-      })
+      assertTrue(
+        inline.spanStyles.any {
+          // The renderer pads inline code; compare the code contents without that presentation
+          // spacing.
+          it.item.fontFamily == FontFamily.Monospace &&
+            inline.text.substring(it.start, it.end).trim() == expectedCode
+        },
+      )
     }
     assertEquals(FontFamily.Monospace, layout(code).layoutInput.style.fontFamily)
   }
 
   @OptIn(DelicateCoilApi::class)
-  @Test fun highlightedLinksKeepUrlPolicyAndMarkdownImagesDoNotRequestALoader() {
+  @Test
+  fun highlightedLinksKeepUrlPolicyAndMarkdownImagesDoNotRequestALoader() {
     val url = "https://example.com/reference?q=highlight#part"
     val imageUrl = "https://example.com/markdown-highlight-image.webp"
-    val source = "==[参考ページ]($url)==\n\n==[拒否リンク](intent://other.app)==\n\n" +
-      "==![画像の代替文]($imageUrl)==\n\n表示の最後"
+    val source =
+      "==[参考ページ]($url)==\n\n==[拒否リンク](intent://other.app)==\n\n" +
+        "==![画像の代替文]($imageUrl)==\n\n表示の最後"
     val opened = mutableListOf<String>()
     val imageRequests = AtomicInteger()
     val controlRequests = AtomicInteger()
@@ -173,37 +209,63 @@ class RecordMarkdownHighlightTest {
     val controlUrl = "https://example.com/markdown-image-control.webp"
     val controlRequest = ImageRequest.Builder(context).data(controlUrl).size(1).build()
     val previousLoader = SingletonImageLoader.get(context)
-    val recordingLoader = ImageLoader.Builder(context)
-      .memoryCachePolicy(CachePolicy.DISABLED).diskCachePolicy(CachePolicy.DISABLED)
-      // Keep the non-suspending sentinel on the same main dispatcher as Compose image requests.
-      .interceptorCoroutineContext(Dispatchers.Main.immediate)
-      .components {
-        add(object : Interceptor {
-          override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
-            if (chain.request.data.toString() == imageUrl) imageRequests.incrementAndGet()
-            if (chain.request.data.toString() == controlUrl) controlRequests.incrementAndGet()
-            // Stop before any network or disk access even if Markdown starts requesting images.
-            return ErrorResult(null, chain.request, IllegalStateException("markdown_image_request_forbidden"))
-          }
-        })
-      }.build()
+    val recordingLoader =
+      ImageLoader.Builder(context)
+        .memoryCachePolicy(CachePolicy.DISABLED)
+        .diskCachePolicy(CachePolicy.DISABLED)
+        // Keep the non-suspending sentinel on the same main dispatcher as Compose image requests.
+        .interceptorCoroutineContext(Dispatchers.Main.immediate)
+        .components {
+          add(
+            object : Interceptor {
+              override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+                if (chain.request.data.toString() == imageUrl) imageRequests.incrementAndGet()
+                if (chain.request.data.toString() == controlUrl) controlRequests.incrementAndGet()
+                // Stop before any network or disk access even if Markdown starts requesting images.
+                return ErrorResult(
+                  null,
+                  chain.request,
+                  IllegalStateException("markdown_image_request_forbidden"),
+                )
+              }
+            },
+          )
+        }
+        .build()
     try {
       SingletonImageLoader.setUnsafe(recordingLoader)
-      compose.activityRule.scenario.onActivity { it.setContent { ShittimTheme(false) {
-        CompositionLocalProvider(LocalUriHandler provides object : UriHandler {
-          override fun openUri(uri: String) { opened += uri }
-        }) {
-          Column(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
-            RecordMarkdown(source)
-            if (showControl.value) AsyncImage(model = controlRequest, imageLoader = recordingLoader,
-              contentDescription = null, modifier = Modifier.size(1.dp),
-              onError = { controlErrors.incrementAndGet() })
+      compose.activityRule.scenario.onActivity {
+        it.setContent {
+          ShittimTheme(false) {
+            CompositionLocalProvider(
+              LocalUriHandler provides
+                object : UriHandler {
+                  override fun openUri(uri: String) {
+                    opened += uri
+                  }
+                },
+            ) {
+              Column(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
+                RecordMarkdown(source)
+                if (showControl.value)
+                  AsyncImage(
+                    model = controlRequest,
+                    imageLoader = recordingLoader,
+                    contentDescription = null,
+                    modifier = Modifier.size(1.dp),
+                    onError = { controlErrors.incrementAndGet() },
+                  )
+              }
+            }
           }
         }
-      } } }
+      }
       for (text in listOf("参考ページ", "拒否リンク", "表示の最後")) waitForText(text)
       val link = layout("参考ページ").layoutInput.text
-      assertEquals(url, (link.getLinkAnnotations(0, link.length).single().item as LinkAnnotation.Url).url)
+      assertEquals(
+        url,
+        (link.getLinkAnnotations(0, link.length).single().item as LinkAnnotation.Url).url,
+      )
       for (text in listOf("参考ページ", "拒否リンク")) {
         compose.onAllNodesWithText(text).onFirst().performScrollTo().performClick()
       }
@@ -215,7 +277,11 @@ class RecordMarkdownHighlightTest {
       InstrumentationRegistry.getInstrumentation().waitForIdleSync()
       compose.runOnIdle {
         assertEquals(listOf(url), opened)
-        assertEquals("The image sentinel must observe its positive control", 1, controlRequests.get())
+        assertEquals(
+          "The image sentinel must observe its positive control",
+          1,
+          controlRequests.get(),
+        )
         assertEquals(0, imageRequests.get())
       }
     } finally {
@@ -231,21 +297,33 @@ class RecordMarkdownHighlightTest {
       }
     } catch (failure: ComposeTimeoutException) {
       // This class only renders the fictional strings declared above.
-      throw AssertionError("Expected Markdown text: $text\n${compose.onRoot(useUnmergedTree = true).printToString()}", failure)
+      throw AssertionError(
+        "Expected Markdown text: $text\n${compose.onRoot(useUnmergedTree = true).printToString()}",
+        failure,
+      )
     }
   }
 
   private fun layout(text: String, substring: Boolean = false): TextLayoutResult {
     val results = mutableListOf<TextLayoutResult>()
-    compose.onNode(hasText(text, substring = substring) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
-      useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+    compose
+      .onNode(
+        hasText(text, substring = substring) and
+          SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+        useUnmergedTree = true,
+      )
+      .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
     return results.single()
   }
 
   private fun capture(name: String) {
     if (InstrumentationRegistry.getArguments().getString("shittimCaptureUi") != "true") return
     File(compose.activity.cacheDir, "$name.png").outputStream().use {
-      compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+      compose
+        .onRoot()
+        .captureToImage()
+        .asAndroidBitmap()
+        .compress(Bitmap.CompressFormat.PNG, 100, it)
     }
   }
 }

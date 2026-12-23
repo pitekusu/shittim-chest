@@ -21,9 +21,16 @@ import dev.pitekusu.shittim.records.ui.ShittimTheme
 
 @Composable
 internal fun ReviewDemoBanner() {
-  Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-    Text(stringResource(R.string.review_demo_banner), style = MaterialTheme.typography.labelSmall,
-      modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("review-demo-banner"))
+  Surface(
+    color = MaterialTheme.colorScheme.secondaryContainer,
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Text(
+      stringResource(R.string.review_demo_banner),
+      style = MaterialTheme.typography.labelSmall,
+      modifier =
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("review-demo-banner"),
+    )
   }
 }
 
@@ -31,10 +38,16 @@ internal fun ReviewDemoBanner() {
 internal fun ReviewDemoTransitionUi(failed: Boolean, retry: () -> Unit) {
   ShittimTheme {
     Surface(Modifier.fillMaxSize()) {
-      Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+      Column(
+        Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(stringResource(if (failed) R.string.review_demo_storage_error else R.string.review_demo_preparing))
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Text(
+          stringResource(
+            if (failed) R.string.review_demo_storage_error else R.string.review_demo_preparing,
+          ),
+        )
         if (failed) TextButton(onClick = retry) { Text(stringResource(R.string.session_retry)) }
         else CircularProgressIndicator()
       }

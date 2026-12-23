@@ -23,7 +23,8 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MobileNotificationClientTest {
-  @Test fun registrationAndRemovalUseOnlyMobileBearerAndValidatedBody() = runBlocking {
+  @Test
+  fun registrationAndRemovalUseOnlyMobileBearerAndValidatedBody() = runBlocking {
     val bearer = "t".repeat(43)
     val binding = "b".repeat(43)
     val engine = MockEngine { request ->
@@ -37,17 +38,21 @@ class MobileNotificationClientTest {
       assertEquals(setOf("token", "bindingId"), body.keys)
       assertEquals("fake-fcm-token", body.getValue("token").jsonPrimitive.content)
       assertEquals(binding, body.getValue("bindingId").jsonPrimitive.content)
-      if (request.method == HttpMethod.Put) respond(
-        """{"schemaVersion":1,"expiresAt":"2030-01-01T00:00:00Z"}""",
-        headers = headersOf(HttpHeaders.ContentType, "application/json"))
+      if (request.method == HttpMethod.Put)
+        respond(
+          """{"schemaVersion":1,"expiresAt":"2030-01-01T00:00:00Z"}""",
+          headers = headersOf(HttpHeaders.ContentType, "application/json"),
+        )
       else {
         assertEquals(HttpMethod.Delete, request.method)
         respond("", HttpStatusCode.NoContent)
       }
     }
     MobileAuthClient(engine).use {
-      assertEquals(Instant.parse("2030-01-01T00:00:00Z"),
-        it.registerNotifications(bearer, "fake-fcm-token", binding))
+      assertEquals(
+        Instant.parse("2030-01-01T00:00:00Z"),
+        it.registerNotifications(bearer, "fake-fcm-token", binding),
+      )
       it.unregisterNotifications(bearer, "fake-fcm-token", binding)
       try {
         it.registerNotifications(bearer, "fake\ntoken", binding)

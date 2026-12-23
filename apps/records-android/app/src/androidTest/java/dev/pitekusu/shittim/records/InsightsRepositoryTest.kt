@@ -51,35 +51,59 @@ class InsightsRepositoryTest {
   private lateinit var store: EncryptedRecordStore
   private var active = true
 
-  @Before fun setUp() = runBlocking {
+  @Before
+  fun setUp() = runBlocking {
     app = InstrumentationRegistry.getInstrumentation().targetContext
-    directory = Files.createTempDirectory(app.noBackupFilesDir.toPath(), "insights-cache-test-").toFile()
-    context = object : ContextWrapper(app) {
-      override fun getNoBackupFilesDir(): File = directory
-      override fun getPackageName(): String = "${app.packageName}.test.${UUID.randomUUID()}"
-    }
+    directory =
+      Files.createTempDirectory(app.noBackupFilesDir.toPath(), "insights-cache-test-").toFile()
+    context =
+      object : ContextWrapper(app) {
+        override fun getNoBackupFilesDir(): File = directory
+
+        override fun getPackageName(): String = "${app.packageName}.test.${UUID.randomUUID()}"
+      }
     keys = KeystorePrivateKeyStore(context)
     databaseName = "insights-cache-test-${UUID.randomUUID()}.db"
     openDatabase()
-    RecordCacheAccount.lock.withLock { RecordCacheAccount(context, keys, database).activate(accountId) }
+    RecordCacheAccount.lock.withLock {
+      RecordCacheAccount(context, keys, database).activate(accountId)
+    }
     active = true
   }
-  @After fun tearDown() {
-    database.close(); keys.clear(); app.deleteDatabase(databaseName); directory.deleteRecursively()
+
+  @After
+  fun tearDown() {
+    database.close()
+    keys.clear()
+    app.deleteDatabase(databaseName)
+    directory.deleteRecursively()
   }
 
-  @Test fun keepsPagesAcrossOfflineReopenAndRefreshCommitsOneNewGeneration() = runBlocking {
+  @Test
+  fun keepsPagesAcrossOfflineReopenAndRefreshCommitsOneNewGeneration() = runBlocking {
     var calls = 0
-    repository(MockEngine { request ->
-      calls++
-      respond(json.encodeToString(if (request.url.parameters["cursor"] == null)
-        insightTestParticipants(nextCursor = "next") else insightTestParticipants(rank = 2, score = 400)), headers = header)
-    }).use { repo ->
-      assertEquals(1, repo.refreshParticipants(token, accountId).size)
-      val appended = repo.appendParticipants(token, accountId, "next")
-      assertEquals(listOf(500, 400), appended.flatMap { it.value.rankings.first().entries }.map { it.score })
-      assertEquals(3, store.recordIds(accountId, CachedRecordPart.INSIGHTS_AFFECTION).size)
-    }
+    repository(
+        MockEngine { request ->
+          calls++
+          respond(
+            json.encodeToString(
+              if (request.url.parameters["cursor"] == null)
+                insightTestParticipants(nextCursor = "next")
+              else insightTestParticipants(rank = 2, score = 400),
+            ),
+            headers = header,
+          )
+        },
+      )
+      .use { repo ->
+        assertEquals(1, repo.refreshParticipants(token, accountId).size)
+        val appended = repo.appendParticipants(token, accountId, "next")
+        assertEquals(
+          listOf(500, 400),
+          appended.flatMap { it.value.rankings.first().entries }.map { it.score },
+        )
+        assertEquals(3, store.recordIds(accountId, CachedRecordPart.INSIGHTS_AFFECTION).size)
+      }
     assertEquals(2, calls)
     openDatabase()
     repository(MockEngine { error("Offline read must not access HTTP") }).use { repo ->
@@ -88,63 +112,115 @@ class InsightsRepositoryTest {
       assertTrue(pages.all { it.value.rankings.first().entries.first().avatar.url == null })
     }
     openDatabase()
-    repository(MockEngine { respond(json.encodeToString(insightTestParticipants("2026-10-18T01:00:00Z")), headers = header) }).use { repo ->
-      assertEquals(1, repo.refreshParticipants(token, accountId).size)
-      assertEquals("2026-10-18T01:00:00Z", repo.cachedParticipants(accountId).single().value.generatedAt)
-      assertEquals(2, store.recordIds(accountId, CachedRecordPart.INSIGHTS_AFFECTION).size)
-    }
-  }
-
-  @Test fun failedFirstPageSaveAndExpiredAppendKeepLastCommittedSnapshot() = runBlocking {
-    var mode = 0
-    repository(MockEngine {
-      when (mode) {
-        1 -> respond(json.encodeToString(insightTestParticipants("2026-10-18T01:00:00Z", name = "名".repeat(400_000))), headers = header)
-        2 -> respond("""{"error":{"code":"CURSOR_INVALID"}}""", HttpStatusCode.BadRequest, header)
-        else -> respond(json.encodeToString(insightTestParticipants(nextCursor = "next")), headers = header)
+    repository(
+        MockEngine {
+          respond(
+            json.encodeToString(insightTestParticipants("2026-10-18T01:00:00Z")),
+            headers = header,
+          )
+        },
+      )
+      .use { repo ->
+        assertEquals(1, repo.refreshParticipants(token, accountId).size)
+        assertEquals(
+          "2026-10-18T01:00:00Z",
+          repo.cachedParticipants(accountId).single().value.generatedAt,
+        )
+        assertEquals(2, store.recordIds(accountId, CachedRecordPart.INSIGHTS_AFFECTION).size)
       }
-    }).use { repo ->
-      repo.refreshParticipants(token, accountId)
-      mode = 1
-      assertInsightsFailure(InsightsFailure.STORAGE_UNAVAILABLE) { repo.refreshParticipants(token, accountId) }
-      assertEquals("2026-10-18T00:00:00Z", repo.cachedParticipants(accountId).single().value.generatedAt)
-      mode = 2
-      assertInsightsFailure(InsightsFailure.CURSOR_INVALID) { repo.appendParticipants(token, accountId, "next") }
-      assertEquals(1, repo.cachedParticipants(accountId).size)
-    }
   }
 
-  @Test fun rejectsMixedGenerationAndOutOfOrderGlobalRankBeforeSavingAppend() = runBlocking {
+  @Test
+  fun failedFirstPageSaveAndExpiredAppendKeepLastCommittedSnapshot() = runBlocking {
     var mode = 0
-    repository(MockEngine { request ->
-      val page = when {
-        request.url.parameters["cursor"] == null -> insightTestParticipants(nextCursor = "next")
-        mode == 1 -> insightTestParticipants("2026-10-18T01:00:00Z", rank = 2, score = 400)
-        else -> insightTestParticipants(rank = 3, score = 400)
+    repository(
+        MockEngine {
+          when (mode) {
+            1 ->
+              respond(
+                json.encodeToString(
+                  insightTestParticipants("2026-10-18T01:00:00Z", name = "名".repeat(400_000)),
+                ),
+                headers = header,
+              )
+            2 ->
+              respond("""{"error":{"code":"CURSOR_INVALID"}}""", HttpStatusCode.BadRequest, header)
+            else ->
+              respond(
+                json.encodeToString(insightTestParticipants(nextCursor = "next")),
+                headers = header,
+              )
+          }
+        },
+      )
+      .use { repo ->
+        repo.refreshParticipants(token, accountId)
+        mode = 1
+        assertInsightsFailure(InsightsFailure.STORAGE_UNAVAILABLE) {
+          repo.refreshParticipants(token, accountId)
+        }
+        assertEquals(
+          "2026-10-18T00:00:00Z",
+          repo.cachedParticipants(accountId).single().value.generatedAt,
+        )
+        mode = 2
+        assertInsightsFailure(InsightsFailure.CURSOR_INVALID) {
+          repo.appendParticipants(token, accountId, "next")
+        }
+        assertEquals(1, repo.cachedParticipants(accountId).size)
       }
-      respond(json.encodeToString(page), headers = header)
-    }).use { repo ->
-      repo.refreshParticipants(token, accountId)
-      mode = 1
-      assertInsightsFailure(InsightsFailure.INVALID_RESPONSE) { repo.appendParticipants(token, accountId, "next") }
-      mode = 2
-      assertInsightsFailure(InsightsFailure.INVALID_RESPONSE) { repo.appendParticipants(token, accountId, "next") }
-      assertEquals(1, repo.cachedParticipants(accountId).size)
-      assertEquals(2, store.recordIds(accountId, CachedRecordPart.INSIGHTS_AFFECTION).size)
-    }
   }
 
-  @Test fun costDetailsSurviveOfflineReopenAndInvalidRefreshWithoutBreakingOldSnapshots() = runBlocking {
+  @Test
+  fun rejectsMixedGenerationAndOutOfOrderGlobalRankBeforeSavingAppend() = runBlocking {
+    var mode = 0
+    repository(
+        MockEngine { request ->
+          val page =
+            when {
+              request.url.parameters["cursor"] == null ->
+                insightTestParticipants(nextCursor = "next")
+              mode == 1 -> insightTestParticipants("2026-10-18T01:00:00Z", rank = 2, score = 400)
+              else -> insightTestParticipants(rank = 3, score = 400)
+            }
+          respond(json.encodeToString(page), headers = header)
+        },
+      )
+      .use { repo ->
+        repo.refreshParticipants(token, accountId)
+        mode = 1
+        assertInsightsFailure(InsightsFailure.INVALID_RESPONSE) {
+          repo.appendParticipants(token, accountId, "next")
+        }
+        mode = 2
+        assertInsightsFailure(InsightsFailure.INVALID_RESPONSE) {
+          repo.appendParticipants(token, accountId, "next")
+        }
+        assertEquals(1, repo.cachedParticipants(accountId).size)
+        assertEquals(2, store.recordIds(accountId, CachedRecordPart.INSIGHTS_AFFECTION).size)
+      }
+  }
+
+  @Test
+  fun costDetailsSurviveOfflineReopenAndInvalidRefreshWithoutBreakingOldSnapshots() = runBlocking {
     val old = Json.encodeToString(insightTestCosts())
-    val envelope = """{"schemaVersion":1,"fetchedAt":"2026-10-18T00:00:00Z","payload":${Json.encodeToString(old)}}"""
-    store.save(accountId, "insights-costs-week-v1", CachedRecordPart.INSIGHTS_COSTS, envelope.encodeToByteArray())
+    val envelope =
+      """{"schemaVersion":1,"fetchedAt":"2026-10-18T00:00:00Z","payload":${Json.encodeToString(old)}}"""
+    store.save(
+      accountId,
+      "insights-costs-week-v1",
+      CachedRecordPart.INSIGHTS_COSTS,
+      envelope.encodeToByteArray(),
+    )
     val costs = requireNotNull(insightsSampleState().costs[InsightsPeriod.Week]?.data)
     var payload = json.encodeToString(costs)
     repository(MockEngine { respond(payload, headers = header) }).use { repo ->
       assertEquals(insightTestCosts(), repo.cachedCosts(accountId, InsightsPeriod.Week)?.value)
       repo.refreshCosts(token, accountId, InsightsPeriod.Week)
       payload = json.encodeToString(costs.copy(openaiBreakdown = emptyList()))
-      assertInsightsFailure(InsightsFailure.INVALID_RESPONSE) { repo.refreshCosts(token, accountId, InsightsPeriod.Week) }
+      assertInsightsFailure(InsightsFailure.INVALID_RESPONSE) {
+        repo.refreshCosts(token, accountId, InsightsPeriod.Week)
+      }
     }
     openDatabase()
     repository(MockEngine { error("Offline read must not access HTTP") }).use { repo ->
@@ -152,62 +228,105 @@ class InsightsRepositoryTest {
     }
   }
 
-  @Test fun isolatesCostPeriodsSameNameRequestersAndRecordSyncParts() = runBlocking {
-    repository(MockEngine { request ->
-      val payload = if (request.url.encodedPath.endsWith("/costs")) {
-        json.encodeToString(insightTestCosts(InsightsPeriod.entries.first { it.wireValue == request.url.parameters["period"] }))
-      } else json.encodeToString(insightTestRequesters())
-      respond(payload, headers = header)
-    }).use { repo ->
-      InsightsPeriod.entries.forEach { repo.refreshCosts(token, accountId, it) }
-      InsightsPeriod.entries.forEach { assertEquals(it, repo.cachedCosts(accountId, it)?.value?.period) }
-      assertEquals(4, store.recordIds(accountId, CachedRecordPart.INSIGHTS_COSTS).size)
-      assertEquals(2, repo.refreshRequesters(token, accountId).single().value.requesters.size)
-      // Part-limited reclamation cannot remove another consumer even with the same opaque row ID.
-      val pageId = store.recordIds(accountId, CachedRecordPart.INSIGHTS_REQUESTERS).first { !it.contains("manifest") }
-      store.save(accountId, pageId, CachedRecordPart.LIST, byteArrayOf(1))
-      repo.refreshRequesters(token, accountId)
-      assertNotNull(store.load(accountId, pageId, CachedRecordPart.LIST))
-    }
+  @Test
+  fun isolatesCostPeriodsSameNameRequestersAndRecordSyncParts() = runBlocking {
+    repository(
+        MockEngine { request ->
+          val payload =
+            if (request.url.encodedPath.endsWith("/costs")) {
+              json.encodeToString(
+                insightTestCosts(
+                  InsightsPeriod.entries.first { it.wireValue == request.url.parameters["period"] },
+                ),
+              )
+            } else json.encodeToString(insightTestRequesters())
+          respond(payload, headers = header)
+        },
+      )
+      .use { repo ->
+        InsightsPeriod.entries.forEach { repo.refreshCosts(token, accountId, it) }
+        InsightsPeriod.entries.forEach {
+          assertEquals(it, repo.cachedCosts(accountId, it)?.value?.period)
+        }
+        assertEquals(4, store.recordIds(accountId, CachedRecordPart.INSIGHTS_COSTS).size)
+        assertEquals(2, repo.refreshRequesters(token, accountId).single().value.requesters.size)
+        // Part-limited reclamation cannot remove another consumer even with the same opaque row ID.
+        val pageId =
+          store.recordIds(accountId, CachedRecordPart.INSIGHTS_REQUESTERS).first {
+            !it.contains("manifest")
+          }
+        store.save(accountId, pageId, CachedRecordPart.LIST, byteArrayOf(1))
+        repo.refreshRequesters(token, accountId)
+        assertNotNull(store.load(accountId, pageId, CachedRecordPart.LIST))
+      }
   }
 
-  @Test fun logoutDuringRemoteReadDiscardsLateResponseAndCacheReadsRequireActiveOwner() = runBlocking {
-    repository(MockEngine {
-      active = false
-      respond(json.encodeToString(insightTestRankings()), headers = header)
-    }).use { repo ->
-      assertInsightsFailure(InsightsFailure.AUTH_REQUIRED) { repo.refreshRankings(token, accountId) }
-      assertTrue(store.recordIds(accountId, CachedRecordPart.INSIGHTS_RANKINGS).isEmpty())
-      assertInsightsFailure(InsightsFailure.AUTH_REQUIRED) { repo.cachedRankings(accountId) }
-      active = true
-      RecordCacheAccount.lock.withLock { RecordCacheAccount(context, keys, database).activate("v".repeat(43)) }
-      assertInsightsFailure(InsightsFailure.STORAGE_UNAVAILABLE) { repo.cachedRankings(accountId) }
-    }
+  @Test
+  fun logoutDuringRemoteReadDiscardsLateResponseAndCacheReadsRequireActiveOwner() = runBlocking {
+    repository(
+        MockEngine {
+          active = false
+          respond(json.encodeToString(insightTestRankings()), headers = header)
+        },
+      )
+      .use { repo ->
+        assertInsightsFailure(InsightsFailure.AUTH_REQUIRED) {
+          repo.refreshRankings(token, accountId)
+        }
+        assertTrue(store.recordIds(accountId, CachedRecordPart.INSIGHTS_RANKINGS).isEmpty())
+        assertInsightsFailure(InsightsFailure.AUTH_REQUIRED) { repo.cachedRankings(accountId) }
+        active = true
+        RecordCacheAccount.lock.withLock {
+          RecordCacheAccount(context, keys, database).activate("v".repeat(43))
+        }
+        assertInsightsFailure(InsightsFailure.STORAGE_UNAVAILABLE) {
+          repo.cachedRankings(accountId)
+        }
+      }
   }
 
-  @Test fun cachesParticipantAndRequesterAvatarsSeparatelyAndRestoresBytesWithoutNetwork() = runBlocking {
+  @Test
+  fun cachesParticipantAndRequesterAvatarsSeparatelyAndRestoresBytesWithoutNetwork() = runBlocking {
     val bitmap = Bitmap.createBitmap(12, 12, Bitmap.Config.ARGB_8888)
-    val png = try { ByteArrayOutputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it); it.toByteArray() } }
-    finally { bitmap.recycle() }
-    val url = "https://fixture.s3.ap-northeast-1.amazonaws.com/participants/arona/avatar.png?signature=synthetic"
+    val png =
+      try {
+        ByteArrayOutputStream().use {
+          bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+          it.toByteArray()
+        }
+      } finally {
+        bitmap.recycle()
+      }
+    val url =
+      "https://fixture.s3.ap-northeast-1.amazonaws.com/participants/arona/avatar.png?signature=synthetic"
     var imageCalls = 0
-    repository(MockEngine { request ->
-      if (request.url.host.endsWith("amazonaws.com")) {
-        imageCalls++
-        assertFalse(request.headers.contains(HttpHeaders.Authorization)); assertFalse(request.headers.contains(HttpHeaders.Cookie))
-        respond(png, headers = headersOf(HttpHeaders.ContentType, "image/png"))
-      } else respond(json.encodeToString(insightTestRankings(RecordAvatar(url, "cyan"))), headers = header)
-    }).use { repo ->
-      val initial = repo.refreshRankings(token, accountId).value.wins.first().avatar
-      assertNull(initial.bytes); assertNull(initial.url)
-      assertEquals(0, imageCalls)
-      repo.warmRankingsAvatars(accountId)
-      val avatar = repo.cachedRankings(accountId)!!.value.wins.first().avatar
-      assertNotNull(avatar.bytes); assertNull(avatar.url)
-      assertEquals(1, imageCalls)
-      assertEquals(1, store.recordIds(accountId, CachedRecordPart.INSIGHTS_AVATAR).size)
-      assertTrue(store.recordIds(accountId, CachedRecordPart.AVATAR).isEmpty())
-    }
+    repository(
+        MockEngine { request ->
+          if (request.url.host.endsWith("amazonaws.com")) {
+            imageCalls++
+            assertFalse(request.headers.contains(HttpHeaders.Authorization))
+            assertFalse(request.headers.contains(HttpHeaders.Cookie))
+            respond(png, headers = headersOf(HttpHeaders.ContentType, "image/png"))
+          } else
+            respond(
+              json.encodeToString(insightTestRankings(RecordAvatar(url, "cyan"))),
+              headers = header,
+            )
+        },
+      )
+      .use { repo ->
+        val initial = repo.refreshRankings(token, accountId).value.wins.first().avatar
+        assertNull(initial.bytes)
+        assertNull(initial.url)
+        assertEquals(0, imageCalls)
+        repo.warmRankingsAvatars(accountId)
+        val avatar = repo.cachedRankings(accountId)!!.value.wins.first().avatar
+        assertNotNull(avatar.bytes)
+        assertNull(avatar.url)
+        assertEquals(1, imageCalls)
+        assertEquals(1, store.recordIds(accountId, CachedRecordPart.INSIGHTS_AVATAR).size)
+        assertTrue(store.recordIds(accountId, CachedRecordPart.AVATAR).isEmpty())
+      }
     openDatabase()
     repository(MockEngine { error("No HTTP after reopening encrypted snapshots") }).use { repo ->
       assertNotNull(repo.cachedRankings(accountId)?.value?.wins?.first()?.avatar?.bytes)
@@ -215,9 +334,19 @@ class InsightsRepositoryTest {
   }
 
   private fun openDatabase() {
-    database = Room.databaseBuilder<EncryptedRecordsDatabase>(app, databaseName).setDriver(AndroidSQLiteDriver()).build()
+    database =
+      Room.databaseBuilder<EncryptedRecordsDatabase>(app, databaseName)
+        .setDriver(AndroidSQLiteDriver())
+        .build()
     store = EncryptedRecordStore(database, RecordDataKeyProtector(keys))
   }
-  private fun repository(engine: MockEngine) = InsightsRepository(RecordsReadClient(engine), store, database,
-    RecordCacheAccount(context, keys, database), { active && it == accountId })
+
+  private fun repository(engine: MockEngine) =
+    InsightsRepository(
+      RecordsReadClient(engine),
+      store,
+      database,
+      RecordCacheAccount(context, keys, database),
+      { active && it == accountId },
+    )
 }

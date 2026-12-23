@@ -20,7 +20,9 @@ internal class RecordPagingSource(
     }
     return try {
       val page = loadPage(cursor)
-      if (page.nextCursor != null && (page.nextCursor == cursor || page.nextCursor in seenCursors)) {
+      if (
+        page.nextCursor != null && (page.nextCursor == cursor || page.nextCursor in seenCursors)
+      ) {
         return LoadResult.Error(RecordReadException(RecordReadFailure.INVALID_RESPONSE))
       }
       if (cursor != null) seenCursors.add(cursor)

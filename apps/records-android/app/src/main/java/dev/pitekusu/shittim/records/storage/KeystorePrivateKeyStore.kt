@@ -18,8 +18,12 @@ internal class PrivateKeyStorageException : Exception("private_key_storage_unava
 
 /** Stores one account's encoded private key; callers must erase returned bytes after use. */
 @WorkerThread
-internal class KeystorePrivateKeyStore(context: Context, namespace: StorageNamespace = StorageNamespace.PRODUCTION) {
-  private val file = AtomicFile(File(context.noBackupFilesDir, namespace.name("records-private-key.v1")))
+internal class KeystorePrivateKeyStore(
+  context: Context,
+  namespace: StorageNamespace = StorageNamespace.PRODUCTION,
+) {
+  private val file =
+    AtomicFile(File(context.noBackupFilesDir, namespace.name("records-private-key.v1")))
   private val keyAlias = "${context.packageName}.${namespace.name("records-private-key.v1")}"
   private val associatedData = keyAlias.toByteArray(Charsets.UTF_8) + VERSION
 
@@ -29,13 +33,14 @@ internal class KeystorePrivateKeyStore(context: Context, namespace: StorageNames
 
   fun read(accountId: String): ByteArray? = guarded {
     validateAccount(accountId)
-    val envelope = try {
-      readEnvelope()
-    } catch (error: FileNotFoundException) {
-      // A missing ciphertext with an existing key is not a fresh installation.
-      if (hasFiles() || keyStore().containsAlias(keyAlias)) throw error
-      return@guarded null
-    }
+    val envelope =
+      try {
+        readEnvelope()
+      } catch (error: FileNotFoundException) {
+        // A missing ciphertext with an existing key is not a fresh installation.
+        if (hasFiles() || keyStore().containsAlias(keyAlias)) throw error
+        return@guarded null
+      }
     check(envelope[0] == VERSION)
     val key = keyStore().getKey(keyAlias, null) as? SecretKey ?: throw PrivateKeyStorageException()
     val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -84,7 +89,9 @@ internal class KeystorePrivateKeyStore(context: Context, namespace: StorageNames
         try {
           keyStore().deleteEntry(keyAlias)
           file.delete()
-        } catch (_: Exception) { /* Keep the original failure category. */ }
+        } catch (_: Exception) {
+          /* Keep the original failure category. */
+        }
       }
       throw error
     }
@@ -104,20 +111,21 @@ internal class KeystorePrivateKeyStore(context: Context, namespace: StorageNames
     check(accountId.matches(ACCOUNT_ID))
   }
 
-  private fun hasFiles(): Boolean = listOf("", ".new", ".bak")
-    .any { File(file.baseFile.path + it).exists() }
+  private fun hasFiles(): Boolean =
+    listOf("", ".new", ".bak").any { File(file.baseFile.path + it).exists() }
 
-  private fun readEnvelope(): ByteArray = DataInputStream(file.openRead()).use { input ->
-    val bytes = ByteArray(MAX_ENVELOPE_BYTES + 1)
-    var size = 0
-    while (size < bytes.size) {
-      val count = input.read(bytes, size, bytes.size - size)
-      if (count <= 0) break
-      size += count
+  private fun readEnvelope(): ByteArray =
+    DataInputStream(file.openRead()).use { input ->
+      val bytes = ByteArray(MAX_ENVELOPE_BYTES + 1)
+      var size = 0
+      while (size < bytes.size) {
+        val count = input.read(bytes, size, bytes.size - size)
+        if (count <= 0) break
+        size += count
+      }
+      check(size in MIN_ENVELOPE_BYTES..MAX_ENVELOPE_BYTES)
+      bytes.copyOf(size)
     }
-    check(size in MIN_ENVELOPE_BYTES..MAX_ENVELOPE_BYTES)
-    bytes.copyOf(size)
-  }
 
   private fun encryptionKey(): SecretKey {
     val keys = keyStore()
@@ -125,27 +133,34 @@ internal class KeystorePrivateKeyStore(context: Context, namespace: StorageNames
       return keys.getKey(keyAlias, null) as? SecretKey ?: throw PrivateKeyStorageException()
     }
     check(!hasFiles())
-    return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE).apply {
-      init(KeyGenParameterSpec.Builder(
-        keyAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-      ).setKeySize(256)
-        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-        .setRandomizedEncryptionRequired(true)
-        .build())
-    }.generateKey()
+    return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
+      .apply {
+        init(
+          KeyGenParameterSpec.Builder(
+              keyAlias,
+              KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+            .setKeySize(256)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .build(),
+        )
+      }
+      .generateKey()
   }
 
   private fun keyStore(): KeyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
 
-  private fun <T> guarded(operation: () -> T): T = synchronized(lock) {
-    try {
-      operation()
-    } catch (_: Exception) {
-      // Neither the account identifier nor private-key bytes enter an exception or log.
-      throw PrivateKeyStorageException()
+  private fun <T> guarded(operation: () -> T): T =
+    synchronized(lock) {
+      try {
+        operation()
+      } catch (_: Exception) {
+        // Neither the account identifier nor private-key bytes enter an exception or log.
+        throw PrivateKeyStorageException()
+      }
     }
-  }
 
   private companion object {
     val lock = Any() // All store instances in this single-process app share one file and key.

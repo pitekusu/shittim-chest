@@ -27,23 +27,36 @@ class DebateComposeMenuTest {
   @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
   @Test fun darkMenuOpensDebateComposer() = checkEntry(true, "debate-compose-menu-dark.png")
+
   @Test fun lightMenuOpensDebateComposer() = checkEntry(false, "debate-compose-menu-light.png")
 
   private fun checkEntry(dark: Boolean, screenshot: String) {
     val events = mutableListOf<BootstrapScreen.Event>()
     var dismissed = 0
-    compose.activityRule.scenario.onActivity { activity -> activity.setContent {
-      ShittimTheme(darkTheme = dark) {
-        RecordsNavigationMenu(BootstrapScreen.State(ThemeChoice.System, eventSink = events::add),
-          onDismiss = { dismissed++ })
+    compose.activityRule.scenario.onActivity { activity ->
+      activity.setContent {
+        ShittimTheme(darkTheme = dark) {
+          RecordsNavigationMenu(
+            BootstrapScreen.State(ThemeChoice.System, eventSink = events::add),
+            onDismiss = { dismissed++ },
+          )
+        }
       }
-    } }
-    val entry = compose.onNodeWithTag("menu-debate-compose-open").assertIsDisplayed().assertHasClickAction()
-    compose.onNode(hasText("議論を依頼") and hasAnyAncestor(hasTestTag("menu-debate-compose-open")),
-      useUnmergedTree = true).assertIsDisplayed()
+    }
+    val entry =
+      compose.onNodeWithTag("menu-debate-compose-open").assertIsDisplayed().assertHasClickAction()
+    compose
+      .onNode(
+        hasText("議論を依頼") and hasAnyAncestor(hasTestTag("menu-debate-compose-open")),
+        useUnmergedTree = true,
+      )
+      .assertIsDisplayed()
     val target = File(compose.activity.cacheDir, screenshot)
     target.outputStream().use {
-      compose.onNodeWithTag("records-menu").captureToImage().asAndroidBitmap()
+      compose
+        .onNodeWithTag("records-menu")
+        .captureToImage()
+        .asAndroidBitmap()
         .compress(Bitmap.CompressFormat.PNG, 100, it)
     }
     entry.performClick()
