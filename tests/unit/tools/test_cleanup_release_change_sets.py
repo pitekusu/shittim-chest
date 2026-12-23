@@ -96,6 +96,25 @@ if [[ "${operation}" == "cloudformation/list-change-sets" ]]; then
   list_counter=$((list_counter + 1))
   printf '%s\n' "${list_counter}" > "${list_counter_file}"
   case "${FAKE_AWS_SCENARIO}" in
+    stale-parallel)
+      touch "${FAKE_AWS_STATE}/${stack}.phase-${list_counter}"
+      for _ in {1..200}; do
+        ready=("${FAKE_AWS_STATE}"/*.phase-"${list_counter}")
+        if (( ${#ready[@]} == 4 )); then
+          printf '{"Summaries":[]}\n'
+          exit 0
+        fi
+        sleep 0.01
+      done
+      exit 92
+      ;;
+    stale-mixed)
+      if [[ "${stack}" == ShittimChest-Prod-CostGovernance ]]; then
+        print_nested_summary
+      else
+        print_summary "${STALE_CHANGE_SET_NAME}" AVAILABLE CREATE_COMPLETE
+      fi
+      ;;
     stale)
       if [[ -f "${FAKE_AWS_STATE}/${stack}.${STALE_CHANGE_SET_NAME}.deleted" ]]; then
         printf '{"Summaries":[]}\n'
@@ -370,6 +389,16 @@ def _operations(environment: dict[str, str]) -> list[str]:
     return [line.split("\t", 1)[0] for line in log.read_text(encoding="utf-8").splitlines()]
 
 
+def _assert_stale_operations(environment: dict[str, str], *expected: str) -> None:
+    rows = Path(environment["FAKE_AWS_LOG"]).read_text().splitlines()
+    calls = [row.split("\t") for row in rows]
+    assert len(calls) == len(STACKS) * len(expected)
+    for stack, region in STACKS:
+        assert [op for op, s, r, _ in calls if (s, r) == (stack, region)] == [
+            f"cloudformation/{op}" for op in expected
+        ]
+
+
 def test_waits_for_creation_deletes_available_sets_and_confirms_deletion(
     tmp_path: Path,
 ) -> None:
@@ -563,6 +592,13 @@ def test_stale_preflight_deletes_only_prior_unexecuted_release_sets(tmp_path: Pa
     assert f"changeSet/{CHANGE_SET_NAME}/" not in log
 
 
+def test_stale_preflight_lists_all_stacks_concurrently_in_both_phases(tmp_path: Path) -> None:
+    environment = _environment(tmp_path, "stale-parallel")
+    result = _run(environment, "--stale-before-plan", CHANGE_SET_NAME)
+    assert result.returncode == 0, result.stderr
+    _assert_stale_operations(environment, "list-change-sets", "list-change-sets")
+
+
 def test_stale_preflight_consumes_the_cli_auto_paginated_inventory(tmp_path: Path) -> None:
     environment = _environment(tmp_path, "stale-two-pages")
 
@@ -579,7 +615,7 @@ def test_stale_preflight_rejects_a_truncated_inventory(tmp_path: Path) -> None:
     result = _run(environment, "--stale-before-plan", CHANGE_SET_NAME)
 
     assert result.returncode != 0
-    assert _operations(environment) == ["cloudformation/list-change-sets"]
+    _assert_stale_operations(environment, "list-change-sets")
 
 
 @pytest.mark.parametrize("scenario", ["stale-nonrelease", "stale-missing-stack"])
@@ -601,6 +637,7 @@ def test_stale_preflight_preserves_unrelated_plans_and_accepts_absent_stacks(
         "stale-current",
         "stale-invalid",
         "stale-leading-zero",
+        "stale-mixed",
         "stale-nested",
         "stale-executing",
         "stale-executed",
@@ -616,7 +653,7 @@ def test_stale_preflight_fails_closed_on_collision_or_ambiguous_inventory(
     result = _run(environment, "--stale-before-plan", CHANGE_SET_NAME)
 
     assert result.returncode != 0
-    assert _operations(environment) == ["cloudformation/list-change-sets"]
+    _assert_stale_operations(environment, "list-change-sets")
 
 
 @pytest.mark.parametrize("scenario", ["stale-delete-failed", "stale-race-execute"])
@@ -629,10 +666,7 @@ def test_stale_preflight_fails_closed_on_describe_state_races(
     result = _run(environment, "--stale-before-plan", CHANGE_SET_NAME)
 
     assert result.returncode != 0
-    assert _operations(environment) == [
-        "cloudformation/list-change-sets",
-        "cloudformation/describe-change-set",
-    ]
+    _assert_stale_operations(environment, "list-change-sets", "describe-change-set")
 
 
 def test_stale_preflight_accepts_describe_not_found_only_after_clean_relist(
@@ -643,11 +677,9 @@ def test_stale_preflight_accepts_describe_not_found_only_after_clean_relist(
     result = _run(environment, "--stale-before-plan", CHANGE_SET_NAME)
 
     assert result.returncode == 0, result.stderr
-    assert _operations(environment) == [
-        "cloudformation/list-change-sets",
-        "cloudformation/describe-change-set",
-        "cloudformation/list-change-sets",
-    ] * len(STACKS)
+    _assert_stale_operations(
+        environment, "list-change-sets", "describe-change-set", "list-change-sets"
+    )
 
 
 def test_stale_preflight_rejects_a_candidate_that_remains_after_not_found(
@@ -658,11 +690,9 @@ def test_stale_preflight_rejects_a_candidate_that_remains_after_not_found(
     result = _run(environment, "--stale-before-plan", CHANGE_SET_NAME)
 
     assert result.returncode != 0
-    assert _operations(environment) == [
-        "cloudformation/list-change-sets",
-        "cloudformation/describe-change-set",
-        "cloudformation/list-change-sets",
-    ]
+    _assert_stale_operations(
+        environment, "list-change-sets", "describe-change-set", "list-change-sets"
+    )
 
 
 def test_stale_preflight_sanitizes_list_provider_failures(tmp_path: Path) -> None:

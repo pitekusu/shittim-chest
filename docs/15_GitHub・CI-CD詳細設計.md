@@ -628,6 +628,14 @@ SHA-256と版を固定したAmazon ECR Credential Helperを対象ホストの`cr
 同じホストの古い`auths`は取り除き、`AWS_ECR_DISABLE_CACHE=true`で認証トークンのディスク保存を防ぐ。
 planではDHIへのログイン前に設定し、deployでは署名の再検証前に設定する。Dockerで直接ログインするのは取得元のDHIだけである。
 
+承認前のplanでは、同じランナーで独立した処理を並列に進める。各組の全処理が終了するまで待ち、1件でも失敗すれば次の組へ進まない。
+
+- 古い変更セットの回収では、4スタックの一覧と対象ARNをすべて検査してから、スタック別に削除可否を再確認し、削除後の一覧を取り直す。
+- AWSの事前検査は4スタックの安定状態と未実行の変更セットを確認した後、署名とECR、Inspector、SSM、コスト監視の4組を並列に確認する。
+- DHIはインデックスの署名とARM64の対象を確認してから、SPDXと全VEXの原本を合計最大8並列で検証する。
+  すべて成功した場合だけ、VEXをマニフェストのダイジェスト順に記録する。
+- SyftはベースイメージとECRへ登録した本番イメージを並列に解析する。両方が成功してからSPDXの検査とVEXの適用判定に進む。
+
 Coreは本番イメージを再ビルドし、同じ実行のダイジェスト・署名・脆弱性判定を確認する。
 ECRが`ACTIVE`を返しても、Inspectorの検出内容がまだ反映されていない場合がある。
 署名前にリポジトリとイメージダイジェストを固定し、[Inspectorの絞り込み条件](https://docs.aws.amazon.com/inspector/v2/APIReference/API_FilterCriteria.html)で取得した有効なパッケージの検出結果を、[ECRの拡張スキャン結果](https://docs.aws.amazon.com/AmazonECR/latest/APIReference/API_DescribeImageScanFindings.html)と照合する。
@@ -635,6 +643,8 @@ ECRが`ACTIVE`を返しても、Inspectorの検出内容がまだ反映されて
 
 1. Grype・VEXの判定後に初回の照合を行い、Notationでイメージの署名を検証する。
 2. 検出結果の反映に時間がかかる場合に備え、Lambdaの配布物と未実行の変更セットを準備し、来歴とSBOMに署名する。
+   変更セットの作成はStatefulとRuntime、続いてOperationsとCostGovernanceの2件ずつとする。
+   作成直後にARNをスタック別に保存してから状態を照会する。4件をまとめて各ARNと入力値を照合し、失敗時は同じ実行・試行の未実行分を回収する。
 3. 脆弱性証明への署名直前に、同じイメージの署名状態・ECRの検出結果・Inspectorの検査状態と検出結果を取り直す。
    両方で新たな検出が一致した場合も、この時点の結果で証明を作る。照合できなければ署名を止め、未実行の変更セットを回収する。
 

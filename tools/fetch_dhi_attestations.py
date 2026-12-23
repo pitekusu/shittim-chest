@@ -219,21 +219,21 @@ def fetch_attestations(
     _require(not any(output_dir.iterdir()), "dhi_output_not_empty")
     files: dict[str, str] = {}
 
-    def save(name: str, data: bytes) -> None:
+    def save(checksums: dict[str, str], name: str, data: bytes) -> None:
         _require(len(data) <= MAX_BYTES, "dhi_evidence_too_large")
         with (output_dir / name).open("xb") as stream:
             stream.write(data)
-        files[name] = _digest(data)
+        checksums[name] = _digest(data)
 
     key = download_key()
     _require(_digest(key) == "sha256:" + KEY_SHA256, "dhi_signing_key_mismatch")
-    save("dhi-signing-key.pub", key)
+    save(files, "dhi-signing-key.pub", key)
     index_digest = match.group("digest")
     immutable = "dhi.io/python@" + index_digest
     index_raw = command([regctl, "manifest", "get", immutable, "--format", "raw-body"])
     _require(_digest(index_raw) == index_digest, "dhi_index_digest_mismatch")
     base = select_arm64(_json(index_raw))
-    save("index.manifest.json", index_raw)
+    save(files, "index.manifest.json", index_raw)
     base_digest = base["digest"]
     base_reference = "dhi.io/python@" + base_digest
     base_raw = command([regctl, "manifest", "get", base_reference, "--format", "raw-body"])
@@ -241,10 +241,10 @@ def fetch_attestations(
     _require(len(base_raw) == base["size"], "dhi_base_size_mismatch")
     manifest = _object(_json(base_raw))
     _require(manifest.get("mediaType") == IMAGE_TYPE, "dhi_base_type_invalid")
-    save("base.manifest.json", base_raw)
-    save("base-digest.txt", (base_digest + "\n").encode())
+    save(files, "base.manifest.json", base_raw)
+    save(files, "base-digest.txt", (base_digest + "\n").encode())
 
-    def verify_signature(target: str, name: str) -> None:
+    def verify_signature(checksums: dict[str, str], target: str, name: str) -> None:
         signature = command(
             [
                 cosign,
@@ -264,18 +264,19 @@ def fetch_attestations(
                 _object(critical.get("image")).get("docker-manifest-digest") == target,
                 "dhi_signature_claim_mismatch",
             )
-        save(name, signature)
+        save(checksums, name, signature)
 
-    verify_signature(index_digest, "index.signature.json")
+    verify_signature(files, index_digest, "index.signature.json")
     referrers_raw = command([regctl, "artifact", "list", base_reference, "--format", "body"])
     referrers = _json(referrers_raw)
-    save("referrers.json", referrers_raw)
+    save(files, "referrers.json", referrers_raw)
     vex_descriptors = select_vex_attestations(referrers)
     single_vex = len(vex_descriptors) == 1
 
     def verify_attestation(
         kind: str, predicate_type: str, descriptor: dict[str, Any]
-    ) -> dict[str, Any]:
+    ) -> tuple[dict[str, Any], dict[str, str]]:
+        checksums: dict[str, str] = {}
         artifact_reference = "dhi.io/python@" + descriptor["digest"]
         raw = command([regctl, "manifest", "get", artifact_reference, "--format", "raw-body"])
         _require(_digest(raw) == descriptor["digest"], "dhi_attestation_digest_mismatch")
@@ -294,13 +295,13 @@ def fetch_attestations(
         layers = _array(artifact.get("layers"))
         _require(len(layers) == 1, "dhi_blob_ambiguous")
         layer = _descriptor(layers[0], media_type=INTOTO_TYPE)
-        save(f"{kind}.attestation.manifest.json", raw)
-        verify_signature(descriptor["digest"], f"{kind}.signature.json")
+        save(checksums, f"{kind}.attestation.manifest.json", raw)
+        verify_signature(checksums, descriptor["digest"], f"{kind}.signature.json")
         blob = command([regctl, "artifact", "get", artifact_reference])
         _require(_digest(blob) == layer["digest"], "dhi_blob_digest_mismatch")
         _require(len(blob) == layer["size"], "dhi_blob_size_mismatch")
         statement = validate_statement(_json(blob), predicate_type, base_digest)
-        save(f"vendor-{kind}.intoto.json", blob)
+        save(checksums, f"vendor-{kind}.intoto.json", blob)
         if kind == "spdx":
             scout_path = output_dir / "scout-verified-spdx.intoto.json"
             command(
@@ -326,9 +327,10 @@ def fetch_attestations(
             )
             scout_raw = scout_path.read_bytes()
             _require(_json(scout_raw) == statement, "dhi_scout_statement_mismatch")
-            files[scout_path.name] = _digest(scout_raw)
+            checksums[scout_path.name] = _digest(scout_raw)
         elif single_vex:
             save(
+                checksums,
                 "vendor.openvex.json",
                 (json.dumps(statement["predicate"], indent=2) + "\n").encode(),
             )
@@ -338,21 +340,24 @@ def fetch_attestations(
             "subject_digest": base_digest,
             "predicate_type": predicate_type,
             "signature_verified": True,
-        }
+        }, checksums
 
-    spdx_receipt = verify_attestation("spdx", SPDX_TYPE, select_attestation(referrers, SPDX_TYPE))
-
-    def verify_vex(index: int, descriptor: dict[str, Any]) -> dict[str, Any]:
-        return verify_attestation(vex_attestation_kind(index), VEX_TYPE, descriptor)
-
-    if single_vex:
-        vex_receipts: dict[str, Any] | list[dict[str, Any]] = verify_vex(0, vex_descriptors[0])
-    else:
-        # Each worker verifies and saves a distinct original before the receipt is written.
-        with ThreadPoolExecutor(max_workers=8) as executor:
-            vex_receipts = list(
-                executor.map(verify_vex, range(len(vex_descriptors)), vex_descriptors)
-            )
+    spdx_descriptor = select_attestation(referrers, SPDX_TYPE)
+    # Verify independent originals in one bounded pool. Merge in descriptor order
+    # so completion order never changes the receipt, even for a single VEX.
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        spdx = executor.submit(verify_attestation, "spdx", SPDX_TYPE, spdx_descriptor)
+        vex = [
+            executor.submit(verify_attestation, vex_attestation_kind(i), VEX_TYPE, descriptor)
+            for i, descriptor in enumerate(vex_descriptors)
+        ]
+        spdx_receipt, spdx_files = spdx.result()
+        files.update(spdx_files)
+        vex_receipts = []
+        for task in vex:
+            vex_receipt, vex_files = task.result()
+            files.update(vex_files)
+            vex_receipts.append(vex_receipt)
 
     receipt = {
         "schema_version": 1 if single_vex else 2,
@@ -364,7 +369,7 @@ def fetch_attestations(
         "key_sha256": KEY_SHA256,
         "index_signature_verified": True,
         "transparency_log_checked": False,
-        "artifacts": {"spdx": spdx_receipt, "vex": vex_receipts},
+        "artifacts": {"spdx": spdx_receipt, "vex": vex_receipts[0] if single_vex else vex_receipts},
         "files": files if single_vex else dict(sorted(files.items())),
     }
     with (output_dir / "verification-receipt.json").open("xb") as stream:
