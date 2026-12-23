@@ -50,27 +50,42 @@ import org.junit.runner.RunWith
 class RecordNotificationControlsTest {
   @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-  @Test fun legacyVibrationActionSelectsNewChannelWithoutEnablingAppNotifications() {
+  @Test
+  fun legacyVibrationActionSelectsNewChannelWithoutEnablingAppNotifications() {
     val context = compose.activity.applicationContext
     val preferences = context.getSharedPreferences("record-notification-v1", Context.MODE_PRIVATE)
     val system = context.getSystemService(NotificationManager::class.java)
     val previous = system.getNotificationChannel(RECORD_NOTIFICATION_CHANNEL)
     val newer = system.getNotificationChannel(RECORD_NOTIFICATION_VIBRATION_CHANNEL)
     check(preferences.edit().clear().putBoolean("enabled", false).commit())
-    system.createNotificationChannel(NotificationChannel(RECORD_NOTIFICATION_CHANNEL,
-      "架空の議論結果", NotificationManager.IMPORTANCE_DEFAULT).apply { enableVibration(false) })
+    system.createNotificationChannel(
+      NotificationChannel(
+          RECORD_NOTIFICATION_CHANNEL,
+          "架空の議論結果",
+          NotificationManager.IMPORTANCE_DEFAULT,
+        )
+        .apply { enableVibration(false) },
+    )
     RecordNotifications.changed()
     try {
-      compose.activityRule.scenario.onActivity { activity -> activity.setContent {
-        ShittimTheme(false) { RecordNotificationControls() }
-      } }
+      compose.activityRule.scenario.onActivity { activity ->
+        activity.setContent {
+          ShittimTheme(false) { RecordNotificationControls() }
+        }
+      }
       compose.onNodeWithTag("record-notification-vibration").assertIsDisplayed().performClick()
       compose.onNodeWithTag("record-notification-vibration").assertDoesNotExist()
       assertTrue(RecordNotificationSettings(context).vibrationChannelSelected)
       assertFalse(RecordNotificationSettings(context).optedIn)
-      assertEquals(RECORD_NOTIFICATION_VIBRATION_CHANNEL, activeRecordNotificationChannelId(context))
-      assertEquals(newer?.shouldVibrate() ?: true,
-        checkNotNull(system.getNotificationChannel(RECORD_NOTIFICATION_VIBRATION_CHANNEL)).shouldVibrate())
+      assertEquals(
+        RECORD_NOTIFICATION_VIBRATION_CHANNEL,
+        activeRecordNotificationChannelId(context),
+      )
+      assertEquals(
+        newer?.shouldVibrate() ?: true,
+        checkNotNull(system.getNotificationChannel(RECORD_NOTIFICATION_VIBRATION_CHANNEL))
+          .shouldVibrate(),
+      )
     } finally {
       compose.activityRule.scenario.onActivity { it.setContent {} }
       if (previous == null) system.deleteNotificationChannel(RECORD_NOTIFICATION_CHANNEL)
@@ -80,32 +95,47 @@ class RecordNotificationControlsTest {
     }
   }
 
-  @Test fun absentFirebaseConfigurationDoesNotOfferAnUnusablePermissionRequest() {
+  @Test
+  fun absentFirebaseConfigurationDoesNotOfferAnUnusablePermissionRequest() {
     val context = compose.activity.applicationContext
     val preferences = context.getSharedPreferences("record-notification-v1", Context.MODE_PRIVATE)
     check(preferences.edit().clear().commit())
     try {
       compose.activityRule.scenario.onActivity { activity ->
-        activity.setContent { ShittimTheme(darkTheme = false) {
-          RecordNotificationPermissionEffect(authorized = true)
-          RecordNotificationControls()
-        } }
+        activity.setContent {
+          ShittimTheme(darkTheme = false) {
+            RecordNotificationPermissionEffect(authorized = true)
+            RecordNotificationControls()
+          }
+        }
       }
       compose.onNodeWithTag("record-notification-settings").assertIsDisplayed().assertIsNotEnabled()
-      compose.onNodeWithTag("record-notification-switch", useUnmergedTree = true).assertIsOn().assertIsNotEnabled()
+      compose
+        .onNodeWithTag("record-notification-switch", useUnmergedTree = true)
+        .assertIsOn()
+        .assertIsNotEnabled()
       compose.onNodeWithText("通知設定の準備中").assertIsDisplayed()
       compose.waitForIdle()
       assertFalse(RecordNotificationSettings(context).permissionRequested)
-    } finally { check(preferences.edit().clear().commit()) }
+    } finally {
+      check(preferences.edit().clear().commit())
+    }
   }
 
-  @Test fun osPermissionDenialStillAllowsSwitchingOffAndPersistsTheChoice() {
+  @Test
+  fun osPermissionDenialStillAllowsSwitchingOffAndPersistsTheChoice() {
     val context = compose.activity.applicationContext
     val preferences = context.getSharedPreferences("record-notification-v1", Context.MODE_PRIVATE)
-    val firebase = FirebaseApp.initializeApp(context, FirebaseOptions.Builder()
-      .setApplicationId("1:000000000000:android:0123456789abcdef012345")
-      .setProjectId("synthetic-record-menu").setApiKey("synthetic-not-a-real-key").build(),
-      "record-notification-menu-test")
+    val firebase =
+      FirebaseApp.initializeApp(
+        context,
+        FirebaseOptions.Builder()
+          .setApplicationId("1:000000000000:android:0123456789abcdef012345")
+          .setProjectId("synthetic-record-menu")
+          .setApiKey("synthetic-not-a-real-key")
+          .build(),
+        "record-notification-menu-test",
+      )
     check(preferences.edit().clear().commit())
     RecordNotificationSettings(context).permissionResult(false)
     RecordNotifications.changed()
@@ -115,7 +145,10 @@ class RecordNotificationControlsTest {
         activity.setContent { ShittimTheme(darkTheme = false) { RecordNotificationControls() } }
       }
       compose.onNodeWithTag("record-notification-os-settings").assertIsDisplayed()
-      compose.onNodeWithTag("record-notification-switch", useUnmergedTree = true).assertIsOn().performClick()
+      compose
+        .onNodeWithTag("record-notification-switch", useUnmergedTree = true)
+        .assertIsOn()
+        .performClick()
       compose.onNodeWithTag("record-notification-switch", useUnmergedTree = true).assertIsOff()
       compose.onNodeWithText("オフ").assertIsDisplayed()
       assertFalse(RecordNotificationSettings(context).optedIn)
@@ -123,8 +156,10 @@ class RecordNotificationControlsTest {
       assertFalse(RecordNotificationSettings(context).optedIn)
     } finally {
       compose.activityRule.scenario.onActivity { it.setContent {} }
-      WorkManager.getInstance(context).cancelUniqueWork("records-notification-registration-v1")
-        .result.get(10, TimeUnit.SECONDS)
+      WorkManager.getInstance(context)
+        .cancelUniqueWork("records-notification-registration-v1")
+        .result
+        .get(10, TimeUnit.SECONDS)
       firebase.delete()
       check(preferences.edit().clear().commit())
     }
@@ -132,39 +167,59 @@ class RecordNotificationControlsTest {
 
   @SuppressLint("RestrictedApi") // Restore the app's original WorkManager after the test.
   @SdkSuppress(minSdkVersion = 33)
-  @Test fun draggingTheSwitchKeepsTheAppChoiceWhenAndroidDeniesPermission() {
+  @Test
+  fun draggingTheSwitchKeepsTheAppChoiceWhenAndroidDeniesPermission() {
     val app = compose.activity.applicationContext
     val context = withoutNotificationPermission(app)
     val preferences = app.getSharedPreferences("record-notification-v1", Context.MODE_PRIVATE)
-    val firebase = FirebaseApp.initializeApp(app, FirebaseOptions.Builder()
-      .setApplicationId("1:000000000000:android:0123456789abcdef012345")
-      .setProjectId("synthetic-record-menu").setApiKey("synthetic-not-a-real-key").build(),
-      "record-notification-drag-test")
+    val firebase =
+      FirebaseApp.initializeApp(
+        app,
+        FirebaseOptions.Builder()
+          .setApplicationId("1:000000000000:android:0123456789abcdef012345")
+          .setProjectId("synthetic-record-menu")
+          .setApiKey("synthetic-not-a-real-key")
+          .build(),
+        "record-notification-drag-test",
+      )
     val previouslyRevoked = RecordNotifications.locallyRevoked
     val originalManager = WorkManager.getInstance(app) as WorkManagerImpl
     var testManager: WorkManager? = null
     val showControls = mutableStateOf(true)
     var requestCode: Int? = null
     var launches = 0
-    val registry = object : ActivityResultRegistry() {
-      override fun <I, O> onLaunch(code: Int, contract: ActivityResultContract<I, O>, input: I,
-        options: ActivityOptionsCompat?) {
-        assertEquals(Manifest.permission.POST_NOTIFICATIONS, input)
-        requestCode = code
-        launches++
+    val registry =
+      object : ActivityResultRegistry() {
+        override fun <I, O> onLaunch(
+          code: Int,
+          contract: ActivityResultContract<I, O>,
+          input: I,
+          options: ActivityOptionsCompat?,
+        ) {
+          assertEquals(Manifest.permission.POST_NOTIFICATIONS, input)
+          requestCode = code
+          launches++
+        }
       }
-    }
-    val owner = object : ActivityResultRegistryOwner { override val activityResultRegistry = registry }
+    val owner =
+      object : ActivityResultRegistryOwner {
+        override val activityResultRegistry = registry
+      }
 
     check(preferences.edit().clear().putBoolean("enabled", false).commit())
     try {
       // Keep registration's network constraint unmet while testing the permission UI.
-      WorkManagerTestInitHelper.initializeTestWorkManager(app,
-        Configuration.Builder().setExecutor(SynchronousExecutor()).build())
+      WorkManagerTestInitHelper.initializeTestWorkManager(
+        app,
+        Configuration.Builder().setExecutor(SynchronousExecutor()).build(),
+      )
       testManager = WorkManager.getInstance(app)
       compose.activityRule.scenario.onActivity { activity ->
         activity.setContent {
-          CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides owner) {
+          CompositionLocalProvider(
+            LocalContext provides context,
+            LocalActivityResultRegistryOwner provides owner,
+          ) {
             ShittimTheme(darkTheme = false) {
               if (showControls.value) {
                 RecordNotificationPermissionEffect(authorized = true)
@@ -216,9 +271,10 @@ class RecordNotificationControlsTest {
     }
   }
 
-  private fun withoutNotificationPermission(context: Context): Context = object : ContextWrapper(context) {
-    override fun checkPermission(permission: String, pid: Int, uid: Int): Int =
-      if (permission == Manifest.permission.POST_NOTIFICATIONS) PackageManager.PERMISSION_DENIED
-      else super.checkPermission(permission, pid, uid)
-  }
+  private fun withoutNotificationPermission(context: Context): Context =
+    object : ContextWrapper(context) {
+      override fun checkPermission(permission: String, pid: Int, uid: Int): Int =
+        if (permission == Manifest.permission.POST_NOTIFICATIONS) PackageManager.PERMISSION_DENIED
+        else super.checkPermission(permission, pid, uid)
+    }
 }

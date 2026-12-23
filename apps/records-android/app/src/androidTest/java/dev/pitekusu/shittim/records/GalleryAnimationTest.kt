@@ -37,31 +37,45 @@ class GalleryAnimationTest {
     compose.activityRule.scenario.onActivity { activity ->
       activity.setContent {
         ShittimTheme {
-          GalleryOriginalImage(bytes, onError = { error("Synthetic image failed to decode") }, animationsEnabled = autoplay)
+          GalleryOriginalImage(
+            bytes,
+            onError = { error("Synthetic image failed to decode") },
+            animationsEnabled = autoplay,
+          )
         }
       }
     }
     val image = compose.onNodeWithTag("gallery-original-image")
 
     fun waitForPlayback(playing: Boolean) {
-      val state = compose.activity.getString(if (playing) R.string.gallery_animation_playing
-        else R.string.gallery_animation_paused)
-      val matcher = hasTestTag("gallery-original-image") and
-        SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state)
+      val state =
+        compose.activity.getString(
+          if (playing) R.string.gallery_animation_playing else R.string.gallery_animation_paused,
+        )
+      val matcher =
+        hasTestTag("gallery-original-image") and
+          SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state)
       compose.waitUntil(5_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
     }
 
     fun frameColor(): Int {
       val bitmap = image.captureToImage().asAndroidBitmap()
-      return try { bitmap.getPixel(bitmap.width / 2, bitmap.height / 2) }
-      finally { bitmap.recycle() }
+      return try {
+        bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
+      } finally {
+        bitmap.recycle()
+      }
     }
 
     fun waitForFrame(color: Int) = compose.waitUntil(7_000) { frameColor() == color }
 
     waitForPlayback(autoplay)
-    compose.onNodeWithText(compose.activity.getString(R.string.gallery_animation_play)).assertDoesNotExist()
-    compose.onNodeWithText(compose.activity.getString(R.string.gallery_animation_pause)).assertDoesNotExist()
+    compose
+      .onNodeWithText(compose.activity.getString(R.string.gallery_animation_play))
+      .assertDoesNotExist()
+    compose
+      .onNodeWithText(compose.activity.getString(R.string.gallery_animation_pause))
+      .assertDoesNotExist()
     if (!autoplay) {
       waitForFrame(Color.RED)
       image.performTouchInput { click() }
@@ -78,23 +92,31 @@ class GalleryAnimationTest {
       SystemClock.uptimeMillis() - start >= 800
     }
     assertTrue("Pause must keep the second frame throughout a full loop", stayedStill)
-    image.performTouchInput { advanceEventTime(600); click() }
+    image.performTouchInput {
+      advanceEventTime(600)
+      click()
+    }
     waitForPlayback(true)
     waitForFrame(Color.RED)
     waitForFrame(Color.BLUE)
-    image.performTouchInput { advanceEventTime(600); click() }
+    image.performTouchInput {
+      advanceEventTime(600)
+      click()
+    }
     waitForPlayback(false)
   }
 }
 
 // Two 80 x 40 frames, solid red then solid blue, 400 ms per frame and an infinite loop.
-private const val syntheticApng = "iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAACGFjVEwAAAACAAAAAPON" +
-  "k3AAAAAaZmNUTAAAAAAAAABQAAAAKAAAAAAAAAAAAAIABQAAYZxztgAAAEhJREFUeJztz4ENABAAwDD8/zNfkNR6wTb3+Mt6HXBb" +
-  "w7qGdQ3rGtY1rGtY17CuYV3DuoZ1Desa1jWsa1jXsK5hXcO6hnUN6w6LxgFPm+Z7SQAAABpmY1RMAAAAAQAAAFAAAAAoAAAAAA" +
-  "AAAAAAAgAFAAD675liAAAAT2ZkQVQAAAACeJztzwENACEQwLDj/XsGF3wyWgXbmtnzku/vgNsM1xmuM1xnuM5wneE6w3WG6wzX" +
-  "Ga4zXGe4znCd4TrDdYbrDNcZrjNcdwCJyAFPZsTgvAAAAABJRU5ErkJggg=="
-internal const val syntheticGif = "R0lGODlhUAAoAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAKAAAACwA" +
-  "AAAAUAAoAAAIXQABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkyhTqlzJsqXLlzBjypxJs6bNmz" +
-  "hz6tzJs6fPn0CDCh1KtKjRo0iTKl3KtKnTpygDAgAh+QQBKAABACwAAAAAUAAoAIEAAP8AAAAAAAAAAAAIXQABCBxIsKDBgwgTK" +
-  "lzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkyhTqlzJsqXLlzBjypxJs6bNmzhz6tzJs6fPn0CDCh1KtKjRo0iTKl3" +
-  "KtKnTpygDAgA7"
+private const val syntheticApng =
+  "iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAACGFjVEwAAAACAAAAAPON" +
+    "k3AAAAAaZmNUTAAAAAAAAABQAAAAKAAAAAAAAAAAAAIABQAAYZxztgAAAEhJREFUeJztz4ENABAAwDD8/zNfkNR6wTb3+Mt6HXBb" +
+    "w7qGdQ3rGtY1rGtY17CuYV3DuoZ1Desa1jWsa1jXsK5hXcO6hnUN6w6LxgFPm+Z7SQAAABpmY1RMAAAAAQAAAFAAAAAoAAAAAA" +
+    "AAAAAAAgAFAAD675liAAAAT2ZkQVQAAAACeJztzwENACEQwLDj/XsGF3wyWgXbmtnzku/vgNsM1xmuM1xnuM5wneE6w3WG6wzX" +
+    "Ga4zXGe4znCd4TrDdYbrDNcZrjNcdwCJyAFPZsTgvAAAAABJRU5ErkJggg=="
+internal const val syntheticGif =
+  "R0lGODlhUAAoAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAKAAAACwA" +
+    "AAAAUAAoAAAIXQABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkyhTqlzJsqXLlzBjypxJs6bNmz" +
+    "hz6tzJs6fPn0CDCh1KtKjRo0iTKl3KtKnTpygDAgAh+QQBKAABACwAAAAAUAAoAIEAAP8AAAAAAAAAAAAIXQABCBxIsKDBgwgTK" +
+    "lzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkyhTqlzJsqXLlzBjypxJs6bNmzhz6tzJs6fPn0CDCh1KtKjRo0iTKl3" +
+    "KtKnTpygDAgA7"

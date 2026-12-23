@@ -23,8 +23,8 @@ fun ShittimBackdrop(modifier: Modifier = Modifier, content: @Composable BoxScope
     Box(
       Modifier.fillMaxSize()
         .background(
-          Brush.linearGradient(listOf(colors.background, colors.primaryContainer, colors.surface))
-        )
+          Brush.linearGradient(listOf(colors.background, colors.primaryContainer, colors.surface)),
+        ),
     ) {
       // Decoration only: no accessibility nodes, perpetual motion, blur, or image assets.
       Canvas(Modifier.matchParentSize()) {
@@ -39,7 +39,12 @@ fun ShittimBackdrop(modifier: Modifier = Modifier, content: @Composable BoxScope
           drawLine(line, Offset(0f, y), Offset(size.width, y))
         }
         val radius = size.width * 0.65f
-        drawCircle(line, radius, Offset(size.width, size.height * 0.12f), style = Stroke(1.dp.toPx()))
+        drawCircle(
+          line,
+          radius,
+          Offset(size.width, size.height * 0.12f),
+          style = Stroke(1.dp.toPx()),
+        )
         drawCircle(
           line,
           radius + 16.dp.toPx(),
@@ -61,8 +66,11 @@ fun ShittimEmblem(modifier: Modifier = Modifier, ringRotation: Float = 0f) {
     // Match the Web brand mark: halo, two circular borders, and a rotated square.
     drawCircle(colors.primary.copy(alpha = 0.12f), radius)
     drawCircle(colors.outlineVariant, radius * 0.94f, style = Stroke(1.5.dp.toPx()))
-    drawCircle(colors.primary.copy(alpha = 0.58f), radius * 0.74f,
-      style = Stroke(1.dp.toPx()))
+    drawCircle(
+      colors.primary.copy(alpha = 0.58f),
+      radius * 0.74f,
+      style = Stroke(1.dp.toPx()),
+    )
     rotate(ringRotation) {
       drawArc(
         colors.primary,
@@ -78,8 +86,12 @@ fun ShittimEmblem(modifier: Modifier = Modifier, ringRotation: Float = 0f) {
     val squareTopLeft = Offset(center.x - squareSide / 2f, center.y - squareSide / 2f)
     rotate(45f) {
       drawRect(colors.primary.copy(alpha = 0.12f), squareTopLeft, Size(squareSide, squareSide))
-      drawRect(colors.primary, squareTopLeft, Size(squareSide, squareSide),
-        style = Stroke(side * 0.085f))
+      drawRect(
+        colors.primary,
+        squareTopLeft,
+        Size(squareSide, squareSide),
+        style = Stroke(side * 0.085f),
+      )
     }
   }
 }

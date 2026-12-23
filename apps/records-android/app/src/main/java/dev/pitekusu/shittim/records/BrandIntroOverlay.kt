@@ -40,12 +40,17 @@ import kotlinx.coroutines.delay
 internal val LocalStartupIntro = compositionLocalOf { false }
 
 private enum class IntroStage(val durationMillis: Int) {
-  Launch(1_000), Login(1_500)
+  Launch(1_000),
+  Login(1_500),
 }
 
 @Composable
-internal fun BrandIntroOverlay(completion: Int, signedIn: Boolean, initialLaunch: Boolean,
-  animationsEnabled: Boolean = ValueAnimator.areAnimatorsEnabled()) {
+internal fun BrandIntroOverlay(
+  completion: Int,
+  signedIn: Boolean,
+  initialLaunch: Boolean,
+  animationsEnabled: Boolean = ValueAnimator.areAnimatorsEnabled(),
+) {
   var launchConsumed by rememberSaveable { mutableStateOf(false) }
   var loginConsumed by rememberSaveable { mutableIntStateOf(0) }
   var stage by remember { mutableStateOf<IntroStage?>(null) }
@@ -74,25 +79,47 @@ internal fun BrandIntroOverlay(completion: Int, signedIn: Boolean, initialLaunch
   }
 
   val current = stage ?: return
-  val progress by animateFloatAsState(targetProgress,
-    animationSpec = tween(current.durationMillis), label = "brand intro progress")
+  val progress by
+    animateFloatAsState(
+      targetProgress,
+      animationSpec = tween(current.durationMillis),
+      label = "brand intro progress",
+    )
   BackHandler { stage = null }
-  Box(Modifier.fillMaxSize().background(
-    Brush.linearGradient(listOf(MaterialTheme.colorScheme.background,
-      MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.background)))
-    .clickable(onClickLabel = stringResource(R.string.intro_skip)) { stage = null }
-    .testTag("brand-intro"), contentAlignment = Alignment.Center) {
-    Column(Modifier.padding(ShittimSpacing.Large).scale(0.78f + 0.22f * progress)
-      .alpha(0.15f + 0.85f * progress),
+  Box(
+    Modifier.fillMaxSize()
+      .background(
+        Brush.linearGradient(
+          listOf(
+            MaterialTheme.colorScheme.background,
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.background,
+          ),
+        ),
+      )
+      .clickable(onClickLabel = stringResource(R.string.intro_skip)) { stage = null }
+      .testTag("brand-intro"),
+    contentAlignment = Alignment.Center,
+  ) {
+    Column(
+      Modifier.padding(ShittimSpacing.Large)
+        .scale(0.78f + 0.22f * progress)
+        .alpha(0.15f + 0.85f * progress),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(ShittimSpacing.Large)) {
+      verticalArrangement = Arrangement.spacedBy(ShittimSpacing.Large),
+    ) {
       ShittimEmblem(Modifier.size(132.dp), ringRotation = progress * 360f)
-      Text(stringResource(R.string.brand_title), fontFamily = ShittimDisplayFont,
+      Text(
+        stringResource(R.string.brand_title),
+        fontFamily = ShittimDisplayFont,
         style = MaterialTheme.typography.headlineMedium,
-        color = MaterialTheme.colorScheme.primary)
+        color = MaterialTheme.colorScheme.primary,
+      )
       if (current == IntroStage.Login) {
-        Text(stringResource(R.string.session_signed_in),
-          style = MaterialTheme.typography.titleLargeEmphasized)
+        Text(
+          stringResource(R.string.session_signed_in),
+          style = MaterialTheme.typography.titleLargeEmphasized,
+        )
       }
     }
   }

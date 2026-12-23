@@ -12,17 +12,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -52,13 +52,22 @@ import org.junit.runner.RunWith
 class MomotalkPlaybackUiTest {
   // The CI device disables system animations. Compose's standard test context
   // gives these explicit playback tests a deterministic clock without changing device settings.
-  @get:Rule val compose = createAndroidComposeRule<MainActivity>(effectContext = object : MotionDurationScale {
-    override val scaleFactor = 1f
-  })
+  @get:Rule
+  val compose =
+    createAndroidComposeRule<MainActivity>(
+      effectContext =
+        object : MotionDurationScale {
+          override val scaleFactor = 1f
+        },
+    )
 
-  @After fun restoreClock() { compose.mainClock.autoAdvance = true }
+  @After
+  fun restoreClock() {
+    compose.mainClock.autoAdvance = true
+  }
 
-  @Test fun pausingPreservesTheVisibleLineAndLaterPunctuationCannotMoveItsInk() {
+  @Test
+  fun pausingPreservesTheVisibleLineAndLaterPunctuationCannotMoveItsInk() {
     val sample = shortConversation()
     val detail = requireNotNull(sample.detail.data)
     val text = "夜の展望台にみんなで「星を見に行こう」と決めました。帰り道が暗くなるので、懐中電灯も忘れずに。"
@@ -69,8 +78,11 @@ class MomotalkPlaybackUiTest {
       compose.onNodeWithTag("momotalk-playback-pause").assertIsDisplayed().performClick()
       frame()
     }
-    fun bubble() = compose.onNodeWithTag("momotalk-message-1", useUnmergedTree = true)
-      .captureToImage().asAndroidBitmap()
+    fun bubble() =
+      compose
+        .onNodeWithTag("momotalk-message-1", useUnmergedTree = true)
+        .captureToImage()
+        .asAndroidBitmap()
     compose.mainClock.advanceTimeBy(1_040)
     pauseOrResume()
     val first = bubble()
@@ -102,7 +114,8 @@ class MomotalkPlaybackUiTest {
     assertTrue("The visible portion contains text", ink > 0)
   }
 
-  @Test fun skipShowsTheWholeConversationAndPhotosImmediatelyAndReplayStartsAgain() {
+  @Test
+  fun skipShowsTheWholeConversationAndPhotosImmediatelyAndReplayStartsAgain() {
     val state = mutableStateOf(shortConversation())
     val detail = requireNotNull(state.value.detail.data)
     val events = mutableListOf<MomotalkEvent>()
@@ -115,7 +128,9 @@ class MomotalkPlaybackUiTest {
     skip()
     compose.onNodeWithTag("momotalk-playback-replay").assertIsDisplayed()
     scrollWhileStatic {
-      compose.onNodeWithTag("momotalk-content").performScrollToNode(hasText(detail.messages.last().text))
+      compose
+        .onNodeWithTag("momotalk-content")
+        .performScrollToNode(hasText(detail.messages.last().text))
       compose.onNodeWithText(detail.messages.last().text).assertIsDisplayed()
       compose.onNodeWithTag("momotalk-content").performScrollToNode(hasTestTag("momotalk-selfie-0"))
       compose.onNodeWithTag("momotalk-selfie-0").assertIsDisplayed()
@@ -128,16 +143,35 @@ class MomotalkPlaybackUiTest {
     compose.runOnIdle { assertTrue("Playback controls must not refresh the API", events.isEmpty()) }
   }
 
-  @Test fun warmingCachedImagesAndRefreshingTheSameRoomDoNotReplayTheConversation() {
+  @Test
+  fun warmingCachedImagesAndRefreshingTheSameRoomDoNotReplayTheConversation() {
     val initial = shortConversation()
     val detail = requireNotNull(initial.detail.data)
-    val state = mutableStateOf(initial.copy(detail = initial.detail.copy(saved = true,
-      data = detail.copy(images = detail.images.map { it.copy(bytes = null) }))))
+    val state =
+      mutableStateOf(
+        initial.copy(
+          detail =
+            initial.detail.copy(
+              saved = true,
+              data = detail.copy(images = detail.images.map { it.copy(bytes = null) }),
+            ),
+        ),
+      )
     show(state)
     skip()
     compose.runOnIdle {
-      state.value = state.value.copy(detail = state.value.detail.copy(data = detail.copy(
-        images = detail.images.map { it.copy(bytes = it.bytes?.copyOf()) }), saved = false, revision = 1))
+      state.value =
+        state.value.copy(
+          detail =
+            state.value.detail.copy(
+              data =
+                detail.copy(
+                  images = detail.images.map { it.copy(bytes = it.bytes?.copyOf()) },
+                ),
+              saved = false,
+              revision = 1,
+            ),
+        )
     }
     frame()
     compose.onNodeWithTag("momotalk-playback-replay").assertIsDisplayed()
@@ -148,16 +182,25 @@ class MomotalkPlaybackUiTest {
     }
   }
 
-  @Test fun switchingRoomsAndWeeksStartsTheirOwnPlayback() {
+  @Test
+  fun switchingRoomsAndWeeksStartsTheirOwnPlayback() {
     val state = mutableStateOf(shortConversation())
     val first = requireNotNull(state.value.detail.data)
     show(state)
     skip()
     val otherRoom = first.room.copy(roomId = "fictional-other-room".padEnd(43, '0'))
     compose.runOnIdle {
-      state.value = state.value.copy(selectedRoom = otherRoom.roomId,
-        detail = MomotalkResource(first.copy(room = otherRoom,
-          messages = first.messages.map { it.copy(text = "別の先生：${it.text}") })))
+      state.value =
+        state.value.copy(
+          selectedRoom = otherRoom.roomId,
+          detail =
+            MomotalkResource(
+              first.copy(
+                room = otherRoom,
+                messages = first.messages.map { it.copy(text = "別の先生：${it.text}") },
+              ),
+            ),
+        )
     }
     frame()
     compose.onNodeWithTag("momotalk-playback-skip").assertIsDisplayed()
@@ -167,17 +210,23 @@ class MomotalkPlaybackUiTest {
     compose.runOnIdle {
       val current = requireNotNull(state.value.detail.data)
       val olderWeek = current.week.copy(weekId = "2026-10-05")
-      state.value = state.value.copy(selectedWeek = olderWeek.weekId,
-        detail = MomotalkResource(current.copy(week = olderWeek)))
+      state.value =
+        state.value.copy(
+          selectedWeek = olderWeek.weekId,
+          detail = MomotalkResource(current.copy(week = olderWeek)),
+        )
     }
     frame()
     compose.onNodeWithTag("momotalk-playback-skip").assertIsDisplayed()
     compose.onNodeWithTag("momotalk-playback-replay").assertDoesNotExist()
   }
 
-  @Test fun leavingForegroundPausesAndResumingContinuesTheRemainingTurn() {
+  @Test
+  fun leavingForegroundPausesAndResumingContinuesTheRemainingTurn() {
     lateinit var owner: Owner
-    compose.runOnUiThread { owner = Owner().apply { lifecycle.currentState = Lifecycle.State.RESUMED } }
+    compose.runOnUiThread {
+      owner = Owner().apply { lifecycle.currentState = Lifecycle.State.RESUMED }
+    }
     val state = mutableStateOf(shortConversation())
     val detail = requireNotNull(state.value.detail.data)
     show(state, owner = owner)
@@ -196,9 +245,11 @@ class MomotalkPlaybackUiTest {
     compose.onNodeWithText(detail.messages.last().text).assertDoesNotExist()
   }
 
-  @Test fun disabledMotionShowsSavedOfflineMessagesAndPhotosWithoutAPlaybackWait() {
+  @Test
+  fun disabledMotionShowsSavedOfflineMessagesAndPhotosWithoutAPlaybackWait() {
     val initial = shortConversation()
-    val state = mutableStateOf(initial.copy(online = false, detail = initial.detail.copy(saved = true)))
+    val state =
+      mutableStateOf(initial.copy(online = false, detail = initial.detail.copy(saved = true)))
     show(state, animationsEnabled = false)
     compose.onNodeWithTag("momotalk-refresh").assertIsNotEnabled()
     compose.onNodeWithTag("momotalk-playback-skip").assertDoesNotExist()
@@ -211,7 +262,8 @@ class MomotalkPlaybackUiTest {
     compose.onNodeWithTag("momotalk-selfie-0").assertIsDisplayed()
   }
 
-  @Test fun wideAndLargeTextLayoutsKeepThePlaybackActionReachableAfterSkipping() {
+  @Test
+  fun wideAndLargeTextLayoutsKeepThePlaybackActionReachableAfterSkipping() {
     val state = mutableStateOf(shortConversation())
     val width = mutableStateOf(1000)
     val fontScale = mutableStateOf(1f)
@@ -222,7 +274,10 @@ class MomotalkPlaybackUiTest {
       compose.onNodeWithTag("momotalk-content").performScrollToNode(hasTestTag("momotalk-selfie-0"))
     }
     compose.onNodeWithTag("momotalk-playback-replay").assertIsDisplayed()
-    compose.runOnIdle { width.value = 320; fontScale.value = 2f }
+    compose.runOnIdle {
+      width.value = 320
+      fontScale.value = 2f
+    }
     frame()
     compose.onNodeWithTag("momotalk-rooms-pane").assertDoesNotExist()
     compose.onNodeWithTag("momotalk-playback-replay").assertIsDisplayed()
@@ -231,15 +286,19 @@ class MomotalkPlaybackUiTest {
     compose.onNodeWithTag("momotalk-playback-skip").assertIsDisplayed()
   }
 
-  @Test fun typingBoundariesKeepCombiningMarksModifiersJoinedEmojiAndFlagsWhole() {
+  @Test
+  fun typingBoundariesKeepCombiningMarksModifiersJoinedEmojiAndFlagsWhole() {
     val characters = listOf("か\u3099", "e\u0301", "👍🏽", "👨‍👩‍👧‍👦", "🇯🇵")
     val text = characters.joinToString("")
-    assertEquals(characters.runningFold(0) { end, character -> end + character.length }.drop(1),
-      momotalkGraphemeEnds(text))
+    assertEquals(
+      characters.runningFold(0) { end, character -> end + character.length }.drop(1),
+      momotalkGraphemeEnds(text),
+    )
     assertTrue(momotalkGraphemeEnds("").isEmpty())
   }
 
-  @Test fun restorationRetainsNumericProgressAndTheReadersFollowChoice() {
+  @Test
+  fun restorationRetainsNumericProgressAndTheReadersFollowChoice() {
     val messages = requireNotNull(shortConversation().detail.data).messages
     val active = mutableStateOf(false)
     lateinit var playback: MomotalkPlayback
@@ -252,7 +311,8 @@ class MomotalkPlaybackUiTest {
       host.removeAllViews()
     }
     restoration.setContent {
-      val current = rememberMomotalkPlayback(messages, active.value, motionAllowed = true, replay = 0)
+      val current =
+        rememberMomotalkPlayback(messages, active.value, motionAllowed = true, replay = 0)
       SideEffect { playback = current }
     }
     // Let the host attach its saveable registry before taking control of the playback clock.
@@ -261,7 +321,11 @@ class MomotalkPlaybackUiTest {
     compose.runOnIdle { active.value = true }
     frame()
     compose.mainClock.advanceTimeBy(1_150)
-    compose.runOnIdle { active.value = false; playback.state.following = false; playback.state.paused = true }
+    compose.runOnIdle {
+      active.value = false
+      playback.state.following = false
+      playback.state.paused = true
+    }
     frame()
     lateinit var before: MomotalkPlaybackState
     var progress = 0f
@@ -276,7 +340,9 @@ class MomotalkPlaybackUiTest {
     try {
       restoration.emulateSavedInstanceStateRestore()
       compose.waitForIdle()
-    } finally { compose.mainClock.autoAdvance = false }
+    } finally {
+      compose.mainClock.autoAdvance = false
+    }
     frame()
     compose.runOnIdle {
       assertNotSame(before, playback.state)
@@ -293,11 +359,24 @@ class MomotalkPlaybackUiTest {
     compose.runOnIdle { assertEquals(1, playback.state.completed) }
   }
 
-  @Test fun readingEarlierLinesStopsFollowingAndTheFixedActionReturnsToTheNewText() {
+  @Test
+  fun readingEarlierLinesStopsFollowingAndTheFixedActionReturnsToTheNewText() {
     val sample = shortConversation()
     val detail = requireNotNull(sample.detail.data)
-    val state = mutableStateOf(sample.copy(detail = MomotalkResource(detail.copy(messages = listOf(
-      MomotalkMessage(1, "participant-a", "架空の会話を一緒に読みます。".repeat(80)))))))
+    val state =
+      mutableStateOf(
+        sample.copy(
+          detail =
+            MomotalkResource(
+              detail.copy(
+                messages =
+                  listOf(
+                    MomotalkMessage(1, "participant-a", "架空の会話を一緒に読みます。".repeat(80)),
+                  ),
+              ),
+            ),
+        ),
+      )
     val width = mutableStateOf(320)
     val fontScale = mutableStateOf(2f)
     show(state, width = width, fontScale = fontScale)
@@ -314,16 +393,30 @@ class MomotalkPlaybackUiTest {
     frame()
     compose.onNodeWithTag("momotalk-playback-follow").assertIsDisplayed()
     val reading = readingPosition()
-    assertTrue("Reading earlier lines must move away from the playback tail ($reading vs $tail)", reading < tail)
+    assertTrue(
+      "Reading earlier lines must move away from the playback tail ($reading vs $tail)",
+      reading < tail,
+    )
     compose.mainClock.advanceTimeBy(2_000)
     frame()
-    assertEquals("New letters must not move the reader's position", reading, readingPosition(), .01f)
+    assertEquals(
+      "New letters must not move the reader's position",
+      reading,
+      readingPosition(),
+      .01f,
+    )
 
-    compose.runOnIdle { width.value = 1000; fontScale.value = 1f }
+    compose.runOnIdle {
+      width.value = 1000
+      fontScale.value = 1f
+    }
     frame()
     compose.onNodeWithTag("momotalk-rooms-pane").assertIsDisplayed()
     compose.onNodeWithTag("momotalk-playback-follow").assertIsDisplayed()
-    compose.runOnIdle { width.value = 320; fontScale.value = 2f }
+    compose.runOnIdle {
+      width.value = 320
+      fontScale.value = 2f
+    }
     frame()
     compose.onNodeWithTag("momotalk-rooms-pane").assertDoesNotExist()
     compose.onNodeWithTag("momotalk-playback-follow").assertIsDisplayed()
@@ -331,16 +424,34 @@ class MomotalkPlaybackUiTest {
     compose.onNodeWithTag("momotalk-playback-follow").assertIsDisplayed().performClick()
     frame()
     compose.onNodeWithTag("momotalk-playback-follow").assertDoesNotExist()
-    val range = compose.onNodeWithTag("momotalk-content").fetchSemanticsNode()
-      .config[SemanticsProperties.VerticalScrollAxisRange]
-    assertEquals("Following returns to the currently revealed line", range.maxValue(), range.value(), .01f)
+    val range =
+      compose
+        .onNodeWithTag("momotalk-content")
+        .fetchSemanticsNode()
+        .config[SemanticsProperties.VerticalScrollAxisRange]
+    assertEquals(
+      "Following returns to the currently revealed line",
+      range.maxValue(),
+      range.value(),
+      .01f,
+    )
   }
 
   private fun shortConversation(): MomotalkUiState {
     val sample = momotalkSampleState(openRoom = true)
     val detail = requireNotNull(sample.detail.data)
-    return sample.copy(detail = MomotalkResource(detail.copy(messages = listOf(
-      MomotalkMessage(1, "participant-a", "一つ目。"), MomotalkMessage(2, "participant-b", "二つ目。")))))
+    return sample.copy(
+      detail =
+        MomotalkResource(
+          detail.copy(
+            messages =
+              listOf(
+                MomotalkMessage(1, "participant-a", "一つ目。"),
+                MomotalkMessage(2, "participant-b", "二つ目。"),
+              ),
+          ),
+        ),
+    )
   }
 
   private fun skip() {
@@ -348,34 +459,60 @@ class MomotalkPlaybackUiTest {
     frame()
   }
 
-  private fun frame() { repeat(3) { compose.mainClock.advanceTimeByFrame() } }
+  private fun frame() {
+    repeat(3) { compose.mainClock.advanceTimeByFrame() }
+  }
 
   /** Scroll-to-node searches LazyColumn layouts, so its static frames must be allowed to run. */
   private fun scrollWhileStatic(block: () -> Unit) {
     val previous = compose.mainClock.autoAdvance
     compose.mainClock.autoAdvance = true
-    try { block(); compose.waitForIdle() } finally { compose.mainClock.autoAdvance = previous }
+    try {
+      block()
+      compose.waitForIdle()
+    } finally {
+      compose.mainClock.autoAdvance = previous
+    }
   }
 
-  private fun readingPosition(): Float = compose.onNodeWithTag("momotalk-content").fetchSemanticsNode()
-    .config[SemanticsProperties.VerticalScrollAxisRange].value()
+  private fun readingPosition(): Float =
+    compose
+      .onNodeWithTag("momotalk-content")
+      .fetchSemanticsNode()
+      .config[SemanticsProperties.VerticalScrollAxisRange]
+      .value()
 
-  private fun show(state: MutableState<MomotalkUiState>, animationsEnabled: Boolean = true,
-    owner: LifecycleOwner? = null, width: MutableState<Int> = mutableStateOf(420),
-    fontScale: MutableState<Float> = mutableStateOf(1f), onEvent: (MomotalkEvent) -> Unit = {}) {
+  private fun show(
+    state: MutableState<MomotalkUiState>,
+    animationsEnabled: Boolean = true,
+    owner: LifecycleOwner? = null,
+    width: MutableState<Int> = mutableStateOf(420),
+    fontScale: MutableState<Float> = mutableStateOf(1f),
+    onEvent: (MomotalkEvent) -> Unit = {},
+  ) {
     compose.mainClock.autoAdvance = !animationsEnabled
-    compose.activityRule.scenario.onActivity { activity -> activity.setContent {
-      val density = LocalDensity.current
-      val viewportDensity = density.density * minOf(1f, LocalConfiguration.current.screenWidthDp.toFloat() / width.value)
-      CompositionLocalProvider(LocalDensity provides Density(viewportDensity, fontScale.value),
-        LocalLifecycleOwner provides (owner ?: LocalLifecycleOwner.current)) {
-        ShittimTheme { Box(Modifier.width(width.value.dp).fillMaxHeight()) {
-          MomotalkScreen(state.value, onEvent, animationsEnabled = animationsEnabled)
-        } }
+    compose.activityRule.scenario.onActivity { activity ->
+      activity.setContent {
+        val density = LocalDensity.current
+        val viewportDensity =
+          density.density *
+            minOf(1f, LocalConfiguration.current.screenWidthDp.toFloat() / width.value)
+        CompositionLocalProvider(
+          LocalDensity provides Density(viewportDensity, fontScale.value),
+          LocalLifecycleOwner provides (owner ?: LocalLifecycleOwner.current),
+        ) {
+          ShittimTheme {
+            Box(Modifier.width(width.value.dp).fillMaxHeight()) {
+              MomotalkScreen(state.value, onEvent, animationsEnabled = animationsEnabled)
+            }
+          }
+        }
       }
-    } }
+    }
     frame()
   }
 
-  private class Owner : LifecycleOwner { override val lifecycle = LifecycleRegistry(this) }
+  private class Owner : LifecycleOwner {
+    override val lifecycle = LifecycleRegistry(this)
+  }
 }

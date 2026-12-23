@@ -39,7 +39,8 @@ internal fun GalleryFullscreenEffect() {
     val controller = window?.let { WindowCompat.getInsetsController(it, view) }
     val behavior = controller?.systemBarsBehavior
     activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-    controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    controller?.systemBarsBehavior =
+      WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     controller?.hide(WindowInsetsCompat.Type.systemBars())
     onDispose {
       controller?.show(WindowInsetsCompat.Type.systemBars())
@@ -51,26 +52,39 @@ internal fun GalleryFullscreenEffect() {
 
 // Large screens and multi-window can ignore orientation requests. Rotate the pager and its
 // gesture coordinates together when the available window remains portrait.
-internal fun Modifier.galleryLandscape() = displayCutoutPadding().captionBarPadding().layout { measurable, constraints ->
-  val width = constraints.maxWidth
-  val height = constraints.maxHeight
-  val rotate = height > width
-  val child = measurable.measure(if (rotate) Constraints.fixed(height, width) else constraints)
-  layout(width, height) {
-    if (rotate) child.placeWithLayer(width, 0) {
-      transformOrigin = TransformOrigin(0f, 0f)
-      rotationZ = 90f
-    } else child.place(0, 0)
+internal fun Modifier.galleryLandscape() =
+  displayCutoutPadding().captionBarPadding().layout { measurable, constraints ->
+    val width = constraints.maxWidth
+    val height = constraints.maxHeight
+    val rotate = height > width
+    val child = measurable.measure(if (rotate) Constraints.fixed(height, width) else constraints)
+    layout(width, height) {
+      if (rotate)
+        child.placeWithLayer(width, 0) {
+          transformOrigin = TransformOrigin(0f, 0f)
+          rotationZ = 90f
+        }
+      else child.place(0, 0)
+    }
   }
-}
 
 @Composable
 internal fun GalleryExitFullscreen(onExit: () -> Unit) {
   Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.TopEnd) {
-    IconButton(onClick = onExit, modifier = Modifier.testTag("gallery-exit-fullscreen"),
-      shape = CircleShape, colors = IconButtonDefaults.iconButtonColors(
-        containerColor = Color.Black.copy(alpha = .48f), contentColor = Color.White)) {
-      Icon(painterResource(R.drawable.ic_gallery_exit_fullscreen), stringResource(R.string.gallery_exit_fullscreen))
+    IconButton(
+      onClick = onExit,
+      modifier = Modifier.testTag("gallery-exit-fullscreen"),
+      shape = CircleShape,
+      colors =
+        IconButtonDefaults.iconButtonColors(
+          containerColor = Color.Black.copy(alpha = .48f),
+          contentColor = Color.White,
+        ),
+    ) {
+      Icon(
+        painterResource(R.drawable.ic_gallery_exit_fullscreen),
+        stringResource(R.string.gallery_exit_fullscreen),
+      )
     }
   }
 }

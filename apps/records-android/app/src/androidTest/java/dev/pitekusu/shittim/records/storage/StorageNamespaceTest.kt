@@ -28,27 +28,36 @@ import org.junit.runner.RunWith
 class StorageNamespaceTest {
   private lateinit var directory: File
   private lateinit var context: Context
-  private val account = DEMO_ACCOUNT_ID // Deliberately identical: isolation must not depend on differing IDs.
+  private val account =
+    DEMO_ACCOUNT_ID // Deliberately identical: isolation must not depend on differing IDs.
   private val record = "synthetic_record"
 
-  @Before fun setup() {
+  @Before
+  fun setup() {
     val app = InstrumentationRegistry.getInstrumentation().targetContext
-    directory = Files.createTempDirectory(app.noBackupFilesDir.toPath(), "storage-namespace-test-").toFile()
+    directory =
+      Files.createTempDirectory(app.noBackupFilesDir.toPath(), "storage-namespace-test-").toFile()
     val testPackage = "${app.packageName}.namespace.${UUID.randomUUID()}"
-    context = object : ContextWrapper(app) {
-      override fun getApplicationContext(): Context = this
-      override fun getNoBackupFilesDir(): File = directory
-      override fun getPackageName(): String = testPackage
-      override fun getDatabasePath(name: String): File = File(directory, name)
-    }
+    context =
+      object : ContextWrapper(app) {
+        override fun getApplicationContext(): Context = this
+
+        override fun getNoBackupFilesDir(): File = directory
+
+        override fun getPackageName(): String = testPackage
+
+        override fun getDatabasePath(name: String): File = File(directory, name)
+      }
   }
 
-  @After fun cleanup() {
+  @After
+  fun cleanup() {
     StorageNamespace.entries.forEach { KeystorePrivateKeyStore(context, it).clear() }
     directory.deleteRecursively()
   }
 
-  @Test fun sameOwnerCannotReadAcrossNamespacesAndCleanupPreservesTheOtherNamespace() = runBlocking {
+  @Test
+  fun sameOwnerCannotReadAcrossNamespacesAndCleanupPreservesTheOtherNamespace() = runBlocking {
     val production = EncryptedRecordsDatabase.open(context)
     val demo = EncryptedRecordsDatabase.open(context, StorageNamespace.DEMO)
     try {
@@ -61,42 +70,73 @@ class StorageNamespaceTest {
       val productionImages = EncryptedRecordImageStore(context)
       val demoImages = EncryptedRecordImageStore(context, namespace = StorageNamespace.DEMO)
       val bytes = png()
-      val image = RecordAttachment(UUID.randomUUID().toString(), "image/png", bytes.size,
-        attachmentDigest(bytes), 8, 8)
+      val image =
+        RecordAttachment(
+          UUID.randomUUID().toString(),
+          "image/png",
+          bytes.size,
+          attachmentDigest(bytes),
+          8,
+          8,
+        )
       productionOwner.activate(account)
-      productionCache.save(account, record, CachedRecordPart.DETAIL, "production only".encodeToByteArray())
+      productionCache.save(
+        account,
+        record,
+        CachedRecordPart.DETAIL,
+        "production only".encodeToByteArray(),
+      )
       productionImages.save(account, record, image, bytes)
       demoOwner.activate(account)
       assertNull(demoCache.load(account, record, CachedRecordPart.DETAIL))
       assertNull(demoImages.read(account, record, image))
       demoCache.save(account, record, CachedRecordPart.DETAIL, "demo only".encodeToByteArray())
       demoImages.save(account, record, image, bytes)
-      assertEquals("production only", productionCache.load(account, record, CachedRecordPart.DETAIL)!!.decodeToString())
-      assertEquals("demo only", demoCache.load(account, record, CachedRecordPart.DETAIL)!!.decodeToString())
+      assertEquals(
+        "production only",
+        productionCache.load(account, record, CachedRecordPart.DETAIL)!!.decodeToString(),
+      )
+      assertEquals(
+        "demo only",
+        demoCache.load(account, record, CachedRecordPart.DETAIL)!!.decodeToString(),
+      )
       assertArrayEquals(bytes, demoImages.read(account, record, image))
       assertTrue(File(directory, "records-private-key.v1").isFile)
       assertTrue(File(directory, "review-demo-records-private-key.v1").isFile)
-      // Even deliberately transplanted ciphertext cannot be unwrapped using the other namespace's key.
+      // Even deliberately transplanted ciphertext cannot be unwrapped using the other namespace's
+      // key.
       val productionRow = productionCache.rows(account, CachedRecordPart.DETAIL).single()
-      try { demoCache.decryptRow(account, productionRow, CachedRecordPart.DETAIL); fail("cross-namespace ciphertext") }
-      catch (_: RecordCacheException) { }
+      try {
+        demoCache.decryptRow(account, productionRow, CachedRecordPart.DETAIL)
+        fail("cross-namespace ciphertext")
+      } catch (_: RecordCacheException) {}
       RecordCacheAccount.clear(context, StorageNamespace.DEMO)
       assertNull(demoCache.load(account, record, CachedRecordPart.DETAIL))
       assertNull(demoImages.read(account, record, image))
-      assertEquals("production only", productionCache.load(account, record, CachedRecordPart.DETAIL)!!.decodeToString())
+      assertEquals(
+        "production only",
+        productionCache.load(account, record, CachedRecordPart.DETAIL)!!.decodeToString(),
+      )
       assertArrayEquals(bytes, productionImages.read(account, record, image))
       productionOwner.requireOwner(account)
       demoOwner.activate(account)
       demoCache.save(account, record, CachedRecordPart.DETAIL, "new demo".encodeToByteArray())
       demoImages.save(account, record, image, bytes)
       RecordCacheAccount.clear(context)
-      assertEquals("new demo", demoCache.load(account, record, CachedRecordPart.DETAIL)!!.decodeToString())
+      assertEquals(
+        "new demo",
+        demoCache.load(account, record, CachedRecordPart.DETAIL)!!.decodeToString(),
+      )
       assertArrayEquals(bytes, demoImages.read(account, record, image))
       demoOwner.requireOwner(account)
-    } finally { production.close(); demo.close() }
+    } finally {
+      production.close()
+      demo.close()
+    }
   }
 
-  @Test fun demoWorkspaceAndImportedImagesSurviveReopenWithoutChangingProductionDraft() = runBlocking {
+  @Test
+  fun demoWorkspaceAndImportedImagesSurviveReopenWithoutChangingProductionDraft() = runBlocking {
     RecordCacheAccount.activate(context, account)
     RecordCacheAccount.activate(context, account, StorageNamespace.DEMO)
     val bytes = png()
@@ -110,10 +150,16 @@ class StorageNamespaceTest {
       assertEquals(attachmentDigest(bytes), image.sha256)
       assertArrayEquals(bytes, demo.image(account, image))
       demo.save(account, DebateWorkspace(draft = "デモの架空下書き", attachments = listOf(image)))
-      try { demo.load("x".repeat(43)); fail("a bound workspace must reject another owner") }
-      catch (_: DebateRequestException) { }
-      try { demo.importBytes(account, byteArrayOf(0, 1, 2)); fail("invalid sample image") }
-      catch (error: RecordImageException) { assertEquals(RecordImageFailure.INVALID, error.failure) }
+      try {
+        demo.load("x".repeat(43))
+        fail("a bound workspace must reject another owner")
+      } catch (_: DebateRequestException) {}
+      try {
+        demo.importBytes(account, byteArrayOf(0, 1, 2))
+        fail("invalid sample image")
+      } catch (error: RecordImageException) {
+        assertEquals(RecordImageFailure.INVALID, error.failure)
+      }
     }
     DebateWorkspaceStore.open(context, account, { true }, StorageNamespace.DEMO).use { reopened ->
       assertEquals("デモの架空下書き", reopened.load(account).draft)
@@ -133,6 +179,8 @@ class StorageNamespaceTest {
         check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
         output.toByteArray()
       }
-    } finally { bitmap.recycle() }
+    } finally {
+      bitmap.recycle()
+    }
   }
 }

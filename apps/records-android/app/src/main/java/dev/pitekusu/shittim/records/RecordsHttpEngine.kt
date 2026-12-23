@@ -18,9 +18,12 @@ internal fun recordsHttpEngine(retryOnFailure: Boolean, network: Network? = null
       // Bind just this worker's DNS and sockets. Losing Wi-Fi must not redirect a large
       // in-flight download or OkHttp's connection recovery to the new default network.
       socketFactory(network.socketFactory)
-      dns(object : Dns {
-        override fun lookup(hostname: String): List<InetAddress> = network.getAllByName(hostname).toList()
-      })
+      dns(
+        object : Dns {
+          override fun lookup(hostname: String): List<InetAddress> =
+            network.getAllByName(hostname).toList()
+        },
+      )
     }
   }
 }

@@ -11,8 +11,8 @@ import dev.pitekusu.shittim.records.storage.RecordCacheAccount
 import dev.pitekusu.shittim.records.storage.StorageNamespace
 import java.io.File
 import java.nio.file.Files
-import java.util.UUID
 import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -27,45 +27,71 @@ class RecordsPublicPageTest {
   private val intents = mutableListOf<Intent>()
   private var sandbox: DemoSandbox? = null
 
-  @Before fun prepare() {
+  @Before
+  fun prepare() {
     val app = InstrumentationRegistry.getInstrumentation().targetContext
-    directory = Files.createTempDirectory(app.noBackupFilesDir.toPath(), "public-page-test-").toFile()
+    directory =
+      Files.createTempDirectory(app.noBackupFilesDir.toPath(), "public-page-test-").toFile()
     val testPackage = "${app.packageName}.public.${UUID.randomUUID()}"
-    context = object : ContextWrapper(app) {
-      override fun getApplicationContext(): Context = this
-      override fun getNoBackupFilesDir(): File = directory
-      override fun getDatabasePath(name: String): File = File(directory, name)
-      override fun getPackageName(): String = testPackage
-      override fun startActivity(intent: Intent) { intents += Intent(intent) }
-      override fun startActivity(intent: Intent, options: Bundle?) { intents += Intent(intent) }
-    }
+    context =
+      object : ContextWrapper(app) {
+        override fun getApplicationContext(): Context = this
+
+        override fun getNoBackupFilesDir(): File = directory
+
+        override fun getDatabasePath(name: String): File = File(directory, name)
+
+        override fun getPackageName(): String = testPackage
+
+        override fun startActivity(intent: Intent) {
+          intents += Intent(intent)
+        }
+
+        override fun startActivity(intent: Intent, options: Bundle?) {
+          intents += Intent(intent)
+        }
+      }
   }
 
-  @After fun cleanup() = runBlocking {
+  @After
+  fun cleanup() = runBlocking {
     sandbox?.close()
     RecordCacheAccount.clear(context, StorageNamespace.DEMO)
     directory.deleteRecursively()
     Unit
   }
 
-  @Test fun publicPagesDispatchOnlyTheTwoAnonymousHttpsUrlsWithoutAuthenticationHeaders() {
+  @Test
+  fun publicPagesDispatchOnlyTheTwoAnonymousHttpsUrlsWithoutAuthenticationHeaders() {
     val runtime = RecordsRuntime()
     RecordsPublicPage.entries.forEach { page ->
       runtime.openPublicPage(page) { assertTrue(launchRecordsPublicPage(context, it)) }
     }
-    assertEquals(listOf("https://shittim.pitekusu.dev/privacy-policy",
-      "https://shittim.pitekusu.dev/data-deletion"), intents.map { it.dataString })
+    assertEquals(
+      listOf(
+        "https://shittim.pitekusu.dev/privacy-policy",
+        "https://shittim.pitekusu.dev/data-deletion",
+      ),
+      intents.map { it.dataString },
+    )
     assertBrowserIntentsHaveNoNativeCredentials()
     runtime.deactivate()
   }
 
-  @Test fun normalFeaturePagesDispatchOnlyFixedHttpsUrlsWithoutNativeCredentials() {
+  @Test
+  fun normalFeaturePagesDispatchOnlyFixedHttpsUrlsWithoutNativeCredentials() {
     val runtime = RecordsRuntime()
     RecordsWebPage.entries.forEach { page ->
       runtime.openWebPage(page) { assertTrue(launchRecordsWebPage(context, it)) }
     }
-    assertEquals(listOf("https://shittim.pitekusu.dev/memorial", "https://shittim.pitekusu.dev/admin",
-      "https://shittim.pitekusu.dev/admin/prompts"), intents.map { it.dataString })
+    assertEquals(
+      listOf(
+        "https://shittim.pitekusu.dev/memorial",
+        "https://shittim.pitekusu.dev/admin",
+        "https://shittim.pitekusu.dev/admin/prompts",
+      ),
+      intents.map { it.dataString },
+    )
     assertBrowserIntentsHaveNoNativeCredentials()
     runtime.deactivate()
   }
@@ -86,19 +112,25 @@ class RecordsPublicPageTest {
           assertFalse(values.getString(name).orEmpty().startsWith("Bearer ", ignoreCase = true))
         }
       }
-      val credentialExtras = setOf("authorization", "cookie", "accesstoken", "refreshtoken", "csrftoken")
-      assertFalse(intent.extras?.keySet().orEmpty().any { name ->
-        name.substringAfterLast('.').lowercase(Locale.ROOT) in credentialExtras
-      })
+      val credentialExtras =
+        setOf("authorization", "cookie", "accesstoken", "refreshtoken", "csrftoken")
+      assertFalse(
+        intent.extras?.keySet().orEmpty().any { name ->
+          name.substringAfterLast('.').lowercase(Locale.ROOT) in credentialExtras
+        },
+      )
     }
   }
 
-  @Test fun inactiveAndBlockedNormalRuntimeCannotLaunchARetainedPublicPageAction() {
+  @Test
+  fun inactiveAndBlockedNormalRuntimeCannotLaunchARetainedPublicPageAction() {
     var allowed = true
     val runtime = RecordsRuntime(productionAllowed = { allowed })
-    val retained = { runtime.openPublicPage(RecordsPublicPage.PrivacyPolicy) {
-      launchRecordsPublicPage(context, it)
-    } }
+    val retained = {
+      runtime.openPublicPage(RecordsPublicPage.PrivacyPolicy) {
+        launchRecordsPublicPage(context, it)
+      }
+    }
     retained()
     assertEquals(1, intents.size)
     allowed = false
@@ -110,12 +142,15 @@ class RecordsPublicPageTest {
     assertEquals(1, intents.size)
   }
 
-  @Test fun inactiveAndBlockedNormalRuntimeCannotLaunchARetainedFeaturePageAction() {
+  @Test
+  fun inactiveAndBlockedNormalRuntimeCannotLaunchARetainedFeaturePageAction() {
     var allowed = true
     val runtime = RecordsRuntime(productionAllowed = { allowed })
-    val retained = { runtime.openWebPage(RecordsWebPage.Memorial) {
-      launchRecordsWebPage(context, it)
-    } }
+    val retained = {
+      runtime.openWebPage(RecordsWebPage.Memorial) {
+        launchRecordsWebPage(context, it)
+      }
+    }
     retained()
     assertEquals(1, intents.size)
     allowed = false
@@ -127,7 +162,8 @@ class RecordsPublicPageTest {
     assertEquals(1, intents.size)
   }
 
-  @Test fun demoMayLaunchAPublicPageButItsOldEntryCannotLaunchAfterReset() {
+  @Test
+  fun demoMayLaunchAPublicPageButItsOldEntryCannotLaunchAfterReset() {
     val modes = ReviewDemoModeStore(context)
     val entry = UUID.randomUUID().toString()
     modes.write(ReviewDemoMode(ReviewDemoPhase.DEMO, entry))
@@ -137,9 +173,11 @@ class RecordsPublicPageTest {
       runtime.openWebPage(page) { launchRecordsWebPage(context, it) }
     }
     assertTrue(intents.isEmpty())
-    val retained = { runtime.openPublicPage(RecordsPublicPage.DataDeletion) {
-      launchRecordsPublicPage(context, it)
-    } }
+    val retained = {
+      runtime.openPublicPage(RecordsPublicPage.DataDeletion) {
+        launchRecordsPublicPage(context, it)
+      }
+    }
     retained()
     assertEquals("https://shittim.pitekusu.dev/data-deletion", intents.single().dataString)
     modes.write(ReviewDemoMode(ReviewDemoPhase.DEMO, UUID.randomUUID().toString()))

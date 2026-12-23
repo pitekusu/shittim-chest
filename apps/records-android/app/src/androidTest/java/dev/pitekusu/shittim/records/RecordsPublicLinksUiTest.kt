@@ -18,44 +18,77 @@ import org.junit.runner.RunWith
 class RecordsPublicLinksUiTest {
   @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-  @Test fun loginFooterMakesBothPublicPagesAvailableBeforeAuthentication() {
+  @Test
+  fun loginFooterMakesBothPublicPagesAvailableBeforeAuthentication() {
     val events = mutableListOf<BootstrapScreen.Event>()
-    compose.activityRule.scenario.onActivity { activity -> activity.setContent {
-      BootstrapUi(BootstrapScreen.State(ThemeChoice.System, eventSink = events::add))
-    } }
+    compose.activityRule.scenario.onActivity { activity ->
+      activity.setContent {
+        BootstrapUi(BootstrapScreen.State(ThemeChoice.System, eventSink = events::add))
+      }
+    }
     compose.onNodeWithTag("bootstrap-content").performScrollToKey("public-information")
     RecordsPublicPage.entries.forEach { page ->
-      compose.onNodeWithTag("public-page-${page.name}").performScrollTo().assertIsDisplayed().performClick()
+      compose
+        .onNodeWithTag("public-page-${page.name}")
+        .performScrollTo()
+        .assertIsDisplayed()
+        .performClick()
     }
-    compose.runOnIdle { assertEquals(RecordsPublicPage.entries.map { BootstrapScreen.Event.OpenPublicPage(it) }, events) }
+    compose.runOnIdle {
+      assertEquals(
+        RecordsPublicPage.entries.map { BootstrapScreen.Event.OpenPublicPage(it) },
+        events,
+      )
+    }
   }
 
-  @Test fun normalMenuRestoresEveryFeatureLinkAndKeepsPublicPagesReachableByScrolling() {
+  @Test
+  fun normalMenuRestoresEveryFeatureLinkAndKeepsPublicPagesReachableByScrolling() {
     val events = mutableListOf<BootstrapScreen.Event>()
     showMenu(demo = false, events)
     compose.onNodeWithTag("momotalk-open").performScrollTo().assertIsDisplayed().performClick()
     compose.onNodeWithTag("records-menu-open").performClick()
-    compose.onNodeWithTag("student-collection-open").performScrollTo().assertIsDisplayed().performClick()
+    compose
+      .onNodeWithTag("student-collection-open")
+      .performScrollTo()
+      .assertIsDisplayed()
+      .performClick()
     compose.onNodeWithTag("records-menu-open").performClick()
     compose.onNodeWithTag("records-about-open").performScrollTo().assertIsDisplayed().performClick()
     compose.onNodeWithTag("records-menu-open").performClick()
     compose.onNodeWithTag("web-page-Momotalk").assertDoesNotExist()
     compose.onNodeWithTag("web-page-StudentGacha").assertDoesNotExist()
     RecordsWebPage.entries.forEach { page ->
-      compose.onNodeWithTag("web-page-${page.name}").performScrollTo().assertIsDisplayed().performClick()
+      compose
+        .onNodeWithTag("web-page-${page.name}")
+        .performScrollTo()
+        .assertIsDisplayed()
+        .performClick()
     }
     RecordsPublicPage.entries.forEach { page ->
-      compose.onNodeWithTag("public-page-${page.name}").performScrollTo().assertIsDisplayed().performClick()
+      compose
+        .onNodeWithTag("public-page-${page.name}")
+        .performScrollTo()
+        .assertIsDisplayed()
+        .performClick()
     }
     compose.onNodeWithTag("records-menu-logout").performScrollTo().assertIsDisplayed()
-    compose.runOnIdle { assertEquals(
-      listOf(BootstrapScreen.Event.ShowMomotalk, BootstrapScreen.Event.ShowStudentCollection,
-        BootstrapScreen.Event.ShowRecordsAbout) +
-        RecordsWebPage.entries.map { BootstrapScreen.Event.OpenWebPage(it) } +
-        RecordsPublicPage.entries.map { BootstrapScreen.Event.OpenPublicPage(it) }, events) }
+    compose.runOnIdle {
+      assertEquals(
+        listOf(
+          BootstrapScreen.Event.ShowMomotalk,
+          BootstrapScreen.Event.ShowStudentCollection,
+          BootstrapScreen.Event.ShowRecordsAbout,
+        ) +
+          RecordsWebPage.entries.map { BootstrapScreen.Event.OpenWebPage(it) } +
+          RecordsPublicPage.entries.map { BootstrapScreen.Event.OpenPublicPage(it) },
+        events,
+      )
+    }
   }
 
-  @Test fun demoMenuStillOffersOnlyTheTwoPublicBrowserPages() {
+  @Test
+  fun demoMenuStillOffersOnlyTheTwoPublicBrowserPages() {
     val events = mutableListOf<BootstrapScreen.Event>()
     showMenu(demo = true, events)
     compose.onNodeWithTag("momotalk-open").performScrollTo().assertIsDisplayed().performClick()
@@ -66,18 +99,35 @@ class RecordsPublicLinksUiTest {
       compose.onNodeWithTag("web-page-${page.name}").assertDoesNotExist()
     }
     RecordsPublicPage.entries.forEach { page ->
-      compose.onNodeWithTag("public-page-${page.name}").performScrollTo().assertIsDisplayed().performClick()
+      compose
+        .onNodeWithTag("public-page-${page.name}")
+        .performScrollTo()
+        .assertIsDisplayed()
+        .performClick()
     }
-    compose.runOnIdle { assertEquals(listOf(BootstrapScreen.Event.ShowMomotalk) +
-      RecordsPublicPage.entries.map { BootstrapScreen.Event.OpenPublicPage(it) }, events) }
+    compose.runOnIdle {
+      assertEquals(
+        listOf(BootstrapScreen.Event.ShowMomotalk) +
+          RecordsPublicPage.entries.map { BootstrapScreen.Event.OpenPublicPage(it) },
+        events,
+      )
+    }
   }
 
   private fun showMenu(demo: Boolean, events: MutableList<BootstrapScreen.Event>) {
-    compose.activityRule.scenario.onActivity { activity -> activity.setContent {
-      BootstrapUi(BootstrapScreen.State(ThemeChoice.System,
-        records = RecordListState.Ready.fromSaved(emptyList()), canReadRecords = true,
-        demoEntryId = "11111111-2222-4333-8444-abcdefabcdef".takeIf { demo }, eventSink = events::add))
-    } }
+    compose.activityRule.scenario.onActivity { activity ->
+      activity.setContent {
+        BootstrapUi(
+          BootstrapScreen.State(
+            ThemeChoice.System,
+            records = RecordListState.Ready.fromSaved(emptyList()),
+            canReadRecords = true,
+            demoEntryId = "11111111-2222-4333-8444-abcdefabcdef".takeIf { demo },
+            eventSink = events::add,
+          ),
+        )
+      }
+    }
     compose.onNodeWithTag("records-menu-open").performClick()
   }
 }

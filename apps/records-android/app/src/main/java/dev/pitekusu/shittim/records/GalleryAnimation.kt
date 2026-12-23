@@ -67,8 +67,16 @@ import me.saket.telephoto.zoomable.rememberZoomableState
 import me.saket.telephoto.zoomable.zoomable
 import okio.Buffer
 
-private enum class GalleryAnimationFormat { Apng, Gif }
-private data class GalleryPoster(val drawable: Drawable, val animationFormat: GalleryAnimationFormat?)
+private enum class GalleryAnimationFormat {
+  Apng,
+  Gif,
+}
+
+private data class GalleryPoster(
+  val drawable: Drawable,
+  val animationFormat: GalleryAnimationFormat?,
+)
+
 internal val GalleryImageBackground = Color(0xFF071724)
 
 @Composable
@@ -79,19 +87,28 @@ private fun GalleryImageLoading() {
     delay(350)
     showProgress = true
   }
-  Box(Modifier.fillMaxSize().semantics { contentDescription = label }, contentAlignment = Alignment.TopCenter) {
+  Box(
+    Modifier.fillMaxSize().semantics { contentDescription = label },
+    contentAlignment = Alignment.TopCenter,
+  ) {
     if (showProgress) LinearProgressIndicator(Modifier.fillMaxWidth())
   }
 }
 
 @Composable
-internal fun GalleryOriginalImage(bytes: ByteArray?, onError: () -> Unit,
-  animationsEnabled: Boolean = ValueAnimator.areAnimatorsEnabled(), fullscreen: Boolean = false) {
+internal fun GalleryOriginalImage(
+  bytes: ByteArray?,
+  onError: () -> Unit,
+  animationsEnabled: Boolean = ValueAnimator.areAnimatorsEnabled(),
+  fullscreen: Boolean = false,
+) {
   val context = LocalContext.current
   val reportError by rememberUpdatedState(onError)
   val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-  val active = lifecycle.isAtLeast(Lifecycle.State.RESUMED) && LocalWindowInfo.current.isWindowFocused
-  val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+  val active =
+    lifecycle.isAtLeast(Lifecycle.State.RESUMED) && LocalWindowInfo.current.isWindowFocused
+  val motionScale =
+    rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
   var autoplayOverride by remember(bytes) { mutableStateOf<Boolean?>(null) }
   val autoplay = animationsEnabled && motionScale > 0f
   val wantsAnimation = autoplayOverride ?: autoplay
@@ -105,14 +122,22 @@ internal fun GalleryOriginalImage(bytes: ByteArray?, onError: () -> Unit,
     if (image == null) {
       reportError()
     } else {
-      poster = GalleryPoster(image, withContext(Dispatchers.Default) { galleryAnimationFormat(bytes) })
+      poster =
+        GalleryPoster(image, withContext(Dispatchers.Default) { galleryAnimationFormat(bytes) })
     }
   }
 
   val still = poster
   val format = still?.animationFormat
   LaunchedEffect(context, bytes, format, active, wantsAnimation) {
-    if (bytes != null && format != null && active && wantsAnimation && animation == null && !animationFailed) {
+    if (
+      bytes != null &&
+        format != null &&
+        active &&
+        wantsAnimation &&
+        animation == null &&
+        !animationFailed
+    ) {
       animation = decodeGalleryAnimation(context, bytes, format)
       animationFailed = animation == null
     }
@@ -125,99 +150,153 @@ internal fun GalleryOriginalImage(bytes: ByteArray?, onError: () -> Unit,
   val canToggle = format != null && !animationFailed
   val toggle = { autoplayOverride = !(autoplayOverride ?: autoplay) }
   val imageDescription = stringResource(R.string.gallery_card_image)
-  val action = stringResource(if (wantsAnimation) R.string.gallery_animation_pause else R.string.gallery_animation_play)
-  val playback = stringResource(if (wantsAnimation) R.string.gallery_animation_playing else R.string.gallery_animation_paused)
+  val action =
+    stringResource(
+      if (wantsAnimation) R.string.gallery_animation_pause else R.string.gallery_animation_play,
+    )
+  val playback =
+    stringResource(
+      if (wantsAnimation) R.string.gallery_animation_playing else R.string.gallery_animation_paused,
+    )
   // Refit to the new viewport without replacing the drawable or the playback state.
-  val zoom = key(fullscreen) { rememberZoomableState() }.apply {
-    contentScale = ContentScale.Fit
-    setContentLocation(ZoomableContentLocation.scaledInsideAndCenterAligned(
-      Size(still.drawable.intrinsicWidth.toFloat(), still.drawable.intrinsicHeight.toFloat())))
-  }
-  Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp),
-    horizontalAlignment = Alignment.CenterHorizontally) {
-    Box(Modifier.weight(1f).fillMaxWidth().background(GalleryImageBackground), contentAlignment = Alignment.Center) {
+  val zoom =
+    key(fullscreen) { rememberZoomableState() }
+      .apply {
+        contentScale = ContentScale.Fit
+        setContentLocation(
+          ZoomableContentLocation.scaledInsideAndCenterAligned(
+            Size(still.drawable.intrinsicWidth.toFloat(), still.drawable.intrinsicHeight.toFloat()),
+          ),
+        )
+      }
+  Column(
+    Modifier.fillMaxSize(),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Box(
+      Modifier.weight(1f).fillMaxWidth().background(GalleryImageBackground),
+      contentAlignment = Alignment.Center,
+    ) {
       // Telephoto distinguishes taps from double-tap zoom, panning and the parent pager's swipe.
-      val image = Modifier.fillMaxSize().testTag("gallery-original-image").semantics {
-        contentDescription = imageDescription
-        if (canToggle) {
-          stateDescription = playback
-          onClick(action) {
-            toggle()
-            true
+      val image =
+        Modifier.fillMaxSize()
+          .testTag("gallery-original-image")
+          .semantics {
+            contentDescription = imageDescription
+            if (canToggle) {
+              stateDescription = playback
+              onClick(action) {
+                toggle()
+                true
+              }
+            }
           }
-        }
-      }.zoomable(zoom, onClick = if (canToggle) ({ toggle() }) else null)
+          .zoomable(zoom, onClick = if (canToggle) ({ toggle() }) else null)
       // APNG can draw nothing until its first decoded frame. Keep the same card's poster
       // underneath and transform both together, including during a pinch or double tap.
       Box(image) {
         RecordMediaDrawable(still.drawable, Modifier.fillMaxSize())
-        animation?.let { RecordMediaDrawable(it, Modifier.fillMaxSize(), playing = active && wantsAnimation) }
+        animation?.let {
+          RecordMediaDrawable(it, Modifier.fillMaxSize(), playing = active && wantsAnimation)
+        }
       }
     }
-    if (animationFailed) Text(stringResource(R.string.gallery_animation_failed),
-      color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    if (animationFailed)
+      Text(
+        stringResource(R.string.gallery_animation_failed),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+      )
   }
 }
 
-private suspend fun decodeGalleryAnimation(context: Context, bytes: ByteArray,
-  format: GalleryAnimationFormat): Drawable? {
+private suspend fun decodeGalleryAnimation(
+  context: Context,
+  bytes: ByteArray,
+  format: GalleryAnimationFormat,
+): Drawable? {
   return when (format) {
     GalleryAnimationFormat.Gif -> decodeRecordGif(context, bytes)
-    GalleryAnimationFormat.Apng -> withContext(Dispatchers.Default) {
-      try {
-        APNGDrawable(object : ByteBufferLoader() {
-          override fun getByteBuffer(): ByteBuffer = ByteBuffer.wrap(bytes)
-        }).apply {
-          setAutoPlay(false)
-          val decoder = frameSeqDecoder
-          check(!decoder.bounds.isEmpty && decoder.frameCount > 1)
+    GalleryAnimationFormat.Apng ->
+      withContext(Dispatchers.Default) {
+        try {
+          APNGDrawable(
+              object : ByteBufferLoader() {
+                override fun getByteBuffer(): ByteBuffer = ByteBuffer.wrap(bytes)
+              },
+            )
+            .apply {
+              setAutoPlay(false)
+              val decoder = frameSeqDecoder
+              check(!decoder.bounds.isEmpty && decoder.frameCount > 1)
+            }
+        } catch (error: CancellationException) {
+          throw error
+        } catch (_: Exception) {
+          null
         }
-      } catch (error: CancellationException) {
-        throw error
-      } catch (_: Exception) {
-        null
       }
-    }
   }
 }
 
 @Composable
 internal fun RecordMediaDrawable(drawable: Drawable, modifier: Modifier, playing: Boolean = true) {
   // ImageView owns the drawable callback used to schedule and invalidate animation frames.
-  AndroidView(factory = { context ->
-    ImageView(context).apply {
-      scaleType = ImageView.ScaleType.CENTER_INSIDE
-      importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-    }
-  }, modifier = modifier, update = { view ->
-    if (view.drawable !== drawable) {
-      (view.drawable as? Animatable)?.stop()
-      view.setImageDrawable(drawable)
-    }
-    // Keep the current frame attached. APNG start() resets the decoder, so resume it instead.
-    when (drawable) {
-      is APNGDrawable -> when {
-        playing && !drawable.isRunning -> drawable.start()
-        playing && drawable.isPaused -> drawable.resume()
-        !playing && !drawable.isPaused -> drawable.pause()
+  AndroidView(
+    factory = { context ->
+      ImageView(context).apply {
+        scaleType = ImageView.ScaleType.CENTER_INSIDE
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
       }
-      is Animatable -> if (playing && !drawable.isRunning) drawable.start() else if (!playing) drawable.stop()
-    }
-  }, onRelease = { view ->
-    (view.drawable as? Animatable)?.stop()
-    view.setImageDrawable(null)
-  })
+    },
+    modifier = modifier,
+    update = { view ->
+      if (view.drawable !== drawable) {
+        (view.drawable as? Animatable)?.stop()
+        view.setImageDrawable(drawable)
+      }
+      // Keep the current frame attached. APNG start() resets the decoder, so resume it instead.
+      when (drawable) {
+        is APNGDrawable ->
+          when {
+            playing && !drawable.isRunning -> drawable.start()
+            playing && drawable.isPaused -> drawable.resume()
+            !playing && !drawable.isPaused -> drawable.pause()
+          }
+        is Animatable ->
+          if (playing && !drawable.isRunning) drawable.start() else if (!playing) drawable.stop()
+      }
+    },
+    onRelease = { view ->
+      (view.drawable as? Animatable)?.stop()
+      view.setImageDrawable(null)
+    },
+  )
 }
 
 internal suspend fun decodeRecordGif(context: Context, bytes: ByteArray): Drawable? {
-  val factory = if (Build.VERSION.SDK_INT >= 28) AnimatedImageDecoder.Factory() else GifDecoder.Factory()
+  val factory =
+    if (Build.VERSION.SDK_INT >= 28) AnimatedImageDecoder.Factory() else GifDecoder.Factory()
   return decodeGalleryDrawable(context, bytes, factory)?.takeIf { it is Animatable }
 }
 
-private suspend fun decodeGalleryDrawable(context: Context, bytes: ByteArray, factory: Decoder.Factory): Drawable? {
-  val request = ImageRequest.Builder(context).data(bytes).size(coil3.size.Size.ORIGINAL).decoderFactory(factory)
-    .memoryCachePolicy(CachePolicy.DISABLED).diskCachePolicy(CachePolicy.DISABLED).build()
-  return (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.asDrawable(context.resources)
+private suspend fun decodeGalleryDrawable(
+  context: Context,
+  bytes: ByteArray,
+  factory: Decoder.Factory,
+): Drawable? {
+  val request =
+    ImageRequest.Builder(context)
+      .data(bytes)
+      .size(coil3.size.Size.ORIGINAL)
+      .decoderFactory(factory)
+      .memoryCachePolicy(CachePolicy.DISABLED)
+      .diskCachePolicy(CachePolicy.DISABLED)
+      .build()
+  return (SingletonImageLoader.get(context).execute(request) as? SuccessResult)
+    ?.image
+    ?.asDrawable(context.resources)
 }
 
 private fun galleryAnimationFormat(bytes: ByteArray): GalleryAnimationFormat? {
@@ -225,7 +304,8 @@ private fun galleryAnimationFormat(bytes: ByteArray): GalleryAnimationFormat? {
     return GalleryAnimationFormat.Gif
   }
   val chunks = ByteBuffer.wrap(bytes)
-  if (chunks.remaining() < 8 || chunks.int != 0x89504E47.toInt() || chunks.int != 0x0D0A1A0A) return null
+  if (chunks.remaining() < 8 || chunks.int != 0x89504E47.toInt() || chunks.int != 0x0D0A1A0A)
+    return null
   // acTL precedes IDAT. Stop at IDAT so checking a still PNG does not parse its image data.
   while (chunks.remaining() >= 12) {
     val length = chunks.int
@@ -233,7 +313,8 @@ private fun galleryAnimationFormat(bytes: ByteArray): GalleryAnimationFormat? {
     if (length < 0 || length > chunks.remaining() - 4) return null
     when (type) {
       0x6163544C -> return GalleryAnimationFormat.Apng // acTL
-      0x49444154, 0x49454E44 -> return null // IDAT, IEND
+      0x49444154,
+      0x49454E44 -> return null // IDAT, IEND
     }
     chunks.position(chunks.position() + length + 4)
   }

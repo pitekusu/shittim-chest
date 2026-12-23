@@ -38,9 +38,15 @@ import dev.pitekusu.shittim.records.ui.ShittimParticipantAvatar
 import dev.pitekusu.shittim.records.ui.shittimParticipantColor
 
 @Composable
-internal fun GalleryTileContent(tile: GalleryTile, bytes: ByteArray?, listView: Boolean, onClick: () -> Unit) {
+internal fun GalleryTileContent(
+  tile: GalleryTile,
+  bytes: ByteArray?,
+  listView: Boolean,
+  onClick: () -> Unit,
+) {
   val tag = if (tile.count == null) "gallery-card" else "gallery-entry"
-  val action = if (tile.cover == null) Modifier.semantics(mergeDescendants = true) {}
+  val action =
+    if (tile.cover == null) Modifier.semantics(mergeDescendants = true) {}
     else Modifier.clickable(role = Role.Button, onClick = onClick)
   val modifier = Modifier.fillMaxWidth().testTag("$tag-${tile.id}").then(action)
   if (listView) {
@@ -53,7 +59,10 @@ internal fun GalleryTileContent(tile: GalleryTile, bytes: ByteArray?, listView: 
             TileDescription(tile, showCollector = true)
           }
         } else {
-          Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
             GalleryThumbnail(tile, bytes, Modifier.weight(.39f))
             TileDescription(tile, showCollector = true, Modifier.weight(.61f))
           }
@@ -62,12 +71,18 @@ internal fun GalleryTileContent(tile: GalleryTile, bytes: ByteArray?, listView: 
     }
   } else {
     val colors = MaterialTheme.colorScheme
-    val edge = tile.cover?.performer?.let { shittimParticipantColor(stringResource(it.label), it.slot) }
+    val edge =
+      tile.cover?.performer?.let { shittimParticipantColor(stringResource(it.label), it.slot) }
     Column(modifier.background(colors.surfaceContainer)) {
       GalleryThumbnail(tile, bytes, Modifier.fillMaxWidth())
-      TileDescription(tile, showCollector = false, Modifier.drawBehind {
-        if (edge != null) drawRect(edge, size = size.copy(width = 3.dp.toPx()))
-      }.padding(horizontal = 10.dp, vertical = 9.dp))
+      TileDescription(
+        tile,
+        showCollector = false,
+        Modifier.drawBehind {
+            if (edge != null) drawRect(edge, size = size.copy(width = 3.dp.toPx()))
+          }
+          .padding(horizontal = 10.dp, vertical = 9.dp),
+      )
     }
   }
 }
@@ -79,63 +94,116 @@ private fun GalleryThumbnail(tile: GalleryTile, bytes: ByteArray?, modifier: Mod
   if (tile.cover != null) {
     val image = rememberGalleryThumbnail(bytes)
     Box(frame.background(colors.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-      Icon(painterResource(R.drawable.ic_image), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
-      if (image != null) AsyncImage(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Fit)
+      Icon(
+        painterResource(R.drawable.ic_image),
+        null,
+        Modifier.size(24.dp),
+        tint = colors.onSurfaceVariant,
+      )
+      if (image != null)
+        AsyncImage(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Fit)
     }
   } else {
     val secret = tile.name == null
     val ink = if (secret) colors.tertiary else colors.onSurfaceVariant
-    Box(frame.clipToBounds().background(if (secret) colors.tertiaryContainer else colors.surfaceContainerHigh)
-      .drawBehind {
-        val step = 12.dp.toPx()
-        var x = -size.height
-        while (x < size.width) {
-          drawLine(ink.copy(alpha = .07f), Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 1.dp.toPx())
-          x += step
-        }
-      }, contentAlignment = Alignment.Center) {
-      Box(Modifier.size(26.dp * LocalDensity.current.fontScale.coerceIn(1f, 2f)).drawBehind {
-        rotate(45f) { drawRect(ink.copy(alpha = .4f), style = Stroke(1.dp.toPx())) }
-      }, contentAlignment = Alignment.Center) {
-        Text("?", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleMediumEmphasized,
-          color = ink)
+    Box(
+      frame
+        .clipToBounds()
+        .background(if (secret) colors.tertiaryContainer else colors.surfaceContainerHigh)
+        .drawBehind {
+          val step = 12.dp.toPx()
+          var x = -size.height
+          while (x < size.width) {
+            drawLine(
+              ink.copy(alpha = .07f),
+              Offset(x, size.height),
+              Offset(x + size.height, 0f),
+              strokeWidth = 1.dp.toPx(),
+            )
+            x += step
+          }
+        },
+      contentAlignment = Alignment.Center,
+    ) {
+      Box(
+        Modifier.size(26.dp * LocalDensity.current.fontScale.coerceIn(1f, 2f)).drawBehind {
+          rotate(45f) { drawRect(ink.copy(alpha = .4f), style = Stroke(1.dp.toPx())) }
+        },
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          "?",
+          Modifier.clearAndSetSemantics {},
+          style = MaterialTheme.typography.titleMediumEmphasized,
+          color = ink,
+        )
       }
     }
   }
 }
 
 @Composable
-private fun TileDescription(tile: GalleryTile, showCollector: Boolean, modifier: Modifier = Modifier) {
+private fun TileDescription(
+  tile: GalleryTile,
+  showCollector: Boolean,
+  modifier: Modifier = Modifier,
+) {
   val colors = MaterialTheme.colorScheme
   val type = MaterialTheme.typography
   val cover = tile.cover
   Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
     Text(tile.name ?: stringResource(R.string.gallery_secret), style = type.titleMediumEmphasized)
     tile.school?.let { Text(it, style = type.bodySmall, color = colors.onSurfaceVariant) }
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
-      itemVerticalAlignment = Alignment.CenterVertically) {
+    FlowRow(
+      Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
       GalleryRarity(tile.rarity)
-      val count = when {
-        cover == null -> stringResource(R.string.gallery_not_acquired)
-        tile.first -> stringResource(R.string.gallery_first_card)
-        tile.count != null -> stringResource(R.string.gallery_copy_count, tile.count)
-        else -> null
-      }
-      if (count != null) Text(count, style = type.labelMedium,
-        color = if (cover == null) colors.onSurfaceVariant else colors.primary)
+      val count =
+        when {
+          cover == null -> stringResource(R.string.gallery_not_acquired)
+          tile.first -> stringResource(R.string.gallery_first_card)
+          tile.count != null -> stringResource(R.string.gallery_copy_count, tile.count)
+          else -> null
+        }
+      if (count != null)
+        Text(
+          count,
+          style = type.labelMedium,
+          color = if (cover == null) colors.onSurfaceVariant else colors.primary,
+        )
     }
     if (cover != null) {
       val name = stringResource(cover.performer.label)
-      FlowRow(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-        itemVerticalAlignment = Alignment.CenterVertically) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      FlowRow(
+        Modifier.fillMaxWidth().padding(top = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
           ShittimParticipantAvatar(name, cover.performer.slot, size = 20.dp)
-          Text(name, style = type.labelMedium, color = shittimParticipantColor(name, cover.performer.slot))
+          Text(
+            name,
+            style = type.labelMedium,
+            color = shittimParticipantColor(name, cover.performer.slot),
+          )
         }
-        Text(galleryDate.format(cover.postedAt), style = type.bodySmall, color = colors.onSurfaceVariant)
+        Text(
+          galleryDate.format(cover.postedAt),
+          style = type.bodySmall,
+          color = colors.onSurfaceVariant,
+        )
       }
-      if (showCollector) Text(stringResource(R.string.gallery_collector, cover.collectorLabel()),
-        style = type.bodySmall, color = colors.onSurfaceVariant)
+      if (showCollector)
+        Text(
+          stringResource(R.string.gallery_collector, cover.collectorLabel()),
+          style = type.bodySmall,
+          color = colors.onSurfaceVariant,
+        )
     }
   }
 }

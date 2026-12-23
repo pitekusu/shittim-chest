@@ -18,17 +18,24 @@ class ReviewDemoModeStoreTest {
   private lateinit var directory: File
   private lateinit var context: Context
 
-  @Before fun setup() {
+  @Before
+  fun setup() {
     val app = InstrumentationRegistry.getInstrumentation().targetContext
-    directory = Files.createTempDirectory(app.noBackupFilesDir.toPath(), "review-mode-test-").toFile()
-    context = object : ContextWrapper(app) {
-      override fun getNoBackupFilesDir() = directory
-    }
+    directory =
+      Files.createTempDirectory(app.noBackupFilesDir.toPath(), "review-mode-test-").toFile()
+    context =
+      object : ContextWrapper(app) {
+        override fun getNoBackupFilesDir() = directory
+      }
   }
 
-  @After fun cleanup() { directory.deleteRecursively() }
+  @After
+  fun cleanup() {
+    directory.deleteRecursively()
+  }
 
-  @Test fun restoredDemoHasNoDeadlineAndTransitionsNeverAuthorizeProduction() {
+  @Test
+  fun restoredDemoHasNoDeadlineAndTransitionsNeverAuthorizeProduction() {
     val entry = UUID.randomUUID().toString()
     val other = UUID.randomUUID().toString()
     val store = ReviewDemoModeStore(context)
@@ -55,11 +62,19 @@ class ReviewDemoModeStoreTest {
     assertTrue(ReviewDemoModeStore.productionAllowed(context))
   }
 
-  @Test fun malformedCommittedModeFilesNeverRestoreProductionAccess() {
+  @Test
+  fun malformedCommittedModeFilesNeverRestoreProductionAccess() {
     val file = File(directory, "review-demo-mode.v1")
     val store = ReviewDemoModeStore(context)
-    for (bytes in listOf(byteArrayOf(), byteArrayOf(2, 0, 0), byteArrayOf(1, 99, 0),
-        byteArrayOf(1, 2, 0), byteArrayOf(1, 0, 2), byteArrayOf(1, 0, 0, 0))) {
+    for (bytes in
+      listOf(
+        byteArrayOf(),
+        byteArrayOf(2, 0, 0),
+        byteArrayOf(1, 99, 0),
+        byteArrayOf(1, 2, 0),
+        byteArrayOf(1, 0, 2),
+        byteArrayOf(1, 0, 0, 0),
+      )) {
       file.writeBytes(bytes)
       failure { store.read() }
       assertFalse(ReviewDemoModeStore.productionAllowed(context))
@@ -67,17 +82,26 @@ class ReviewDemoModeStoreTest {
     }
   }
 
-  @Test fun interruptedAtomicWritesRestoreOnlyTheLastCommittedTransition() {
+  @Test
+  fun interruptedAtomicWritesRestoreOnlyTheLastCommittedTransition() {
     val entry = UUID.randomUUID().toString()
     val store = ReviewDemoModeStore(context)
     val file = File(directory, "review-demo-mode.v1")
-    for (mode in listOf(ReviewDemoMode(ReviewDemoPhase.NORMAL), ReviewDemoMode(ReviewDemoPhase.ENTERING),
-        ReviewDemoMode(ReviewDemoPhase.DEMO, entry), ReviewDemoMode(ReviewDemoPhase.EXITING, entry),
-        ReviewDemoMode(ReviewDemoPhase.RESETTING, entry))) {
+    for (mode in
+      listOf(
+        ReviewDemoMode(ReviewDemoPhase.NORMAL),
+        ReviewDemoMode(ReviewDemoPhase.ENTERING),
+        ReviewDemoMode(ReviewDemoPhase.DEMO, entry),
+        ReviewDemoMode(ReviewDemoPhase.EXITING, entry),
+        ReviewDemoMode(ReviewDemoPhase.RESETTING, entry),
+      )) {
       store.write(mode)
       File(file.path + ".new").writeBytes(byteArrayOf(1, 4))
       assertEquals(mode, ReviewDemoModeStore(context).read())
-      assertEquals(mode.phase == ReviewDemoPhase.NORMAL, ReviewDemoModeStore.productionAllowed(context))
+      assertEquals(
+        mode.phase == ReviewDemoPhase.NORMAL,
+        ReviewDemoModeStore.productionAllowed(context),
+      )
       assertEquals(mode.phase == ReviewDemoPhase.DEMO, store.isDemo(entry))
     }
     store.write(ReviewDemoMode(ReviewDemoPhase.DEMO, entry))
@@ -91,19 +115,25 @@ class ReviewDemoModeStoreTest {
     assertEquals(ReviewDemoMode(ReviewDemoPhase.NORMAL), store.read())
   }
 
-  @Test fun invalidEntryCannotReplaceTheCommittedMode() {
+  @Test
+  fun invalidEntryCannotReplaceTheCommittedMode() {
     val entry = UUID.randomUUID().toString()
     val store = ReviewDemoModeStore(context)
     store.write(ReviewDemoMode(ReviewDemoPhase.DEMO, entry))
-    for (mode in listOf(ReviewDemoMode(ReviewDemoPhase.NORMAL, entry),
-        ReviewDemoMode(ReviewDemoPhase.DEMO), ReviewDemoMode(ReviewDemoPhase.EXITING, "not-a-uuid"))) {
+    for (mode in
+      listOf(
+        ReviewDemoMode(ReviewDemoPhase.NORMAL, entry),
+        ReviewDemoMode(ReviewDemoPhase.DEMO),
+        ReviewDemoMode(ReviewDemoPhase.EXITING, "not-a-uuid"),
+      )) {
       failure { store.write(mode) }
       assertEquals(ReviewDemoMode(ReviewDemoPhase.DEMO, entry), store.read())
     }
     assertEquals(43, DEMO_ACCOUNT_ID.length)
   }
 
-  @Test fun productionEpochRejectsCallbacksFromBeforeADemoRoundTrip() {
+  @Test
+  fun productionEpochRejectsCallbacksFromBeforeADemoRoundTrip() {
     val store = ReviewDemoModeStore(context)
     val before = requireNotNull(ReviewDemoModeStore.productionEpoch(context))
     store.write(ReviewDemoMode(ReviewDemoPhase.DEMO, UUID.randomUUID().toString()))
@@ -115,8 +145,10 @@ class ReviewDemoModeStoreTest {
   }
 
   private fun failure(action: () -> Any?) {
-    try { action(); fail("mode storage must fail closed") }
-    catch (error: ReviewDemoModeException) {
+    try {
+      action()
+      fail("mode storage must fail closed")
+    } catch (error: ReviewDemoModeException) {
       assertEquals("review_demo_mode_unavailable", error.message)
       assertNull(error.cause)
     }

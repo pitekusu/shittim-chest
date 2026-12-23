@@ -17,7 +17,8 @@ import org.junit.runner.RunWith
 class RecordRoutesTest {
   @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-  @Test fun restoredDetailKeepsItsListParentAndClosingDoesNotRetainDetailHistory() {
+  @Test
+  fun restoredDetailKeepsItsListParentAndClosingDoesNotRetainDetailHistory() {
     val restoration = StateRestorationTester(compose)
     compose.activityRule.scenario.onActivity { activity ->
       activity.findViewById<ViewGroup>(android.R.id.content).removeAllViews()
@@ -49,26 +50,32 @@ class RecordRoutesTest {
 // Route serialization and stack operations do not need to launch MainActivity.
 @RunWith(AndroidJUnit4::class)
 class RecordRoutePayloadTest {
-  @Test fun routePayloadContainsOnlyOpaqueIdAndRejectsNoncanonicalIds() {
+  @Test
+  fun routePayloadContainsOnlyOpaqueIdAndRejectsNoncanonicalIds() {
     val id = "a".repeat(43)
     val payload = Json.encodeToString(RecordDetail(id))
     assertEquals("""{"recordId":"$id"}""", payload)
     assertEquals(RecordDetail(id), Json.decodeFromString<RecordDetail>(payload))
     for (invalid in listOf("short", "/records/$id", "$id?next=/admin", "x".repeat(44))) {
-      try { RecordDetail(invalid); fail("noncanonical route") }
-      catch (_: IllegalArgumentException) { }
+      try {
+        RecordDetail(invalid)
+        fail("noncanonical route")
+      } catch (_: IllegalArgumentException) {}
     }
   }
 
-  @Test fun momotalkRouteRestoresOnlyIdentifiersAndIncomingRecordClosesBothMomotalkRoutes() {
+  @Test
+  fun momotalkRouteRestoresOnlyIdentifiersAndIncomingRecordClosesBothMomotalkRoutes() {
     val room = MomotalkRoom("2026-10-18", "r".repeat(43))
     assertEquals(room, Json.decodeFromString<MomotalkRoom>(Json.encodeToString(room)))
     val stack = NavBackStack<NavKey>(RecordsList, Momotalk, room)
     stack.openRecord("a".repeat(43))
     assertEquals(listOf(RecordsList, RecordDetail("a".repeat(43))), stack.toList())
     for (invalid in listOf("2026-02-30", "2026-1-1", "2026-10-18?next=/admin")) {
-      try { MomotalkRoom(invalid, room.roomId); fail("invalid week") }
-      catch (_: IllegalArgumentException) { }
+      try {
+        MomotalkRoom(invalid, room.roomId)
+        fail("invalid week")
+      } catch (_: IllegalArgumentException) {}
     }
   }
 }

@@ -25,9 +25,14 @@ class SessionPanelTest {
 
   @Test
   fun expiryRemovesProfileAndExposesOnlyRelevantActions() {
-    val state = mutableStateOf<SessionState>(SessionState.SignedIn(
-      MobileSessionUser("架空の利用者", MobileAvatar("placeholder", "架空", "cyan")),
-      "u".repeat(43), Instant.parse("2030-01-01T00:00:00Z")))
+    val state =
+      mutableStateOf<SessionState>(
+        SessionState.SignedIn(
+          MobileSessionUser("架空の利用者", MobileAvatar("placeholder", "架空", "cyan")),
+          "u".repeat(43),
+          Instant.parse("2030-01-01T00:00:00Z"),
+        ),
+      )
     val events = mutableListOf<BootstrapScreen.Event>()
     compose.activityRule.scenario.onActivity { activity ->
       activity.setContent { ShittimTheme(false) { SessionPanel(state.value, events::add) } }

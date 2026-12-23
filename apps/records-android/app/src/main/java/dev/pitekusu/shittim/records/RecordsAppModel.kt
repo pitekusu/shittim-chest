@@ -1,8 +1,8 @@
 package dev.pitekusu.shittim.records
 
 import android.app.Application
-import android.content.Intent
 import android.content.Context
+import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -17,10 +17,10 @@ import dev.pitekusu.shittim.records.storage.StorageNamespace
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -29,18 +29,25 @@ import kotlinx.coroutines.withContext
 
 internal sealed interface RecordsAppState {
   data object Loading : RecordsAppState
+
   class Ready(val runtime: RecordsRuntime) : RecordsAppState
+
   data object StorageError : RecordsAppState
 }
 
 private sealed interface RecordsIncomingDestination {
   class Demo(val entry: String, val record: String) : RecordsIncomingDestination
+
   class Normal(val returnTo: String, val binding: String?) : RecordsIncomingDestination
+
   class Images(val share: DebateImageShare) : RecordsIncomingDestination
 }
 
 /** Restores the mode before constructing any production client or authentication model. */
-internal class RecordsAppModel @JvmOverloads constructor(application: Application,
+internal class RecordsAppModel
+@JvmOverloads
+constructor(
+  application: Application,
   sessionFactory: (Context) -> MobileSessionModel = ::productionSession,
 ) : AndroidViewModel(application) {
   private val sessionFactory = sessionFactory
@@ -55,7 +62,9 @@ internal class RecordsAppModel @JvmOverloads constructor(application: Applicatio
   private val mutable = MutableStateFlow<RecordsAppState>(RecordsAppState.Loading)
   val state = mutable.asStateFlow()
 
-  init { recover() }
+  init {
+    recover()
+  }
 
   fun onForeground() {
     if (ReviewDemoModeStore.productionAllowed(context)) normalSession?.onForeground()
@@ -65,11 +74,11 @@ internal class RecordsAppModel @JvmOverloads constructor(application: Applicatio
     val mode = modes.read()
     if (current != null) stopRuntime()
     when (mode.phase) {
-        ReviewDemoPhase.NORMAL -> showNormal()
-        ReviewDemoPhase.DEMO -> showDemo(requireNotNull(mode.entryId))
-        ReviewDemoPhase.ENTERING -> finishEntering()
-        ReviewDemoPhase.EXITING -> finishExiting(reset = false)
-        ReviewDemoPhase.RESETTING -> finishExiting(reset = true)
+      ReviewDemoPhase.NORMAL -> showNormal()
+      ReviewDemoPhase.DEMO -> showDemo(requireNotNull(mode.entryId))
+      ReviewDemoPhase.ENTERING -> finishEntering()
+      ReviewDemoPhase.EXITING -> finishExiting(reset = false)
+      ReviewDemoPhase.RESETTING -> finishExiting(reset = true)
     }
   }
 
@@ -86,7 +95,9 @@ internal class RecordsAppModel @JvmOverloads constructor(application: Applicatio
     val entry = current?.demoEntryId ?: return
     if (operation?.isActive == true || !modes.isDemo(entry)) return
     runTransition {
-      writeMode(ReviewDemoMode(if (reset) ReviewDemoPhase.RESETTING else ReviewDemoPhase.EXITING, entry))
+      writeMode(
+        ReviewDemoMode(if (reset) ReviewDemoPhase.RESETTING else ReviewDemoPhase.EXITING, entry),
+      )
       stopRuntime()
       finishExiting(reset)
     }
@@ -96,10 +107,15 @@ internal class RecordsAppModel @JvmOverloads constructor(application: Applicatio
     if (operation?.isActive == true) return
     mutable.value = RecordsAppState.Loading
     operation = viewModelScope.launch {
-      try { action() }
-      catch (error: CancellationException) { throw error }
-      catch (_: Exception) { mutable.value = RecordsAppState.StorageError }
-      finally { operation = null }
+      try {
+        action()
+      } catch (error: CancellationException) {
+        throw error
+      } catch (_: Exception) {
+        mutable.value = RecordsAppState.StorageError
+      } finally {
+        operation = null
+      }
     }
   }
 
@@ -116,16 +132,16 @@ internal class RecordsAppModel @JvmOverloads constructor(application: Applicatio
     demoProgress = null
     RecordSyncScheduler.cancelAndAwait(context)
     RecordNotificationRegistration.cancelAndAwait(context)
-    if (old?.demo != null) withContext(Dispatchers.IO) {
-      RecordCacheAccount.lock.withLock { old.demo.close() }
-    }
+    if (old?.demo != null)
+      withContext(Dispatchers.IO) {
+        RecordCacheAccount.lock.withLock { old.demo.close() }
+      }
   }
 
   private suspend fun finishEntering() {
     stopRuntime()
     val session = normalSession
-    if (session != null) session.logoutForDemo()
-    else eraseNormalStorage()
+    if (session != null) session.logoutForDemo() else eraseNormalStorage()
     normalModels.clear()
     normalSession = null
     // No surviving cached record, draft or notification may be unlocked by demo data.
@@ -142,8 +158,11 @@ internal class RecordsAppModel @JvmOverloads constructor(application: Applicatio
     withContext(NonCancellable + Dispatchers.IO) {
       val store = KeystoreTokenStore(context)
       store.beginLogout()
-      try { RecordCacheAccount.clear(context) }
-      finally { store.clear() }
+      try {
+        RecordCacheAccount.clear(context)
+      } finally {
+        store.clear()
+      }
       store.completeLogout()
     }
   }
@@ -163,31 +182,53 @@ internal class RecordsAppModel @JvmOverloads constructor(application: Applicatio
   }
 
   private fun showNormal() {
-    val session = ViewModelProvider(normalModels, viewModelFactory {
-      initializer { sessionFactory(context) }
-    })[MobileSessionModel::class.java]
+    val session =
+      ViewModelProvider(
+        normalModels,
+        viewModelFactory {
+          initializer { sessionFactory(context) }
+        },
+      )[MobileSessionModel::class.java]
     normalSession = session
-    current = RecordsRuntime(session = session,
-      productionAllowed = { ReviewDemoModeStore.productionAllowed(context) }, enterDemo = ::enterDemo)
+    current =
+      RecordsRuntime(
+        session = session,
+        productionAllowed = { ReviewDemoModeStore.productionAllowed(context) },
+        enterDemo = ::enterDemo,
+      )
     mutable.value = RecordsAppState.Ready(requireNotNull(current))
     deliverPendingIntent()
   }
 
   private suspend fun showDemo(entry: String) {
     RecordCacheAccount.activate(context, DEMO_ACCOUNT_ID, StorageNamespace.DEMO)
-    val sandbox = DemoSandbox(context, entry, onPublished = { record ->
-      DemoNotifications.show(context, entry, record, "デモ利用者")
-    })
-    current = RecordsRuntime(demo = sandbox, demoEntryId = entry,
-      exitDemo = { exitDemo() }, resetDemo = { exitDemo(reset = true) })
+    val sandbox =
+      DemoSandbox(
+        context,
+        entry,
+        onPublished = { record ->
+          DemoNotifications.show(context, entry, record, "デモ利用者")
+        },
+      )
+    current =
+      RecordsRuntime(
+        demo = sandbox,
+        demoEntryId = entry,
+        exitDemo = { exitDemo() },
+        resetDemo = { exitDemo(reset = true) },
+      )
     mutable.value = RecordsAppState.Ready(requireNotNull(current))
     // Local generation continues after navigating Back or putting the app in the background.
     // Process death is recovered from the encrypted request when the app starts again.
     demoProgress = viewModelScope.launch {
       while (sandbox.isActive()) {
-        try { sandbox.list() }
-        catch (error: CancellationException) { throw error }
-        catch (_: Exception) { /* The normal retry UI exposes storage failures. */ }
+        try {
+          sandbox.list()
+        } catch (error: CancellationException) {
+          throw error
+        } catch (_: Exception) {
+          /* The normal retry UI exposes storage failures. */
+        }
         delay(1_000)
       }
     }
@@ -196,31 +237,45 @@ internal class RecordsAppModel @JvmOverloads constructor(application: Applicatio
 
   fun openIntent(intent: Intent?) {
     // Extract only the supported action and scalar values; never forward a supplied Intent.
-    val destination = try {
-      when (intent?.action) {
-        REVIEW_DEMO_NOTIFICATION_ACTION -> {
-          val entry = intent.getStringExtra(REVIEW_DEMO_NOTIFICATION_ENTRY)
-          val record = intent.getStringExtra(REVIEW_DEMO_NOTIFICATION_RECORD)
-          if (entry != null && record != null && validDebateRequestId(entry) &&
-            dev.pitekusu.shittim.records.auth.mobileOpaqueValue.matches(record))
-            RecordsIncomingDestination.Demo(entry, record) else null
+    val destination =
+      try {
+        when (intent?.action) {
+          REVIEW_DEMO_NOTIFICATION_ACTION -> {
+            val entry = intent.getStringExtra(REVIEW_DEMO_NOTIFICATION_ENTRY)
+            val record = intent.getStringExtra(REVIEW_DEMO_NOTIFICATION_RECORD)
+            if (
+              entry != null &&
+                record != null &&
+                validDebateRequestId(entry) &&
+                dev.pitekusu.shittim.records.auth.mobileOpaqueValue.matches(record)
+            )
+              RecordsIncomingDestination.Demo(entry, record)
+            else null
+          }
+          Intent.ACTION_VIEW -> {
+            val route = recordsAppLinkDestination(intent.dataString)
+            val binding = intent.getStringExtra(RECORD_NOTIFICATION_BINDING)
+            if (
+              route != null &&
+                ReviewDemoModeStore.productionAllowed(context) &&
+                (binding == null ||
+                  (route != STUDENT_GALLERY_PATH &&
+                    dev.pitekusu.shittim.records.auth.mobileOpaqueValue.matches(binding)))
+            )
+              RecordsIncomingDestination.Normal(route, binding)
+            else null
+          }
+          Intent.ACTION_SEND,
+          Intent.ACTION_SEND_MULTIPLE -> {
+            if (ReviewDemoModeStore.productionAllowed(context)) {
+              parseDebateImageShare(context, intent)?.let { RecordsIncomingDestination.Images(it) }
+            } else null
+          }
+          else -> null
         }
-        Intent.ACTION_VIEW -> {
-          val route = recordsAppLinkDestination(intent.dataString)
-          val binding = intent.getStringExtra(RECORD_NOTIFICATION_BINDING)
-          if (route != null && ReviewDemoModeStore.productionAllowed(context) &&
-            (binding == null || (route != STUDENT_GALLERY_PATH &&
-              dev.pitekusu.shittim.records.auth.mobileOpaqueValue.matches(binding))))
-            RecordsIncomingDestination.Normal(route, binding) else null
-        }
-        Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> {
-          if (ReviewDemoModeStore.productionAllowed(context)) {
-            parseDebateImageShare(context, intent)?.let { RecordsIncomingDestination.Images(it) }
-          } else null
-        }
-        else -> null
-      }
-    } catch (_: RuntimeException) { null } ?: return // Ignore malformed extras on the exported Activity.
+      } catch (_: RuntimeException) {
+        null
+      } ?: return // Ignore malformed extras on the exported Activity.
     pendingDestination = destination
     if (mutable.value is RecordsAppState.Ready) deliverPendingIntent()
   }
@@ -232,20 +287,34 @@ internal class RecordsAppModel @JvmOverloads constructor(application: Applicatio
     if (destination is RecordsIncomingDestination.Demo) {
       val entry = destination.entry
       val record = destination.record
-      if (runtime.demoEntryId != entry || !modes.isDemo(entry) ||
-          !dev.pitekusu.shittim.records.auth.mobileOpaqueValue.matches(record)) return
+      if (
+        runtime.demoEntryId != entry ||
+          !modes.isDemo(entry) ||
+          !dev.pitekusu.shittim.records.auth.mobileOpaqueValue.matches(record)
+      )
+        return
       viewModelScope.launch {
         try {
           if (runtime.demo?.cachedRecord(DEMO_ACCOUNT_ID, record) != null && current === runtime)
             runtime.openDemoRecord(record)
-        } catch (error: CancellationException) { throw error }
-        catch (_: Exception) { /* Invalid or stale notifications never grant access. */ }
+        } catch (error: CancellationException) {
+          throw error
+        } catch (_: Exception) {
+          /* Invalid or stale notifications never grant access. */
+        }
       }
     } else if (destination is RecordsIncomingDestination.Images) {
       runtime.openDebateImageShare(destination.share)
-    } else if (destination is RecordsIncomingDestination.Normal && ReviewDemoModeStore.productionAllowed(context)) {
+    } else if (
+      destination is RecordsIncomingDestination.Normal &&
+        ReviewDemoModeStore.productionAllowed(context)
+    ) {
       destination.binding?.let { binding ->
-        if (binding != RecordNotificationSettings(context).binding || !hasLocalNotificationPermit(context)) return
+        if (
+          binding != RecordNotificationSettings(context).binding ||
+            !hasLocalNotificationPermit(context)
+        )
+          return
       }
       runtime.session?.openDestination(destination.returnTo)
     }
@@ -262,12 +331,23 @@ internal class RecordsAppModel @JvmOverloads constructor(application: Applicatio
 
 private fun productionSession(context: Context): MobileSessionModel {
   val store = KeystoreTokenStore(context)
-  return MobileSessionModel(MobileAuthClient(), store::read, store::save, store::clear,
-    store::invalidateCacheAuthorization, store::beginLogout, store::isLogoutPending,
-    store::completeLogout, { RecordCacheAccount.activate(context, it) },
-    { RecordSyncScheduler.cancelAndAwait(context); RecordCacheAccount.clear(context) },
+  return MobileSessionModel(
+    MobileAuthClient(),
+    store::read,
+    store::save,
+    store::clear,
+    store::invalidateCacheAuthorization,
+    store::beginLogout,
+    store::isLogoutPending,
+    store::completeLogout,
+    { RecordCacheAccount.activate(context, it) },
+    {
+      RecordSyncScheduler.cancelAndAwait(context)
+      RecordCacheAccount.clear(context)
+    },
     revokeSessionWork = {
       RecordNotifications.revoke(context)
       RecordSyncScheduler.cancelGallery(context)
-    })
+    },
+  )
 }

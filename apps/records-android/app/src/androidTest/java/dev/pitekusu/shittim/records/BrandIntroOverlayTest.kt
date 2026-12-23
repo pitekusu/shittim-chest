@@ -1,7 +1,7 @@
 package dev.pitekusu.shittim.records
 
-import androidx.activity.compose.setContent
 import android.view.ViewGroup
+import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
@@ -20,7 +20,8 @@ import org.junit.runner.RunWith
 class BrandIntroOverlayTest {
   @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-  @Test fun loginIntroOnlyAfterSuccessCanBeSkippedAndDoesNotReplayOnRestore() {
+  @Test
+  fun loginIntroOnlyAfterSuccessCanBeSkippedAndDoesNotReplayOnRestore() {
     compose.mainClock.autoAdvance = false
     val completion = mutableIntStateOf(0)
     val signedIn = mutableStateOf(false)
@@ -30,8 +31,12 @@ class BrandIntroOverlayTest {
     }
     restoration.setContent {
       ShittimTheme {
-        BrandIntroOverlay(completion.intValue, signedIn.value, initialLaunch = false,
-          animationsEnabled = true)
+        BrandIntroOverlay(
+          completion.intValue,
+          signedIn.value,
+          initialLaunch = false,
+          animationsEnabled = true,
+        )
       }
     }
     compose.onNodeWithTag("brand-intro").assertDoesNotExist()
@@ -49,25 +54,31 @@ class BrandIntroOverlayTest {
     compose.onNodeWithTag("brand-intro").assertDoesNotExist()
   }
 
-  @Test fun launchIntroEndsWithoutWaitingForNetwork() {
+  @Test
+  fun launchIntroEndsWithoutWaitingForNetwork() {
     compose.mainClock.autoAdvance = false
     compose.activityRule.scenario.onActivity { activity ->
       activity.findViewById<ViewGroup>(android.R.id.content).removeAllViews()
     }
-    compose.setContent { ShittimTheme {
-      BrandIntroOverlay(0, false, initialLaunch = true, animationsEnabled = true)
-    } }
+    compose.setContent {
+      ShittimTheme {
+        BrandIntroOverlay(0, false, initialLaunch = true, animationsEnabled = true)
+      }
+    }
     compose.mainClock.advanceTimeBy(100)
     compose.onNodeWithTag("brand-intro").assertIsDisplayed()
     compose.mainClock.advanceTimeBy(1_100)
     compose.onNodeWithTag("brand-intro").assertDoesNotExist()
   }
 
-  @Test fun disabledAnimationsDoNotBlockTheScreen() {
+  @Test
+  fun disabledAnimationsDoNotBlockTheScreen() {
     compose.activityRule.scenario.onActivity { activity ->
-      activity.setContent { ShittimTheme {
-        BrandIntroOverlay(1, true, initialLaunch = true, animationsEnabled = false)
-      } }
+      activity.setContent {
+        ShittimTheme {
+          BrandIntroOverlay(1, true, initialLaunch = true, animationsEnabled = false)
+        }
+      }
     }
     compose.onNodeWithTag("brand-intro").assertDoesNotExist()
   }

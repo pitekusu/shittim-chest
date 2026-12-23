@@ -14,10 +14,15 @@ import kotlinx.coroutines.withContext
 
 internal sealed interface MobileLoginStep {
   data object Idle : MobileLoginStep
+
   data object Starting : MobileLoginStep
+
   class OpenBrowser(val url: String) : MobileLoginStep
+
   data object InBrowser : MobileLoginStep
+
   data object Exchanging : MobileLoginStep
+
   class Finished(val status: MobileLoginStatus, val returnTo: String? = null) : MobileLoginStep
 }
 
@@ -44,8 +49,8 @@ internal class MobileLoginModel(
 
   fun browserResult(result: AuthTabIntent.AuthResult) {
     when (result.resultCode) {
-      AuthTabIntent.RESULT_OK -> result.resultUri?.toString()?.let(::complete)
-        ?: finish(MobileLoginStatus.REJECTED)
+      AuthTabIntent.RESULT_OK ->
+        result.resultUri?.toString()?.let(::complete) ?: finish(MobileLoginStatus.REJECTED)
       AuthTabIntent.RESULT_CANCELED -> finish(MobileLoginStatus.CANCELLED)
       // Never bypass failed HTTPS ownership verification by retrying in an ordinary browser.
       else -> finish(MobileLoginStatus.REJECTED)
@@ -87,16 +92,19 @@ internal class MobileLoginModel(
         throw error
       } catch (error: Exception) {
         flow.cancel()
-        val status = when (error) {
-          is MobileLoginException -> error.status
-          is TokenStorageException -> MobileLoginStatus.STORAGE_UNAVAILABLE
-          is MobileAuthException -> when (error.failure) {
-            MobileAuthFailure.NETWORK -> MobileLoginStatus.NETWORK
-            MobileAuthFailure.THROTTLED, MobileAuthFailure.UNAVAILABLE -> MobileLoginStatus.UNAVAILABLE
+        val status =
+          when (error) {
+            is MobileLoginException -> error.status
+            is TokenStorageException -> MobileLoginStatus.STORAGE_UNAVAILABLE
+            is MobileAuthException ->
+              when (error.failure) {
+                MobileAuthFailure.NETWORK -> MobileLoginStatus.NETWORK
+                MobileAuthFailure.THROTTLED,
+                MobileAuthFailure.UNAVAILABLE -> MobileLoginStatus.UNAVAILABLE
+                else -> MobileLoginStatus.REJECTED
+              }
             else -> MobileLoginStatus.REJECTED
           }
-          else -> MobileLoginStatus.REJECTED
-        }
         mutableStep.value = MobileLoginStep.Finished(status)
       }
     }

@@ -18,29 +18,41 @@ import dev.pitekusu.shittim.records.ui.ShittimPanel
 import dev.pitekusu.shittim.records.ui.ShittimSectionHeading
 
 @Composable
-internal fun SessionPanel(state: SessionState, onEvent: (BootstrapScreen.Event) -> Unit,
-  canReadRecords: Boolean = false) {
+internal fun SessionPanel(
+  state: SessionState,
+  onEvent: (BootstrapScreen.Event) -> Unit,
+  canReadRecords: Boolean = false,
+) {
   if (state is SessionState.SignedIn) return
-  val logoutColors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+  val logoutColors =
+    ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
   ShittimPanel {
-    val title = when (state) {
-      SessionState.Checking -> R.string.session_checking
-      SessionState.Browser -> R.string.session_browser
-      SessionState.SigningOut -> R.string.session_signing_out
-      SessionState.Unavailable -> R.string.session_unavailable
-      SessionState.StorageError -> R.string.session_storage_error
-      is SessionState.SignedIn -> R.string.session_signed_in
-      is SessionState.SignedOut -> R.string.session_signed_out
-    }
-    ShittimSectionHeading(stringResource(title), kicker = "LOGIN",
+    val title =
+      when (state) {
+        SessionState.Checking -> R.string.session_checking
+        SessionState.Browser -> R.string.session_browser
+        SessionState.SigningOut -> R.string.session_signing_out
+        SessionState.Unavailable -> R.string.session_unavailable
+        SessionState.StorageError -> R.string.session_storage_error
+        is SessionState.SignedIn -> R.string.session_signed_in
+        is SessionState.SignedOut -> R.string.session_signed_out
+      }
+    ShittimSectionHeading(
+      stringResource(title),
+      kicker = "LOGIN",
       style = MaterialTheme.typography.titleLargeEmphasized,
-      modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+      modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
     when (state) {
       SessionState.Checking -> {
         CircularProgressIndicator()
-        if (canReadRecords) OutlinedButton(colors = logoutColors, onClick = { onEvent(BootstrapScreen.Event.Logout) }) {
-          Text(stringResource(R.string.session_local_logout_action))
-        }
+        if (canReadRecords)
+          OutlinedButton(
+            colors = logoutColors,
+            onClick = { onEvent(BootstrapScreen.Event.Logout) },
+          ) {
+            Text(stringResource(R.string.session_local_logout_action))
+          }
       }
       SessionState.SigningOut -> CircularProgressIndicator()
       SessionState.Browser -> {
@@ -48,15 +60,16 @@ internal fun SessionPanel(state: SessionState, onEvent: (BootstrapScreen.Event) 
         CircularProgressIndicator()
       }
       is SessionState.SignedOut -> {
-        val explanation = when (state.notice) {
-          SessionNotice.EXPIRED -> R.string.session_expired
-          SessionNotice.CANCELLED -> R.string.session_cancelled
-          SessionNotice.LOGIN_FAILED -> R.string.session_login_failed
-          SessionNotice.BROWSER_UNAVAILABLE -> R.string.session_no_browser
-          SessionNotice.LOCAL_LOGOUT -> R.string.session_local_logout
-          SessionNotice.REAUTH_REQUIRED -> R.string.debate_reauth
-          null -> null
-        }
+        val explanation =
+          when (state.notice) {
+            SessionNotice.EXPIRED -> R.string.session_expired
+            SessionNotice.CANCELLED -> R.string.session_cancelled
+            SessionNotice.LOGIN_FAILED -> R.string.session_login_failed
+            SessionNotice.BROWSER_UNAVAILABLE -> R.string.session_no_browser
+            SessionNotice.LOCAL_LOGOUT -> R.string.session_local_logout
+            SessionNotice.REAUTH_REQUIRED -> R.string.debate_reauth
+            null -> null
+          }
         if (explanation != null) Text(stringResource(explanation))
         Button(onClick = { onEvent(BootstrapScreen.Event.Login) }) {
           Text(stringResource(R.string.session_login))

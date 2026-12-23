@@ -34,42 +34,79 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun RecordOrderSwitch(selected: RecordOrder, onSelect: (RecordOrder) -> Unit) {
-  val labels = listOf(stringResource(R.string.record_sort_newest), stringResource(R.string.record_sort_oldest))
+  val labels =
+    listOf(stringResource(R.string.record_sort_newest), stringResource(R.string.record_sort_oldest))
   val names = listOf("NEW", "OLD")
   Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    ButtonGroup(overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
+    ButtonGroup(
+      overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
       horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-      verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().selectableGroup()) {
+      verticalAlignment = Alignment.CenterVertically,
+      modifier = Modifier.fillMaxWidth().selectableGroup(),
+    ) {
       RecordOrder.entries.forEach { order ->
         // Standard ToggleButton owns interaction, checked semantics and shape morphing.
         // Custom content only lets the Japanese explanation wrap at large text sizes.
-        customItem(buttonGroupContent = {
-          val interactions = remember { MutableInteractionSource() }
-          ToggleButton(checked = selected == order, onCheckedChange = { if (it) onSelect(order) },
-            modifier = Modifier.weight(1f).animateWidth(interactions).heightIn(min = 48.dp)
-              .testTag("order-${order.name}"), interactionSource = interactions,
-            shapes = if (order == RecordOrder.Newest) ButtonGroupDefaults.connectedLeadingButtonShapes()
-              else ButtonGroupDefaults.connectedTrailingButtonShapes(), contentPadding = PaddingValues(12.dp)) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-              Text(names[order.ordinal], style = MaterialTheme.typography.labelLarge)
-              Text(labels[order.ordinal], style = MaterialTheme.typography.labelMedium)
+        customItem(
+          buttonGroupContent = {
+            val interactions = remember { MutableInteractionSource() }
+            ToggleButton(
+              checked = selected == order,
+              onCheckedChange = { if (it) onSelect(order) },
+              modifier =
+                Modifier.weight(1f)
+                  .animateWidth(interactions)
+                  .heightIn(min = 48.dp)
+                  .testTag("order-${order.name}"),
+              interactionSource = interactions,
+              shapes =
+                if (order == RecordOrder.Newest) ButtonGroupDefaults.connectedLeadingButtonShapes()
+                else ButtonGroupDefaults.connectedTrailingButtonShapes(),
+              contentPadding = PaddingValues(12.dp),
+            ) {
+              Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(names[order.ordinal], style = MaterialTheme.typography.labelLarge)
+                Text(labels[order.ordinal], style = MaterialTheme.typography.labelMedium)
+              }
             }
-          }
-        }, menuContent = { menu ->
-          DropdownMenuItem(text = { Text("${names[order.ordinal]} · ${labels[order.ordinal]}") },
-            onClick = { onSelect(order); menu.dismiss() }, leadingIcon = if (selected == order) {
-              { Icon(painterResource(R.drawable.ic_check), contentDescription = null, Modifier.size(18.dp)) }
-            } else null)
-        })
+          },
+          menuContent = { menu ->
+            DropdownMenuItem(
+              text = { Text("${names[order.ordinal]} · ${labels[order.ordinal]}") },
+              onClick = {
+                onSelect(order)
+                menu.dismiss()
+              },
+              leadingIcon =
+                if (selected == order) {
+                  {
+                    Icon(
+                      painterResource(R.drawable.ic_check),
+                      contentDescription = null,
+                      Modifier.size(18.dp),
+                    )
+                  }
+                } else null,
+            )
+          },
+        )
       }
     }
     // A decorative position cue only; it does not implement selection or input handling.
     BoxWithConstraints(Modifier.fillMaxWidth().height(4.dp)) {
       val half = maxWidth / 2
-      val position by animateDpAsState(if (selected == RecordOrder.Newest) 0.dp else half,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(), label = "record-order-position")
-      Box(Modifier.offset(x = position).width(half).height(4.dp)
-        .background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraSmall))
+      val position by
+        animateDpAsState(
+          if (selected == RecordOrder.Newest) 0.dp else half,
+          animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+          label = "record-order-position",
+        )
+      Box(
+        Modifier.offset(x = position)
+          .width(half)
+          .height(4.dp)
+          .background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraSmall),
+      )
     }
   }
 }

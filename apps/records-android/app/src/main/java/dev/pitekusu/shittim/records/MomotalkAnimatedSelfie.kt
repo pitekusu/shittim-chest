@@ -34,12 +34,19 @@ import me.saket.telephoto.zoomable.rememberZoomableState
 import me.saket.telephoto.zoomable.zoomable
 
 @Composable
-internal fun MomotalkAnimatedSelfie(imageKey: String, names: String, online: Boolean, autoPlay: Boolean,
-  loadAnimation: suspend (String) -> ByteArray?, poster: @Composable () -> Unit) {
+internal fun MomotalkAnimatedSelfie(
+  imageKey: String,
+  names: String,
+  online: Boolean,
+  autoPlay: Boolean,
+  loadAnimation: suspend (String) -> ByteArray?,
+  poster: @Composable () -> Unit,
+) {
   val context = LocalContext.current
   val load by rememberUpdatedState(loadAnimation)
   val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-  val active = lifecycle.isAtLeast(Lifecycle.State.RESUMED) && LocalWindowInfo.current.isWindowFocused
+  val active =
+    lifecycle.isAtLeast(Lifecycle.State.RESUMED) && LocalWindowInfo.current.isWindowFocused
   var playingOverride by remember(imageKey) { mutableStateOf<Boolean?>(null) }
   var drawable by remember(imageKey) { mutableStateOf<Drawable?>(null) }
   var failed by remember(imageKey) { mutableStateOf(false) }
@@ -49,9 +56,14 @@ internal fun MomotalkAnimatedSelfie(imageKey: String, names: String, online: Boo
 
   LaunchedEffect(imageKey, canPlay, attempt) {
     if (!canPlay || drawable != null || failed) return@LaunchedEffect
-    drawable = try { load(imageKey)?.let { decodeRecordGif(context, it) } }
-    catch (error: CancellationException) { throw error }
-    catch (_: Exception) { null }
+    drawable =
+      try {
+        load(imageKey)?.let { decodeRecordGif(context, it) }
+      } catch (error: CancellationException) {
+        throw error
+      } catch (_: Exception) {
+        null
+      }
     failed = drawable == null
   }
 
@@ -61,29 +73,54 @@ internal fun MomotalkAnimatedSelfie(imageKey: String, names: String, online: Boo
       if (animation == null) {
         poster()
       } else {
-        val zoom = rememberZoomableState().apply {
-          setContentLocation(ZoomableContentLocation.scaledInsideAndCenterAligned(
-            Size(animation.intrinsicWidth.toFloat(), animation.intrinsicHeight.toFloat())))
-        }
+        val zoom =
+          rememberZoomableState().apply {
+            setContentLocation(
+              ZoomableContentLocation.scaledInsideAndCenterAligned(
+                Size(animation.intrinsicWidth.toFloat(), animation.intrinsicHeight.toFloat()),
+              ),
+            )
+          }
         val description = stringResource(R.string.momotalk_selfie_description, names)
-        RecordMediaDrawable(animation, Modifier.fillMaxSize().zoomable(zoom)
-          .testTag("momotalk-selfie-animation").semantics { contentDescription = description })
+        RecordMediaDrawable(
+          animation,
+          Modifier.fillMaxSize().zoomable(zoom).testTag("momotalk-selfie-animation").semantics {
+            contentDescription = description
+          },
+        )
       }
     }
     if (online) {
-      if (failed) Text(stringResource(R.string.momotalk_animation_failed),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      else if (canPlay && drawable == null) Text(stringResource(R.string.momotalk_animation_loading),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      TextButton(onClick = {
-        if (failed) { failed = false; attempt++ }
-        else playingOverride = !wantsPlayback
-      }, modifier = Modifier.testTag("momotalk-animation-toggle")) {
-        Text(stringResource(when {
-          failed -> R.string.momotalk_selfie_retry
-          wantsPlayback -> R.string.momotalk_animation_pause
-          else -> R.string.momotalk_animation_play
-        }))
+      if (failed)
+        Text(
+          stringResource(R.string.momotalk_animation_failed),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      else if (canPlay && drawable == null)
+        Text(
+          stringResource(R.string.momotalk_animation_loading),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      TextButton(
+        onClick = {
+          if (failed) {
+            failed = false
+            attempt++
+          } else playingOverride = !wantsPlayback
+        },
+        modifier = Modifier.testTag("momotalk-animation-toggle"),
+      ) {
+        Text(
+          stringResource(
+            when {
+              failed -> R.string.momotalk_selfie_retry
+              wantsPlayback -> R.string.momotalk_animation_pause
+              else -> R.string.momotalk_animation_play
+            },
+          ),
+        )
       }
     }
   }

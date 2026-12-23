@@ -39,7 +39,8 @@ class InsightsSwipeUiTest {
   private lateinit var state: MutableState<InsightsUiState>
   private val events = mutableListOf<InsightsEvent>()
 
-  @Test fun personasLeadIntoTheNextTabsAndBothEndsStayBounded() {
+  @Test
+  fun personasLeadIntoTheNextTabsAndBothEndsStayBounded() {
     show()
     swipe(forward = false)
     assertSelection(InsightsTab.Affection, "participant-a")
@@ -64,15 +65,24 @@ class InsightsSwipeUiTest {
     swipe(forward = false)
     assertSelection(InsightsTab.Affection, "participant-a")
     compose.runOnIdle {
-      assertEquals(listOf(InsightsEvent.Participant("participant-b"),
-        InsightsEvent.Participant("participant-c"), InsightsEvent.Tab(InsightsTab.Rankings),
-        InsightsEvent.Tab(InsightsTab.Costs), InsightsEvent.Tab(InsightsTab.Rankings),
-        InsightsEvent.Tab(InsightsTab.Affection), InsightsEvent.Participant("participant-b"),
-        InsightsEvent.Participant("participant-a")), events)
+      assertEquals(
+        listOf(
+          InsightsEvent.Participant("participant-b"),
+          InsightsEvent.Participant("participant-c"),
+          InsightsEvent.Tab(InsightsTab.Rankings),
+          InsightsEvent.Tab(InsightsTab.Costs),
+          InsightsEvent.Tab(InsightsTab.Rankings),
+          InsightsEvent.Tab(InsightsTab.Affection),
+          InsightsEvent.Participant("participant-b"),
+          InsightsEvent.Participant("participant-a"),
+        ),
+        events,
+      )
     }
   }
 
-  @Test fun directChoicesSkipIntermediatePagesAndAffectionReturnsToTheLastPersona() {
+  @Test
+  fun directChoicesSkipIntermediatePagesAndAffectionReturnsToTheLastPersona() {
     show()
     compose.onNodeWithTag("insights-persona-participant-c").performClick()
     assertSelection(InsightsTab.Affection, "participant-c")
@@ -86,14 +96,23 @@ class InsightsSwipeUiTest {
     tab(InsightsTab.Affection)
     assertSelection(InsightsTab.Affection, "participant-a")
     compose.runOnIdle {
-      assertEquals(listOf(InsightsEvent.Participant("participant-c"),
-        InsightsEvent.Tab(InsightsTab.Costs), InsightsEvent.Tab(InsightsTab.Affection),
-        InsightsEvent.Participant("participant-a"), InsightsEvent.Tab(InsightsTab.Rankings),
-        InsightsEvent.Tab(InsightsTab.Costs), InsightsEvent.Tab(InsightsTab.Affection)), events)
+      assertEquals(
+        listOf(
+          InsightsEvent.Participant("participant-c"),
+          InsightsEvent.Tab(InsightsTab.Costs),
+          InsightsEvent.Tab(InsightsTab.Affection),
+          InsightsEvent.Participant("participant-a"),
+          InsightsEvent.Tab(InsightsTab.Rankings),
+          InsightsEvent.Tab(InsightsTab.Costs),
+          InsightsEvent.Tab(InsightsTab.Affection),
+        ),
+        events,
+      )
     }
   }
 
-  @Test fun requesterViewHasThreePagesAndChangingItsLayoutCannotSelectAnotherTab() {
+  @Test
+  fun requesterViewHasThreePagesAndChangingItsLayoutCannotSelectAnotherTab() {
     show(insightsSampleState().copy(participant = "participant-b"))
     compose.onNodeWithTag("insights-view-Requesters").performClick()
     assertSelection(InsightsTab.Affection, "participant-b")
@@ -120,18 +139,33 @@ class InsightsSwipeUiTest {
       }
     }
     tab(InsightsTab.Affection)
-    val rankings = compose.onNodeWithTag("insights-tab-Rankings")
-      .fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
-    val requesters = compose.onNodeWithTag("insights-view-Requesters")
-      .fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
-    compose.runOnIdle { rankings(); requesters() }
+    val rankings =
+      compose
+        .onNodeWithTag("insights-tab-Rankings")
+        .fetchSemanticsNode()
+        .config[SemanticsActions.OnClick]
+        .action!!
+    val requesters =
+      compose
+        .onNodeWithTag("insights-view-Requesters")
+        .fetchSemanticsNode()
+        .config[SemanticsActions.OnClick]
+        .action!!
+    compose.runOnIdle {
+      rankings()
+      requesters()
+    }
     assertSelection(InsightsTab.Rankings, "participant-b")
-    compose.onNodeWithTag("insights-content").performScrollToNode(
-      hasText(compose.activity.getString(R.string.insights_wins)))
+    compose
+      .onNodeWithTag("insights-content")
+      .performScrollToNode(
+        hasText(compose.activity.getString(R.string.insights_wins)),
+      )
     compose.runOnIdle { assertEquals(InsightsAffectionView.Requesters, state.value.view) }
   }
 
-  @Test fun personaReadingPositionsAndTheSelectedCostPeriodSurvivePageChanges() {
+  @Test
+  fun personaReadingPositionsAndTheSelectedCostPeriodSurvivePageChanges() {
     show()
     val aronaPosition = readPartway()
     swipe()
@@ -155,7 +189,8 @@ class InsightsSwipeUiTest {
     assertEquals(aronaPosition, readingPosition(), 0.01f)
   }
 
-  @Test fun prefetchAndCancelledSlowDragsDoNotOpenAnotherPersonaOrTab() {
+  @Test
+  fun prefetchAndCancelledSlowDragsDoNotOpenAnotherPersonaOrTab() {
     show()
     compose.runOnIdle { assertTrue(events.isEmpty()) }
     shortDrag()
@@ -169,7 +204,8 @@ class InsightsSwipeUiTest {
     compose.runOnIdle { assertTrue(events.isEmpty()) }
   }
 
-  @Test fun savedStateRestoresTheSelectedPersonaAndItsReadingPositionWithoutNewEvents() {
+  @Test
+  fun savedStateRestoresTheSelectedPersonaAndItsReadingPositionWithoutNewEvents() {
     state = mutableStateOf(insightsSampleState().copy(participant = "participant-b"))
     val restoration = StateRestorationTester(compose)
     // MainActivity installs its own content before this focused restoration host.
@@ -193,27 +229,37 @@ class InsightsSwipeUiTest {
 
   private fun show(initial: InsightsUiState = insightsSampleState()) {
     state = mutableStateOf(initial)
-    compose.activityRule.scenario.onActivity { activity -> activity.setContent {
-      ShittimTheme {
-        Box(Modifier.width(360.dp).height(640.dp)) { InsightsScreen(state.value, ::accept) }
+    compose.activityRule.scenario.onActivity { activity ->
+      activity.setContent {
+        ShittimTheme {
+          Box(Modifier.width(360.dp).height(640.dp)) { InsightsScreen(state.value, ::accept) }
+        }
       }
-    } }
+    }
     compose.waitForIdle()
   }
 
   private fun accept(event: InsightsEvent) {
     events += event
-    state.value = when (event) {
-      is InsightsEvent.Tab -> state.value.copy(tab = event.value)
-      is InsightsEvent.Participant -> state.value.copy(participant = event.value)
-      is InsightsEvent.View -> state.value.copy(view = event.value)
-      is InsightsEvent.Period -> state.value.copy(period = event.value)
-      InsightsEvent.PreviousRequester -> state.value.copy(
-        requesterPage = (state.value.requesterPage - 1).coerceAtLeast(0))
-      InsightsEvent.NextRequester -> state.value.copy(requesterPage =
-        (state.value.requesterPage + 1).coerceAtMost(state.value.requesters.data.orEmpty().lastIndex))
-      else -> state.value
-    }
+    state.value =
+      when (event) {
+        is InsightsEvent.Tab -> state.value.copy(tab = event.value)
+        is InsightsEvent.Participant -> state.value.copy(participant = event.value)
+        is InsightsEvent.View -> state.value.copy(view = event.value)
+        is InsightsEvent.Period -> state.value.copy(period = event.value)
+        InsightsEvent.PreviousRequester ->
+          state.value.copy(
+            requesterPage = (state.value.requesterPage - 1).coerceAtLeast(0),
+          )
+        InsightsEvent.NextRequester ->
+          state.value.copy(
+            requesterPage =
+              (state.value.requesterPage + 1).coerceAtMost(
+                state.value.requesters.data.orEmpty().lastIndex,
+              ),
+          )
+        else -> state.value
+      }
   }
 
   private fun tab(tab: InsightsTab) {
@@ -244,8 +290,12 @@ class InsightsSwipeUiTest {
     compose.waitForIdle()
   }
 
-  private fun readingPosition(): Float = compose.onNodeWithTag("insights-content")
-    .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+  private fun readingPosition(): Float =
+    compose
+      .onNodeWithTag("insights-content")
+      .fetchSemanticsNode()
+      .config[SemanticsProperties.VerticalScrollAxisRange]
+      .value()
 
   private fun readPartway(): Float {
     compose.onNodeWithTag("insights-content").performTouchInput {

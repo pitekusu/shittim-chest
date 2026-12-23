@@ -8,7 +8,12 @@ import java.util.Base64
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 
-internal enum class GalleryReadFailure { AUTH_REQUIRED, NOT_FOUND, UNAVAILABLE, INVALID_RESPONSE }
+internal enum class GalleryReadFailure {
+  AUTH_REQUIRED,
+  NOT_FOUND,
+  UNAVAILABLE,
+  INVALID_RESPONSE,
+}
 
 internal class GalleryReadException(
   val failure: GalleryReadFailure,
@@ -17,8 +22,14 @@ internal class GalleryReadException(
 
 internal interface StudentGallery : Closeable {
   suspend fun cachedCollection(): StudentCollection?
+
   suspend fun loadCollection(): StudentCollection
-  suspend fun loadThumbnails(ids: List<String>, onCached: (Map<String, ByteArray>) -> Unit = {}): Map<String, ByteArray>
+
+  suspend fun loadThumbnails(
+    ids: List<String>,
+    onCached: (Map<String, ByteArray>) -> Unit = {},
+  ): Map<String, ByteArray>
+
   suspend fun loadOriginal(id: String): ByteArray
 }
 
@@ -74,8 +85,11 @@ internal data class GalleryCard(
 ) {
   fun validate() {
     check(galleryDrawId(cardId) != null && mobileOpaqueValue.matches(studentId))
-    check(studentName.validGalleryName(60) && schoolName.validGalleryName(40) &&
-      (rarity == null || rarity in 0..4))
+    check(
+      studentName.validGalleryName(60) &&
+        schoolName.validGalleryName(40) &&
+        (rarity == null || rarity in 0..4),
+    )
     check(collectorName == null || collectorName.isNotBlank())
   }
 
@@ -85,7 +99,8 @@ internal data class GalleryCard(
 internal const val GALLERY_COLLECTION_CONTRACT = "gallery-collection-v1"
 internal const val GALLERY_THUMBNAIL_BATCH_SIZE = 24
 private val galleryCardId = Regex("[A-Za-z0-9_-]{80}")
-private val galleryResultKey = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{6}Z#([a-f0-9]{32})")
+private val galleryResultKey =
+  Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{6}Z#([a-f0-9]{32})")
 
 internal fun galleryDrawId(cardId: String): String? {
   if (!galleryCardId.matches(cardId)) return null
@@ -107,8 +122,12 @@ internal class GalleryRosterEntry(
     if (rarity == 0 || rarity == 4) {
       check(studentName == null && schoolName == null)
     } else {
-      check(studentName != null && studentName.validGalleryName(60) &&
-        schoolName != null && schoolName.validGalleryName(40))
+      check(
+        studentName != null &&
+          studentName.validGalleryName(60) &&
+          schoolName != null &&
+          schoolName.validGalleryName(40),
+      )
     }
   }
 }
@@ -151,13 +170,23 @@ internal class GalleryCardResponse(
   fun toCard(): GalleryCard {
     val wearer = checkNotNull(GalleryPerformer.entries.firstOrNull { it.slot == performer })
     check(collector == null || mobileOpaqueValue.matches(collector.id))
-    return GalleryCard(cardId, studentId, studentName, schoolName, rarity,
-      OffsetDateTime.parse(postedAt).toInstant(), wearer, collector?.displayName, isMine, thumbnailReady).also { it.validate() }
+    return GalleryCard(
+        cardId,
+        studentId,
+        studentName,
+        schoolName,
+        rarity,
+        OffsetDateTime.parse(postedAt).toInstant(),
+        wearer,
+        collector?.displayName,
+        isMine,
+        thumbnailReady,
+      )
+      .also { it.validate() }
   }
 }
 
-@Serializable
-internal class GalleryCollector(val id: String, val displayName: String)
+@Serializable internal class GalleryCollector(val id: String, val displayName: String)
 
 private fun String.validGalleryName(maxLength: Int): Boolean =
   isNotBlank() && codePointCount(0, length) <= maxLength
@@ -175,7 +204,13 @@ private fun collectionEntries(
   return roster.map { entry ->
     val cards = cardsByStudent[entry.studentId].orEmpty()
     val first = cards.firstOrNull()
-    StudentCollectionEntry(entry.studentId, entry.studentName ?: first?.studentName,
-      entry.schoolName ?: first?.schoolName, entry.rarity, cards, acquisitionOrder[entry.studentId])
+    StudentCollectionEntry(
+      entry.studentId,
+      entry.studentName ?: first?.studentName,
+      entry.schoolName ?: first?.schoolName,
+      entry.rarity,
+      cards,
+      acquisitionOrder[entry.studentId],
+    )
   }
 }

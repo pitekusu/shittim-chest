@@ -11,11 +11,18 @@ internal fun isRecordsAppLinkPath(path: String): Boolean =
 
 /** Only canonical Records App Links may become post-login destinations. */
 internal fun recordsAppLinkDestination(url: String?): String? {
-  val uri = try { URI(url ?: return null) } catch (_: URISyntaxException) { return null }
+  val uri =
+    try {
+      URI(url ?: return null)
+    } catch (_: URISyntaxException) {
+      return null
+    }
   val path = uri.rawPath ?: return null
   return path.takeIf {
-    uri.scheme == "https" && uri.rawAuthority == "shittim.pitekusu.dev" &&
-      uri.rawQuery == null && uri.rawFragment == null &&
+    uri.scheme == "https" &&
+      uri.rawAuthority == "shittim.pitekusu.dev" &&
+      uri.rawQuery == null &&
+      uri.rawFragment == null &&
       isRecordsAppLinkPath(path)
   }
 }

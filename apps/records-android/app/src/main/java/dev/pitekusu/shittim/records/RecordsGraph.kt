@@ -14,7 +14,8 @@ internal interface RecordsGraph {
   fun interface Factory {
     fun create(@Provides runtime: RecordsRuntime): RecordsGraph
 
-    fun create(session: MobileSessionModel): RecordsGraph = create(RecordsRuntime(session = session))
+    fun create(session: MobileSessionModel): RecordsGraph =
+      create(RecordsRuntime(session = session))
   }
 
   @Provides

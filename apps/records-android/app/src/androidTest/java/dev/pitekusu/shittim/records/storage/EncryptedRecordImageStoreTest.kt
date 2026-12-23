@@ -31,21 +31,33 @@ class EncryptedRecordImageStoreTest {
   private lateinit var keys: KeystorePrivateKeyStore
   private val account = "a".repeat(43)
   private val imageId = "11111111-2222-4333-8444-abcdefabcdef"
-  @Before fun setup() {
+
+  @Before
+  fun setup() {
     val app = InstrumentationRegistry.getInstrumentation().targetContext
-    directory = Files.createTempDirectory(app.noBackupFilesDir.toPath(), "encrypted-image-test-").toFile()
+    directory =
+      Files.createTempDirectory(app.noBackupFilesDir.toPath(), "encrypted-image-test-").toFile()
     val testPackage = "${app.packageName}.image.${UUID.randomUUID()}"
-    context = object : ContextWrapper(app) {
-      override fun getNoBackupFilesDir() = directory
-      override fun getPackageName() = testPackage
-    }
+    context =
+      object : ContextWrapper(app) {
+        override fun getNoBackupFilesDir() = directory
+
+        override fun getPackageName() = testPackage
+      }
     keys = KeystorePrivateKeyStore(context)
   }
-  @After fun cleanup() { keys.clear(); directory.deleteRecursively() }
 
-  @Test fun originalsLargerThanRoomLimitSurviveReopenAndNeverBecomePlaintextFiles() = runBlocking {
+  @After
+  fun cleanup() {
+    keys.clear()
+    directory.deleteRecursively()
+  }
+
+  @Test
+  fun originalsLargerThanRoomLimitSurviveReopenAndNeverBecomePlaintextFiles() = runBlocking {
     val bytes = ByteArray(2 * 1024 * 1024) { (it % 251).toByte() }
-    val image = RecordAttachment(imageId, "image/png", bytes.size, attachmentDigest(bytes), 1024, 1024)
+    val image =
+      RecordAttachment(imageId, "image/png", bytes.size, attachmentDigest(bytes), 1024, 1024)
     EncryptedRecordImageStore(context).save(account, "synthetic_record", image, bytes)
     val reopened = EncryptedRecordImageStore(context)
     assertArrayEquals(bytes, reopened.read(account, "synthetic_record", image))
@@ -58,7 +70,8 @@ class EncryptedRecordImageStoreTest {
     assertNull(reopened.read(account, "synthetic_record", image))
   }
 
-  @Test fun tamperingAndKeyLossNeverReturnUnverifiedBytes() = runBlocking {
+  @Test
+  fun tamperingAndKeyLossNeverReturnUnverifiedBytes() = runBlocking {
     val bytes = ByteArray(1024) { 42 }
     val image = RecordAttachment(imageId, "image/png", bytes.size, attachmentDigest(bytes), 32, 32)
     val store = EncryptedRecordImageStore(context)
@@ -71,13 +84,16 @@ class EncryptedRecordImageStoreTest {
     failure { store.read(account, "debate-draft", image) }
   }
 
-  @Test fun lowStorageDoesNotReplaceAnExistingOriginalAndClearPreservesUnrelatedFiles() = runBlocking {
+  @Test
+  fun lowStorageDoesNotReplaceAnExistingOriginalAndClearPreservesUnrelatedFiles() = runBlocking {
     val bytes = ByteArray(128) { 7 }
     val image = RecordAttachment(imageId, "image/png", bytes.size, attachmentDigest(bytes), 16, 8)
     val store = EncryptedRecordImageStore(context)
     store.save(account, "debate-draft", image, bytes)
-    failure { EncryptedRecordImageStore(context, availableBytes = { 64L * 1024 * 1024 })
-      .save(account, "debate-draft", image, bytes) }
+    failure {
+      EncryptedRecordImageStore(context, availableBytes = { 64L * 1024 * 1024 })
+        .save(account, "debate-draft", image, bytes)
+    }
     assertArrayEquals(bytes, store.read(account, "debate-draft", image))
     store.saveGallery(account, "b".repeat(80), thumbnail = false, bytes = bytes)
     val unrelated = File(directory, "unrelated").apply { writeText("keep") }
@@ -86,7 +102,8 @@ class EncryptedRecordImageStoreTest {
     assertEquals("keep", unrelated.readText())
   }
 
-  @Test fun galleryVariantsSurviveReopenAndCannotBeReadAsAnotherCardOrAccount() = runBlocking {
+  @Test
+  fun galleryVariantsSurviveReopenAndCannotBeReadAsAnotherCardOrAccount() = runBlocking {
     val galleryAccount = "a".repeat(43)
     val card = "b".repeat(80)
     val thumbnail = ByteArray(128) { 7 }
@@ -111,18 +128,40 @@ class EncryptedRecordImageStoreTest {
     failure { reopened.readGallery(galleryAccount, card, thumbnail = false) }
   }
 
-  @Test fun galleryIndexReopensWithAllCopiesAndSecretsAndSurvivesFailedReplacement() = runBlocking {
+  @Test
+  fun galleryIndexReopensWithAllCopiesAndSecretsAndSurvivesFailedReplacement() = runBlocking {
     val student = "s".repeat(43)
-    val roster = GalleryRosterResponse(1, listOf(GalleryRosterEntry(student, null, null, 4),
-      GalleryRosterEntry("h".repeat(43), null, null, 0)))
+    val roster =
+      GalleryRosterResponse(
+        1,
+        listOf(
+          GalleryRosterEntry(student, null, null, 4),
+          GalleryRosterEntry("h".repeat(43), null, null, 0),
+        ),
+      )
     val stamp = "2026-10-18T09:00:00.000001Z"
     // More than one Room row, with intentionally tied timestamps and unique storage positions.
-    val cards = List(3_500) { index ->
-      val id = Base64.getUrlEncoder().withoutPadding().encodeToString(
-        "$stamp#${index.toString(16).padStart(32, '0')}".toByteArray())
-      GalleryCard(id, student, "架空の生徒", "架空学園", 4, Instant.parse(stamp), GalleryPerformer.Plana,
-        "架空の獲得者", index == 0, thumbnailReady = true)
-    }
+    val cards =
+      List(3_500) { index ->
+        val id =
+          Base64.getUrlEncoder()
+            .withoutPadding()
+            .encodeToString(
+              "$stamp#${index.toString(16).padStart(32, '0')}".toByteArray(),
+            )
+        GalleryCard(
+          id,
+          student,
+          "架空の生徒",
+          "架空学園",
+          4,
+          Instant.parse(stamp),
+          GalleryPerformer.Plana,
+          "架空の獲得者",
+          index == 0,
+          thumbnailReady = true,
+        )
+      }
     val store = EncryptedRecordImageStore(context)
     assertNull(store.readGalleryIndex(account))
     store.saveGalleryIndex(account, StudentCollection(roster, cards))
@@ -131,7 +170,9 @@ class EncryptedRecordImageStoreTest {
     assertFalse(file.readBytes().decodeToString().contains("架空の生徒"))
     assertFalse(file.path.contains(account))
     val empty = StudentCollection(roster, emptyList())
-    failure { EncryptedRecordImageStore(context, availableBytes = { 0 }).saveGalleryIndex(account, empty) }
+    failure {
+      EncryptedRecordImageStore(context, availableBytes = { 0 }).saveGalleryIndex(account, empty)
+    }
     val reopened = EncryptedRecordImageStore(context)
     assertNull(reopened.readGalleryIndex("b".repeat(43)))
     val saved = requireNotNull(reopened.readGalleryIndex(account))
@@ -140,7 +181,9 @@ class EncryptedRecordImageStoreTest {
     assertEquals("架空の生徒", saved.entries.first().studentName)
     assertNull(saved.entries.last().studentName)
     reopened.saveGalleryIndex(account, empty)
-    assertTrue(requireNotNull(reopened.readGalleryIndex(account)).entries.all { it.studentName == null })
+    assertTrue(
+      requireNotNull(reopened.readGalleryIndex(account)).entries.all { it.studentName == null },
+    )
     file.writeBytes(file.readBytes().dropLast(1).toByteArray())
     failure { reopened.readGalleryIndex(account) }
     EncryptedRecordImageStore.clear(context)
@@ -148,7 +191,12 @@ class EncryptedRecordImageStoreTest {
   }
 
   private suspend fun failure(block: suspend () -> Any?) {
-    try { block(); fail("expected encrypted image failure") }
-    catch (error: RecordImageException) { assertNull(error.cause); assertTrue(error.message!!.startsWith("record_image_")) }
+    try {
+      block()
+      fail("expected encrypted image failure")
+    } catch (error: RecordImageException) {
+      assertNull(error.cause)
+      assertTrue(error.message!!.startsWith("record_image_"))
+    }
   }
 }

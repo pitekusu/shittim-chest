@@ -25,7 +25,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class MobileLoginActivityTest {
   private val context = InstrumentationRegistry.getInstrumentation().targetContext
-  private val callback = "$MOBILE_CALLBACK_URL?transaction=${"t".repeat(43)}&code=${"c".repeat(43)}&state=${"s".repeat(43)}"
+  private val callback =
+    "$MOBILE_CALLBACK_URL?transaction=${"t".repeat(43)}&code=${"c".repeat(43)}&state=${"s".repeat(43)}"
 
   @Test
   fun coldCallbackFinishesWithoutStartingAuthenticationAndReturnsNoGrant() {
@@ -36,9 +37,12 @@ class MobileLoginActivityTest {
     var launcher: ActivityResultLauncher<Intent>? = null
     ActivityScenario.launch(MainActivity::class.java).use { scenario ->
       scenario.onActivity { activity ->
-        launcher = activity.activityResultRegistry.register("cold_callback", ActivityResultContracts.StartActivityForResult()) {
-          results.add(it)
-        }.also { it.launch(intent) }
+        launcher =
+          activity.activityResultRegistry
+            .register("cold_callback", ActivityResultContracts.StartActivityForResult()) {
+              results.add(it)
+            }
+            .also { it.launch(intent) }
       }
       val result = requireNotNull(results.poll(5, TimeUnit.SECONDS))
       val resultData = requireNotNull(result.data)
@@ -53,23 +57,45 @@ class MobileLoginActivityTest {
   @Test
   fun onlyExactHttpsCallbackIsExportedAndContractRejectsExternalDestinations() {
     val manager = context.packageManager
-    assertFalse(manager.getActivityInfo(ComponentName(context, MobileLoginActivity::class.java), 0).exported)
-    assertTrue(manager.getActivityInfo(ComponentName(context, MobileLoginRedirectActivity::class.java), 0).exported)
-    for ((url, expected) in listOf(
-      callback to 1, callback.replace("https:", "http:") to 0,
-      callback.replace("/callback?", "/callback/extra?") to 0,
-      callback.replace("shittim.pitekusu.dev", "untrusted.invalid") to 0,
-    )) {
-      val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
-        .setPackage(context.packageName)
-      assertEquals(expected, manager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).size)
+    assertFalse(
+      manager.getActivityInfo(ComponentName(context, MobileLoginActivity::class.java), 0).exported,
+    )
+    assertTrue(
+      manager
+        .getActivityInfo(ComponentName(context, MobileLoginRedirectActivity::class.java), 0)
+        .exported,
+    )
+    for ((url, expected) in
+      listOf(
+        callback to 1,
+        callback.replace("https:", "http:") to 0,
+        callback.replace("/callback?", "/callback/extra?") to 0,
+        callback.replace("shittim.pitekusu.dev", "untrusted.invalid") to 0,
+      )) {
+      val intent =
+        Intent(Intent.ACTION_VIEW, Uri.parse(url))
+          .addCategory(Intent.CATEGORY_BROWSABLE)
+          .setPackage(context.packageName)
+      assertEquals(
+        expected,
+        manager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).size,
+      )
     }
     val contract = MobileLoginContract()
     val intent = contract.createIntent(context, "/")
     assertEquals(setOf(LOGIN_RETURN_TO), intent.extras!!.keySet())
-    assertThrows(IllegalArgumentException::class.java) { contract.createIntent(context, "https://untrusted.invalid") }
-    val forged = Intent().putExtra(LOGIN_STATUS, "SIGNED_IN").putExtra(LOGIN_RETURN_TO, "//untrusted.invalid")
-    assertEquals(MobileLoginStatus.REJECTED, contract.parseResult(Activity.RESULT_OK, forged).status)
-    assertEquals(MobileLoginStatus.CANCELLED, contract.parseResult(Activity.RESULT_CANCELED, null).status)
+    assertThrows(IllegalArgumentException::class.java) {
+      contract.createIntent(context, "https://untrusted.invalid")
+    }
+    val forged =
+      Intent().putExtra(LOGIN_STATUS, "SIGNED_IN").putExtra(LOGIN_RETURN_TO, "//untrusted.invalid")
+    assertEquals(
+      MobileLoginStatus.REJECTED,
+      contract.parseResult(Activity.RESULT_OK, forged).status,
+    )
+    assertEquals(
+      MobileLoginStatus.CANCELLED,
+      contract.parseResult(Activity.RESULT_CANCELED, null).status,
+    )
   }
 }

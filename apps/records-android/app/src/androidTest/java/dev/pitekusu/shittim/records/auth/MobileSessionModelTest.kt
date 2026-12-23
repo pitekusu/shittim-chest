@@ -12,10 +12,10 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -108,17 +108,23 @@ class MobileSessionModelTest {
         fixture.stored = fixture.validToken
         val model = fixture.start()
         suspend fun awaitStage(stage: String, action: suspend () -> Unit) {
-          try { withTimeout(5_000) { action() } }
-          catch (error: TimeoutCancellationException) {
-            // Fixed state names and booleans only; never print a profile, token, or account identifier.
-            throw AssertionError("session_test_wait:$stage,state=${model.state.value::class.simpleName}," +
-              "gets=${fixture.gets},activationCompleted=${fixture.activationJob?.isCompleted}," +
-              "activationCancelled=${fixture.activationJob?.isCancelled},permit=${model.cachePermit.value != null}," +
-              "stored=${fixture.stored != null},storedPermit=${fixture.stored?.cacheAuthorization != null}", error)
+          try {
+            withTimeout(5_000) { action() }
+          } catch (error: TimeoutCancellationException) {
+            // Fixed state names and booleans only; never print a profile, token, or account
+            // identifier.
+            throw AssertionError(
+              "session_test_wait:$stage,state=${model.state.value::class.simpleName}," +
+                "gets=${fixture.gets},activationCompleted=${fixture.activationJob?.isCompleted}," +
+                "activationCancelled=${fixture.activationJob?.isCancelled},permit=${model.cachePermit.value != null}," +
+                "stored=${fixture.stored != null},storedPermit=${fixture.stored?.cacheAuthorization != null}",
+              error,
+            )
           }
         }
         awaitStage("signed_in") { model.await<SessionState.SignedIn>() }
-        // SignedIn is emitted before the refresh Job completes; one yield is not a completion barrier.
+        // SignedIn is emitted before the refresh Job completes; one yield is not a completion
+        // barrier.
         awaitStage("initial_refresh_finished") { checkNotNull(fixture.activationJob).join() }
         fixture.activationGate = CompletableDeferred()
         fixture.activationStarted = CompletableDeferred()
@@ -141,8 +147,12 @@ class MobileSessionModelTest {
   fun logoutDuringRestoredAccessCancelsVerificationAndCompletesLocalDeletion() = runBlocking {
     withContext(Dispatchers.Main) {
       Fixture().use { fixture ->
-        fixture.stored = StoredToken(fixture.validToken.accessToken, fixture.validToken.expiresAt,
-          CacheAuthorization("u".repeat(43), fixture.now, fixture.validToken.expiresAt))
+        fixture.stored =
+          StoredToken(
+            fixture.validToken.accessToken,
+            fixture.validToken.expiresAt,
+            CacheAuthorization("u".repeat(43), fixture.now, fixture.validToken.expiresAt),
+          )
         fixture.sessionGate = CompletableDeferred()
         fixture.logoutGate = CompletableDeferred()
         val model = fixture.start()
@@ -170,15 +180,21 @@ class MobileSessionModelTest {
       for (hasPermit in listOf(true, false)) {
         Fixture().use { fixture ->
           val permit = CacheAuthorization("u".repeat(43), fixture.now, fixture.validToken.expiresAt)
-          fixture.stored = StoredToken(fixture.validToken.accessToken, fixture.validToken.expiresAt,
-            permit.takeIf { hasPermit })
+          fixture.stored =
+            StoredToken(
+              fixture.validToken.accessToken,
+              fixture.validToken.expiresAt,
+              permit.takeIf { hasPermit },
+            )
           fixture.sessionGate = CompletableDeferred()
           fixture.status = HttpStatusCode.Unauthorized
           val model = fixture.start()
           withTimeout(5_000) { fixture.sessionStarted.await() }
           assertEquals(SessionState.Checking, model.state.value)
           assertEquals(hasPermit, model.isCacheAuthorized(permit.accountId))
-          assertNull(model.withAuthorizedToken { fail("checking must not authorize a record request") })
+          assertNull(
+            model.withAuthorizedToken { fail("checking must not authorize a record request") },
+          )
           assertEquals(0, fixture.activatedAccounts.size)
           fixture.sessionGate!!.complete(Unit)
           model.await<SessionState.SignedOut>()
@@ -190,41 +206,46 @@ class MobileSessionModelTest {
   }
 
   @Test
-  fun rejectionDuringForegroundCheckImmediatelyLocksCacheAndNetworkFailureCannotRestoreIt() = runBlocking {
-    withContext(Dispatchers.Main) {
-      Fixture().use { fixture ->
-        fixture.stored = fixture.validToken
-        val model = fixture.start()
-        model.await<SessionState.SignedIn>()
-        yield()
-        fixture.sessionStarted = CompletableDeferred()
-        fixture.sessionGate = CompletableDeferred()
-        fixture.status = HttpStatusCode.ServiceUnavailable
-        model.onForeground()
-        assertTrue(model.isCacheAuthorized("u".repeat(43)))
-        withTimeout(5_000) { fixture.sessionStarted.await() }
-        model.onAuthenticationRequired()
-        assertNull(model.cachePermit.value)
-        fixture.sessionGate!!.complete(Unit)
-        model.await<SessionState.Unavailable>()
-        assertNull(model.offlineCacheAccountId)
-        fixture.sessionGate = null
-        fixture.status = HttpStatusCode.OK
-        yield()
-        model.retry()
-        model.await<SessionState.SignedIn>()
-        assertTrue(model.isCacheAuthorized("u".repeat(43)))
+  fun rejectionDuringForegroundCheckImmediatelyLocksCacheAndNetworkFailureCannotRestoreIt() =
+    runBlocking {
+      withContext(Dispatchers.Main) {
+        Fixture().use { fixture ->
+          fixture.stored = fixture.validToken
+          val model = fixture.start()
+          model.await<SessionState.SignedIn>()
+          yield()
+          fixture.sessionStarted = CompletableDeferred()
+          fixture.sessionGate = CompletableDeferred()
+          fixture.status = HttpStatusCode.ServiceUnavailable
+          model.onForeground()
+          assertTrue(model.isCacheAuthorized("u".repeat(43)))
+          withTimeout(5_000) { fixture.sessionStarted.await() }
+          model.onAuthenticationRequired()
+          assertNull(model.cachePermit.value)
+          fixture.sessionGate!!.complete(Unit)
+          model.await<SessionState.Unavailable>()
+          assertNull(model.offlineCacheAccountId)
+          fixture.sessionGate = null
+          fixture.status = HttpStatusCode.OK
+          yield()
+          model.retry()
+          model.await<SessionState.SignedIn>()
+          assertTrue(model.isCacheAuthorized("u".repeat(43)))
+        }
       }
     }
-  }
 
   @Test
   fun savedDeadlineExpiresEvenWhileSessionVerificationIsPending() = runBlocking {
     withContext(Dispatchers.Main) {
       Fixture().use { fixture ->
         val deadline = fixture.now.plusSeconds(1)
-        fixture.stored = StoredToken("t".repeat(43), deadline,
-          CacheAuthorization("u".repeat(43), fixture.now, deadline))
+        fixture.stored =
+          StoredToken(
+            "t".repeat(43),
+            deadline,
+            CacheAuthorization("u".repeat(43), fixture.now, deadline),
+          )
         fixture.sessionGate = CompletableDeferred()
         val model = fixture.start()
         withTimeout(5_000) { fixture.sessionStarted.await() }
@@ -304,7 +325,9 @@ class MobileSessionModelTest {
         yield()
         model.onForeground()
         model.await<SessionState.SignedIn>()
-        assertNull(model.pendingDestination.value) // Foreground verification cannot replay a consumed link.
+        assertNull(
+          model.pendingDestination.value,
+        ) // Foreground verification cannot replay a consumed link.
       }
     }
   }
@@ -344,7 +367,9 @@ class MobileSessionModelTest {
         model.openDestination("/records/${"a".repeat(43)}")
         val older = checkNotNull(model.pendingDestination.value)
         model.openDestination("/records/${"b".repeat(43)}")
-        model.openDestination(older.returnTo) // Same path again is a new external request, not the old event.
+        model.openDestination(
+          older.returnTo,
+        ) // Same path again is a new external request, not the old event.
         val current = checkNotNull(model.pendingDestination.value)
         assertEquals(older.returnTo, current.returnTo)
         assertNotSame(older, current)
@@ -368,8 +393,8 @@ class MobileSessionModelTest {
     withContext(Dispatchers.Main) {
       for (serverRejects in listOf(false, true)) {
         Fixture().use { fixture ->
-          fixture.stored = if (serverRejects) fixture.validToken
-            else StoredToken("t".repeat(43), fixture.now)
+          fixture.stored =
+            if (serverRejects) fixture.validToken else StoredToken("t".repeat(43), fixture.now)
           if (serverRejects) fixture.status = HttpStatusCode.Unauthorized
           val model = fixture.start()
           val destination = "/records/${"c".repeat(43)}"
@@ -403,7 +428,10 @@ class MobileSessionModelTest {
         model.loginResult(result)
         model.loginResult(result)
         withTimeout(5_000) { fixture.sessionStarted.await() }
-        assertEquals(0, model.loginCompletion.value) // Activity success alone is not authentication.
+        assertEquals(
+          0,
+          model.loginCompletion.value,
+        ) // Activity success alone is not authentication.
         assertNull(model.pendingDestination.value)
         fixture.sessionGate!!.complete(Unit)
         val state = model.await<SessionState.SignedIn>()
@@ -443,20 +471,22 @@ class MobileSessionModelTest {
   }
 
   @Test
-  fun expiredStorageAndServerRevocationClearAccessWithoutTreatingNetworkFailureAsExpiry() = runBlocking {
-    withContext(Dispatchers.Main) {
-      for (localExpired in listOf(true, false)) {
-        Fixture().use { fixture ->
-          fixture.stored = if (localExpired) StoredToken("t".repeat(43), fixture.now) else fixture.validToken
-          fixture.status = HttpStatusCode.Unauthorized
-          val model = fixture.start()
-          assertEquals(SessionNotice.EXPIRED, model.await<SessionState.SignedOut>().notice)
-          assertNull(fixture.stored)
-          assertEquals(if (localExpired) 0 else 1, fixture.gets)
+  fun expiredStorageAndServerRevocationClearAccessWithoutTreatingNetworkFailureAsExpiry() =
+    runBlocking {
+      withContext(Dispatchers.Main) {
+        for (localExpired in listOf(true, false)) {
+          Fixture().use { fixture ->
+            fixture.stored =
+              if (localExpired) StoredToken("t".repeat(43), fixture.now) else fixture.validToken
+            fixture.status = HttpStatusCode.Unauthorized
+            val model = fixture.start()
+            assertEquals(SessionNotice.EXPIRED, model.await<SessionState.SignedOut>().notice)
+            assertNull(fixture.stored)
+            assertEquals(if (localExpired) 0 else 1, fixture.gets)
+          }
         }
       }
     }
-  }
 
   @Test
   fun failedSessionCheckHidesIdentityButKeepsCredentialsForExplicitRetry() = runBlocking {
@@ -594,18 +624,31 @@ class MobileSessionModelTest {
   @Test
   fun offlinePermitSurvivesRestartButNotAnUnverifiedTokenOrExplicitDenial() = runBlocking {
     withContext(Dispatchers.Main) {
-      val permit = CacheAuthorization("u".repeat(43), Instant.parse("2030-01-01T00:00:00Z"),
-        Instant.parse("2030-01-01T00:10:00Z"))
-      for (status in listOf(HttpStatusCode.ServiceUnavailable, HttpStatusCode.Forbidden,
-        HttpStatusCode.Unauthorized, HttpStatusCode.Found)) {
+      val permit =
+        CacheAuthorization(
+          "u".repeat(43),
+          Instant.parse("2030-01-01T00:00:00Z"),
+          Instant.parse("2030-01-01T00:10:00Z"),
+        )
+      for (status in
+        listOf(
+          HttpStatusCode.ServiceUnavailable,
+          HttpStatusCode.Forbidden,
+          HttpStatusCode.Unauthorized,
+          HttpStatusCode.Found,
+        )) {
         Fixture().use { fixture ->
-          fixture.stored = StoredToken(fixture.validToken.accessToken, fixture.validToken.expiresAt, permit)
+          fixture.stored =
+            StoredToken(fixture.validToken.accessToken, fixture.validToken.expiresAt, permit)
           fixture.status = status
           val model = fixture.start()
           if (status in listOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden)) {
             model.await<SessionState.SignedOut>()
           } else model.await<SessionState.Unavailable>()
-          assertEquals(status == HttpStatusCode.ServiceUnavailable, model.isCacheAuthorized(permit.accountId))
+          assertEquals(
+            status == HttpStatusCode.ServiceUnavailable,
+            model.isCacheAuthorized(permit.accountId),
+          )
           assertFalse(model.isCacheAuthorized("v".repeat(43)))
           assertEquals(0, fixture.cacheClears)
         }
@@ -634,8 +677,12 @@ class MobileSessionModelTest {
       }
       Fixture().use { fixture ->
         val past = fixture.now.minusSeconds(90L * 86_400)
-        fixture.stored = StoredToken("t".repeat(43), fixture.now,
-          CacheAuthorization("u".repeat(43), past, fixture.now))
+        fixture.stored =
+          StoredToken(
+            "t".repeat(43),
+            fixture.now,
+            CacheAuthorization("u".repeat(43), past, fixture.now),
+          )
         val model = fixture.start()
         model.await<SessionState.SignedOut>()
         assertNull(model.offlineCacheAccountId)
@@ -695,30 +742,31 @@ class MobileSessionModelTest {
   }
 
   @Test
-  fun pendingLogoutWithoutReadableCredentialsResumesRecordDeletionBeforeAllowingLogin() = runBlocking {
-    withContext(Dispatchers.Main) {
-      for (readFails in listOf(false, true)) {
-        Fixture().use { fixture ->
-          // A prior logout erased credentials, but failed before the record deletion marker.
-          fixture.logoutPending = true
-          fixture.readFails = readFails
-          fixture.cacheClearFails = true
-          val model = fixture.start()
-          model.await<SessionState.StorageError>()
-          assertTrue(fixture.logoutPending)
-          assertFalse(model.beginLogin())
-          assertEquals(0, fixture.gets + fixture.posts)
-          fixture.cacheClearFails = false
-          yield()
-          model.logout()
-          model.await<SessionState.SignedOut>()
-          assertFalse(fixture.logoutPending)
-          assertEquals(2, fixture.cacheClears)
-          assertTrue(model.beginLogin())
+  fun pendingLogoutWithoutReadableCredentialsResumesRecordDeletionBeforeAllowingLogin() =
+    runBlocking {
+      withContext(Dispatchers.Main) {
+        for (readFails in listOf(false, true)) {
+          Fixture().use { fixture ->
+            // A prior logout erased credentials, but failed before the record deletion marker.
+            fixture.logoutPending = true
+            fixture.readFails = readFails
+            fixture.cacheClearFails = true
+            val model = fixture.start()
+            model.await<SessionState.StorageError>()
+            assertTrue(fixture.logoutPending)
+            assertFalse(model.beginLogin())
+            assertEquals(0, fixture.gets + fixture.posts)
+            fixture.cacheClearFails = false
+            yield()
+            model.logout()
+            model.await<SessionState.SignedOut>()
+            assertFalse(fixture.logoutPending)
+            assertEquals(2, fixture.cacheClears)
+            assertTrue(model.beginLogin())
+          }
         }
       }
     }
-  }
 
   private suspend inline fun <reified T : SessionState> MobileSessionModel.await(): T =
     withTimeout(5_000) { state.first { it is T } as T }
@@ -747,52 +795,82 @@ class MobileSessionModelTest {
     var logoutGate: CompletableDeferred<Unit>? = null
     val postStarted = CompletableDeferred<Unit>()
     val owner = ViewModelStore()
-    val client = MobileAuthClient(MockEngine { request ->
-      when (request.url.encodedPath.substringAfterLast('/')) {
-        "session" -> {
-          gets++
-          sessionStarted.complete(Unit)
-          sessionGate?.await()
-          respond("""{"schemaVersion":1,"isAdmin":false,"cacheAccountId":"${"u".repeat(43)}","expiresAt":"$serverExpiry",
+    val client =
+      MobileAuthClient(
+        MockEngine { request ->
+          when (request.url.encodedPath.substringAfterLast('/')) {
+            "session" -> {
+              gets++
+              sessionStarted.complete(Unit)
+              sessionGate?.await()
+              respond(
+                """{"schemaVersion":1,"isAdmin":false,"cacheAccountId":"${"u".repeat(43)}","expiresAt":"$serverExpiry",
             "user":{"displayName":"$name","avatar":{"kind":"placeholder","alt":"架空","fallbackVariant":"cyan"}}}""",
-            status, headersOf(HttpHeaders.ContentType, "application/json"))
-        }
-        "logout" -> {
-          posts++
-          postStarted.complete(Unit)
-          logoutGate?.await()
-          respond("", if (status == HttpStatusCode.OK) HttpStatusCode.NoContent else status)
-        }
-        else -> error("unexpected_test_request")
-      }
-    })
+                status,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+              )
+            }
+            "logout" -> {
+              posts++
+              postStarted.complete(Unit)
+              logoutGate?.await()
+              respond("", if (status == HttpStatusCode.OK) HttpStatusCode.NoContent else status)
+            }
+            else -> error("unexpected_test_request")
+          }
+        },
+      )
 
-    fun start(): MobileSessionModel = MobileSessionModel(client, {
-      assertNotEquals(Looper.getMainLooper(), Looper.myLooper())
-      if (readFails) throw TokenStorageException()
-      stored
-    }, { assertFalse(logoutPending); stored = it }, {
-      assertNotEquals(Looper.getMainLooper(), Looper.myLooper())
-      if (clearFails) throw TokenStorageException()
-      stored = null
-    }, { expected ->
-      assertNotEquals(Looper.getMainLooper(), Looper.myLooper())
-      stored?.takeIf { it.accessToken == expected }?.let { stored = StoredToken(it.accessToken, it.expiresAt) }
-    }, {
-      logoutPending = true
-    }, { logoutPending }, {
-      assertNull(stored)
-      assertFalse(cacheClearFails)
-      logoutPending = false
-    }, {
-      activationJob = currentCoroutineContext()[Job]
-      activationStarted.complete(Unit); activationGate?.await(); activatedAccounts.add(it)
-    }, {
-      cacheClears++
-      if (cacheClearFails) throw dev.pitekusu.shittim.records.storage.RecordCacheException()
-    }, Clock.fixed(now, ZoneOffset.UTC), revokeSessionWork = { notificationRevocations++ })
-      .also { owner.put("session", it) }
+    fun start(): MobileSessionModel =
+      MobileSessionModel(
+          client,
+          {
+            assertNotEquals(Looper.getMainLooper(), Looper.myLooper())
+            if (readFails) throw TokenStorageException()
+            stored
+          },
+          {
+            assertFalse(logoutPending)
+            stored = it
+          },
+          {
+            assertNotEquals(Looper.getMainLooper(), Looper.myLooper())
+            if (clearFails) throw TokenStorageException()
+            stored = null
+          },
+          { expected ->
+            assertNotEquals(Looper.getMainLooper(), Looper.myLooper())
+            stored
+              ?.takeIf { it.accessToken == expected }
+              ?.let { stored = StoredToken(it.accessToken, it.expiresAt) }
+          },
+          {
+            logoutPending = true
+          },
+          { logoutPending },
+          {
+            assertNull(stored)
+            assertFalse(cacheClearFails)
+            logoutPending = false
+          },
+          {
+            activationJob = currentCoroutineContext()[Job]
+            activationStarted.complete(Unit)
+            activationGate?.await()
+            activatedAccounts.add(it)
+          },
+          {
+            cacheClears++
+            if (cacheClearFails) throw dev.pitekusu.shittim.records.storage.RecordCacheException()
+          },
+          Clock.fixed(now, ZoneOffset.UTC),
+          revokeSessionWork = { notificationRevocations++ },
+        )
+        .also { owner.put("session", it) }
 
-    override fun close() { owner.clear(); client.close() }
+    override fun close() {
+      owner.clear()
+      client.close()
+    }
   }
 }

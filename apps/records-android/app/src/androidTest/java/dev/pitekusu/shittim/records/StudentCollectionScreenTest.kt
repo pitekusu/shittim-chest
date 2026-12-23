@@ -66,7 +66,8 @@ import org.junit.runner.RunWith
 class StudentCollectionScreenTest {
   @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-  @Test fun oldestCoverOpensDuplicatesAndOnlySelectedOriginalLoads() {
+  @Test
+  fun oldestCoverOpensDuplicatesAndOnlySelectedOriginalLoads() {
     val gallery = FixtureGallery()
     show(gallery)
     waitFor("gallery-entry-uniform")
@@ -91,7 +92,9 @@ class StudentCollectionScreenTest {
     compose.onNodeWithTag("gallery-card-oldest").performClick()
     waitFor("gallery-original-image")
     val pager = compose.onNodeWithTag("gallery-viewer-pager")
-    compose.onNodeWithText(compose.activity.getString(R.string.insights_previous)).assertDoesNotExist()
+    compose
+      .onNodeWithText(compose.activity.getString(R.string.insights_previous))
+      .assertDoesNotExist()
     compose.onNodeWithText(compose.activity.getString(R.string.insights_next)).assertDoesNotExist()
     assertPosition(1, 2)
     capture("student-collection-card", "gallery-viewer")
@@ -112,7 +115,8 @@ class StudentCollectionScreenTest {
     compose.onNodeWithTag("gallery-grid").assertIsDisplayed()
   }
 
-  @Test fun defaultSwipesVisitEveryCopyBetweenSingleCardStudents() {
+  @Test
+  fun defaultSwipesVisitEveryCopyBetweenSingleCardStudents() {
     val gallery = FixtureGallery(withPerformerCopies = true)
     show(gallery)
     waitFor("gallery-entry-spring")
@@ -135,7 +139,8 @@ class StudentCollectionScreenTest {
     compose.onNodeWithTag("gallery-grid").assertIsDisplayed()
   }
 
-  @Test fun secondCopyOpensAtItsSortedPositionAndFullscreenSwipesReturnToTheOriginalGroup() {
+  @Test
+  fun secondCopyOpensAtItsSortedPositionAndFullscreenSwipesReturnToTheOriginalGroup() {
     val gallery = FixtureGallery(withPerformerCopies = true)
     show(gallery)
     waitFor("gallery-sort")
@@ -164,26 +169,32 @@ class StudentCollectionScreenTest {
     compose.onNodeWithTag("gallery-card-newer").assertIsDisplayed()
   }
 
-  @Test fun swipeRetainsAnInFlightPreviewUntilTheNewOriginalArrives() {
+  @Test
+  fun swipeRetainsAnInFlightPreviewUntilTheNewOriginalArrives() {
     val gallery = FixtureGallery(animatedCover = true)
     val previewStarted = CompletableDeferred<Unit>()
     val releasePreview = CompletableDeferred<Unit>()
     val releaseOriginal = CompletableDeferred<Unit>()
-    show(object : StudentGallery by gallery {
-      override suspend fun loadThumbnails(ids: List<String>, onCached: (Map<String, ByteArray>) -> Unit): Map<String, ByteArray> {
-        // The next card was not available when the grid loaded.
-        if (ids != listOf("newer")) return gallery.loadThumbnails(ids - "newer")
-        previewStarted.complete(Unit)
-        releasePreview.await()
-        return gallery.loadThumbnails(ids)
-      }
+    show(
+      object : StudentGallery by gallery {
+        override suspend fun loadThumbnails(
+          ids: List<String>,
+          onCached: (Map<String, ByteArray>) -> Unit,
+        ): Map<String, ByteArray> {
+          // The next card was not available when the grid loaded.
+          if (ids != listOf("newer")) return gallery.loadThumbnails(ids - "newer")
+          previewStarted.complete(Unit)
+          releasePreview.await()
+          return gallery.loadThumbnails(ids)
+        }
 
-      override suspend fun loadOriginal(id: String): ByteArray {
-        val bytes = gallery.loadOriginal(id)
-        if (id == "newer") releaseOriginal.await()
-        return bytes
-      }
-    })
+        override suspend fun loadOriginal(id: String): ByteArray {
+          val bytes = gallery.loadOriginal(id)
+          if (id == "newer") releaseOriginal.await()
+          return bytes
+        }
+      },
+    )
     waitFor("gallery-entry-uniform")
     compose.onNodeWithTag("gallery-entry-uniform").performClick()
     scrollTo("gallery-group-grid", "gallery-card-oldest")
@@ -197,11 +208,15 @@ class StudentCollectionScreenTest {
     assertPosition(2, 2)
     compose.waitUntil(5_000) { gallery.originalIds.size == 2 }
     releasePreview.complete(Unit)
-    // The blue fixture has a green component, unlike the dark backdrop or the first card's red/blue GIF.
+    // The blue fixture has a green component, unlike the dark backdrop or the first card's red/blue
+    // GIF.
     compose.waitUntil(5_000) {
       val bitmap = pager.captureToImage().asAndroidBitmap()
-      try { Color.green(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)) > 70 }
-      finally { bitmap.recycle() }
+      try {
+        Color.green(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)) > 70
+      } finally {
+        bitmap.recycle()
+      }
     }
     compose.onNodeWithTag("gallery-original-image").assertDoesNotExist()
     releaseOriginal.complete(Unit)
@@ -209,7 +224,8 @@ class StudentCollectionScreenTest {
     assertEquals(listOf("oldest", "newer"), gallery.originalIds.toList())
   }
 
-  @Test fun animatedImageSeparatesTapZoomAndPageGestures() {
+  @Test
+  fun animatedImageSeparatesTapZoomAndPageGestures() {
     val gallery = FixtureGallery(animatedCover = true)
     show(gallery)
     waitFor("gallery-entry-uniform")
@@ -220,7 +236,9 @@ class StudentCollectionScreenTest {
     val image = compose.onNodeWithTag("gallery-original-image")
     val initial = image.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
     val originalState = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, initial)
-    image.performTouchInput { swipe(center, center.copy(x = center.x * .75f), durationMillis = 500) }
+    image.performTouchInput {
+      swipe(center, center.copy(x = center.x * .75f), durationMillis = 500)
+    }
     compose.mainClock.advanceTimeBy(500)
     assertPosition(1, 2)
     image.assert(originalState)
@@ -229,18 +247,30 @@ class StudentCollectionScreenTest {
     image.performTouchInput { doubleClick() }
     compose.mainClock.advanceTimeBy(700)
     image.assert(originalState)
-    image.performTouchInput { advanceEventTime(700); doubleClick() }
+    image.performTouchInput {
+      advanceEventTime(700)
+      doubleClick()
+    }
     compose.mainClock.advanceTimeBy(700)
     image.assert(originalState)
-    image.performTouchInput { advanceEventTime(700); click() }
-    compose.waitUntil(5_000) { image.fetchSemanticsNode().config[SemanticsProperties.StateDescription] != initial }
-    image.performTouchInput { advanceEventTime(700); swipeLeft() }
+    image.performTouchInput {
+      advanceEventTime(700)
+      click()
+    }
+    compose.waitUntil(5_000) {
+      image.fetchSemanticsNode().config[SemanticsProperties.StateDescription] != initial
+    }
+    image.performTouchInput {
+      advanceEventTime(700)
+      swipeLeft()
+    }
     assertPosition(2, 2)
     waitFor("gallery-original-image")
     assertEquals(listOf("oldest", "newer"), gallery.originalIds.toList())
   }
 
-  @Test fun fullscreenFitsTheImageAndKeepsTheSwipedCardOnExit() {
+  @Test
+  fun fullscreenFitsTheImageAndKeepsTheSwipedCardOnExit() {
     val gallery = FixtureGallery()
     val originalOrientation = compose.activity.requestedOrientation
     show(gallery)
@@ -262,7 +292,9 @@ class StudentCollectionScreenTest {
     }
     compose.onNodeWithTag("gallery-viewer-back").assertDoesNotExist()
     compose.onNodeWithTag("gallery-viewer-position").assertDoesNotExist()
-    compose.onNode(hasText("架空学園") and hasAnyAncestor(hasTestTag("gallery-viewer"))).assertDoesNotExist()
+    compose
+      .onNode(hasText("架空学園") and hasAnyAncestor(hasTestTag("gallery-viewer")))
+      .assertDoesNotExist()
     assertEquals(listOf("oldest"), gallery.originalIds.toList())
     swipeFullscreenForward(captureBeforeSwipe = true)
     compose.waitUntil(5_000) { gallery.originalIds.size == 2 }
@@ -279,7 +311,8 @@ class StudentCollectionScreenTest {
     assertEquals(originalOrientation, compose.activity.requestedOrientation)
   }
 
-  @Test fun fullscreenTapChangesPlaybackAndExitPreservesIt() {
+  @Test
+  fun fullscreenTapChangesPlaybackAndExitPreservesIt() {
     val gallery = FixtureGallery(animatedCover = true)
     show(gallery)
     waitFor("gallery-entry-uniform")
@@ -302,7 +335,8 @@ class StudentCollectionScreenTest {
     assertEquals(listOf("oldest"), gallery.originalIds.toList())
   }
 
-  @Test fun listViewPreservesRosterAndOpensCopies() {
+  @Test
+  fun listViewPreservesRosterAndOpensCopies() {
     val gallery = FixtureGallery()
     show(gallery)
     waitFor("gallery-entry-uniform")
@@ -333,15 +367,26 @@ class StudentCollectionScreenTest {
     list.assertIsSelected()
   }
 
-  @Test fun compactFiltersRemainUsableWithLargeText() {
+  @Test
+  fun compactFiltersRemainUsableWithLargeText() {
     val gallery = FixtureGallery()
     compose.activityRule.scenario.onActivity { activity ->
       activity.setContent {
-        DeviceConfigurationOverride(DeviceConfigurationOverride.WindowSize(DpSize(320.dp, 800.dp)) then
-          DeviceConfigurationOverride.FontScale(2f)) {
-          BootstrapUi(BootstrapScreen.State(ThemeChoice.Light, canReadRecords = true, debateOnline = true,
-            recordOwner = "gallery-fixture", backStack = listOf(RecordsList, StudentGalleryRoute),
-            studentGallery = gallery, eventSink = {}))
+        DeviceConfigurationOverride(
+          DeviceConfigurationOverride.WindowSize(DpSize(320.dp, 800.dp)) then
+            DeviceConfigurationOverride.FontScale(2f),
+        ) {
+          BootstrapUi(
+            BootstrapScreen.State(
+              ThemeChoice.Light,
+              canReadRecords = true,
+              debateOnline = true,
+              recordOwner = "gallery-fixture",
+              backStack = listOf(RecordsList, StudentGalleryRoute),
+              studentGallery = gallery,
+              eventSink = {},
+            ),
+          )
         }
       }
     }
@@ -360,7 +405,8 @@ class StudentCollectionScreenTest {
     acquired.assertIsOn()
   }
 
-  @Test fun retryAndSearchOnlyShowCurrentRosterEntries() {
+  @Test
+  fun retryAndSearchOnlyShowCurrentRosterEntries() {
     val gallery = FixtureGallery(failFirstLoad = true)
     show(gallery)
     waitFor("gallery-retry")
@@ -369,8 +415,10 @@ class StudentCollectionScreenTest {
     waitFor("gallery-search")
     assertEquals(2, gallery.refreshes)
     val search = compose.onNodeWithTag("gallery-search")
-    val clearSearch = compose.onNodeWithContentDescription(
-      compose.activity.getString(R.string.record_search_clear_text))
+    val clearSearch =
+      compose.onNodeWithContentDescription(
+        compose.activity.getString(R.string.record_search_clear_text),
+      )
     search.performTextInput("サンプル(制服)")
     search.performImeAction()
     compose.onNodeWithTag("gallery-entry-uniform").assertIsDisplayed()
@@ -384,28 +432,39 @@ class StudentCollectionScreenTest {
     search.performTextInput("旧名簿")
     search.performImeAction()
     compose.onNodeWithTag("gallery-card-legacy").assertDoesNotExist()
-    compose.onNodeWithText(compose.activity.getString(R.string.gallery_no_students)).assertIsDisplayed()
+    compose
+      .onNodeWithText(compose.activity.getString(R.string.gallery_no_students))
+      .assertIsDisplayed()
     compose.onNodeWithTag("gallery-view-cards").performClick()
     search.assertTextContains("旧名簿")
-    compose.onNodeWithText(compose.activity.getString(R.string.gallery_no_students)).assertIsDisplayed()
+    compose
+      .onNodeWithText(compose.activity.getString(R.string.gallery_no_students))
+      .assertIsDisplayed()
     clearSearch.performClick()
     clearSearch.assertDoesNotExist()
     compose.onNodeWithTag("gallery-entry-uniform").assertIsDisplayed()
   }
 
-  @Test fun inlineFiltersClearSearchAndConditionsWhileKeepingSort() {
+  @Test
+  fun inlineFiltersClearSearchAndConditionsWhileKeepingSort() {
     show(FixtureGallery())
     waitFor("gallery-search")
-    compose.onNodeWithTag("gallery-sort")
+    compose
+      .onNodeWithTag("gallery-sort")
       .assert(hasText(compose.activity.getString(R.string.gallery_common)))
       .performClick()
     compose.onNodeWithText(compose.activity.getString(R.string.gallery_first_oldest)).performClick()
     compose.onNodeWithTag("gallery-school-filter").performClick()
-    compose.onNode(hasText("架空学園") and hasAnyAncestor(hasTestTag("gallery-school-filter-menu")))
+    compose
+      .onNode(hasText("架空学園") and hasAnyAncestor(hasTestTag("gallery-school-filter-menu")))
       .performClick()
     compose.onNodeWithTag("gallery-rarity-filter").performClick()
-    compose.onNode(hasContentDescription(compose.activity.getString(R.string.gallery_stars, 2)) and
-      hasAnyAncestor(hasTestTag("gallery-rarity-filter-menu"))).performClick()
+    compose
+      .onNode(
+        hasContentDescription(compose.activity.getString(R.string.gallery_stars, 2)) and
+          hasAnyAncestor(hasTestTag("gallery-rarity-filter-menu")),
+      )
+      .performClick()
     compose.onNodeWithTag("gallery-acquired-only").performClick().assertIsOn()
     compose.onNodeWithTag("gallery-search").performTextInput("サンプル(制服)")
     compose.onNodeWithTag("gallery-search").performImeAction()
@@ -418,13 +477,15 @@ class StudentCollectionScreenTest {
     compose.onNodeWithTag("gallery-clear-filters").performClick()
     compose.onNodeWithTag("gallery-clear-filters").assertDoesNotExist()
     compose.onNodeWithTag("gallery-view-list").assertIsSelected()
-    compose.onNodeWithTag("gallery-sort")
+    compose
+      .onNodeWithTag("gallery-sort")
       .assert(hasText(compose.activity.getString(R.string.gallery_first_oldest)))
     scrollTo("gallery-grid", "gallery-entry-secret")
     compose.onNodeWithTag("gallery-entry-secret").assertIsDisplayed()
   }
 
-  @Test fun performerPickerShowsMatchingCopiesInlineAndUsesTheirOrderInTheViewer() {
+  @Test
+  fun performerPickerShowsMatchingCopiesInlineAndUsesTheirOrderInTheViewer() {
     val gallery = FixtureGallery(withPerformerCopies = true)
     show(gallery)
     waitFor("gallery-performer-filter")
@@ -439,10 +500,13 @@ class StudentCollectionScreenTest {
     compose.onNode(hasText(abe) and menu).assertIsDisplayed()
     capture("student-collection-performer-menu", "gallery-performer-filter-menu")
     compose.onNode(hasText(plana) and menu).performClick()
-    picker.assert(hasText(plana)).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, plana))
+    picker
+      .assert(hasText(plana))
+      .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, plana))
     picker.performClick()
     compose.onNode(hasText(plana) and menu).assertIsSelected().performClick()
-    compose.onNodeWithText(compose.activity.getString(R.string.gallery_performer_collection_count, 2, 3))
+    compose
+      .onNodeWithText(compose.activity.getString(R.string.gallery_performer_collection_count, 2, 3))
       .assertIsDisplayed()
     compose.onNodeWithTag("gallery-card-oldest").assertDoesNotExist()
     compose.onNodeWithTag("gallery-entry-secret").assertDoesNotExist()
@@ -452,7 +516,9 @@ class StudentCollectionScreenTest {
     }
     if (captureEnabled()) {
       scrollTo("gallery-grid", "gallery-performer-filter")
-      compose.waitUntil(5_000) { gallery.thumbnailIds.containsAll(listOf("newer", "latest", "summer-card")) }
+      compose.waitUntil(5_000) {
+        gallery.thumbnailIds.containsAll(listOf("newer", "latest", "summer-card"))
+      }
       capture("student-collection-performer-inline")
     }
     scrollTo("gallery-grid", "gallery-card-latest")
@@ -477,7 +543,9 @@ class StudentCollectionScreenTest {
     picker.performClick()
     compose.onNode(hasText(abe) and menu).performClick()
     picker.assert(hasText(abe))
-    compose.onNodeWithText(compose.activity.getString(R.string.gallery_no_students)).assertIsDisplayed()
+    compose
+      .onNodeWithText(compose.activity.getString(R.string.gallery_no_students))
+      .assertIsDisplayed()
     capture("student-collection-performer-selected")
     compose.onNodeWithTag("gallery-card-newer").assertDoesNotExist()
     compose.onNodeWithTag("gallery-card-legacy").assertDoesNotExist()
@@ -486,7 +554,8 @@ class StudentCollectionScreenTest {
     picker.assert(hasText(compose.activity.getString(R.string.record_filter_all)))
   }
 
-  @Test fun offlineStartOpensSavedCollectionAndKeepsThePreviewWhenOnlyTheThumbnailIsSaved() {
+  @Test
+  fun offlineStartOpensSavedCollectionAndKeepsThePreviewWhenOnlyTheThumbnailIsSaved() {
     val online = mutableStateOf(false)
     val gallery = FixtureGallery(isOnline = { online.value }, saved = true)
     show(gallery, isOnline = { online.value })
@@ -502,12 +571,17 @@ class StudentCollectionScreenTest {
     pager.performTouchInput { swipeLeft() }
     assertPosition(2, 2)
     val label = compose.activity.getString(R.string.gallery_thumbnail_offline)
-    compose.waitUntil(5_000) { compose.onAllNodes(hasText(label)).fetchSemanticsNodes().isNotEmpty() }
+    compose.waitUntil(5_000) {
+      compose.onAllNodes(hasText(label)).fetchSemanticsNodes().isNotEmpty()
+    }
     compose.onNodeWithText(label).assertIsDisplayed()
     compose.waitUntil(5_000) {
       val bitmap = pager.captureToImage().asAndroidBitmap()
-      try { Color.green(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)) > 70 }
-      finally { bitmap.recycle() }
+      try {
+        Color.green(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)) > 70
+      } finally {
+        bitmap.recycle()
+      }
     }
     capture("student-collection-offline-thumbnail", "gallery-viewer")
     compose.runOnIdle { online.value = true }
@@ -517,22 +591,27 @@ class StudentCollectionScreenTest {
     assertEquals(1, gallery.refreshes)
   }
 
-  @Test fun cachedGridIsUsableBeforeRefreshFinishesAndRemainsAfterFailure() {
+  @Test
+  fun cachedGridIsUsableBeforeRefreshFinishesAndRemainsAfterFailure() {
     val gallery = FixtureGallery(saved = true, failFirstLoad = true)
     val gate = CompletableDeferred<Unit>()
-    show(object : StudentGallery by gallery {
-      override suspend fun loadCollection(): StudentCollection {
-        gate.await()
-        return gallery.loadCollection()
-      }
-    })
+    show(
+      object : StudentGallery by gallery {
+        override suspend fun loadCollection(): StudentCollection {
+          gate.await()
+          return gallery.loadCollection()
+        }
+      },
+    )
     waitFor("gallery-grid")
     compose.onNodeWithTag("gallery-view-list").performClick()
     scrollTo("gallery-grid", "gallery-entry-uniform")
     compose.onNodeWithTag("gallery-entry-uniform").assertIsDisplayed()
     gate.complete(Unit)
     val message = compose.activity.getString(R.string.gallery_refresh_failed)
-    compose.waitUntil(5_000) { compose.onAllNodes(hasText(message)).fetchSemanticsNodes().isNotEmpty() }
+    compose.waitUntil(5_000) {
+      compose.onAllNodes(hasText(message)).fetchSemanticsNodes().isNotEmpty()
+    }
     compose.onNodeWithTag("gallery-view-list").assertIsSelected()
     compose.onNodeWithTag("gallery-refresh").performClick()
     compose.waitUntil(5_000) { gallery.refreshes == 2 }
@@ -540,12 +619,15 @@ class StudentCollectionScreenTest {
     compose.onNodeWithTag("gallery-view-list").assertIsSelected()
   }
 
-  @Test fun offlineStartWithoutSavedDataWaitsForReconnection() {
+  @Test
+  fun offlineStartWithoutSavedDataWaitsForReconnection() {
     val online = mutableStateOf(false)
     val gallery = FixtureGallery()
     show(gallery, isOnline = { online.value })
     val message = compose.activity.getString(R.string.gallery_empty_offline)
-    compose.waitUntil(5_000) { compose.onAllNodes(hasText(message)).fetchSemanticsNodes().isNotEmpty() }
+    compose.waitUntil(5_000) {
+      compose.onAllNodes(hasText(message)).fetchSemanticsNodes().isNotEmpty()
+    }
     compose.onNodeWithTag("gallery-retry").assertDoesNotExist()
     assertEquals(0, gallery.refreshes)
     compose.runOnIdle { online.value = true }
@@ -553,7 +635,8 @@ class StudentCollectionScreenTest {
     assertEquals(1, gallery.refreshes)
   }
 
-  @Test fun originalsUseSavedImagesOfflineAndRetryMissesWhenConnectionReturns() {
+  @Test
+  fun originalsUseSavedImagesOfflineAndRetryMissesWhenConnectionReturns() {
     val online = mutableStateOf(true)
     val gallery = FixtureGallery(isOnline = { online.value })
     show(gallery, isOnline = { online.value })
@@ -569,9 +652,12 @@ class StudentCollectionScreenTest {
 
     compose.onNodeWithTag("gallery-viewer-pager").performTouchInput { swipeLeft() }
     assertPosition(2, 2)
-    val offlineMessage = hasText(compose.activity.getString(R.string.gallery_image_offline)) and
-      hasAnyAncestor(hasTestTag("gallery-viewer"))
-    compose.waitUntil(5_000) { compose.onAllNodes(offlineMessage).fetchSemanticsNodes().isNotEmpty() }
+    val offlineMessage =
+      hasText(compose.activity.getString(R.string.gallery_image_offline)) and
+        hasAnyAncestor(hasTestTag("gallery-viewer"))
+    compose.waitUntil(5_000) {
+      compose.onAllNodes(offlineMessage).fetchSemanticsNodes().isNotEmpty()
+    }
     compose.onNode(offlineMessage).assertIsDisplayed()
     compose.onNodeWithTag("gallery-retry").assertDoesNotExist()
     compose.runOnIdle { online.value = true }
@@ -579,21 +665,32 @@ class StudentCollectionScreenTest {
     assertEquals(listOf("oldest", "newer", "newer"), gallery.originalIds.toList())
   }
 
-  private val dark = InstrumentationRegistry.getArguments().getString("shittimStudentCollectionTheme") == "dark"
+  private val dark =
+    InstrumentationRegistry.getArguments().getString("shittimStudentCollectionTheme") == "dark"
 
   private fun show(gallery: StudentGallery, isOnline: () -> Boolean = { true }) {
     val theme = if (dark) ThemeChoice.Dark else ThemeChoice.Light
     compose.activityRule.scenario.onActivity { activity ->
       activity.setContent {
-        BootstrapUi(BootstrapScreen.State(theme, canReadRecords = true, debateOnline = isOnline(),
-          recordOwner = "gallery-fixture", backStack = listOf(RecordsList, StudentGalleryRoute),
-          studentGallery = gallery, eventSink = {}))
+        BootstrapUi(
+          BootstrapScreen.State(
+            theme,
+            canReadRecords = true,
+            debateOnline = isOnline(),
+            recordOwner = "gallery-fixture",
+            backStack = listOf(RecordsList, StudentGalleryRoute),
+            studentGallery = gallery,
+            eventSink = {},
+          ),
+        )
       }
     }
   }
 
   private fun waitFor(tag: String) {
-    compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
+    compose.waitUntil(5_000) {
+      compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
+    }
   }
 
   private fun swipeFullscreenForward(captureBeforeSwipe: Boolean = false) {
@@ -613,17 +710,22 @@ class StudentCollectionScreenTest {
     val dx = ((width - 768 * scale) / 2).toInt()
     val dy = ((height - 355 * scale) / 2).toInt()
     fun blue(x: Int, y: Int): Boolean {
-      val pixel = if (bitmap.width == width) bitmap.getPixel(x, y) else bitmap.getPixel(height - 1 - y, x)
+      val pixel =
+        if (bitmap.width == width) bitmap.getPixel(x, y) else bitmap.getPixel(height - 1 - y, x)
       return Color.blue(pixel) > 100
     }
-    return blue(dx + 4, height / 2) && blue(width - dx - 5, height / 2) &&
-      blue(width / 2, dy + 4) && blue(width / 2, height - dy - 5) &&
+    return blue(dx + 4, height / 2) &&
+      blue(width - dx - 5, height / 2) &&
+      blue(width / 2, dy + 4) &&
+      blue(width / 2, height - dy - 5) &&
       (dx < 5 || (!blue(dx - 5, height / 2) && !blue(width - dx + 4, height / 2))) &&
       (dy < 5 || (!blue(width / 2, dy - 5) && !blue(width / 2, height - dy + 4)))
   }
 
   private fun assertPosition(current: Int, total: Int) {
-    compose.onNodeWithText(compose.activity.getString(R.string.gallery_card_position, current, total)).assertIsDisplayed()
+    compose
+      .onNodeWithText(compose.activity.getString(R.string.gallery_card_position, current, total))
+      .assertIsDisplayed()
   }
 
   private fun scrollTo(grid: String, tag: String) {
@@ -635,7 +737,10 @@ class StudentCollectionScreenTest {
 
   private fun capture(fileName: String, tag: String? = null) {
     if (!captureEnabled()) return
-    val bitmap = (if (tag == null) compose.onRoot() else compose.onNodeWithTag(tag)).captureToImage().asAndroidBitmap()
+    val bitmap =
+      (if (tag == null) compose.onRoot() else compose.onNodeWithTag(tag))
+        .captureToImage()
+        .asAndroidBitmap()
     val name = if (dark) "$fileName-dark.png" else "$fileName.png"
     File(requireNotNull(compose.activity.getExternalFilesDir(null)), name).outputStream().use {
       bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
@@ -649,32 +754,76 @@ class StudentCollectionScreenTest {
     private val animatedCover: Boolean = false,
     private val saved: Boolean = false,
   ) : StudentGallery {
-    private val oldest = GalleryCard("oldest", "uniform", "サンプル（制服）", "架空学園", 2,
-      Instant.parse("2026-11-11T13:00:00Z"), GalleryPerformer.Arona, "架空の獲得者", false, true)
-    private val newer = oldest.copy(cardId = "newer", postedAt = Instant.parse("2026-11-12T13:00:00Z"),
-      performer = GalleryPerformer.Plana)
-    private val legacy = oldest.copy(cardId = "legacy", studentId = "removed", studentName = "旧名簿の生徒",
-      schoolName = "旧学園", rarity = null, postedAt = Instant.parse("2026-11-10T13:00:00Z"),
-      performer = GalleryPerformer.Abe, thumbnailReady = false)
+    private val oldest =
+      GalleryCard(
+        "oldest",
+        "uniform",
+        "サンプル（制服）",
+        "架空学園",
+        2,
+        Instant.parse("2026-11-11T13:00:00Z"),
+        GalleryPerformer.Arona,
+        "架空の獲得者",
+        false,
+        true,
+      )
+    private val newer =
+      oldest.copy(
+        cardId = "newer",
+        postedAt = Instant.parse("2026-11-12T13:00:00Z"),
+        performer = GalleryPerformer.Plana,
+      )
+    private val legacy =
+      oldest.copy(
+        cardId = "legacy",
+        studentId = "removed",
+        studentName = "旧名簿の生徒",
+        schoolName = "旧学園",
+        rarity = null,
+        postedAt = Instant.parse("2026-11-10T13:00:00Z"),
+        performer = GalleryPerformer.Abe,
+        thumbnailReady = false,
+      )
     private val summer = GalleryRosterEntry("summer", "サンプル（水着）", "架空学園", 3)
-    private val latest = newer.copy(cardId = "latest", postedAt = Instant.parse("2026-11-14T13:00:00Z"))
-    private val summerCard = newer.copy(cardId = "summer-card", studentId = summer.studentId,
-      studentName = requireNotNull(summer.studentName), rarity = summer.rarity,
-      postedAt = Instant.parse("2026-11-13T13:00:00Z"))
+    private val latest =
+      newer.copy(cardId = "latest", postedAt = Instant.parse("2026-11-14T13:00:00Z"))
+    private val summerCard =
+      newer.copy(
+        cardId = "summer-card",
+        studentId = summer.studentId,
+        studentName = requireNotNull(summer.studentName),
+        rarity = summer.rarity,
+        postedAt = Instant.parse("2026-11-13T13:00:00Z"),
+      )
     private val spring = GalleryRosterEntry("spring", "サンプル（春服）", "架空学園", 1)
-    private val springCard = oldest.copy(cardId = "spring-card", studentId = spring.studentId,
-      studentName = requireNotNull(spring.studentName), rarity = spring.rarity,
-      postedAt = Instant.parse("2026-11-15T13:00:00Z"))
-    private val collection = StudentCollection(
-      GalleryRosterResponse(1, listOfNotNull(GalleryRosterEntry("uniform", oldest.studentName, oldest.schoolName, 2), summer,
-        GalleryRosterEntry("secret", null, null, 4), spring.takeIf { withPerformerCopies })),
-      if (withPerformerCopies) listOf(springCard, latest, summerCard, newer, oldest, legacy)
-      else listOf(newer, oldest, legacy),
-    )
+    private val springCard =
+      oldest.copy(
+        cardId = "spring-card",
+        studentId = spring.studentId,
+        studentName = requireNotNull(spring.studentName),
+        rarity = spring.rarity,
+        postedAt = Instant.parse("2026-11-15T13:00:00Z"),
+      )
+    private val collection =
+      StudentCollection(
+        GalleryRosterResponse(
+          1,
+          listOfNotNull(
+            GalleryRosterEntry("uniform", oldest.studentName, oldest.schoolName, 2),
+            summer,
+            GalleryRosterEntry("secret", null, null, 4),
+            spring.takeIf { withPerformerCopies },
+          ),
+        ),
+        if (withPerformerCopies) listOf(springCard, latest, summerCard, newer, oldest, legacy)
+        else listOf(newer, oldest, legacy),
+      )
     val thumbnailIds = CopyOnWriteArrayList<String>()
     val originalIds = CopyOnWriteArrayList<String>()
-    @Volatile var refreshes = 0
+    @Volatile
+    var refreshes = 0
       private set
+
     private val sampleImages = collection.cards.associate { it.cardId to fixtureImage(it) }
 
     override suspend fun cachedCollection() = collection.takeIf { saved }
@@ -688,14 +837,20 @@ class StudentCollectionScreenTest {
       return collection
     }
 
-    override suspend fun loadThumbnails(ids: List<String>, onCached: (Map<String, ByteArray>) -> Unit): Map<String, ByteArray> {
+    override suspend fun loadThumbnails(
+      ids: List<String>,
+      onCached: (Map<String, ByteArray>) -> Unit,
+    ): Map<String, ByteArray> {
       thumbnailIds.addAll(ids)
-      return ids.filter { isOnline() || saved || it == oldest.cardId }.associateWith(sampleImages::getValue)
+      return ids
+        .filter { isOnline() || saved || it == oldest.cardId }
+        .associateWith(sampleImages::getValue)
     }
 
     override suspend fun loadOriginal(id: String): ByteArray {
       originalIds.add(id)
-      if (!isOnline() && id != oldest.cardId) throw GalleryReadException(GalleryReadFailure.UNAVAILABLE)
+      if (!isOnline() && id != oldest.cardId)
+        throw GalleryReadException(GalleryReadFailure.UNAVAILABLE)
       if (animatedCover && id == oldest.cardId) return Base64.getDecoder().decode(syntheticGif)
       return sampleImages.getValue(id)
     }
@@ -708,8 +863,16 @@ private fun fixtureImage(card: GalleryCard): ByteArray {
   val bitmap = Bitmap.createBitmap(768, 355, Bitmap.Config.ARGB_8888)
   val canvas = Canvas(bitmap)
   val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-  paint.shader = LinearGradient(0f, 0f, 768f, 355f, Color.rgb(28, 67, 122),
-    Color.rgb(103, 154, 190), Shader.TileMode.CLAMP)
+  paint.shader =
+    LinearGradient(
+      0f,
+      0f,
+      768f,
+      355f,
+      Color.rgb(28, 67, 122),
+      Color.rgb(103, 154, 190),
+      Shader.TileMode.CLAMP,
+    )
   canvas.drawRect(0f, 0f, 768f, 355f, paint)
   paint.shader = null
   paint.color = Color.rgb(225, 238, 248)

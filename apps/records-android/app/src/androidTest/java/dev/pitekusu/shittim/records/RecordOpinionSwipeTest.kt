@@ -7,15 +7,15 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
@@ -39,26 +39,46 @@ class RecordOpinionSwipeTest {
   private fun preview(longAnswers: Boolean = false): RecordPreview {
     val ordered = names.mapIndexed { index, name ->
       val count = if (longAnswers) 40 else 1
-      RecordOpinion(name, "${name}の初回意見",
+      RecordOpinion(
+        name,
+        "${name}の初回意見",
         "架空の初回本文$index。順番に読み進めるための説明です。\n\n".repeat(count) + "末尾の初回本文$index",
         "${name}の最終案",
         "架空の最終本文$index。順番に読み進めるための説明です。\n\n".repeat(count) + "末尾の最終本文$index",
-        participantSlot = slots[index])
+        participantSlot = slots[index],
+      )
     }
     // The server is not required to send participant-a/b/c order.
-    return RecordPreview("架空の議題", "架空の結論", "プラナ",
-      opinions = listOf(ordered[2], ordered[0], ordered[1]), winnerSlot = "participant-b")
+    return RecordPreview(
+      "架空の議題",
+      "架空の結論",
+      "プラナ",
+      opinions = listOf(ordered[2], ordered[0], ordered[1]),
+      winnerSlot = "participant-b",
+    )
   }
 
-  private fun stage(final: Boolean) = compose.onNode(isSelected() and hasStateDescription(compose.activity.getString(
-    if (final) R.string.record_final_proposal else R.string.record_initial_opinion)))
+  private fun stage(final: Boolean) =
+    compose.onNode(
+      isSelected() and
+        hasStateDescription(
+          compose.activity.getString(
+            if (final) R.string.record_final_proposal else R.string.record_initial_opinion,
+          ),
+        ),
+    )
 
   private fun assertSelection(person: Int, final: Boolean, name: String = names[person]) {
     compose.onNodeWithTag("detail-section-Opinions").assertIsSelected()
-    compose.onNodeWithTag("opinion-person-$person").assertIsSelected()
+    compose
+      .onNodeWithTag("opinion-person-$person")
+      .assertIsSelected()
       .assertTextContains(name)
-      .assertTextContains(compose.activity.getString(
-        if (final) R.string.record_final_proposal else R.string.record_initial_opinion))
+      .assertTextContains(
+        compose.activity.getString(
+          if (final) R.string.record_final_proposal else R.string.record_initial_opinion,
+        ),
+      )
     stage(final).assertExists()
     stage(!final).assertDoesNotExist()
   }
@@ -77,10 +97,20 @@ class RecordOpinionSwipeTest {
     compose.waitForIdle()
   }
 
-  @Test fun shuffledPersonasReadInOrderAndReachVotingWithoutLoopingAtTheFirstAnswer() {
-    compose.activityRule.scenario.onActivity { it.setContent { ShittimTheme(true) {
-      RecordDetailScreen(RecordPreviewState.Ready(preview()), "swipe-sample", {}, motionAllowed = false)
-    } } }
+  @Test
+  fun shuffledPersonasReadInOrderAndReachVotingWithoutLoopingAtTheFirstAnswer() {
+    compose.activityRule.scenario.onActivity {
+      it.setContent {
+        ShittimTheme(true) {
+          RecordDetailScreen(
+            RecordPreviewState.Ready(preview()),
+            "swipe-sample",
+            {},
+            motionAllowed = false,
+          )
+        }
+      }
+    }
     // A new visit starts with Arona's initial answer, regardless of winner or response order.
     assertAnswer(0, false)
     compose.onNodeWithTag("opinion-pager").assertExists()
@@ -103,11 +133,22 @@ class RecordOpinionSwipeTest {
     assertAnswer(0, false)
   }
 
-  @Test fun personaTapsToggleTheSelectedAnswerAndReopeningTheSameRecordStartsWithArona() {
+  @Test
+  fun personaTapsToggleTheSelectedAnswerAndReopeningTheSameRecordStartsWithArona() {
     val open = mutableStateOf(true)
-    compose.activityRule.scenario.onActivity { it.setContent { ShittimTheme(false) {
-      if (open.value) RecordDetailScreen(RecordPreviewState.Ready(preview()), "swipe-sample", {}, motionAllowed = false)
-    } } }
+    compose.activityRule.scenario.onActivity {
+      it.setContent {
+        ShittimTheme(false) {
+          if (open.value)
+            RecordDetailScreen(
+              RecordPreviewState.Ready(preview()),
+              "swipe-sample",
+              {},
+              motionAllowed = false,
+            )
+        }
+      }
+    }
     assertAnswer(0, false)
     stage(false).performClick()
     assertAnswer(0, true)
@@ -138,16 +179,23 @@ class RecordOpinionSwipeTest {
     assertAnswer(0, false)
   }
 
-  private fun readingPosition(): Float = compose.onNodeWithTag("record-detail-content")
-    .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+  private fun readingPosition(): Float =
+    compose
+      .onNodeWithTag("record-detail-content")
+      .fetchSemanticsNode()
+      .config[SemanticsProperties.VerticalScrollAxisRange]
+      .value()
 
   private fun readPartway(person: Int, final: Boolean): Float {
     val tail = "末尾の${if (final) "最終" else "初回"}本文$person"
     // Markdown parsing is asynchronous; do not capture a position on its empty placeholder.
     compose.waitUntil(10_000) {
       compose.onAllNodesWithText(tail, substring = true).fetchSemanticsNodes().isNotEmpty() &&
-        compose.onNodeWithTag("record-detail-content").fetchSemanticsNode()
-          .config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f
+        compose
+          .onNodeWithTag("record-detail-content")
+          .fetchSemanticsNode()
+          .config[SemanticsProperties.VerticalScrollAxisRange]
+          .maxValue() > 0f
     }
     compose.onNodeWithTag("record-detail-content").performTouchInput {
       swipe(center, center.copy(y = center.y - 120f), durationMillis = 1_000)
@@ -155,8 +203,10 @@ class RecordOpinionSwipeTest {
     return readingPosition().also { assertTrue(it > 0f) }
   }
 
-  @Test fun refreshAndRestoreKeepTheCurrentReaderButChangingAnswersReturnsToTheTop() {
-    val state = mutableStateOf<RecordPreviewState>(RecordPreviewState.Ready(preview(longAnswers = true)))
+  @Test
+  fun refreshAndRestoreKeepTheCurrentReaderButChangingAnswersReturnsToTheTop() {
+    val state =
+      mutableStateOf<RecordPreviewState>(RecordPreviewState.Ready(preview(longAnswers = true)))
     val restoration = StateRestorationTester(compose)
     // MainActivity installs a normal UI first; give the standard helper an empty host.
     compose.activityRule.scenario.onActivity { activity ->
@@ -164,9 +214,11 @@ class RecordOpinionSwipeTest {
       (host.getChildAt(0) as? ComposeView)?.disposeComposition()
       host.removeAllViews()
     }
-    restoration.setContent { ShittimTheme(true) {
-      RecordDetailScreen(state.value, "swipe-sample", {}, motionAllowed = false)
-    } }
+    restoration.setContent {
+      ShittimTheme(true) {
+        RecordDetailScreen(state.value, "swipe-sample", {}, motionAllowed = false)
+      }
+    }
     compose.onNodeWithTag("opinion-person-2").performClick()
     stage(false).performClick()
     assertAnswer(2, true)
@@ -194,12 +246,30 @@ class RecordOpinionSwipeTest {
     assertEquals(0f, readingPosition(), 0.01f)
   }
 
-  @Test fun aLegacyRecordWithOnePersonaHasTwoAnswersThenVotingAndABoundedFirstPage() {
-    val legacy = RecordPreview("古い架空の議題", "架空の結論", "アロナ", opinions = listOf(
-      RecordOpinion("プラナ", "昔の初回意見", "昔の初回本文", "昔の最終案", "昔の最終本文")))
-    compose.activityRule.scenario.onActivity { it.setContent { ShittimTheme(false) {
-      RecordDetailScreen(RecordPreviewState.Ready(legacy), "legacy-sample", {}, motionAllowed = false)
-    } } }
+  @Test
+  fun aLegacyRecordWithOnePersonaHasTwoAnswersThenVotingAndABoundedFirstPage() {
+    val legacy =
+      RecordPreview(
+        "古い架空の議題",
+        "架空の結論",
+        "アロナ",
+        opinions =
+          listOf(
+            RecordOpinion("プラナ", "昔の初回意見", "昔の初回本文", "昔の最終案", "昔の最終本文"),
+          ),
+      )
+    compose.activityRule.scenario.onActivity {
+      it.setContent {
+        ShittimTheme(false) {
+          RecordDetailScreen(
+            RecordPreviewState.Ready(legacy),
+            "legacy-sample",
+            {},
+            motionAllowed = false,
+          )
+        }
+      }
+    }
     fun assertLegacy(final: Boolean) {
       compose.waitUntil(5_000) {
         compose.onNodeWithText(if (final) "昔の最終案" else "昔の初回意見").isDisplayed()

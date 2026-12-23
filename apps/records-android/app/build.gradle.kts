@@ -16,52 +16,74 @@ abstract class WriteRecordsAbout : DefaultTask() {
   @get:InputFile abstract val script: RegularFileProperty
   @get:OutputDirectory abstract val destination: DirectoryProperty
 
-  @TaskAction fun write() {
+  @TaskAction
+  fun write() {
     execOps.exec {
       commandLine("node", script.get().asFile, destination.file("records-about.json").get().asFile)
     }
   }
 }
 
-val writeRecordsAbout = tasks.register<WriteRecordsAbout>("writeRecordsAbout") {
-  script.set(rootProject.layout.projectDirectory.file("scripts/records-about.mjs"))
-  outputs.upToDateWhen { false }
-}
+val writeRecordsAbout =
+  tasks.register<WriteRecordsAbout>("writeRecordsAbout") {
+    script.set(rootProject.layout.projectDirectory.file("scripts/records-about.mjs"))
+    outputs.upToDateWhen { false }
+  }
+
 androidComponents.onVariants { variant ->
-  variant.sources.assets?.addGeneratedSourceDirectory(writeRecordsAbout, WriteRecordsAbout::destination)
+  variant.sources.assets?.addGeneratedSourceDirectory(
+    writeRecordsAbout,
+    WriteRecordsAbout::destination,
+  )
 }
 
 // The official plugin validates each variant's package and creates Firebase resources.
 // Keep its input outside Git; no configuration means a usable app with notifications disabled.
-val firebaseConfig = providers.environmentVariable("SHITTIM_ANDROID_FIREBASE_CONFIG").orNull
-  ?.takeIf { it.isNotBlank() }?.let { file(it).canonicalFile }
+val firebaseConfig =
+  providers
+    .environmentVariable("SHITTIM_ANDROID_FIREBASE_CONFIG")
+    .orNull
+    ?.takeIf { it.isNotBlank() }
+    ?.let { file(it).canonicalFile }
+
 if (firebaseConfig != null) {
   val repository = rootDir.resolve("../..").canonicalFile
   if (!firebaseConfig.isFile || firebaseConfig.toPath().startsWith(repository.toPath())) {
-    throw GradleException("Firebase client configuration must be an existing file outside the repository")
+    throw GradleException(
+      "Firebase client configuration must be an existing file outside the repository",
+    )
   }
   apply(plugin = "com.google.gms.google-services")
   // Set after the plugin's variant callback, which otherwise replaces early task configuration.
-  extensions.getByType<com.android.build.api.variant.ApplicationAndroidComponentsExtension>().onVariants { variant ->
-    val task = "process${variant.name.replaceFirstChar { it.uppercaseChar() }}GoogleServices"
-    tasks.named<com.google.gms.googleservices.GoogleServicesTask>(task).configure {
-      googleServicesJsonFiles.set(listOf(firebaseConfig))
+  extensions
+    .getByType<com.android.build.api.variant.ApplicationAndroidComponentsExtension>()
+    .onVariants { variant ->
+      val task = "process${variant.name.replaceFirstChar { it.uppercaseChar() }}GoogleServices"
+      tasks.named<com.google.gms.googleservices.GoogleServicesTask>(task).configure {
+        googleServicesJsonFiles.set(listOf(firebaseConfig))
+      }
     }
-  }
 }
 
-val appVersionCode = providers.gradleProperty("shittimAndroidVersionCode").orElse("1").get()
-  .toIntOrNull()?.takeIf { it > 0 }
-  ?: throw GradleException("shittimAndroidVersionCode must be a positive integer")
+val appVersionCode =
+  providers.gradleProperty("shittimAndroidVersionCode").orElse("1").get().toIntOrNull()?.takeIf {
+    it > 0
+  } ?: throw GradleException("shittimAndroidVersionCode must be a positive integer")
 val appVersionName = providers.gradleProperty("shittimAndroidVersionName").orElse("0.0.1").get()
+
 if (!Regex("[0-9]+\\.[0-9]+\\.[0-9]+").matches(appVersionName)) {
   throw GradleException("shittimAndroidVersionName must use major.minor.patch")
 }
 
 // Never keep signing values in Gradle properties, source control, or build output.
-val releaseStoreFile = providers.environmentVariable("SHITTIM_ANDROID_UPLOAD_KEYSTORE").orNull
-  ?.takeIf { it.isNotBlank() }?.let(::file)
-val releaseStorePassword = providers.environmentVariable("SHITTIM_ANDROID_UPLOAD_STORE_PASSWORD").orNull
+val releaseStoreFile =
+  providers
+    .environmentVariable("SHITTIM_ANDROID_UPLOAD_KEYSTORE")
+    .orNull
+    ?.takeIf { it.isNotBlank() }
+    ?.let(::file)
+val releaseStorePassword =
+  providers.environmentVariable("SHITTIM_ANDROID_UPLOAD_STORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("SHITTIM_ANDROID_UPLOAD_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("SHITTIM_ANDROID_UPLOAD_KEY_PASSWORD").orNull
 
@@ -110,17 +132,25 @@ android {
 }
 
 // Fail closed before packaging; AGP can otherwise produce an unsigned release artifact.
-val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
-  doLast {
-    if (releaseStoreFile?.isFile != true ||
-      listOf(releaseStorePassword, releaseKeyAlias, releaseKeyPassword).any { it.isNullOrBlank() }) {
-      throw GradleException("Android release upload signing inputs are incomplete")
+val verifyReleaseSigning =
+  tasks.register("verifyReleaseSigning") {
+    doLast {
+      if (
+        releaseStoreFile?.isFile != true ||
+          listOf(releaseStorePassword, releaseKeyAlias, releaseKeyPassword).any {
+            it.isNullOrBlank()
+          }
+      ) {
+        throw GradleException("Android release upload signing inputs are incomplete")
+      }
     }
   }
-}
-tasks.matching { it.name == "preReleaseBuild" }.configureEach {
-  dependsOn(verifyReleaseSigning)
-}
+
+tasks
+  .matching { it.name == "preReleaseBuild" }
+  .configureEach {
+    dependsOn(verifyReleaseSigning)
+  }
 
 kotlin { jvmToolchain(21) }
 

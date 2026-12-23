@@ -40,7 +40,8 @@ import org.junit.runner.RunWith
 class RecordsAboutScreenTest {
   @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-  @Test fun bundledDataTabsHistoryAndBack() {
+  @Test
+  fun bundledDataTabsHistoryAndBack() {
     var wentBack = false
     show { wentBack = true }
     val data = readRecordsAbout(compose.activity.assets)
@@ -49,8 +50,20 @@ class RecordsAboutScreenTest {
     }
     compose.onNodeWithTag("about-loaded").performTouchInput { swipeLeft() }
     compose.onNodeWithTag("about-tab-1").assertIsSelected()
-    assertEquals(listOf("Kotlin", "Jetpack Compose", "Material 3", "Navigation 3", "Circuit",
-      "Ktor Client", "Room", "Coil", "WorkManager"), data.technologies.map { it.name })
+    assertEquals(
+      listOf(
+        "Kotlin",
+        "Jetpack Compose",
+        "Material 3",
+        "Navigation 3",
+        "Circuit",
+        "Ktor Client",
+        "Room",
+        "Coil",
+        "WorkManager",
+      ),
+      data.technologies.map { it.name },
+    )
     assertTrue(data.technologies.all { it.version.isNotBlank() && it.purpose.isNotBlank() })
     compose.onNodeWithText("Kotlin").assertIsDisplayed()
     compose.onNodeWithText("Jetpack Compose").assertIsDisplayed()
@@ -63,11 +76,14 @@ class RecordsAboutScreenTest {
     compose.onNodeWithTag("about-month").performClick()
     compose.onNodeWithTag("about-month-$month").performScrollTo().performClick()
     compose.onNodeWithText(data.history.first { it.month == month }.summary).assertIsDisplayed()
-    compose.onNodeWithContentDescription(compose.activity.getString(R.string.about_back)).performClick()
+    compose
+      .onNodeWithContentDescription(compose.activity.getString(R.string.about_back))
+      .performClick()
     compose.runOnIdle { assertTrue(wentBack) }
   }
 
-  @Test fun largeTextStillReachesHistory() {
+  @Test
+  fun largeTextStillReachesHistory() {
     show(320, fontScale = 2f)
     compose.onNodeWithTag("about-tab-1").performScrollTo().performClick()
     compose.onNodeWithText("バックグラウンド同期").performScrollTo().assertIsDisplayed()
@@ -75,7 +91,8 @@ class RecordsAboutScreenTest {
     compose.onNodeWithTag("about-month").assertIsDisplayed()
   }
 
-  @Test fun wideOverviewIncludesTheVersionsAndSources() {
+  @Test
+  fun wideOverviewIncludesTheVersionsAndSources() {
     show(900, 800)
     compose.onNodeWithText("Androidの技術構成").assertIsDisplayed()
     compose.onNodeWithText("Kotlin").assertIsDisplayed()
@@ -86,12 +103,24 @@ class RecordsAboutScreenTest {
     compose.onNodeWithTag("about-month").assertIsDisplayed()
   }
 
-  @Test fun captureNativeAboutLayouts() {
+  @Test
+  fun captureNativeAboutLayouts() {
     if (InstrumentationRegistry.getArguments().getString("shittimCaptureAbout") != "true") return
-    data class Layout(val name: String, val width: Int, val height: Int, val dark: Boolean, val font: Float = 1f)
-    for (layout in listOf(Layout("light", 390, 802, false), Layout("dark", 390, 802, true),
-      Layout("small", 320, 650, false, 2f), Layout("tablet", 940, 828, true),
-      Layout("landscape", 780, 336, false))) {
+    data class Layout(
+      val name: String,
+      val width: Int,
+      val height: Int,
+      val dark: Boolean,
+      val font: Float = 1f,
+    )
+    for (layout in
+      listOf(
+        Layout("light", 390, 802, false),
+        Layout("dark", 390, 802, true),
+        Layout("small", 320, 650, false, 2f),
+        Layout("tablet", 940, 828, true),
+        Layout("landscape", 780, 336, false),
+      )) {
       show(layout.width, layout.height, layout.font, layout.dark)
       for (tab in 0..(if (layout.width >= 800) 1 else 3)) {
         val action = compose.onNodeWithTag("about-tab-$tab")
@@ -99,21 +128,34 @@ class RecordsAboutScreenTest {
         action.performClick()
         compose.onNodeWithTag("about-tab-$tab").assertIsSelected()
         val bitmap = compose.onNodeWithTag("about-screen").captureToImage().asAndroidBitmap()
-        File(requireNotNull(compose.activity.getExternalFilesDir(null)),
-          "about-android-${layout.name}-$tab.png").outputStream().use {
-          bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
+        File(
+            requireNotNull(compose.activity.getExternalFilesDir(null)),
+            "about-android-${layout.name}-$tab.png",
+          )
+          .outputStream()
+          .use {
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+          }
       }
     }
   }
 
-  private fun show(width: Int = 390, height: Int = 802, fontScale: Float = 1f,
-    dark: Boolean = false, back: () -> Unit = {}) {
+  private fun show(
+    width: Int = 390,
+    height: Int = 802,
+    fontScale: Float = 1f,
+    dark: Boolean = false,
+    back: () -> Unit = {},
+  ) {
     compose.activityRule.scenario.onActivity { activity ->
       activity.setContent {
         BoxWithConstraints(Modifier.safeDrawingPadding()) {
-          val density = minOf(LocalDensity.current.density, constraints.maxWidth.toFloat() / width,
-            constraints.maxHeight.toFloat() / height)
+          val density =
+            minOf(
+              LocalDensity.current.density,
+              constraints.maxWidth.toFloat() / width,
+              constraints.maxHeight.toFloat() / height,
+            )
           CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
             ShittimTheme(dark) {
               Box(Modifier.width(width.dp).height(height.dp)) { RecordsAboutScreen(back) }
@@ -122,6 +164,8 @@ class RecordsAboutScreenTest {
         }
       }
     }
-    compose.waitUntil(10_000) { compose.onAllNodesWithTag("about-loaded").fetchSemanticsNodes().isNotEmpty() }
+    compose.waitUntil(10_000) {
+      compose.onAllNodesWithTag("about-loaded").fetchSemanticsNodes().isNotEmpty()
+    }
   }
 }
