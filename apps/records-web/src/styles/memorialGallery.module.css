@@ -93,7 +93,7 @@
 .seal {
   inline-size: 5.6rem;
   display: block;
-  color: light-dark(var(--records-book-navy), var(--records-book-foil));
+  color: var(--records-archive-seal);
 }
 .adjacent {
   display: flex;

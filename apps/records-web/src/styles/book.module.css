@@ -12,7 +12,7 @@
   --spine: var(--records-book-spine);
   --cloth: var(--records-book-cloth);
   --title-rule: var(--records-book-edge);
-  --foil: var(--records-book-foil);
+  --foil: var(--records-book-imprint);
 }
 
 .binding {
@@ -250,7 +250,7 @@
   margin-inline-start: 0.12em;
   padding-inline: 0.52em 0.26em;
   border-block: 1px solid var(--title-rule, currentColor);
-  color: var(--foil);
+  color: var(--records-book-foil);
   font-size: 0.56em;
   font-weight: 400;
   line-height: 1.63;

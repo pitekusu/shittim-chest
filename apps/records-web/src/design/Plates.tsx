@@ -17,6 +17,11 @@ import styles from "./plates.module.css";
 
 const source = systemInfo.repositoryUrl + "/blob/" + (systemInfo.sourceSha || "main") + "/";
 
+const signatureSurfaces = [
+  { surface: "cloth", caption: "紺の布に白藍" },
+  { surface: "paper", caption: "生成りの紙に濃紺" },
+];
+
 const roundMarks = [
   { id: "navy", name: "紺地に水色の箔", original: navyMark, small: navySeal },
   { id: "ivory", name: "生成りに濃紺", original: ivoryMark, small: ivorySeal },
@@ -27,7 +32,7 @@ export function Brand() {
   return (
     <>
       <p>
-        「シッテム」の名から木の絵が生まれました。シッテムはアカシア材の呼び名の一つです。議事録に押す蔵書印にはその木陰に集まる3人を描きました。
+        「シッテム」はアカシア材の呼び名の一つです。議事録の蔵書印には、枝を見上げる3人を描きました。木の根元から3人の足元まで、草の生えた地面がひと続きになっています。
       </p>
       <figure className={guide.block}>
         <div className={styles.drawing} data-guides={clearance}>
@@ -40,7 +45,7 @@ export function Brand() {
           </div>
           <div className={styles.legend}>
             <svg viewBox="0 0 300 50" aria-hidden="true">
-              <path d="M137 0V8L50 37V50M163 0V50M190 0V8L252 37V50" />
+              <path d="M132 0V8L50 37V50M170 0V8L150 37V50M208 0V8L250 37V50" />
             </svg>
             <div>
               <strong>アロナ</strong>
@@ -62,20 +67,22 @@ export function Brand() {
         </div>
       </figure>
       <div className={guide.split}>
-        <div className={styles.signatures}>
-          <BookSignature />
-          <div>
-            シッテムの箱 <span>議事録</span>
-          </div>
-        </div>
-        <div>
-          <h3>英字の最後になぜArchive？</h3>
-          <p>
-            これまでの議論を保存し、後から読み返せるようにするためです。表紙には「シッテムの箱
-            議事録」と書いて印の隣に英字を二段で添えます。和文の題名がすぐ近くにあれば印だけでも使います。
-          </p>
-        </div>
+        {signatureSurfaces.map(({ surface, caption }) => (
+          <figure key={surface}>
+            <div className={styles.signatures} data-surface={surface}>
+              <BookSignature />
+              <div>
+                シッテムの箱 <span>議事録</span>
+              </div>
+            </div>
+            <figcaption>{caption}</figcaption>
+          </figure>
+        ))}
       </div>
+      <h3 className={guide.block}>英字の最後になぜArchive？</h3>
+      <p>
+        これまでの議論を保存し、後から読み返せるようにするためです。印の隣に英字を二段で添え、下段の「ARCHIVE」は印と同じ色にします。和文の題名がすぐ近くにあれば印だけでも使います。
+      </p>
       <details>
         <summary>どこまで小さくできる？</summary>
         <div className={styles.scale}>
@@ -90,7 +97,7 @@ export function Brand() {
           印の幅が54pxだと見分けられるのは樹形と人の並びぐらいです。ふだんは84〜112pxが目安。髪や指先まで見せたいときは216px以上を使います。幅が54pxを切るときは名前だけを残します。
         </p>
         <p>
-          縦横の比率は横66に対して縦47です。外側には幅の約6分の1の余白を取ります。明るい紙には濃紺の印。紺布や暗い紙には水色の印を一色で押します。
+          縦横の比率は横66に対して縦47です。外側には幅の約6分の1の余白を取ります。明るい紙には濃紺、紺布や暗い紙には白藍（しらあい）で刷ります。
         </p>
         <p>
           上段はDelogyの標準の太さで字間は0.044emです。下段は上段の86％の大きさで、字間は0.1148em。下段を0.0216em右に寄せて、SHITTIMとARCHIVEの両端を揃えます。二段の間は上段の0.32emで周りに1em空けます。
@@ -453,6 +460,10 @@ export function Colophon() {
         <li>
           <strong>2026年12月21日</strong>
           封筒やアイコンに使う円形の「S」を、紺地と生成りの二つの配色で加えました。
+        </li>
+        <li>
+          <strong>2026年12月25日</strong>
+          アカシアの蔵書印を描き直し、白藍と濃紺の刷り上がりを並べました。
         </li>
       </ul>
     </>

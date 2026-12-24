@@ -3,7 +3,7 @@
   --paper: var(--records-reading-surface);
   --ink: var(--records-ink-900);
   --muted: var(--records-ink-600);
-  --navy: var(--records-archive-seal);
+  --navy: light-dark(var(--records-book-navy), var(--records-book-foil));
   --accent: var(--records-link);
   --rule: color-mix(in srgb, var(--muted) 29%, var(--paper));
   --edge: color-mix(in srgb, var(--muted) 82%, var(--paper));

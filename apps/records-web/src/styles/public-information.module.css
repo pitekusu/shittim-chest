@@ -123,6 +123,7 @@
 .seal {
   inline-size: 5.25rem;
   flex: none;
+  color: var(--records-archive-seal);
 }
 
 .navigation {
