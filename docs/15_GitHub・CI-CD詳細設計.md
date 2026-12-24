@@ -478,9 +478,13 @@ dpkgのSource名と版がともに省略される場合は、Debian Policyに従
 
 GrypeのDBキャッシュには版・OS・UTC日付を用いる。キャッシュがあっても `db update` の成功を要求し、実スキャン、署名済みVEXの取得、ARM64での再検証を行う。
 Grypeが `ignoredMatches` を省略した場合は、抑制0件として生の検出結果を評価する。[Grypeの出力仕様](https://github.com/anchore/grype/blob/v0.124.0/grype/presenter/models/document.go#L16-L20)
-PR CIとCore Releaseのジョブサマリーには、完成ARM64イメージの未加工GrypeレポートからDB作成時刻とDHI提供元データの取得時刻を表示する。
+PR CIとCore Releaseのジョブサマリーには、完成ARM64イメージの未加工GrypeレポートからDB作成時刻、DHI提供元データの取得時刻、VEX適用前の検出一覧を表示する。
 時刻はそれぞれ `descriptor.db.status.built` と `descriptor.db.providers.dhi.captured` をUTCで表示し、取得できない項目は `Unavailable` と表示する。
-この表示は診断用で、署名済みVEXの検証やリスク判定には使わない。
+検出したパッケージのCPUは[Grypeの `artifact.architecture`](https://github.com/anchore/grype/pull/3917)を使う。
+`matches` の全件をCPU別に数え、明細には検出ID・重大度・パッケージ名・導入版・CPUを並べる。
+CPUが不明な検出も `Unavailable` として残し、ランナーやイメージのCPUから補わない。
+[ジョブサマリーの容量制限](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#adding-a-job-summary)に合わせて、明細は先頭1,000件まで表示する。
+一覧は診断用で、原本の保存、署名済みVEXの検証、リスク判定には全件を使う。
 CIとCore Releaseは `docker image save` 内のconfig実体をSHA-256で測定し、配信時はECR manifestの `config.digest` と一致させる。
 ビルドで使うbytecode・時刻・ファイルなどの再現性に関わる設定はDockerfileとコンテナ検証で管理する。
 
