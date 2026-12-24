@@ -4295,18 +4295,24 @@ test("Memorial folds each student's letter at line gaps as the paper grows @desk
   const folds = async () => {
     await expect(sheet).toHaveAttribute("data-stationery", participant);
     const prose = sheet.locator("p").first().locator("..");
-    expect(await prose.innerText()).toBe(narrative);
+    const closing = participant === "participant-a" ? "アロナより" : "プラナ";
+    expect(await prose.innerText()).toBe(narrative + "\n\n" + closing);
+    await expect(prose.locator("p").last()).toHaveCSS("text-align", "end");
     await expect(prose).toHaveCSS("color", "rgb(23, 50, 77)");
+    await expect(prose).toHaveCSS("font-size", "17px");
+    await expect(prose).toHaveCSS("line-height", "30px");
     return sheet.evaluate(async (paper) => {
       await document.fonts.ready;
       const marks = paper.querySelector(":scope > [aria-hidden]")!;
       const mountain = getComputedStyle(marks, "::before");
       const valley = getComputedStyle(marks, "::after");
       const repeat = Number.parseFloat(mountain.maskSize.split(" ")[1]);
-      const line = Number.parseFloat(getComputedStyle(paper.querySelector("p")!).lineHeight);
+      const paragraph = paper.querySelector("p")!;
+      const { fontSize, lineHeight } = getComputedStyle(paragraph);
       return {
+        charactersPerLine: paragraph.clientWidth / Number.parseFloat(fontSize),
         count: Math.ceil((2 * Number.parseFloat(mountain.height)) / repeat),
-        linesPerFold: repeat / 2 / line,
+        linesPerFold: repeat / 2 / Number.parseFloat(lineHeight),
         alternating: valley.maskPosition !== mountain.maskPosition,
         fits: repeat <= paper.clientWidth + 1,
       };
@@ -4324,6 +4330,7 @@ test("Memorial folds each student's letter at line gaps as the paper grows @desk
     narrative += "\n\n" + "帰り道、ふたりで読んだ本の続きを思い出しました。".repeat(30);
     await page.reload();
     const long = await folds();
+    expect(long.charactersPerLine).toBeGreaterThanOrEqual(33);
     expect(long.count).toBeGreaterThan(2);
     expect(long.fits && long.alternating && Number.isInteger(long.linesPerFold)).toBe(true);
     await page.setViewportSize({ width: 390, height: 844 });
@@ -4396,10 +4403,12 @@ test("ready Memorial opens on the artwork and reflows long stories across a vert
   await expect(
     panel.getByRole("navigation", { name: "メモリアル履歴" }).locator('[aria-current="true"]'),
   ).toContainText("安倍晋三");
+  const artworkWidth = (await artwork.boundingBox())!.width;
   await panel.getByRole("button", { name: "拡大", exact: true }).click();
   const viewer = page.getByRole("dialog", { name: "記念画像の拡大表示" });
   await expect(viewer.getByRole("button", { name: "閉じる" })).toBeFocused();
   await expect(viewer.getByRole("img")).toHaveAttribute("src", memorialMemory.image.url);
+  expect((await viewer.getByRole("img").boundingBox())!.width).toBeGreaterThan(artworkWidth);
   await page.keyboard.press("Escape");
   await expect(panel.getByRole("button", { name: "拡大", exact: true })).toBeFocused();
 
@@ -4418,6 +4427,17 @@ test("ready Memorial opens on the artwork and reflows long stories across a vert
         await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
         `${width}px at ${size}`,
       ).toBeLessThanOrEqual(1);
+      await expect(letter).toHaveCSS("font-size", size === "100%" ? "17px" : "34px");
+      if (width >= 1920 && size === "100%") {
+        expect((await notice.boundingBox())!.width).toBeGreaterThan(
+          (await artwork.boundingBox())!.width,
+        );
+      }
+      if (width === 320 && size === "100%") {
+        expect((await letter.locator("p").first().boundingBox())!.width).toBeGreaterThanOrEqual(
+          14 * 17,
+        );
+      }
       if (size === "100%") await expect(artwork).toBeInViewport({ ratio: 1 });
     }
   }

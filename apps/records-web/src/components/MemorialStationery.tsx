@@ -18,10 +18,21 @@ interface StationeryProps {
   readonly requesterName: string;
 }
 
+// 過去の手紙は差出人の名前で結んでいることがある。末尾の独立した署名行だけを扱う。
+function withoutClosing(text: string, name: string) {
+  const end = text.trimEnd();
+  const start = end.lastIndexOf("\n") + 1;
+  const sender = end.slice(start).replace(/より$/u, "").trim();
+  return sender === name ? end.slice(0, start).trimEnd() : text;
+}
+
 function Narrative({ memory }: Pick<StationeryProps, "memory">) {
-  // 2つの改行だけを段落にする。その他の改行・空白はそのまま表示し、コピー時にも保つ。
-  const parts = memory.narrative.split(/(?<!\n)\n\n(?!\n)/u);
   const name = memorialParticipants[memory.participant].name;
+  const notice = memory.participant === "participant-c";
+  const body = notice ? memory.narrative : withoutClosing(memory.narrative, name);
+  // 2つの改行だけを段落にする。その他の改行・空白はそのまま表示し、コピー時にも保つ。
+  const parts = body ? body.split(/(?<!\n)\n\n(?!\n)/u) : [];
+  if (!notice) parts.push(memory.participant === "participant-a" ? name + "より" : name);
   return (
     <div className={styles.prose}>
       {parts.map((part, i) => {

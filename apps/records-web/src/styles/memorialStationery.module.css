@@ -1,4 +1,5 @@
 .sleeve {
+  --pitch: 1.875rem;
   container-type: inline-size;
   color-scheme: light;
   font-synthesis: none;
@@ -46,12 +47,11 @@
 
 /* 折り便箋。罫線・空行・折り目で同じ行送りを使う。 */
 .letter {
-  --pitch: 2.375rem;
   --top: 16cqi;
   min-block-size: max(94cqi, 5 * var(--pitch));
-  padding: var(--top) 9.4cqi 17.5cqi 10.6cqi;
+  padding: var(--top) 7.5cqi 17.5cqi 9.5cqi;
   font:
-    400 1.3125rem / var(--pitch) var(--face),
+    400 var(--records-type-reading) / var(--pitch) var(--face),
     "LINE Seed JP",
     sans-serif;
   color: #17324d;
@@ -73,9 +73,11 @@
   background: linear-gradient(transparent calc(100% - 1px), #3c789131 0) 0 0 / 100% var(--pitch);
 }
 .letter[data-stationery="participant-b"] {
+  --top: min(12cqi, 4.5rem);
   --face: "New Tegomin";
   --stock: url("../assets/stationery/laid-paper.webp");
   --fold-stock: var(--stock);
+  padding-block-end: 15cqi;
   background: #f7edd9;
 }
 /* 原紙の無地部分だけを繰り返し、空押しは右下に一度だけ刷る。 */
@@ -136,8 +138,6 @@
 }
 @container (max-width: 24rem) {
   .letter {
-    --pitch: 2.1875rem;
-    font-size: 1.21875rem;
     padding-inline: 9cqi 7cqi;
   }
 }
@@ -147,10 +147,12 @@
   --stock: url("../assets/stationery/ivory-paper.webp");
   --rule: 1px solid #b89b676e;
   --brush: "Yuji Syuku", "LINE Seed JP", serif;
+  /* 紙幅が22remを下回る分の1/4を、金罫の内外と左右の4か所から本文に戻す。 */
+  --trim: clamp(0px, (22rem - 100cqi) / 16, 1.5cqi);
   display: flex;
   flex-direction: column;
   min-block-size: 144cqi;
-  padding: 8.6cqi 6.4cqi 9cqi;
+  padding: 6.5cqi calc(5.25cqi - var(--trim)) 7cqi;
   color: #211e1a;
   background: #faf7e9;
   font:
@@ -167,7 +169,7 @@
   display: grid;
   justify-items: center;
   gap: 1.27cqi;
-  padding-block-end: 5.25cqi;
+  padding-block-end: 4cqi;
   text-align: center;
   text-wrap: balance;
   font:
@@ -236,8 +238,8 @@
 }
 .notice .prose {
   flex: 1;
-  padding: 6.3cqi 5.25cqi 6.8cqi 6.15cqi;
-  font: 400 clamp(1.25rem, 3.96cqi, 1.4375rem)/1.75 var(--brush);
+  padding: 4.5cqi calc(4cqi - var(--trim)) 5cqi calc(4.4cqi - var(--trim));
+  font: 400 var(--records-type-reading) / var(--pitch) var(--brush);
   -webkit-text-stroke: 0.012em currentColor;
   paint-order: stroke fill;
 }
@@ -338,9 +340,6 @@
   transform: scale(0.99, 1.065);
 }
 @container (max-width: 25rem) {
-  .notice {
-    padding-inline: 4.6cqi;
-  }
   .fields {
     grid-template-columns: minmax(0, 1.34fr) minmax(0, 1fr);
   }
@@ -353,9 +352,6 @@
   }
   .fields .recipient > span {
     margin-inline-start: 0.33em;
-  }
-  .notice .prose {
-    padding-inline: 4.5cqi;
   }
   .notice .calendar {
     margin-inline-start: 0;
