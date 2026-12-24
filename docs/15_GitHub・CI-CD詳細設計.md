@@ -322,6 +322,11 @@ Dependabotの対象、頻度、cooldownと例外は[設定ファイル](https://
 依存の導入・更新に伴い、対応範囲のビルドと試験を通す。コンテナが変わる場合は完成イメージのSBOM、VEX、スキャン結果を照合し、期限付き受容は対象のダイジェストを確認する。
 AGPなどの間接依存へ修正版の制約を設ける場合は実際の依存グラフで確認し、親依存の更新で制約が不要になった場合は撤去を検討する。
 
+Recordsでは[Firebase Admin](https://pypi.org/project/firebase-admin/7.8.0/)が`httpx[http2]==0.28.1`を要求する。
+DependabotでHTTPX 0.29への更新を解決できないため、RecordsのHTTPXに限り通常のマイナー更新を保留する。
+パッチ更新、セキュリティ更新、Core側の更新は引き続き検査する。
+Firebase Adminが制約を緩めたら、Recordsの`httpx<0.29`とDependabotのマイナー更新の除外を同時に見直す。
+
 Records WebはDependabotのnpm更新でVite+本体、Vitest 5.1系と同じ版のUI、Ajvが使うfast-uri 4系を追跡する。
 Vitestとfast-uriの版は[pnpmカタログ](https://pnpm.io/catalogs)に集約し、間接依存にも同じ指定を使う。
 Vite+本体とVitest・UIは同じグループで提案する。Webの試験では、解決されたViteの実体がVite+の指定したcoreと一致し、VitestとUIの版が揃うことを確認する。

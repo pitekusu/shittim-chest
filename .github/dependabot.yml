@@ -118,6 +118,11 @@ updates:
           - "minor"
           - "patch"
     ignore:
+      # Remove with the Records httpx <0.29 bound when firebase-admin
+      # relaxes httpx[http2]==0.28.1. Leave security updates enabled.
+      - dependency-name: "httpx"
+        update-types:
+          - "version-update:semver-minor"
       - dependency-name: "uv-build"
         versions:
           - ">=0.15"
