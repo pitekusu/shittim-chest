@@ -302,7 +302,9 @@ def test_android_oidc_exception_does_not_apply_to_another_workflow(
 def test_android_release_requires_full_sha_action_pins(
     directory: Path, android_release: Path
 ) -> None:
-    _replace(android_release, "7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0", "v3")
+    pin = re.search(r"google-github-actions/auth@[a-f0-9]{40}", android_release.read_text())
+    assert pin is not None
+    _replace(android_release, pin.group(), "google-github-actions/auth@v3", count=1)
 
     with pytest.raises(WorkflowPolicyError, match="Android Release action is not pinned"):
         validate_notification_workflows(directory)

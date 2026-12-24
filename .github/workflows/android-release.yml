@@ -117,7 +117,7 @@ jobs:
           FIREBASE_CLIENT_CONFIG: ${{ secrets.ANDROID_FIREBASE_CLIENT_CONFIG }}
         run: uv run --frozen python -m tools.android_release materialize --state "${STATE}"
       - name: Authenticate only to inspect current Play versions
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ vars.PLAY_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
@@ -160,7 +160,7 @@ jobs:
         run: uv run --frozen python -m tools.android_release verify --state "${STATE}" --bundletool "${STATE}/bundletool.jar"
       - name: Renew federated credentials immediately before publishing
         id: play-auth
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ vars.PLAY_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
