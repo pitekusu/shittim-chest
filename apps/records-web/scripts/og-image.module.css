@@ -104,7 +104,7 @@
 
 .memorial p {
   --cover-title: var(--records-book-title);
-  --foil: var(--records-book-foil);
+  --foil: var(--records-book-imprint);
   position: relative;
   height: 148px;
   grid-template-columns: 128px max-content;

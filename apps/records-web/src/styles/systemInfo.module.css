@@ -64,7 +64,7 @@
 @media not ((forced-colors: active) or (prefers-contrast: more) or (prefers-reduced-transparency: reduce)) {
   /* 見開きは左全面が表紙。一列では題字と印の範囲に収める。 */
   :global(:root[data-theme="light"]) .heading {
-    --records-archive-seal: var(--records-book-foil);
+    --records-archive-seal: var(--records-book-imprint);
     color: var(--records-book-title);
   }
   :global(:root[data-theme="light"]) .dialog:not([data-compact]) .notice {

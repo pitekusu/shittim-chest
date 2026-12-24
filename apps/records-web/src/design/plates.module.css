@@ -83,6 +83,17 @@
   background: var(--records-book-cover) var(--records-book-cloth);
   container-type: inline-size;
 }
+.signatures[data-surface="paper"] {
+  --cover-title: var(--records-book-navy);
+  --foil: var(--records-book-navy);
+  color: var(--records-book-navy);
+  background: var(--records-book-paper-light);
+  box-shadow: inset 0 0 0 1px var(--design-rule);
+}
+.signatures[data-surface="paper"] > div span {
+  color: inherit;
+  border-color: currentColor;
+}
 .signatures p {
   grid-area: auto;
   padding: 0;

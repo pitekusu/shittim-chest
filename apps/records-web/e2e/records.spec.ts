@@ -1149,6 +1149,12 @@ test("light mode carries the login cover and paper through navigation and system
   await page.goto("/login");
   // SessionPending also has a cover. Wait until the login page has replaced it.
   await expect(page.getByRole("link", { name: "Discordでログイン" })).toBeVisible();
+  const signature = page.getByRole("paragraph").filter({ hasText: "Shittim Chest Archive" });
+  await expect(signature.locator("[aria-hidden]")).toHaveCSS("color", "rgb(200, 229, 239)");
+  await expect(signature.getByText("Archive", { exact: true })).toHaveCSS(
+    "color",
+    "rgb(200, 229, 239)",
+  );
   const cover = page.getByRole("main").locator('div > span[aria-hidden="true"] > span:first-child');
   const weave = await cover.evaluate((el) => getComputedStyle(el).backgroundImage);
   expect(weave).toContain("image/svg+xml");
@@ -3522,6 +3528,7 @@ test("navigation keeps its surface, selected style and link positions across pag
     await expect(brand.getByText("議事録")).toBeVisible();
     const seal = brand.locator('[aria-hidden="true"]');
     await expect(seal).toBeVisible();
+    await expect(seal).toHaveCSS("color", "rgb(200, 229, 239)");
     expect(await seal.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThanOrEqual(
       54,
     );
