@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-24T15:47:06+09:00",
+    updatedAt: "2026-12-24T18:50:07+09:00",
+    summary:
+      "Web版のメモリアルロビーで手紙の本文幅を広げ、長い手紙を少ないスクロールで読めるようにしました。アロナの手紙は「アロナより」、プラナの手紙は「プラナ」で結びます。",
+  },
+  {
+    updatedAt: "2026-12-24T16:25:43+09:00",
     summary:
       "Web版のメモリアルロビーで、アロナとプラナの手紙をそれぞれの筆跡と便箋で読めるようにしました。安倍晋三の手紙は、毛筆の署名と朱印を添えた金罫の通知書です。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/51534041996",
   },
   {
     updatedAt: "2026-12-22T22:54:33+09:00",
