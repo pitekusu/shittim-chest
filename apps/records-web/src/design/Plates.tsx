@@ -375,7 +375,7 @@ export function Colophon() {
     <>
       <p>シッテムの箱の装丁　初版</p>
       <p>
-        最終更新　<time dateTime="2026-12-21">2026年12月21日</time>
+        最終更新　<time dateTime="2026-12-25">2026年12月25日</time>
       </p>
       <dl className={styles.credits}>
         <div>
@@ -386,6 +386,18 @@ export function Colophon() {
             <a href={source + "apps/records-web/third_party/line-seed/OFL.txt"}>
               SIL Open Font License 1.1
             </a>
+          </dd>
+        </div>
+        <div>
+          <dt>手紙の本文と署名</dt>
+          <dd>
+            SIL Open Font License 1.1
+            <div className={styles.creditLinks}>
+              <a href="/assets/licenses/hachimarupop-OFL.txt">Hachi Maru Pop</a>
+              <a href="/assets/licenses/newtegomin-OFL.txt">New Tegomin</a>
+              <a href="/assets/licenses/yujisyuku-OFL.txt">Yuji Syuku</a>
+              <a href="/assets/licenses/zhimangxing-OFL.txt">Zhi Mang Xing</a>
+            </div>
           </dd>
         </div>
         <div>

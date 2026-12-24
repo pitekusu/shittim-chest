@@ -75,7 +75,7 @@ function MemoryArtwork({
   const name = memorialParticipants[memory.participant].name;
   const imageAlt = memory.image.alt.replace(name + "AI", name);
   return (
-    <figure className={styles.art}>
+    <>
       {imageFailed ? (
         <div className={styles.missing} role="alert" aria-busy={retrying}>
           <p>
@@ -92,7 +92,7 @@ function MemoryArtwork({
           <p>完成した画像だけを読み直します。再生成は行いません。</p>
         </div>
       ) : (
-        <div className={styles.matte}>
+        <figure className={styles.matte}>
           <img
             key={imageAttempt}
             src={memory.image.url}
@@ -106,9 +106,9 @@ function MemoryArtwork({
           <span id="memorial-inscription" hidden>
             SHITTIM CHEST ARCHIVE、{formatCompletedDateTime(memory.unlockedAt)} 達成
           </span>
-        </div>
+        </figure>
       )}
-      <figcaption>
+      <div className={styles.tools}>
         {!imageFailed && (
           <button
             ref={expand}
@@ -133,7 +133,7 @@ function MemoryArtwork({
           <MemorialIcon kind="save" />
           {downloading ? "保存を準備しています" : "記念画像を保存"}
         </button>
-      </figcaption>
+      </div>
       {downloadError !== null && (
         <p className={common.actionError} role="alert">
           {memorialActionMessage(downloadError)}
@@ -170,7 +170,7 @@ function MemoryArtwork({
           />
         )}
       </dialog>
-    </figure>
+    </>
   );
 }
 
@@ -259,8 +259,6 @@ export function MemorialGallery({
             </div>
           )}
           <MemorialHistory memories={memories} current={current} onSelect={choose} />
-        </div>
-        <div className={styles.letter}>
           <header className={styles.address}>
             <h2>
               {person.name}
@@ -278,6 +276,8 @@ export function MemorialGallery({
               </time>
             </p>
           </header>
+        </div>
+        <div className={styles.letter}>
           {memory && (
             <>
               <MemorialStationery memory={memory} requesterName={requesterName} />
