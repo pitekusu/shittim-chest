@@ -1763,6 +1763,8 @@ test("manual theme survives reload and logoff while the mobile switch stays usab
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
   await page.setViewportSize({ width: 390, height: 844 });
+  // The account menu can open before the lazy archive behind it has loaded.
+  await expect(page.locator("[data-archive-ready]")).toBeVisible();
   await page.getByLabel("アカウントメニュー", { exact: true }).click();
   const accountMenu = page.getByRole("navigation", { name: "アカウント操作" }).locator("..");
   const mobileSwitch = accountMenu.getByRole("switch", { name: "ダークモード" });

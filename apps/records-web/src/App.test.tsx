@@ -118,7 +118,10 @@ describe("App shell", () => {
 
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: "サービス状態確認" })).toBeVisible();
+    // The first visit also loads the admin route in a cold test worker.
+    expect(
+      await screen.findByRole("heading", { name: "サービス状態確認" }, { timeout: 3_000 }),
+    ).toBeVisible();
     expect(screen.queryByRole("heading", { name: "ACCESS DENIED" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "サービス状態確認" })).toHaveLength(2);
     expect(screen.getAllByRole("link", { name: "プロンプト管理" })).toHaveLength(2);

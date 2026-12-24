@@ -2377,9 +2377,16 @@ def _validate_records_workflows(directory: Path) -> None:
         audit_script = scripts["audit"]
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise WorkflowPolicyError("Records web gates require the shared check script") from error
-    if check_script != "vp check --deny-warnings --continue-on-error && tsc --noEmit":
+    # Vite+ can read lint and format settings without running vite.config.ts.
+    expected_check = (
+        "vp check --deny-warnings --continue-on-error && tsc --noEmit && pnpm run contracts:check"
+    )
+    if check_script != expected_check or (
+        scripts.get("contracts:check") != "node scripts/generate-contract-validator.mjs --check"
+    ):
         raise WorkflowPolicyError(
-            "Records web gates must report all diagnostics, fail on warnings and check declarations"
+            "Records web gates must report all diagnostics, fail on warnings, "
+            "and check declarations and generated validators"
         )
     if audit_script != (
         "pnpm audit --audit-level=low --json | "

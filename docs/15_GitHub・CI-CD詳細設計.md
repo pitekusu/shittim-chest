@@ -252,6 +252,8 @@ Records WebのCIでは凍結インストール後に `pnpm audit engines` を実
 書式・lint・型は `pnpm run check` に集約する。workspace外にある共有契約やnpm設定も検証入力であるため、通常の検証では依存キャッシュとタスク結果キャッシュを区別する。
 共通CDKとWebのTypeScriptは `target` と標準ライブラリを `ES2026` にそろえ、Webは `DOM` と `DOM.Iterable` も使う。Viteのブラウザー対象は別に管理する。
 Webでは `vp check` に続けて `tsc --noEmit` を実行し、依存の型宣言も検査する。型の探索先をWeb内に限定し、CDK側のChaiと区別する。
+[Vite+の静的な設定読み取り](https://github.com/voidzero-dev/vite-plus/releases/tag/v1.11.1)では `vite.config.ts` の冒頭の処理が実行されない場合がある。
+`pnpm run check` から `contracts:check` を明示的に呼び、API契約と生成済みの検証コードの不一致を検出する。
 DOMの型はVitestにそろえ、jsdomではjest-domの照合処理だけを登録する。
 画像ビューアの `yet-another-react-lightbox@3.33.2` はZoomの型宣言に足りない2つのimportだけをpnpmで補い、上流の修正版に更新するときにパッチを外す。
 CDKをローカルで修正中は `npm run test:infra:failed` で直前の失敗を再確認できる。CIは対象の全件を実行する。
@@ -533,6 +535,15 @@ Grype 0.122.1の同じ12月23日版DBで検出は29組から22組に減り、新
 署名付きVEXが `libc6` の `2.41-12+deb13u6+dhi3` を修正済みとする一方、Grypeは修正版を示さず検出しているため調査中とする。
 事前承認に基づき8組を実測config `sha256:363b6116ca7a511a2578972ec77a87ec87cd13b75323a5bf77d0c9625b928134` に限り、従来の2026年12月28日09:00（日本時間）まで受容する。
 検出・VEX判定・入力経路・イメージの変更または期限到達で再評価し、解消した項目は削除する。
+
+PR #997の[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/51618334090/artifacts/17781647823)と
+[Grype原本・VEX適用後の結果](https://github.com/pitekusu/shittim-chest/actions/runs/51618334090/artifacts/17782115855)を確認した。
+実測configは `sha256:4be547edd14aff35618a636b8cf411edb2c5b0125d65592a8059499df663c7f7` で、TLS検査60件が成功した。
+PR #990からSyftの97パッケージ中、`libsqlite3-0` だけが `3.46.1-7+deb13u2+dhi10` に変わった。
+12月24日版DBで旧SBOMをGrype 0.122.1と0.124.0、新SBOMを0.124.0で照合した。いずれも20組でCritical・Highは0組、VEXによる抑制も0組だった。
+旧SBOMでもHighが消えたため、以前の8組の受容を削除した。イメージ更新で8組を修正したとは判断しない。
+[ビルダーのARM64版](https://hub.docker.com/hardened-images/catalog/dhi/python/images/python%2Fdebian-13%2F3.15-sfw-dev/sha256-5234e706b871d408b2b37063c94068111bec362ef3e9324422c17e4c30fab356/vulnerabilities)には
+aclのHigh 2件（CVE-2026-54369、CVE-2026-54370）が残る。DHIに修正版の記載はなく、完成イメージにlibaclは含まれない。
 
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。
