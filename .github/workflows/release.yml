@@ -32,8 +32,8 @@ env:
   COST_REGION: us-east-1
   PYTHON_VERSION: 3.15.3
   PYTHONDONTWRITEBYTECODE: "1"
-  UV_VERSION: 0.13.17
-  UV_LINUX_ARM64_SHA256: 2eefc2d3869caf3d37b709ac7c06b5edf41fedae286a0c0d98f62ee20f8980b4
+  UV_VERSION: 0.14.0
+  UV_LINUX_ARM64_SHA256: 8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef
   AWS_SIGNER_NOTATION_INSTALLER_VERSION: 2.2.0-1
   NOTATION_CLI_VERSION: 1.3.2
   AWS_SIGNER_NOTATION_PLUGIN_VERSION: 1.0.2292
@@ -191,7 +191,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26.15.0"
+          node-version: "26.15.1"
           cache: npm
       - name: Install locked test environments
         run: |

@@ -320,12 +320,17 @@ Dependabotの対象、頻度、cooldownと例外は[設定ファイル](https://
 依存の導入・更新に伴い、対応範囲のビルドと試験を通す。コンテナが変わる場合は完成イメージのSBOM、VEX、スキャン結果を照合し、期限付き受容は対象のダイジェストを確認する。
 AGPなどの間接依存へ修正版の制約を設ける場合は実際の依存グラフで確認し、親依存の更新で制約が不要になった場合は撤去を検討する。
 
-Dependabotだけでは揃わないVite+のエイリアスとoverrideは専用の整合性検査で確認する。
+Records WebはDependabotのnpm更新でVite+本体、Vitest 5.1系と同じ版のUI、Ajvが使うfast-uri 4系を追跡する。
+Vitestとfast-uriの版は[pnpmカタログ](https://pnpm.io/catalogs)に集約し、間接依存にも同じ指定を使う。
+Vite+本体とVitest・UIは同じグループで提案する。Webの試験では、解決されたViteの実体がVite+の指定したcoreと一致し、VitestとUIの版が揃うことを確認する。
+ViteのnpmエイリアスはDependabotが更新できない場合があるため、固定ツール監視にも残す。
 別経路の更新後に同じDependabot PRが後続ダイジェストを吸収した場合は、必要に応じて既存PRを再評価または再作成し、更新後の差分を確認する。
 
 Coreコンテナ用のuvはDebian 13の`dhi.io/uv`をダイジェスト固定し、DependabotのDHIレジストリ監視で追跡する。
 ホストのuvは`setup-uv`によるチェックサム固定と`Release Tool Versions`によるAstral公式リリース監視を使う。
 DHIカタログで対応する対象版が公開された時点で、ARM64マニフェストと実行結果を確認してコンテナ側を更新する。
+[uv 0.14](https://github.com/astral-sh/uv/releases/tag/0.14.0)への移行ではCI・DHI・両ビルドバックエンドを0.14系に揃えた。
+両プロジェクトのCLI制約はDependabot内蔵の0.13.7も使えるようにし、両版で同じlockからパッケージを作成できることを確認した。
 
 ### eMudhra／emSign中間CA侵害への対応（2026年10月21日）
 
@@ -369,8 +374,8 @@ DependabotのActions更新は`uses:`を扱い、`with.version`、`driver-opts`�
 - 通常CIはネットワークを使わず、固定値の形式と複数箇所の整合を検査する。
 - 定期監視は公式リリースの安定版を、明示したPython/Node/uv/pnpm系列の中で比較する。系列変更を自動採用しない。
   Temurinは採用JDK系列の公式リリース、Android SDK PlatformとBuild ToolsはGoogleの正式配布一覧を確認する。
-  Vite+のCLIはGitHub Release、独立した版番号を持つcoreは公式npm registryの安定版を比較する。
-  coreエイリアスと固定overrideも実ファイルから読み、不一致を拒否し、互換性のため保留中の更新を通知から漏らさない。
+  Vite+のcoreは公式npm registryの安定版と比較し、カタログとlockのエイリアスが不一致なら拒否する。
+  Dependabotに移したVite+本体・Vitest・fast-uriは追跡Issueの対象から外す。
 - AWS Signerのインストーラーは`latest`配布物・署名・公開鍵のチェックサム差分だけを検出する。
   取得したツールの実行・インストール・署名鍵の自動交換はしない。
 - TypeScriptは公式npmの安定版`latest`をIssue書き込み権限のないジョブの一時領域に取得する。
@@ -460,7 +465,7 @@ dpkgのSource名と版がともに省略される場合は、Debian Policyに従
 原本、比較用inventory、完成SPDX、対応レポートと入力ハッシュを保存し、配信前に派生VEXとレポートの再計算が一致することを確認する。
 
 GrypeのDBキャッシュには版・OS・UTC日付を用いる。キャッシュがあっても `db update` の成功を要求し、実スキャン、署名済みVEXの取得、ARM64での再検証を行う。
-Grypeが `ignoredMatches` を省略した場合は、抑制0件として生の検出結果を評価する。[Grypeの出力仕様](https://github.com/anchore/grype/blob/v0.122.1/grype/presenter/models/document.go#L16-L20)
+Grypeが `ignoredMatches` を省略した場合は、抑制0件として生の検出結果を評価する。[Grypeの出力仕様](https://github.com/anchore/grype/blob/v0.124.0/grype/presenter/models/document.go#L16-L20)
 PR CIとCore Releaseのジョブサマリーには、完成ARM64イメージの未加工GrypeレポートからDB作成時刻とDHI提供元データの取得時刻を表示する。
 時刻はそれぞれ `descriptor.db.status.built` と `descriptor.db.providers.dhi.captured` をUTCで表示し、取得できない項目は `Unavailable` と表示する。
 この表示は診断用で、署名済みVEXの検証やリスク判定には使わない。

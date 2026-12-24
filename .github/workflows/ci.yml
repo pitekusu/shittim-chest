@@ -25,9 +25,9 @@ env:
   SSL_CERT_DIR: /etc/ssl/certs
   DOCKER_BUILD_RECORD_RETENTION_DAYS: "30"
   PYTHON_VERSION: "3.15.3"
-  UV_VERSION: "0.13.17"
-  UV_LINUX_X64_SHA256: aed32e5d7f83da8d91dc5cd266791282eb2c4d0393ae825d26786d1cf72ac55c
-  UV_LINUX_ARM64_SHA256: 2eefc2d3869caf3d37b709ac7c06b5edf41fedae286a0c0d98f62ee20f8980b4
+  UV_VERSION: "0.14.0"
+  UV_LINUX_X64_SHA256: 5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
+  UV_LINUX_ARM64_SHA256: 8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef
 
 jobs:
   changes:
@@ -238,7 +238,7 @@ jobs:
       - name: Install pinned cosign verifier
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: v3.1.6
+          cosign-release: v3.1.7
       - name: Audit locked Python dependencies
         run: |
           uv export --quiet --frozen --all-groups --no-emit-project --no-annotate \
@@ -416,7 +416,7 @@ jobs:
         if: ${{ steps.scope.outputs.required == 'true' }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26.15.0"
+          node-version: "26.15.1"
           cache: npm
       - name: Install locked CDK dependencies
         if: ${{ steps.scope.outputs.required == 'true' }}

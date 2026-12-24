@@ -28,8 +28,8 @@ UV_REFERENCE_PATTERN: Final = re.compile(
     r"^dhi\.io/uv:(?P<version>\d+\.\d+\.\d+)-debian13@"
     r"(?P<digest>sha256:[0-9a-f]{64})$"
 )
-UV_MIN_VERSION: Final = (0, 13, 4)
-UV_MAX_VERSION_EXCLUSIVE: Final = (0, 14, 0)
+UV_MIN_VERSION: Final = (0, 14, 0)
+UV_MAX_VERSION_EXCLUSIVE: Final = (0, 15, 0)
 DHI_REFERENCE_PATTERN: Final = re.compile(
     r"^dhi\.io/python:(?P<tag>3\.15\.3-debian13(?P<dev>-sfw-dev)?)"
     r"@(?P<digest>sha256:[0-9a-f]{64})$"

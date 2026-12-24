@@ -290,7 +290,7 @@ def test_dependabot_uv_digest_bump_does_not_require_python_constant(tmp_path: Pa
     assert match is not None
     bumped = source.replace(
         match.group(0),
-        "FROM dhi.io/uv:0.13.99-debian13@"
+        "FROM dhi.io/uv:0.14.99-debian13@"
         "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa AS uv",
         1,
     )
@@ -326,12 +326,12 @@ def test_dependabot_dhi_digest_bump_does_not_require_policy_digest(tmp_path: Pat
 @pytest.mark.parametrize(
     "reference",
     [
-        "dhi.io/uv:0.13.4-debian13",
+        "dhi.io/uv:0.14.0-debian13",
         "dhi.io/uv:latest@sha256:" + ("a" * 64),
-        "ghcr.io/astral-sh/uv:0.13.4@sha256:" + ("a" * 64),
-        "dhi.io/uv:0.13.4-debian12@sha256:" + ("a" * 64),
-        "dhi.io/uv:0.14.0-debian13@sha256:" + ("a" * 64),
-        "dhi.io/uv:0.13.3-debian13@sha256:" + ("a" * 64),
+        "ghcr.io/astral-sh/uv:0.14.0@sha256:" + ("a" * 64),
+        "dhi.io/uv:0.14.0-debian12@sha256:" + ("a" * 64),
+        "dhi.io/uv:0.15.0-debian13@sha256:" + ("a" * 64),
+        "dhi.io/uv:0.13.17-debian13@sha256:" + ("a" * 64),
     ],
 )
 def test_uv_reference_rejects_unpinned_or_out_of_range_images(reference: str) -> None:
@@ -341,7 +341,7 @@ def test_uv_reference_rejects_unpinned_or_out_of_range_images(reference: str) ->
 
 def test_uv_reference_accepts_allowed_digest_pin() -> None:
     validate_uv_reference(
-        "dhi.io/uv:0.13.4-debian13@sha256:"
+        "dhi.io/uv:0.14.0-debian13@sha256:"
         "df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c"
     )
 

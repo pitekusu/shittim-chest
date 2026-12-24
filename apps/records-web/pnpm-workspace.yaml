@@ -9,32 +9,30 @@ lockfile:
   includeResolutionSettings: true
 autoDedupe: true
 
-# Reviewed stable releases; age exceptions cover only these exact versions.
-minimumReleaseAgeExclude:
-  - fast-uri@4.2.4
-  - "@vitest/mocker@5.1.2"
-  - "@vitest/pretty-format@5.1.2"
-  - "@vitest/spy@5.1.2"
-  - "@vitest/ui@5.1.2"
-  - "@vitest/utils@5.1.2"
-  - vitest@5.1.2
-  - "@vitest/browser-preview@5.1.2"
-  - "@vitest/browser@5.1.2"
-  - "@vitest/snapshot@5.1.2"
+# Dependabot updates catalog entries. Apply the same pins to transitive imports.
+catalog:
+  fast-uri: "4.2.4"
+  vite: "npm:@voidzero-dev/vite-plus-core@8.4.5000"
+  vitest: "5.1.2"
 
 overrides:
-  fast-uri: "4.2.4"
-  vite: "npm:@voidzero-dev/vite-plus-core@8.4.4000"
-  vitest: "5.1.2"
-  # Keep Vite+, its Vitest dependencies, and the direct Vitest version aligned.
-  "@vitest/browser": "5.1.2"
-  "@vitest/browser-preview": "5.1.2"
-  "@vitest/mocker": "5.1.2"
-  "@vitest/pretty-format": "5.1.2"
-  "@vitest/snapshot": "5.1.2"
-  "@vitest/spy": "5.1.2"
-  "@vitest/utils": "5.1.2"
+  fast-uri: "catalog:"
+  vite: "catalog:"
+  vitest: "catalog:"
 
 # Remove when the Zoom declaration imports Slide and SlideTypeKey upstream.
 patchedDependencies:
   yet-another-react-lightbox@3.33.2: patches/yet-another-react-lightbox-3.33.2.patch
+
+# Reviewed Vite+ release and its platform binaries only.
+minimumReleaseAgeExclude:
+  - "@voidzero-dev/vite-plus-core@8.4.5000"
+  - "@voidzero-dev/vite-plus-darwin-arm64@1.12.0"
+  - "@voidzero-dev/vite-plus-darwin-x64@1.12.0"
+  - "@voidzero-dev/vite-plus-linux-arm64-gnu@1.12.0"
+  - "@voidzero-dev/vite-plus-linux-arm64-musl@1.12.0"
+  - "@voidzero-dev/vite-plus-linux-x64-gnu@1.12.0"
+  - "@voidzero-dev/vite-plus-linux-x64-musl@1.12.0"
+  - "@voidzero-dev/vite-plus-win32-arm64-msvc@1.12.0"
+  - "@voidzero-dev/vite-plus-win32-x64-msvc@1.12.0"
+  - vite-plus@1.12.0
