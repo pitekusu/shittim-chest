@@ -4,6 +4,7 @@ import { AvatarSelect } from "../components/AvatarSelect";
 import { BookSignature } from "../components/Brand";
 import { ErrorPanel } from "../components/ErrorPanel";
 import common from "../styles/common.module.css";
+import "../styles/memorialFonts.generated.css";
 import home from "../styles/home.module.css";
 import { options, records } from "./examples";
 import guide from "./guide.module.css";
@@ -17,6 +18,11 @@ const types = [
   ["caption", "注釈", "2026年9月30日　15時30分"],
 ] as const;
 const sample = "シッテムの箱　議事録";
+const letterHands = [
+  { name: "アロナ", body: "Hachi Maru Pop", closing: "アロナより" },
+  { name: "プラナ", body: "New Tegomin", closing: "プラナ" },
+  { name: "安倍晋三", body: "Yuji Syuku", closing: "安倍晋三", signature: "Zhi Mang Xing" },
+];
 
 export function TypeSpecimen() {
   const [value, setValue] = useState(sample);
@@ -135,6 +141,35 @@ export function TypeSpecimen() {
           <BookSignature textOnly />
           <span>第12回　AIの提案に2票</span>
           <span>0123456789　10.5％</span>
+        </div>
+      </div>
+      <div className={guide.block}>
+        <h3>手紙の筆跡</h3>
+        <p>
+          メモリアルロビーの手紙に使う書体です。名前を選ぶと、同じ一文とそれぞれの署名を読み比べられます。
+        </p>
+        <div className={styles.hands}>
+          {letterHands.map(({ name, body, closing, signature }) => (
+            <details key={name}>
+              <summary>
+                <span>{name}</span>
+                <span>
+                  {signature ? "本文" : "本文と署名"} <span lang="en">{body}</span>
+                </span>
+                {signature && (
+                  <span>
+                    署名 <span lang="en">{signature}</span>
+                  </span>
+                )}
+              </summary>
+              <div className={styles.letter} style={{ fontFamily: body }}>
+                窓辺の席で、また一緒に本を読みましょう。
+                <span className={signature && styles.autograph} style={{ fontFamily: signature }}>
+                  {closing}
+                </span>
+              </div>
+            </details>
+          ))}
         </div>
       </div>
       <details>
