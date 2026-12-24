@@ -136,7 +136,7 @@
 .imprint {
   flex: none;
   width: 72px;
-  color: var(--records-book-foil);
+  color: var(--records-book-imprint);
 }
 
 .sidebarNavigation {
@@ -671,7 +671,7 @@
     --records-focus: var(--records-book-foil);
   }
   .mobileBrand {
-    --foil: var(--records-book-foil);
+    --foil: var(--records-book-imprint);
     display: flex;
     align-items: center;
     color: var(--records-book-title);

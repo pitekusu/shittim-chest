@@ -23,6 +23,11 @@ export const systemHistory: readonly SystemHistoryEntry[] = [
     sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/51625919241",
   },
   {
+    updatedAt: "2026-12-25T01:09:49+09:00",
+    summary:
+      "アカシアの木陰に集まる3人の蔵書印を描き直しました。紺の表紙や暗い紙には白藍、明るい紙には濃紺で、共有画像と新しい記念画像にも同じ印を使います。",
+  },
+  {
     updatedAt: "2026-12-24T19:20:27+09:00",
     summary:
       "Web版のメモリアルロビーで手紙の本文幅を広げ、長い手紙を少ないスクロールで読めるようにしました。アロナの手紙は「アロナより」、プラナの手紙は「プラナ」で結びます。",

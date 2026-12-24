@@ -65,6 +65,7 @@
   --records-book-paper-light: #fdfbf6;
   --records-book-paper-dark: #0e1c29;
   --records-book-navy: #123d68;
+  --records-book-imprint: #c8e5ef;
   --records-book-foil: #a7ebfb;
   --records-book-cover: #194672;
   --records-book-spine: #0c3257;
@@ -161,7 +162,7 @@
   --records-book-shadow: 4px 0 12px -5px rgb(4 6 12 / 56%);
   --records-book-bottom-shadow: 0 2px 3px -2px rgb(1 8 16 / 36%);
   --records-archive-background: var(--records-book-paper-dark);
-  --records-archive-seal: var(--records-book-foil);
+  --records-archive-seal: var(--records-book-imprint);
   --records-archive-rail: #193655;
   --records-cyan-100: #123b49;
   --records-cyan-500: #62dbea;
