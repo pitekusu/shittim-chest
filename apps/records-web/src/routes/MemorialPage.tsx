@@ -358,6 +358,7 @@ export default function MemorialPage({
   const gallery = state.memories.length > 0 && (
     <MemorialGallery
       state={state}
+      requesterName={requester.displayName}
       selectedCycle={selectedCycle}
       onSelect={setSelectedCycle}
       memory={memoryQuery.data}

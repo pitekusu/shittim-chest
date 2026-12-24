@@ -11,6 +11,7 @@ import styles from "../styles/memorialGallery.module.css";
 import { ArchiveSeal } from "./Brand";
 import { MemorialHistory } from "./MemorialHistory";
 import { MemorialIcon } from "./MemorialIcon";
+import { MemorialStationery } from "./MemorialStationery";
 
 function MemoryArtwork({
   memory,
@@ -71,6 +72,8 @@ function MemoryArtwork({
   const zoom = useRef<HTMLDialogElement>(null);
   const expand = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
+  const name = memorialParticipants[memory.participant].name;
+  const imageAlt = memory.image.alt.replace(name + "AI", name);
   return (
     <figure className={styles.art}>
       {imageFailed ? (
@@ -95,7 +98,7 @@ function MemoryArtwork({
             src={memory.image.url}
             width={memory.image.width}
             height={memory.image.height}
-            alt={memory.image.alt}
+            alt={imageAlt}
             aria-describedby="memorial-inscription"
             referrerPolicy="no-referrer"
             onError={() => setImageFailed(true)}
@@ -147,7 +150,7 @@ function MemoryArtwork({
       >
         <header>
           <span>
-            {memory.cycle}回目　{memorialParticipants[memory.participant].name}
+            {memory.cycle}回目　{name}
           </span>
           <button type="button" className={common.quiet} onClick={() => zoom.current?.close()}>
             <MemorialIcon kind="close" />
@@ -157,7 +160,7 @@ function MemoryArtwork({
         {expanded && (
           <img
             src={memory.image.url}
-            alt={memory.image.alt}
+            alt={imageAlt}
             referrerPolicy="no-referrer"
             aria-describedby="memorial-inscription"
             onError={() => {
@@ -171,20 +174,9 @@ function MemoryArtwork({
   );
 }
 
-function Narrative({ text }: { readonly text: string }) {
-  // 2つの改行だけを段落にする。その他の改行・空白はそのまま表示し、コピー時にも保つ。
-  const parts = text.split(/(?<!\n)\n\n(?!\n)/u);
-  return (
-    <div className={styles.prose}>
-      {parts.map((part, i) => (
-        <p key={i}>{part}</p>
-      ))}
-    </div>
-  );
-}
-
 export function MemorialGallery({
   state,
+  requesterName,
   selectedCycle,
   onSelect,
   memory,
@@ -193,6 +185,7 @@ export function MemorialGallery({
   onRetryMemory,
 }: {
   readonly state: MemorialStateResponse;
+  readonly requesterName: string;
   readonly selectedCycle: number | null;
   readonly onSelect: (cycle: number) => void;
   readonly memory: MemorialMemoryResponse | undefined;
@@ -287,7 +280,7 @@ export function MemorialGallery({
           </header>
           {memory && (
             <>
-              <Narrative text={memory.narrative} />
+              <MemorialStationery memory={memory} requesterName={requesterName} />
               <footer className={styles.signature}>
                 <span />
                 <ArchiveSeal className={styles.seal} />

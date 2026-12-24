@@ -1,0 +1,428 @@
+.sleeve {
+  container-type: inline-size;
+  color-scheme: light;
+  font-synthesis: none;
+}
+.letter,
+.notice {
+  position: relative;
+  isolation: isolate;
+  box-shadow:
+    0 0 0 1px #17324d28,
+    0 4px 6px -5px #12253835,
+    0 15px 24px -20px #12253834;
+}
+.letter::before,
+.notice::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-image-source: var(--stock);
+  border-image-repeat: stretch round;
+}
+.prose {
+  white-space: pre-wrap;
+  line-break: strict;
+  overflow-wrap: anywhere;
+  letter-spacing: 0;
+}
+/* 原文の改行を保ったまま、短い行ごとに折り返しを均す。 */
+.prose p > span {
+  display: inline-block;
+  inline-size: 100%;
+  vertical-align: top;
+  text-wrap: balance;
+}
+.closing {
+  padding-inline-end: 0.3em;
+  text-align: end;
+}
+.sleeve *::selection {
+  color: #17324d;
+  background: #baedf7;
+}
+
+/* 折り便箋。罫線・空行・折り目で同じ行送りを使う。 */
+.letter {
+  --pitch: 2.375rem;
+  --top: 16cqi;
+  min-block-size: max(94cqi, 5 * var(--pitch));
+  padding: var(--top) 9.4cqi 17.5cqi 10.6cqi;
+  font:
+    400 1.3125rem / var(--pitch) var(--face),
+    "LINE Seed JP",
+    sans-serif;
+  color: #17324d;
+}
+.letter .prose p + p {
+  margin-block-start: var(--pitch);
+}
+.letter[data-stationery="participant-a"] {
+  --face: "Hachi Maru Pop";
+  --stock: url("../assets/stationery/letter-pad.webp");
+  --fold-stock: url("../assets/stationery/letter-pad-folds.webp");
+  background: #f0f6fb;
+}
+.letter[data-stationery="participant-a"]::before {
+  border-image-slice: 12% 0 9% fill;
+  border-image-width: 18cqi 0 13.5cqi;
+}
+.letter[data-stationery="participant-a"] .prose {
+  background: linear-gradient(transparent calc(100% - 1px), #3c789131 0) 0 0 / 100% var(--pitch);
+}
+.letter[data-stationery="participant-b"] {
+  --face: "New Tegomin";
+  --stock: url("../assets/stationery/laid-paper.webp");
+  --fold-stock: var(--stock);
+  background: #f7edd9;
+}
+/* 原紙の無地部分だけを繰り返し、空押しは右下に一度だけ刷る。 */
+.letter[data-stationery="participant-b"]::before {
+  border-image-slice: 5% 0 70% fill;
+  border-image-width: 7.5cqi 0 0;
+}
+.letter[data-stationery="participant-b"]::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: auto 0 0;
+  height: 15cqi;
+  background: var(--stock) center bottom / 100% 150cqi;
+  mask-image: linear-gradient(transparent, black 22%);
+}
+.folds {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  container-type: size;
+}
+/*
+ * 一面は便箋幅の半分まで。三つ折りを基本に、長文では中央の面を足す。
+ * 両端の余りを均等にし、最初の折りを行間に合わせれば以後も整数行ごとに折れる。
+ * 山折りと谷折りは原紙の高さ34.83%と65.76%の位置の陰影だけを交互に重ねる。
+ */
+.folds::before,
+.folds::after {
+  --panel: clamp(
+    2 * var(--pitch),
+    round(nearest, 33.333cqh, var(--pitch)),
+    round(down, 50cqi, var(--pitch))
+  );
+  --middle: max(var(--panel), round(up, 100cqh - 100cqi + var(--pitch), var(--panel)));
+  --first: calc(
+    var(--top) + round(nearest, (100cqh - var(--middle)) / 2 - var(--top), var(--pitch))
+  );
+  --period: calc(2 * var(--panel));
+  --origin: 0px;
+  --relief: 0.3483;
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: calc(var(--first) - 3cqi - 0.125rem);
+  height: calc(var(--middle) + 6.8cqi);
+  background: var(--fold-stock) 0 calc(var(--origin) + 3cqi - var(--relief) * var(--period)) / 100%
+    var(--period) repeat-y;
+  mask-image: linear-gradient(transparent, black 2.2cqi, black 4.3cqi, transparent 6.8cqi);
+  mask-size: 100% var(--period);
+  mask-position: 0 var(--origin);
+}
+.folds::after {
+  --origin: var(--panel);
+  --relief: 0.6576;
+}
+@container (max-width: 24rem) {
+  .letter {
+    --pitch: 2.1875rem;
+    font-size: 1.21875rem;
+    padding-inline: 9cqi 7cqi;
+  }
+}
+
+/* 金罫の通知書は一枚紙。宛名や本文が伸びても署名欄は紙の末尾に置く。 */
+.notice {
+  --stock: url("../assets/stationery/ivory-paper.webp");
+  --rule: 1px solid #b89b676e;
+  --brush: "Yuji Syuku", "LINE Seed JP", serif;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 144cqi;
+  padding: 8.6cqi 6.4cqi 9cqi;
+  color: #211e1a;
+  background: #faf7e9;
+  font:
+    400 1rem/1.5 "New Tegomin",
+    "LINE Seed JP",
+    serif;
+  text-autospace: no-autospace;
+}
+.notice::before {
+  border-image-slice: 17% 0 17% fill;
+  border-image-width: 25.5cqi 0;
+}
+.heading {
+  display: grid;
+  justify-items: center;
+  gap: 1.27cqi;
+  padding-block-end: 5.25cqi;
+  text-align: center;
+  text-wrap: balance;
+  font:
+    700 clamp(0.94rem, 3.2cqi, 1.3rem)/1.42 "LINE Seed JP",
+    sans-serif;
+  color: #332e26;
+}
+.heading span {
+  padding-inline-start: 0.42em;
+  letter-spacing: 0.42em;
+}
+.heading strong {
+  word-break: keep-all;
+  font-size: clamp(1.125rem, 4cqi, 1.6rem);
+  font-weight: inherit;
+  line-height: 1.55;
+  padding-inline-start: 0.36em;
+  letter-spacing: 0.36em;
+}
+.frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  margin: 3px;
+  border: 1px solid #ac8847;
+  outline: 1px solid #b28c49b0;
+  outline-offset: 2px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+  margin: 0;
+  border-block-end: var(--rule);
+}
+.fields > div {
+  padding: 1.9cqi 2.25cqi 2.6cqi 2.85cqi;
+}
+.fields > div + div {
+  border-inline-start: var(--rule);
+}
+.fields dt {
+  color: #4e4232;
+  font-size: clamp(0.875rem, 2.56cqi, 1.03rem);
+  letter-spacing: 0.15em;
+}
+.fields dd {
+  margin: 1.35cqi 0 0;
+  padding-inline-start: 2.15cqi;
+  font-size: clamp(1.31rem, 4.4cqi, 1.84rem);
+  line-height: 1.44;
+  font-variant-numeric: tabular-nums;
+}
+.fields .recipient {
+  font: 400 clamp(1.4rem, 5.1cqi, 2rem)/1.35 var(--brush);
+  letter-spacing: 0.09em;
+}
+.fields dd > span {
+  margin-inline: 0.34em;
+}
+.fields .recipient > span {
+  margin-inline: 0.62em 0;
+  font:
+    400 0.76em "New Tegomin",
+    serif;
+  letter-spacing: 0;
+}
+.notice .prose {
+  flex: 1;
+  padding: 6.3cqi 5.25cqi 6.8cqi 6.15cqi;
+  font: 400 clamp(1.25rem, 3.96cqi, 1.4375rem)/1.75 var(--brush);
+  -webkit-text-stroke: 0.012em currentColor;
+  paint-order: stroke fill;
+}
+.notice .prose p + p {
+  margin-block-start: 0.86em;
+}
+.endorsement {
+  border-block-start: var(--rule);
+  padding: 4cqi 3.25cqi 2.5cqi 4.1cqi;
+}
+.notice .calendar {
+  display: block;
+  text-wrap: balance;
+  margin: 0 0 1.35cqi 1.75cqi;
+  color: inherit;
+  font-size: clamp(1rem, 3.2cqi, 1.15rem);
+  line-height: 1.55;
+  letter-spacing: 0.165em;
+}
+.signed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1cqi;
+  padding-inline-start: 2.05cqi;
+  color: #4e4232;
+  font-size: clamp(0.9375rem, 3cqi, 1.16rem);
+  letter-spacing: 0.18em;
+}
+.autograph {
+  user-select: none;
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  margin-inline: auto 0.05em;
+  padding: 0.125em 0.72em 0.13em 0;
+  font:
+    400 min(12.65cqi, 5.35rem)/1 "Zhi Mang Xing",
+    serif;
+  letter-spacing: 0;
+  color: #141414;
+}
+.name {
+  user-select: text;
+  display: inline-flex;
+  z-index: 1;
+  transform: rotate(-2.3deg) skewX(-5deg);
+  -webkit-text-stroke: 0.013em currentColor;
+  paint-order: stroke fill;
+}
+.name span {
+  scale: 1.16;
+}
+.name span:first-child {
+  translate: 0 -0.022em;
+  rotate: 1.2deg;
+}
+.name span:nth-child(2) {
+  translate: -0.012em 0.033em;
+  rotate: 2.5deg;
+}
+.name span:nth-child(3) {
+  translate: -0.032em -0.014em;
+  rotate: -1deg;
+}
+.name span:last-child {
+  translate: -0.025em 0.055em;
+  rotate: -2.6deg;
+}
+/* 右列の「安・倍」から左列の「晋・三」へ。読み上げは署名の一度だけ。 */
+.seal {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  display: grid;
+  grid-template: 1fr 1fr / 1fr 1fr;
+  place-items: center;
+  grid-auto-flow: column;
+  direction: rtl;
+  width: 1.125em;
+  aspect-ratio: 1;
+  padding: 0.033em;
+  border: 0.049em solid currentColor;
+  border-radius: 7% 5%;
+  color: #bf2924;
+  opacity: 0.91;
+  mask-image: linear-gradient(black, black), url("../assets/memorial-paper.svg");
+  mask-composite: subtract;
+  transform: translateY(-51%) rotate(-1.4deg);
+  pointer-events: none;
+  user-select: none;
+}
+.seal span {
+  direction: ltr;
+  font: 400 0.43em/1 var(--brush);
+  -webkit-text-stroke: 0.045em currentColor;
+  paint-order: stroke fill;
+  transform: scale(0.99, 1.065);
+}
+@container (max-width: 25rem) {
+  .notice {
+    padding-inline: 4.6cqi;
+  }
+  .fields {
+    grid-template-columns: minmax(0, 1.34fr) minmax(0, 1fr);
+  }
+  .fields dd {
+    padding-inline-start: 0;
+    font-size: 1.22rem;
+  }
+  .fields .recipient {
+    font-size: 1.275rem;
+  }
+  .fields .recipient > span {
+    margin-inline-start: 0.33em;
+  }
+  .notice .prose {
+    padding-inline: 4.5cqi;
+  }
+  .notice .calendar {
+    margin-inline-start: 0;
+    letter-spacing: 0.06em;
+  }
+  .signed {
+    padding-inline-start: 0;
+    letter-spacing: 0.06em;
+  }
+  .autograph {
+    font-size: 12cqi;
+  }
+}
+@container (max-width: 22rem) {
+  .notice .prose p:last-child > span:last-child {
+    word-break: normal;
+  }
+}
+@container (max-width: 18rem) {
+  .heading strong,
+  .heading span {
+    padding-inline-start: 0.1em;
+    letter-spacing: 0.1em;
+  }
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fields > div + div {
+    border-inline-start: 0;
+    border-block-start: var(--rule);
+  }
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .sleeve .letter,
+  .sleeve .notice {
+    background: #fcfbf7;
+    color: #141414;
+    box-shadow: none;
+    outline: 1px solid currentColor;
+  }
+  .sleeve .letter::before,
+  .sleeve .letter::after,
+  .notice::before,
+  .folds {
+    display: none;
+  }
+  .sleeve .letter .prose {
+    background: none;
+  }
+  .seal {
+    mask: none;
+    opacity: 1;
+  }
+}
+@media (forced-colors: active) {
+  .sleeve {
+    color-scheme: inherit;
+  }
+  .seal {
+    display: none;
+  }
+  .name,
+  .notice .prose {
+    -webkit-text-stroke: 0;
+  }
+  .sleeve *::selection {
+    background: Highlight;
+    color: HighlightText;
+  }
+}
