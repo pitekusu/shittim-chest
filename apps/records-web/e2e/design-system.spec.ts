@@ -88,6 +88,32 @@ test("public chapters open directly with metadata and browser history", async ({
   expect(network).toEqual([]);
 });
 
+test("the bookplate and Archive line use the ink for each surface in both themes", async ({
+  page,
+}) => {
+  const network = await book(page, path + "#brand");
+  const chapter = page.locator('section[aria-labelledby="brand"]');
+  const pale = "rgb(200, 229, 239)";
+  const navy = "rgb(18, 61, 104)";
+  for (const ink of [navy, pale]) {
+    if (ink === pale) await page.getByRole("switch").click();
+    const drawing = chapter.locator("[data-guides] span[aria-hidden]").first();
+    await expect(drawing).toHaveCSS("color", ink);
+    for (const [caption, color] of [
+      ["紺の布に白藍", pale],
+      ["生成りの紙に濃紺", navy],
+    ]) {
+      const signature = chapter
+        .locator("figure")
+        .filter({ hasText: caption })
+        .locator('p[lang="en"]');
+      await expect(signature.locator("[aria-hidden]")).toHaveCSS("color", color);
+      await expect(signature.getByText("Archive", { exact: true })).toHaveCSS("color", color);
+    }
+  }
+  expect(network).toEqual([]);
+});
+
 test("the brand chapter offers both S marks at original and small sizes", async ({ page }) => {
   const network = await book(page, path + "#brand");
   for (const [id, name] of [
@@ -231,6 +257,12 @@ test("swatches read real light and dark tokens and local examples keep their inp
   );
   for (const [i, name] of ["ライト", "ダーク"].entries()) {
     const [surface, ink] = values[i];
+    await expect(
+      page.getByRole("button", { name: name + "の紺布と暗い紙の蔵書印（白藍） #C8E5EFをコピー" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: name + "の生成りの紙の蔵書印（濃紺） #123D68をコピー" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: new RegExp("^" + name + "の記録を読む紙") }).click();
     await expect(page.locator("html")).toHaveAttribute("data-copied", surface);
     const luminance = (hex: string) => {

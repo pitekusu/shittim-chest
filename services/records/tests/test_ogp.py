@@ -188,7 +188,7 @@ def test_cached_previous_template_survives_the_new_image_version(
     store, renderer = MemoryStore(), CountingRenderer()
     service = PreviewService(store, renderer, ORIGIN)
     with monkeypatch.context() as old:
-        old.setattr("shittim_records.ogp.TEMPLATE_VERSION", "record-preview-v3")
+        old.setattr("shittim_records.ogp.TEMPLATE_VERSION", "record-preview-v4")
         previous_path = PREVIEW.image_path
         store.images[PREVIEW.cache_key] = b"original"
     assert previous_path != PREVIEW.image_path
@@ -234,6 +234,7 @@ def test_record_artwork_preserves_cover_and_paper_margins() -> None:
         assert template.size == image.size == (1200, 630)
         assert template.getpixel((30, 0)) != template.getpixel((1199, 0))
         assert template.crop((440, 0, 1200, 630)).getcolors(1)
+        assert (200, 229, 239) in template.crop((45, 475, 170, 565)).get_flattened_data()
         for y, color in [(100, (72, 181, 207)), (180, (231, 136, 172)), (250, (158, 139, 224))]:
             assert image.getpixel((430, y)) == color
         # The navy book stays untouched. All printed areas on the paper fit inside the outer margin.

@@ -7,6 +7,11 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
+    updatedAt: "2026-12-25T01:09:49+09:00",
+    summary:
+      "アカシアの木陰に集まる3人の蔵書印を描き直しました。紺の表紙や暗い紙には白藍、明るい紙には濃紺で、共有画像と新しい記念画像にも同じ印を使います。",
+  },
+  {
     updatedAt: "2026-12-25T00:46:27+09:00",
     summary: "Web版のビルドに使う Node.js を 26.15.1、Vite+ を 1.12.0 に更新しました。",
   },

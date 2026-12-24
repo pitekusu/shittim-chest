@@ -19,7 +19,7 @@
 }
 .imprint {
   width: min(66%, 96px);
-  color: var(--records-book-foil);
+  color: var(--records-book-imprint);
 }
 .paper {
   padding: clamp(1rem, 2.4cqi, 2rem);
