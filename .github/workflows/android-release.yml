@@ -23,8 +23,8 @@ env:
   NODE_OPTIONS: --use-openssl-ca
   SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
   SSL_CERT_DIR: /etc/ssl/certs
-  UV_VERSION: "0.13.17"
-  UV_LINUX_X64_SHA256: aed32e5d7f83da8d91dc5cd266791282eb2c4d0393ae825d26786d1cf72ac55c
+  UV_VERSION: "0.14.0"
+  UV_LINUX_X64_SHA256: 5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
 
 jobs:
   release:

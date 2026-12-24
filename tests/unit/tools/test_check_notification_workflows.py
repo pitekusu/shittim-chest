@@ -885,7 +885,16 @@ def test_records_dependency_engine_audit_cannot_be_bypassed(
         validate_notification_workflows(directory)
 
 
-@pytest.mark.parametrize("flag", ["--deny-warnings", "--continue-on-error", "&& tsc --noEmit"])
+@pytest.mark.parametrize(
+    "flag",
+    [
+        "--deny-warnings",
+        "--continue-on-error",
+        "&& tsc --noEmit",
+        "&& pnpm run contracts:check",
+        "scripts/generate-contract-validator.mjs --check",
+    ],
+)
 def test_records_web_gates_require_the_shared_check_flags(directory: Path, flag: str) -> None:
     package = directory.parent.parent / "apps/records-web/package.json"
     _replace(package, f" {flag}", "", 1)

@@ -30,10 +30,10 @@
     },
     "cosign-dhi": {
       "archive_name": "cosign-linux-arm64",
-      "archive_sha256": "bbb2ebc765f483cf9fac42da8763dddc2b55b350ee12ea0c44a520a6d6d52334",
+      "archive_sha256": "c84ae4e7cf6e53144927a255cc74f160d737d916332d2e78eec681ec33b90977",
       "repository": "sigstore/cosign",
       "tag_prefix": "v",
-      "version": "3.1.6"
+      "version": "3.1.7"
     },
     "regctl": {
       "archive_name": "regctl-linux-arm64",
@@ -57,18 +57,18 @@
       "version": "1.58.0"
     },
     "grype": {
-      "archive_name": "grype_0.122.1_linux_amd64.tar.gz",
-      "archive_sha256": "f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538",
+      "archive_name": "grype_0.124.0_linux_amd64.tar.gz",
+      "archive_sha256": "eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe",
       "repository": "anchore/grype",
       "tag_prefix": "v",
-      "version": "0.122.1"
+      "version": "0.124.0"
     },
     "grype-arm64": {
-      "archive_name": "grype_0.122.1_linux_arm64.tar.gz",
-      "archive_sha256": "819e5be3d9516432fedb7b6b56df7306c3a16607606dfc05826eefbb00e471da",
+      "archive_name": "grype_0.124.0_linux_arm64.tar.gz",
+      "archive_sha256": "aa47fcf12b17facbb55c7d620ce2eb819e2bc4a2fd3f1b5a67c416532cb5f145",
       "repository": "anchore/grype",
       "tag_prefix": "v",
-      "version": "0.122.1"
+      "version": "0.124.0"
     }
   },
   "sources": {
@@ -108,7 +108,7 @@
       "files": {".github/workflows/*.yml": "(?:NODE_VERSION|node-version): \"?([0-9.]+)", ".node-version": "^([0-9.]+)"}
     },
     "uv": {
-      "repository": "astral-sh/uv", "tag_prefix": "", "release_prefix": "0.13.",
+      "repository": "astral-sh/uv", "tag_prefix": "", "release_prefix": "0.14.",
       "files": {".github/workflows/*.yml": "UV_VERSION: \"?([0-9.]+)"}
     },
     "pnpm": {
@@ -122,37 +122,13 @@
         "apps/records-android/.java-version": "^([0-9.]+\\+[0-9]+)"
       }
     },
-    "vite-plus": {
-      "repository": "voidzero-dev/vite-plus",
-      "tag_prefix": "v",
-      "files": {
-        "apps/records-web/package.json": "\"vite-plus\": \"([0-9.]+)"
-      }
-    },
     "vite-plus-core": {
       "repository": "voidzero-dev/vite-plus",
       "tag_prefix": "",
       "npm_package": "@voidzero-dev/vite-plus-core",
       "files": {
-        "apps/records-web/package.json": "npm:@voidzero-dev/vite-plus-core@([0-9.]+)",
-        "apps/records-web/pnpm-workspace.yaml": "npm:@voidzero-dev/vite-plus-core@([0-9.]+)"
-      }
-    },
-    "web-vitest": {
-      "repository": "vitest-dev/vitest",
-      "tag_prefix": "v",
-      "release_prefix": "v5.1.",
-      "files": {
-        "apps/records-web/package.json": "\"vitest\": \"([0-9.]+)",
-        "apps/records-web/pnpm-workspace.yaml": "vitest: \"([0-9.]+)"
-      }
-    },
-    "fast-uri": {
-      "repository": "fastify/fast-uri",
-      "tag_prefix": "v",
-      "release_prefix": "v4.",
-      "files": {
-        "apps/records-web/pnpm-workspace.yaml": "fast-uri: \"([0-9.]+)"
+        "apps/records-web/pnpm-workspace.yaml": "npm:@voidzero-dev/vite-plus-core@([0-9.]+)",
+        "apps/records-web/pnpm-lock.yaml": "npm:@voidzero-dev/vite-plus-core@([0-9.]+)"
       }
     }
   }

@@ -252,6 +252,8 @@ Records WebのCIでは凍結インストール後に `pnpm audit engines` を実
 書式・lint・型は `pnpm run check` に集約する。workspace外にある共有契約やnpm設定も検証入力であるため、通常の検証では依存キャッシュとタスク結果キャッシュを区別する。
 共通CDKとWebのTypeScriptは `target` と標準ライブラリを `ES2026` にそろえ、Webは `DOM` と `DOM.Iterable` も使う。Viteのブラウザー対象は別に管理する。
 Webでは `vp check` に続けて `tsc --noEmit` を実行し、依存の型宣言も検査する。型の探索先をWeb内に限定し、CDK側のChaiと区別する。
+[Vite+の静的な設定読み取り](https://github.com/voidzero-dev/vite-plus/releases/tag/v1.11.1)では `vite.config.ts` の冒頭の処理が実行されない場合がある。
+`pnpm run check` から `contracts:check` を明示的に呼び、API契約と生成済みの検証コードの不一致を検出する。
 DOMの型はVitestにそろえ、jsdomではjest-domの照合処理だけを登録する。
 画像ビューアの `yet-another-react-lightbox@3.33.2` はZoomの型宣言に足りない2つのimportだけをpnpmで補い、上流の修正版に更新するときにパッチを外す。
 CDKをローカルで修正中は `npm run test:infra:failed` で直前の失敗を再確認できる。CIは対象の全件を実行する。
@@ -320,12 +322,17 @@ Dependabotの対象、頻度、cooldownと例外は[設定ファイル](https://
 依存の導入・更新に伴い、対応範囲のビルドと試験を通す。コンテナが変わる場合は完成イメージのSBOM、VEX、スキャン結果を照合し、期限付き受容は対象のダイジェストを確認する。
 AGPなどの間接依存へ修正版の制約を設ける場合は実際の依存グラフで確認し、親依存の更新で制約が不要になった場合は撤去を検討する。
 
-Dependabotだけでは揃わないVite+のエイリアスとoverrideは専用の整合性検査で確認する。
+Records WebはDependabotのnpm更新でVite+本体、Vitest 5.1系と同じ版のUI、Ajvが使うfast-uri 4系を追跡する。
+Vitestとfast-uriの版は[pnpmカタログ](https://pnpm.io/catalogs)に集約し、間接依存にも同じ指定を使う。
+Vite+本体とVitest・UIは同じグループで提案する。Webの試験では、解決されたViteの実体がVite+の指定したcoreと一致し、VitestとUIの版が揃うことを確認する。
+ViteのnpmエイリアスはDependabotが更新できない場合があるため、固定ツール監視にも残す。
 別経路の更新後に同じDependabot PRが後続ダイジェストを吸収した場合は、必要に応じて既存PRを再評価または再作成し、更新後の差分を確認する。
 
 Coreコンテナ用のuvはDebian 13の`dhi.io/uv`をダイジェスト固定し、DependabotのDHIレジストリ監視で追跡する。
 ホストのuvは`setup-uv`によるチェックサム固定と`Release Tool Versions`によるAstral公式リリース監視を使う。
 DHIカタログで対応する対象版が公開された時点で、ARM64マニフェストと実行結果を確認してコンテナ側を更新する。
+[uv 0.14](https://github.com/astral-sh/uv/releases/tag/0.14.0)への移行ではCI・DHI・両ビルドバックエンドを0.14系に揃えた。
+両プロジェクトのCLI制約はDependabot内蔵の0.13.7も使えるようにし、両版で同じlockからパッケージを作成できることを確認した。
 
 ### eMudhra／emSign中間CA侵害への対応（2026年10月21日）
 
@@ -369,8 +376,8 @@ DependabotのActions更新は`uses:`を扱い、`with.version`、`driver-opts`�
 - 通常CIはネットワークを使わず、固定値の形式と複数箇所の整合を検査する。
 - 定期監視は公式リリースの安定版を、明示したPython/Node/uv/pnpm系列の中で比較する。系列変更を自動採用しない。
   Temurinは採用JDK系列の公式リリース、Android SDK PlatformとBuild ToolsはGoogleの正式配布一覧を確認する。
-  Vite+のCLIはGitHub Release、独立した版番号を持つcoreは公式npm registryの安定版を比較する。
-  coreエイリアスと固定overrideも実ファイルから読み、不一致を拒否し、互換性のため保留中の更新を通知から漏らさない。
+  Vite+のcoreは公式npm registryの安定版と比較し、カタログとlockのエイリアスが不一致なら拒否する。
+  Dependabotに移したVite+本体・Vitest・fast-uriは追跡Issueの対象から外す。
 - AWS Signerのインストーラーは`latest`配布物・署名・公開鍵のチェックサム差分だけを検出する。
   取得したツールの実行・インストール・署名鍵の自動交換はしない。
 - TypeScriptは公式npmの安定版`latest`をIssue書き込み権限のないジョブの一時領域に取得する。
@@ -460,7 +467,7 @@ dpkgのSource名と版がともに省略される場合は、Debian Policyに従
 原本、比較用inventory、完成SPDX、対応レポートと入力ハッシュを保存し、配信前に派生VEXとレポートの再計算が一致することを確認する。
 
 GrypeのDBキャッシュには版・OS・UTC日付を用いる。キャッシュがあっても `db update` の成功を要求し、実スキャン、署名済みVEXの取得、ARM64での再検証を行う。
-Grypeが `ignoredMatches` を省略した場合は、抑制0件として生の検出結果を評価する。[Grypeの出力仕様](https://github.com/anchore/grype/blob/v0.122.1/grype/presenter/models/document.go#L16-L20)
+Grypeが `ignoredMatches` を省略した場合は、抑制0件として生の検出結果を評価する。[Grypeの出力仕様](https://github.com/anchore/grype/blob/v0.124.0/grype/presenter/models/document.go#L16-L20)
 PR CIとCore Releaseのジョブサマリーには、完成ARM64イメージの未加工GrypeレポートからDB作成時刻とDHI提供元データの取得時刻を表示する。
 時刻はそれぞれ `descriptor.db.status.built` と `descriptor.db.providers.dhi.captured` をUTCで表示し、取得できない項目は `Unavailable` と表示する。
 この表示は診断用で、署名済みVEXの検証やリスク判定には使わない。
@@ -528,6 +535,15 @@ Grype 0.122.1の同じ12月23日版DBで検出は29組から22組に減り、新
 署名付きVEXが `libc6` の `2.41-12+deb13u6+dhi3` を修正済みとする一方、Grypeは修正版を示さず検出しているため調査中とする。
 事前承認に基づき8組を実測config `sha256:363b6116ca7a511a2578972ec77a87ec87cd13b75323a5bf77d0c9625b928134` に限り、従来の2026年12月28日09:00（日本時間）まで受容する。
 検出・VEX判定・入力経路・イメージの変更または期限到達で再評価し、解消した項目は削除する。
+
+PR #997の[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/51618334090/artifacts/17781647823)と
+[Grype原本・VEX適用後の結果](https://github.com/pitekusu/shittim-chest/actions/runs/51618334090/artifacts/17782115855)を確認した。
+実測configは `sha256:4be547edd14aff35618a636b8cf411edb2c5b0125d65592a8059499df663c7f7` で、TLS検査60件が成功した。
+PR #990からSyftの97パッケージ中、`libsqlite3-0` だけが `3.46.1-7+deb13u2+dhi10` に変わった。
+12月24日版DBで旧SBOMをGrype 0.122.1と0.124.0、新SBOMを0.124.0で照合した。いずれも20組でCritical・Highは0組、VEXによる抑制も0組だった。
+旧SBOMでもHighが消えたため、以前の8組の受容を削除した。イメージ更新で8組を修正したとは判断しない。
+[ビルダーのARM64版](https://hub.docker.com/hardened-images/catalog/dhi/python/images/python%2Fdebian-13%2F3.15-sfw-dev/sha256-5234e706b871d408b2b37063c94068111bec362ef3e9324422c17e4c30fab356/vulnerabilities)には
+aclのHigh 2件（CVE-2026-54369、CVE-2026-54370）が残る。DHIに修正版の記載はなく、完成イメージにlibaclは含まれない。
 
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。

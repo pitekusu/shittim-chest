@@ -7,9 +7,14 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-24T18:50:07+09:00",
+    updatedAt: "2026-12-25T00:46:27+09:00",
+    summary: "Web版のビルドに使う Node.js を 26.15.1、Vite+ を 1.12.0 に更新しました。",
+  },
+  {
+    updatedAt: "2026-12-24T19:20:27+09:00",
     summary:
       "Web版のメモリアルロビーで手紙の本文幅を広げ、長い手紙を少ないスクロールで読めるようにしました。アロナの手紙は「アロナより」、プラナの手紙は「プラナ」で結びます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/51562860052",
   },
   {
     updatedAt: "2026-12-24T16:25:43+09:00",
