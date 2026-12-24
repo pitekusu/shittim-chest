@@ -4268,6 +4268,70 @@ test("Memorial image failure reloads only the signed image and keeps the story",
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("Memorial folds each student's letter at line gaps as the paper grows @desktop", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await mockAuthenticatedApi(page);
+  let participant = "participant-a";
+  let narrative = "";
+  await page.route("**/api/v1/memorial", (route) =>
+    route.fulfill({
+      json: {
+        ...memorialReady,
+        unlockedParticipant: participant,
+        memories: [{ ...memorialReady.memories[0], participant }],
+      },
+    }),
+  );
+  await page.route("**/api/v1/memorial/memories/1", (route) =>
+    route.fulfill({ json: { ...memorialMemory, participant, narrative } }),
+  );
+  await page.route(memorialMemory.image.url, (route) =>
+    route.fulfill({ path: "scripts/og-image-assets/participant-a.webp" }),
+  );
+  const sheet = page.locator("[data-stationery]");
+  const folds = async () => {
+    await expect(sheet).toHaveAttribute("data-stationery", participant);
+    const prose = sheet.locator("p").first().locator("..");
+    expect(await prose.innerText()).toBe(narrative);
+    await expect(prose).toHaveCSS("color", "rgb(23, 50, 77)");
+    return sheet.evaluate(async (paper) => {
+      await document.fonts.ready;
+      const marks = paper.querySelector(":scope > [aria-hidden]")!;
+      const mountain = getComputedStyle(marks, "::before");
+      const valley = getComputedStyle(marks, "::after");
+      const repeat = Number.parseFloat(mountain.maskSize.split(" ")[1]);
+      const line = Number.parseFloat(getComputedStyle(paper.querySelector("p")!).lineHeight);
+      return {
+        count: Math.ceil((2 * Number.parseFloat(mountain.height)) / repeat),
+        linesPerFold: repeat / 2 / line,
+        alternating: valley.maskPosition !== mountain.maskPosition,
+        fits: repeat <= paper.clientWidth + 1,
+      };
+    });
+  };
+  for (const [slot, font] of [
+    ["participant-a", /Hachi Maru Pop/u],
+    ["participant-b", /New Tegomin/u],
+  ] as const) {
+    participant = slot;
+    narrative = "先生へ\n\n昨日の栞、\n大切に使っています。";
+    await page.goto("/memorial");
+    expect(await folds()).toMatchObject({ count: 2, alternating: true, fits: true });
+    await expect(sheet.locator("p").first()).toHaveCSS("font-family", font);
+    narrative += "\n\n" + "帰り道、ふたりで読んだ本の続きを思い出しました。".repeat(30);
+    await page.reload();
+    const long = await folds();
+    expect(long.count).toBeGreaterThan(2);
+    expect(long.fits && long.alternating && Number.isInteger(long.linesPerFold)).toBe(true);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect((await folds()).count).toBeGreaterThan(long.count);
+    await page.setViewportSize({ width: 1920, height: 1080 });
+  }
+});
+
 test("ready Memorial opens on the artwork and reflows long stories across a vertical history @desktop", async ({
   page,
 }) => {
@@ -4277,6 +4341,7 @@ test("ready Memorial opens on the artwork and reflows long stories across a vert
     ...memorialReady.memories[0],
     cycle: index + 1,
     participant: slot,
+    generatedAt: "2026-09-03T15:12:00Z",
   }));
   await page.route("**/api/v1/memorial", (route) =>
     route.fulfill({
@@ -4310,15 +4375,27 @@ test("ready Memorial opens on the artwork and reflows long stories across a vert
   );
 
   await page.goto("/memorial");
-  const panel = page.getByRole("region", { name: "3回目、安倍晋三AIとの思い出" });
-  const artwork = panel.getByRole("img", { name: "安倍晋三AIとのメモリアルロビー" });
+  const panel = page.getByRole("region", { name: "3回目、安倍晋三との思い出" });
+  const artwork = panel.getByRole("img", { name: "安倍晋三とのメモリアルロビー" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(artwork).toHaveJSProperty("naturalWidth", 1920);
   const letter = panel.locator("article p").filter({ hasText: "図書館" }).locator("..");
   expect(await letter.innerText()).toBe(narrative);
+  const notice = panel.locator('[data-stationery="participant-c"]');
+  await expect(notice.getByText("親愛度達成通知書")).toBeVisible();
+  await expect(notice.locator("dd")).toHaveText(["閲覧者殿", "第3回"]);
+  await expect(notice.locator("time")).toHaveText("令和8年9月4日");
+  await expect(letter).toHaveCSS("font-family", /Yuji Syuku/u);
+  await expect(notice.locator(":scope > [aria-hidden]")).toHaveCount(0);
+  const marks = notice.locator('span[aria-hidden="true"]');
+  await expect(marks).toHaveText(["安倍晋三", "安倍晋三"]);
+  await expect(marks.first()).toHaveCSS("font-family", /Zhi Mang Xing/u);
+  await expect(marks.last()).toHaveCSS("direction", "rtl");
+  await expect(marks.last()).toHaveCSS("grid-auto-flow", "column");
+  expect((await notice.ariaSnapshot()).match(/安倍晋三/gu)).toHaveLength(1);
   await expect(
     panel.getByRole("navigation", { name: "メモリアル履歴" }).locator('[aria-current="true"]'),
-  ).toContainText("安倍晋三AI");
+  ).toContainText("安倍晋三");
   await panel.getByRole("button", { name: "拡大", exact: true }).click();
   const viewer = page.getByRole("dialog", { name: "記念画像の拡大表示" });
   await expect(viewer.getByRole("button", { name: "閉じる" })).toBeFocused();
@@ -4561,7 +4638,7 @@ test("Memorial finds one of 30 letters without sideways scrolling or fetching th
   await expect(shell).toHaveCSS("background-color", "rgb(30, 34, 40)");
   await expect(page.getByText("30回目の図書室の思い出です。")).toHaveCSS(
     "color",
-    "rgb(243, 239, 231)",
+    "rgb(33, 30, 26)",
   );
   const history = page.getByRole("navigation", { name: "メモリアル履歴" });
   const open = history.getByRole("button", { name: /一覧から探す.*全30件/u });

@@ -99,16 +99,6 @@
 .address time {
   display: contents;
 }
-.prose {
-  font-size: var(--prose);
-  line-height: 1.85;
-  max-inline-size: 39ic;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.prose p + p {
-  margin-block-start: 1em;
-}
 .signature {
   display: flex;
   align-items: center;
@@ -168,6 +158,12 @@
   background: var(--quiet);
 }
 
+@container history (width < 59rem) {
+  .letter {
+    inline-size: min(100%, 41rem);
+    justify-self: center;
+  }
+}
 @container history (min-width:59rem) {
   .spread {
     grid-template-columns: minmax(0, 1.49fr) minmax(0, 1fr);

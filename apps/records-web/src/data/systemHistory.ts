@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-22T21:34:58+09:00",
+    updatedAt: "2026-12-24T15:47:06+09:00",
+    summary:
+      "Web版のメモリアルロビーで、アロナとプラナの手紙をそれぞれの筆跡と便箋で読めるようにしました。安倍晋三の手紙は、毛筆の署名と朱印を添えた金罫の通知書です。",
+  },
+  {
+    updatedAt: "2026-12-22T22:54:33+09:00",
     summary:
       "新しい記念画像の右下に、アカシアの蔵書印と達成日を添えました。表紙や共有画像でも、英字ロゴの「SHITTIM」と「ARCHIVE」の両端を揃えました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/51073106015",
   },
   {
     updatedAt: "2026-12-22T01:44:03+09:00",

@@ -34,6 +34,7 @@ export default defineConfig({
       "node_modules/**",
       "src/generated/**",
       "src/styles/fonts.generated.css",
+      "src/styles/memorialFonts.generated.css",
     ],
     semi: true,
     singleQuote: false,
@@ -44,6 +45,7 @@ export default defineConfig({
       "node_modules/**",
       "src/generated/**",
       "src/styles/fonts.generated.css",
+      "src/styles/memorialFonts.generated.css",
     ],
     plugins: ["eslint", "typescript", "unicorn", "oxc", "react", "import", "jsx-a11y", "vitest"],
     // React Compiler is not enabled. Preserve these existing DOM/query synchronization

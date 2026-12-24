@@ -46,6 +46,27 @@ and Brotli are pinned in the separate build-only `scripts/fonts/uv.lock`.
 - Compare original and sharded glyph pixels, combining text, and system fallback: `node scripts/fonts/check-rendering.mjs`
 - Normal Web builds verify the checked-in derivative checksums without Python.
 
+## Memorial letter typefaces
+
+The following Google Fonts are bundled as WOFF2 under the SIL Open Font
+License 1.1. The original copyright and license notices ship with the site.
+
+| Source                                                                       | Version | Notice                                             |
+| ---------------------------------------------------------------------------- | ------- | -------------------------------------------------- |
+| [Hachi Maru Pop](https://github.com/google/fonts/tree/main/ofl/hachimarupop) | 1.300   | [OFL](public/assets/licenses/hachimarupop-OFL.txt) |
+| [New Tegomin](https://github.com/google/fonts/tree/main/ofl/newtegomin)      | 1.000   | [OFL](public/assets/licenses/newtegomin-OFL.txt)   |
+| [Yuji Syuku](https://github.com/google/fonts/tree/main/ofl/yujisyuku)        | 3.002   | [OFL](public/assets/licenses/yujisyuku-OFL.txt)    |
+| [Zhi Mang Xing](https://github.com/google/fonts/tree/main/ofl/zhimangxing)   | 2.001   | [OFL](public/assets/licenses/zhimangxing-OFL.txt)  |
+
+The Japanese body faces retain their full character sets. New Tegomin has a
+separate subset for labels on the formal letter. Zhi Mang Xing covers the
+four signature characters only. The site makes no Google Fonts requests.
+
+To rebuild from the regular TTFs in a local copy of `google/fonts`, run
+`uv run --project scripts/fonts --frozen python scripts/fonts/generate_stationery.py <ofl-directory>`.
+The script checks each source SHA-256, preserves attribution and verifies
+Unicode coverage. Add `--check` to compare the derivatives byte for byte.
+
 ## Delogy
 
 - Designer: Rasul Hasan
