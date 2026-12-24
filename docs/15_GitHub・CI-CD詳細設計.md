@@ -4,7 +4,7 @@ aliases:
 tags: [project, shittim-chest, github, ci-cd, detailed-design]
 status: current
 created: 2026-07-16
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # GitHub・CI-CD詳細設計
@@ -409,7 +409,12 @@ DependabotのActions更新は`uses:`を扱い、`with.version`、`driver-opts`�
 世代の順序はZIPの最新登録日時とするため、配信前に作られたZIPも直近の候補に含まれる。
 本番CloudFormationが参照するキー・バージョンは常に保護し、Core補助LambdaのZIPはRecordsの世代数に含めない。
 Recordsは配布ZIP内の`shittim_records/__init__.py`の存在で識別し、参照が外れた古いCore補助ZIPも除外する。
-ZIPはVersionIdを固定してメモリ内で読み、ファイルを展開・実行・ログ出力しない。128 MiB超過や破損時は整理を停止する。
+ZIPはVersionIdを固定し、S3のRange指定で末尾の最大1 MiBを取得する。
+ファイル一覧を読み取れない場合に限り、同じ版の未取得の先頭部分を補って再判定する。
+一覧はメモリ内で読み、ファイルを展開・実行・ログ出力しない。128 MiB超過、破損、
+応答の版・範囲・バイト数の不一致では削除前に停止する。
+計画と実行の各結果に、識別のために取得したバイト数（`classification_read_bytes`）と
+対象ZIPの合計バイト数（`classification_candidate_bytes`）を記録する。
 JSONテンプレート、Web配信アセット、ECRイメージ、利用者データはこの整理の対象外である。
 
 `tools/prune_release_bundles.py`を、各リリースの配信・検証が成功した後に実行する。

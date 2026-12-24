@@ -134,7 +134,7 @@ def clients(monkeypatch: pytest.MonkeyPatch) -> tuple[Mock, Mock, list[cleanup.V
     s3.get_bucket_versioning.return_value = {"Status": "Enabled"}
     monkeypatch.setattr(cleanup, "deployed_references", Mock(return_value=references))
     monkeypatch.setattr(cleanup, "inventory", lambda *_: list(versions))
-    monkeypatch.setattr(cleanup, "records_bundle_keys", lambda *_: RECORDS_KEYS)
+    monkeypatch.setattr(cleanup, "records_bundle_keys", lambda *_: (RECORDS_KEYS, 30, 300))
 
     def delete(**kwargs: object) -> dict[str, object]:
         payload = kwargs["Delete"]
@@ -166,10 +166,123 @@ def run_prune(
 def test_dry_run_and_changed_plan_never_delete(
     clients: tuple[Mock, Mock, list[cleanup.Version]],
 ) -> None:
-    assert run_prune(clients)["state"] == "planned"
+    plan = run_prune(clients)
+    assert plan["state"] == "planned"
+    assert plan["classification_read_bytes"] == 30
+    assert plan["classification_candidate_bytes"] == 300
     with pytest.raises(cleanup.CleanupError, match="cleanup_plan_changed"):
         run_prune(clients, apply=True, digest="different-plan")
     clients[0].delete_objects.assert_not_called()
+
+
+def range_response(payload: bytes, item: cleanup.Version, byte_range: str) -> dict[str, object]:
+    start, end = map(int, byte_range.removeprefix("bytes=").split("-"))
+    body = payload[start : end + 1]
+    return {
+        "Body": BytesIO(body),
+        "ContentLength": len(body),
+        "ContentRange": f"bytes {start}-{end}/{len(payload)}",
+        "VersionId": item.version_id,
+    }
+
+
+def bundle(*, marker: bool = True, large_directory: bool = False) -> bytes:
+    with BytesIO() as buffer:
+        with ZipFile(buffer, "w") as archive:
+            archive.writestr("shittim_records/__init__.py" if marker else "index.js", "")
+            archive.writestr("data", bytes(cleanup.ZIP_TAIL_BYTES))
+            if large_directory:
+                for i in range(20):
+                    archive.writestr(f"{i}-" + "x" * 55000, "")
+        return buffer.getvalue()
+
+
+@pytest.mark.parametrize("marker", [True, False])
+def test_only_reads_suffix_even_if_first_entry_is_outside_it(marker: bool) -> None:
+    payload = bundle(marker=marker)
+    item = replace(version(1), size=len(payload))
+    s3 = Mock()
+    start = len(payload) - cleanup.ZIP_TAIL_BYTES
+    expected_range = f"bytes={start}-{len(payload) - 1}"
+    s3.get_object.return_value = range_response(payload, item, expected_range)
+    keys, transferred, candidates = cleanup.records_bundle_keys(s3, "bucket", "account", [item])
+    assert keys == ({item.key} if marker else set())
+    assert transferred == cleanup.ZIP_TAIL_BYTES < candidates == len(payload)
+    s3.get_object.assert_called_once_with(
+        Bucket="bucket",
+        Key=item.key,
+        VersionId=item.version_id,
+        ExpectedBucketOwner="account",
+        Range=expected_range,
+    )
+
+
+def test_oversized_directory_fetches_only_missing_prefix_of_same_version() -> None:
+    payload = bundle(large_directory=True)
+    item = replace(version(1), size=len(payload))
+    s3 = Mock()
+    start = len(payload) - cleanup.ZIP_TAIL_BYTES
+    ranges = [f"bytes={start}-{len(payload) - 1}", f"bytes=0-{start - 1}"]
+    s3.get_object.side_effect = [range_response(payload, item, r) for r in ranges]
+    assert cleanup.records_bundle_keys(s3, "bucket", "account", [item]) == (
+        {item.key},
+        len(payload),
+        len(payload),
+    )
+    assert [call.kwargs["Range"] for call in s3.get_object.call_args_list] == ranges
+    assert all(call.kwargs["VersionId"] == item.version_id for call in s3.get_object.call_args_list)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "error"),
+    [
+        ("VersionId", "another-version", "bundle_range_mismatch"),
+        ("ContentRange", "bytes 0-7/8", "bundle_range_mismatch"),
+        ("ContentLength", 7, "bundle_range_mismatch"),
+        ("Body", b"short", "bundle_size_mismatch"),
+        ("Body", b"longer than expected", "bundle_size_mismatch"),
+    ],
+)
+def test_invalid_range_never_retries_or_deletes(
+    field: str,
+    value: object,
+    error: str,
+) -> None:
+    s3 = Mock()
+    item = replace(version(1), size=9)
+    response = range_response(b"123456789", item, "bytes=0-8")
+    response[field] = BytesIO(value) if isinstance(value, bytes) else value
+    s3.get_object.return_value = response
+    with pytest.raises(cleanup.CleanupError, match=error):
+        cleanup.records_bundle_keys(s3, "bucket", "account", [item])
+    assert s3.get_object.call_count == 1
+    body = s3.get_object.return_value["Body"]
+    assert isinstance(body, BytesIO) and body.closed
+    s3.delete_objects.assert_not_called()
+
+
+def test_broken_large_archive_stops_apply_before_deletion(monkeypatch: pytest.MonkeyPatch) -> None:
+    payload = bytes(cleanup.ZIP_TAIL_BYTES + 19)
+    item = replace(version(1), size=len(payload))
+    s3 = Mock()
+    s3.get_bucket_versioning.return_value = {"Status": "Enabled"}
+    s3.get_object.side_effect = lambda **kw: range_response(payload, item, kw["Range"])
+    monkeypatch.setattr(cleanup, "deployed_references", lambda *_: {})
+    monkeypatch.setattr(cleanup, "inventory", lambda *_: [item])
+    with pytest.raises(cleanup.CleanupError, match="invalid_bundle_zip"):
+        cleanup.prune(
+            s3, Mock(), account="000000000000", family="records", apply=True, expected_plan=None
+        )
+    assert s3.get_object.call_count == 2
+    s3.delete_objects.assert_not_called()
+
+
+def test_oversize_bundle_is_rejected_before_read() -> None:
+    s3 = Mock()
+    item = replace(version(1), size=cleanup.MAX_BUNDLE_BYTES + 1)
+    with pytest.raises(cleanup.CleanupError, match="bundle_size_out_of_bounds"):
+        cleanup.records_bundle_keys(s3, "bucket", "account", [item])
+    s3.get_object.assert_not_called()
 
 
 def test_superseded_auxiliary_zip_cannot_consume_a_records_generation() -> None:
@@ -191,8 +304,12 @@ def test_superseded_auxiliary_zip_cannot_consume_a_records_generation() -> None:
         replace(item, size=len(objects[item.key])) if item.key in objects else item
         for item in versions
     ]
-    s3.get_object.side_effect = lambda **kwargs: {"Body": BytesIO(objects[kwargs["Key"]])}
-    identified = cleanup.records_bundle_keys(s3, "bucket", "account", versions)
+    by_key = {v.key: v for v in versions}
+    s3.get_object.side_effect = lambda **kw: range_response(
+        objects[kw["Key"]], by_key[kw["Key"]], kw["Range"]
+    )
+    identified, read, total = cleanup.records_bundle_keys(s3, "bucket", "account", versions)
+    assert read == total == sum(map(len, objects.values()))
     assert identified == RECORDS_KEYS
     deleted = cleanup.plan_deletions(versions, references, "records", identified)
     assert {item.key for item in deleted} == {version(1).key, version(3).key}
@@ -201,11 +318,13 @@ def test_superseded_auxiliary_zip_cannot_consume_a_records_generation() -> None:
 
 def test_invalid_zip_stops_classification_and_closes_stream() -> None:
     s3 = Mock()
-    body = BytesIO(b"not-a-zip")
-    s3.get_object.return_value = {"Body": body}
+    item = replace(version(1), size=9)
+    s3.get_object.return_value = range_response(b"not-a-zip", item, "bytes=0-8")
     with pytest.raises(cleanup.CleanupError, match="invalid_bundle_zip"):
-        cleanup.records_bundle_keys(s3, "bucket", "account", [replace(version(1), size=9)])
-    assert body.closed
+        cleanup.records_bundle_keys(s3, "bucket", "account", [item])
+    assert s3.get_object.call_count == 1
+    body = s3.get_object.return_value["Body"]
+    assert isinstance(body, BytesIO) and body.closed
 
 
 def test_apply_deletes_explicit_versions_in_separate_phases_and_verifies(

@@ -7,6 +7,11 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
+    updatedAt: "2026-12-25T01:05:49+09:00",
+    summary:
+      "Discordの議論受付に割り当てるメモリを512 MBから384 MBに減らしました。議事録の更新時は、配布ファイルの整理に必要な部分だけを取得します。",
+  },
+  {
     updatedAt: "2026-12-25T00:46:27+09:00",
     summary: "Web版のビルドに使う Node.js を 26.15.1、Vite+ を 1.12.0 に更新しました。",
   },
