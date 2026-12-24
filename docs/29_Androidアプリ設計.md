@@ -1336,6 +1336,12 @@ Gradle User Homeのキャッシュは読み取り専用で復元し、取得済�
 
 Gradleは月曜09:15、Actionsは月曜09:00、固定ツールは水曜13:29（日本時間）の既存予約を維持する。Version Catalogで監視するライブラリは固定ツール側へ複製しない。Emulator・system image・SDK command-line toolsは今回の固定ツール監視に含めない。
 
+Gradleの通常更新は公開から3日待つ。Google Mavenから公開日を取得できず旧版まで除外される場合があるため、
+既存の `activity-compose` と、Lifecycleの3依存、Navigation 3の2依存だけを[待機対象から外す](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#cooldown)。
+対象は[Dependabot設定](https://github.com/pitekusu/shittim-chest/blob/main/.github/dependabot.yml)に個別に列挙する。
+LifecycleとNavigation 3はVersion Catalogの版を共有する依存ごとに別々のPRにまとめ、
+マージ前に[Lifecycle](https://developer.android.com/jetpack/androidx/releases/lifecycle)と[Navigation 3](https://developer.android.com/jetpack/androidx/releases/navigation3)の公式リリース日から3日以上経過していることを確認する。
+
 検知は自動採用やPlay配布ではない。更新PRごとに互換性、関連するビルド・Lint・試験、必須CIとCodeQLを確認する。Kotlin・Compose・Materialの既定版、Actionの完全SHA、配布ツールのchecksum・署名条件を無断で変更しない。取得失敗は未確認として残し、古い成功で更新Issueを閉じない。推移的依存の警告から修正PRが自動生成されるとは保証しない。
 
 C40の確認は既存設定と担当表、C38／C39・Android READMEの参照、GitHub上の正本文書と公開情報の整合を対象とする。既存設定を採用する文書整理であり、依存更新、新Workflow、追加権限、Play提出は行わない。実配布はC39のWorkflowによる別の操作として扱う。

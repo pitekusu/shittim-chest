@@ -43,10 +43,15 @@ updates:
       timezone: "Asia/Tokyo"
     cooldown:
       default-days: 3
-      # Dependabot cannot get activity-compose release dates from Google Maven;
-      # the cooldown otherwise filters every version out of update checks.
+      # Missing Google Maven release dates make the cooldown reject even old releases.
+      # Check the release date before merging updates to these modules.
       exclude:
         - "androidx.activity:activity-compose"
+        - "androidx.lifecycle:lifecycle-runtime"
+        - "androidx.lifecycle:lifecycle-runtime-compose"
+        - "androidx.lifecycle:lifecycle-viewmodel"
+        - "androidx.navigation3:navigation3-runtime"
+        - "androidx.navigation3:navigation3-ui"
     assignees:
       - "pitekusu"
     commit-message:
@@ -61,6 +66,15 @@ updates:
         applies-to: "version-updates"
         patterns:
           - "androidx.compose*"
+      # Each family shares one version in gradle/libs.versions.toml.
+      records-android-lifecycle:
+        applies-to: "version-updates"
+        patterns:
+          - "androidx.lifecycle:*"
+      records-android-navigation3:
+        applies-to: "version-updates"
+        patterns:
+          - "androidx.navigation3:*"
       records-android-bouncycastle:
         applies-to: "version-updates"
         patterns:
