@@ -26,6 +26,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 REGION = "ap-northeast-1"
 KEEP_GENERATIONS = 3
 MAX_BUNDLE_BYTES = 128 * 1024 * 1024
+ZIP_TAIL_BYTES = 1024 * 1024
 STACKS = {
     "core": "ShittimChest-Prod-Runtime",
     "records": "ShittimChest-Prod-RecordsApplication",
@@ -136,30 +137,67 @@ def inventory(s3: Any, bucket: str, account: str) -> list[Version]:
     return versions
 
 
-def records_bundle_keys(s3: Any, bucket: str, account: str, versions: list[Version]) -> set[str]:
-    """Identify Records ZIPs, including historical keys, without extracting any files."""
+def _read_range(
+    s3: Any, bucket: str, account: str, version: Version, start: int, stop: int
+) -> bytes:
+    """Read [start, stop) of exactly the version selected by the inventory."""
+    response = s3.get_object(
+        Bucket=bucket,
+        Key=version.key,
+        VersionId=version.version_id,
+        ExpectedBucketOwner=account,
+        Range=f"bytes={start}-{stop - 1}",
+    )
+    length = stop - start
+    with response["Body"] as body:
+        if (
+            response.get("VersionId") != version.version_id
+            or response.get("ContentRange") != f"bytes {start}-{stop - 1}/{version.size}"
+            or response.get("ContentLength") != length
+        ):
+            raise CleanupError("bundle_range_mismatch")
+        payload = body.read(length + 1)
+    if len(payload) != length:
+        raise CleanupError("bundle_size_mismatch")
+    return payload
+
+
+def _is_records_bundle(payload: bytes) -> bool:
+    # Only inspect the central directory. Local file headers may be outside this suffix.
+    with ZipFile(BytesIO(payload)) as archive:
+        return "shittim_records/__init__.py" in archive.namelist()
+
+
+def records_bundle_keys(
+    s3: Any, bucket: str, account: str, versions: list[Version]
+) -> tuple[set[str], int, int]:
+    """Identify Records ZIPs without extraction and count transferred vs candidate bytes."""
     keys: set[str] = set()
+    read_bytes = candidate_bytes = 0
     for version in versions:
         if not version.latest or not ZIP_PATTERNS["records"].fullmatch(version.key):
             continue
         if not 0 < version.size <= MAX_BUNDLE_BYTES:
             raise CleanupError("bundle_size_out_of_bounds")
-        with s3.get_object(
-            Bucket=bucket,
-            Key=version.key,
-            VersionId=version.version_id,
-            ExpectedBucketOwner=account,
-        )["Body"] as body:
-            payload = body.read(MAX_BUNDLE_BYTES + 1)
-        if len(payload) != version.size:
-            raise CleanupError("bundle_size_mismatch")
+        candidate_bytes += version.size
+        start = max(0, version.size - ZIP_TAIL_BYTES)
+        tail = _read_range(s3, bucket, account, version, start, version.size)
+        read_bytes += len(tail)
         try:
-            with ZipFile(BytesIO(payload)) as archive:
-                if "shittim_records/__init__.py" in archive.namelist():
-                    keys.add(version.key)
-        except BadZipFile as error:
+            try:
+                is_records = _is_records_bundle(tail)
+            except BadZipFile:
+                if not start:
+                    raise
+                # A large directory can extend past the suffix. Fetch only the missing prefix.
+                prefix = _read_range(s3, bucket, account, version, 0, start)
+                read_bytes += len(prefix)
+                is_records = _is_records_bundle(prefix + tail)
+        except (BadZipFile, UnicodeDecodeError, NotImplementedError) as error:
             raise CleanupError("invalid_bundle_zip") from error
-    return keys
+        if is_records:
+            keys.add(version.key)
+    return keys, read_bytes, candidate_bytes
 
 
 def plan_deletions(
@@ -237,15 +275,20 @@ def prune(
         raise CleanupError("bucket_versioning_not_enabled")
     references = deployed_references(cloudformation, bucket)
     versions = inventory(s3, bucket, account)
-    records_keys = (
-        records_bundle_keys(s3, bucket, account, versions) if family == "records" else set()
-    )
+    records_keys: set[str] = set()
+    read_bytes = candidate_bytes = 0
+    if family == "records":
+        records_keys, read_bytes, candidate_bytes = records_bundle_keys(
+            s3, bucket, account, versions
+        )
     deletions = plan_deletions(versions, references, family, records_keys)
     digest = plan_digest(versions, references, family)
     result: dict[str, object] = {
         "state": "planned",
         "family": family,
         "keep_generations": KEEP_GENERATIONS,
+        "classification_read_bytes": read_bytes,
+        "classification_candidate_bytes": candidate_bytes,
         "plan_sha256": digest,
         "delete_versions": len(deletions),
         "delete_bytes": sum(item.size for item in deletions),
