@@ -140,7 +140,7 @@
   max-inline-size: 100%;
   gap: 3px;
   font-size: var(--records-type-caption);
-  color: var(--foil);
+  color: var(--records-book-foil);
 }
 .name bdi {
   font-size: 1.625rem;
@@ -152,7 +152,7 @@
   display: flex;
   align-items: center;
   gap: 13px;
-  color: var(--foil);
+  color: var(--records-book-foil);
   line-height: 1.55;
   font-size: var(--records-type-caption);
   font-weight: 700;
@@ -161,7 +161,7 @@
   display: block;
   inline-size: 60px;
   flex: none;
-  color: inherit;
+  color: var(--records-book-imprint);
 }
 .page {
   /* 内訳を取得する間も3行と確認日時の高さを確保し、閉じるボタンの移動を抑える。 */

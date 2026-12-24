@@ -1149,6 +1149,12 @@ test("light mode carries the login cover and paper through navigation and system
   await page.goto("/login");
   // SessionPending also has a cover. Wait until the login page has replaced it.
   await expect(page.getByRole("link", { name: "Discordでログイン" })).toBeVisible();
+  const signature = page.getByRole("paragraph").filter({ hasText: "Shittim Chest Archive" });
+  await expect(signature.locator("[aria-hidden]")).toHaveCSS("color", "rgb(200, 229, 239)");
+  await expect(signature.getByText("Archive", { exact: true })).toHaveCSS(
+    "color",
+    "rgb(200, 229, 239)",
+  );
   const cover = page.getByRole("main").locator('div > span[aria-hidden="true"] > span:first-child');
   const weave = await cover.evaluate((el) => getComputedStyle(el).backgroundImage);
   expect(weave).toContain("image/svg+xml");
@@ -3522,6 +3528,7 @@ test("navigation keeps its surface, selected style and link positions across pag
     await expect(brand.getByText("議事録")).toBeVisible();
     const seal = brand.locator('[aria-hidden="true"]');
     await expect(seal).toBeVisible();
+    await expect(seal).toHaveCSS("color", "rgb(200, 229, 239)");
     expect(await seal.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThanOrEqual(
       54,
     );
@@ -4391,6 +4398,7 @@ test("ready Memorial opens on the artwork and reflows long stories across a vert
   const letter = panel.locator("article p").filter({ hasText: "図書館" }).locator("..");
   expect(await letter.innerText()).toBe(narrative);
   const notice = panel.locator('[data-stationery="participant-c"]');
+  const heading = panel.getByRole("heading", { name: "安倍晋三からの手紙" });
   await expect(notice.getByText("親愛度達成通知書")).toBeVisible();
   await expect(notice.locator("dd")).toHaveText(["閲覧者殿", "第3回"]);
   await expect(notice.locator("time")).toHaveText("令和8年9月4日");
@@ -4431,11 +4439,17 @@ test("ready Memorial opens on the artwork and reflows long stories across a vert
       ).toBeLessThanOrEqual(1);
       await expect(letter).toHaveCSS("font-size", size === "100%" ? "17px" : "34px");
       if (width >= 1920 && size === "100%") {
-        expect((await notice.boundingBox())!.width).toBeGreaterThan(
-          (await artwork.boundingBox())!.width,
-        );
+        const image = (await artwork.boundingBox())!;
+        const paper = (await notice.boundingBox())!;
+        const title = (await heading.boundingBox())!;
+        expect(paper.width).toBeGreaterThan(image.width);
+        expect(paper.y).toBeCloseTo(image.y, 0);
+        expect(title.y).toBeGreaterThanOrEqual(image.y + image.height);
+        expect(title.x + title.width).toBeLessThan(paper.x);
       }
       if (width === 320 && size === "100%") {
+        const title = (await heading.boundingBox())!;
+        expect((await notice.boundingBox())!.y).toBeGreaterThan(title.y + title.height);
         expect((await letter.locator("p").first().boundingBox())!.width).toBeGreaterThanOrEqual(
           14 * 17,
         );

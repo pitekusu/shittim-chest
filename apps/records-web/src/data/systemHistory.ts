@@ -7,8 +7,25 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-25T00:46:27+09:00",
+    updatedAt: "2026-12-25T01:50:19+09:00",
+    summary:
+      "Discordの議論受付に割り当てるメモリを512 MBから384 MBに減らしました。議事録の配信時には、まずZIPの末尾だけを読み、古いファイルの整理に伴う転送量を抑えます。",
+  },
+  {
+    updatedAt: "2026-12-25T01:47:41+09:00",
+    summary:
+      "メモリアルロビーで記念画像と便箋の上端を揃えました。デザインシステムで3人の筆跡を見比べられます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/51625919241",
+  },
+  {
+    updatedAt: "2026-12-25T01:47:41+09:00",
     summary: "Web版のビルドに使う Node.js を 26.15.1、Vite+ を 1.12.0 に更新しました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/51625919241",
+  },
+  {
+    updatedAt: "2026-12-25T01:09:49+09:00",
+    summary:
+      "アカシアの木陰に集まる3人の蔵書印を描き直しました。紺の表紙や暗い紙には白藍、明るい紙には濃紺で、共有画像と新しい記念画像にも同じ印を使います。",
   },
   {
     updatedAt: "2026-12-24T19:20:27+09:00",

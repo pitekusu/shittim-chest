@@ -51,6 +51,7 @@ const RECONCILER_SCHEDULE_NAME = "shittim-chest-production-runtime-reconciler";
 const DISCORD_STATUS_PUBLISHER_FUNCTION_NAME =
   "shittim-chest-production-discord-status-publisher";
 const DISCORD_INGRESS_ALIAS_NAME = "live";
+const DISCORD_INGRESS_MEMORY_MB = 384;
 const DISCORD_INGRESS_HANDLER =
   "shittim_chest.lambda_handlers.discord_ingress.lambda_handler";
 const DISCORD_STATUS_HANDLER =
@@ -432,7 +433,7 @@ export class RuntimeStack extends Stack {
       functionName: "shittim-chest-production-discord-ingress",
       handler: DISCORD_INGRESS_HANDLER,
       id: "DiscordIngressFunction",
-      memorySize: 512,
+      memorySize: DISCORD_INGRESS_MEMORY_MB,
       reservedConcurrency: 5,
       snapStart: lambda.SnapStartConf.ON_PUBLISHED_VERSIONS,
       // The application stops at 2.0s; 5s is only a final safety net for an
@@ -449,6 +450,8 @@ export class RuntimeStack extends Stack {
           runtimeConfigParameter,
           DISCORD_PUBLIC_KEY_PARAMETER,
           studentGachaEnabled.valueAsString,
+          // Memory is frozen in the snapshot. Republish even when the ZIP is unchanged.
+          `memory=${DISCORD_INGRESS_MEMORY_MB}`,
         ]),
         lambda: this.discordIngressFunction,
         removalPolicy: RemovalPolicy.DESTROY,

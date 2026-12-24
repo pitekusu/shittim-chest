@@ -131,7 +131,7 @@
 .indexSeal {
   display: block;
   width: clamp(76px, 10svh, 106px);
-  color: var(--records-book-foil);
+  color: var(--records-book-imprint);
   margin: 0 auto 1rem;
 }
 .index h1 {
@@ -385,7 +385,7 @@
 .bookSeal {
   width: max(54px, 40cqi);
   margin-block: 7cqi 10cqi;
-  color: var(--records-book-foil);
+  color: var(--records-book-imprint);
 }
 .ruleList {
   list-style: none;

@@ -163,7 +163,7 @@ describe("RuntimeStack", () => {
     const expected = new Map([
       [
         "shittim_chest.lambda_handlers.discord_ingress.lambda_handler",
-        { memory: 512, concurrency: 5, timeout: 5 },
+        { memory: 384, concurrency: 5, timeout: 5 },
       ],
       [
         "shittim_chest.lambda_handlers.discord_status_publisher.lambda_handler",
@@ -236,6 +236,7 @@ describe("RuntimeStack", () => {
             },
             "/shittim-chest/production/discord/moderator/public-key",
             { Ref: "StudentGachaEnabled" },
+            "memory=384",
           ],
         ],
       },
