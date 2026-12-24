@@ -317,6 +317,39 @@ test("swatches read real light and dark tokens and local examples keep their inp
   expect(network).toEqual([]);
 });
 
+test("letter examples load each writer's body and signature fonts on demand", async ({ page }) => {
+  const network = await book(page, path + "#typography");
+  const hands = page.locator('section[aria-labelledby="typography"] details');
+  const fonts = () =>
+    page.evaluate(() =>
+      Array.from(document.fonts)
+        .filter((font) => font.status === "loaded")
+        .map((font) => font.family.replaceAll('"', "")),
+    );
+  for (const [writer, body, closing, signature] of [
+    ["アロナ", "Hachi Maru Pop", "アロナより", "Hachi Maru Pop"],
+    ["プラナ", "New Tegomin", "プラナ", "New Tegomin"],
+    ["安倍晋三", "Yuji Syuku", "安倍晋三", "Zhi Mang Xing"],
+  ]) {
+    const row = hands.filter({ has: page.locator("summary").filter({ hasText: writer }) });
+    const summary = row.locator("summary");
+    await expect(summary).toContainText(body);
+    await expect(summary).toContainText(signature);
+    const sample = row.getByText("窓辺の席で");
+    await expect(sample).toBeHidden();
+    expect(await fonts()).not.toContain(body);
+    await summary.press("Enter");
+    await expect(sample).toBeVisible();
+    await expect(sample).toHaveCSS("font-family", new RegExp(body, "u"));
+    await expect(sample.getByText(closing, { exact: true })).toHaveCSS(
+      "font-family",
+      new RegExp(signature, "u"),
+    );
+    await expect.poll(fonts).toEqual(expect.arrayContaining([body, signature]));
+  }
+  expect(network).toEqual([]);
+});
+
 test("the example measures the actual opinion grid and spacing tokens @desktop", async ({
   page,
 }) => {

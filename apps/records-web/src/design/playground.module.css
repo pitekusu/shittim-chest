@@ -103,6 +103,50 @@
   font-size: min(8cqi, clamp(1.35rem, 4.5cqi, 2.625rem));
   color: var(--foil);
 }
+.hands {
+  margin-block-start: var(--records-space-field);
+}
+.hands details {
+  margin: 0;
+}
+.hands details + details {
+  border-block-start: 0;
+}
+/* WebKitでも開いた見本の書体だけを読み込む。 */
+.hands details:not([open]) .letter {
+  display: none;
+}
+.hands summary > span {
+  display: inline-block;
+  vertical-align: middle;
+}
+.hands summary > span:first-child {
+  min-inline-size: min(8rem, 80%);
+}
+.hands summary > span + span {
+  display: inline-flex;
+  flex-wrap: wrap;
+  column-gap: 1em;
+  min-inline-size: min(16rem, 100%);
+  color: var(--records-ink-600);
+  font-weight: 400;
+}
+.letter {
+  max-inline-size: 34em;
+  font-size: var(--records-type-reading);
+  line-height: 1.875rem;
+  font-synthesis: none;
+  text-wrap: balance;
+}
+.letter span {
+  display: block;
+  margin-block-start: 1.875rem;
+  text-align: end;
+}
+.letter .autograph {
+  font-size: min(2.5rem, 22cqi);
+  line-height: 1.25;
+}
 .search,
 .keyboard {
   border-block: 1px solid var(--design-rule);
@@ -255,6 +299,10 @@
   background: var(--records-link);
 }
 @container manuscript (width<40rem) {
+  .hands summary > span + span {
+    display: flex;
+    padding-inline-start: 1em;
+  }
   .typeCase,
   .types > div,
   .filters.filters {

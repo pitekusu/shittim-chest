@@ -396,6 +396,18 @@ export function Colophon() {
           </dd>
         </div>
         <div>
+          <dt>手紙の本文と署名</dt>
+          <dd>
+            SIL Open Font License 1.1
+            <div className={styles.creditLinks}>
+              <a href="/assets/licenses/hachimarupop-OFL.txt">Hachi Maru Pop</a>
+              <a href="/assets/licenses/newtegomin-OFL.txt">New Tegomin</a>
+              <a href="/assets/licenses/yujisyuku-OFL.txt">Yuji Syuku</a>
+              <a href="/assets/licenses/zhimangxing-OFL.txt">Zhi Mang Xing</a>
+            </div>
+          </dd>
+        </div>
+        <div>
           <dt>英字の題字</dt>
           <dd>
             Delogy Regular　Rasul Hasan
