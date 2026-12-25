@@ -1029,7 +1029,7 @@ export class RecordsApplicationStack extends Stack {
       handler: "shittim_records.read_handler.read_handler",
       code,
       timeout: Duration.seconds(10),
-      reservedConcurrentExecutions: 4,
+      reservedConcurrentExecutions: 8,
       environment: {
         MOBILE_DEBATE_ENABLED: mobileDebateEnabled.valueAsString,
         RECORDS_DEBATE_FOLLOW_UPS_ENABLED: debateFollowUpsEnabled.valueAsString,

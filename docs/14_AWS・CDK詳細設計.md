@@ -111,7 +111,8 @@ Runtimeは配信で検証された`RecordsPublicHostname`から`SHITTIM_RECORDS_
 | Status Publisher | 永続化された公開状態をDiscord RESTの表示へ反映 |
 | Runtime Reconciler | 永続状態に従いECSの希望タスク数を0/1へ収束 |
 | Image Admission | タスク定義、イメージ、署名、アテステーションを検証 |
-| Records Auth／Read | Discord認証、議事録、集計、生徒図鑑とモモトークの閲覧。公開OGPは専用Lambdaで生成 |
+| Records Auth | Discord認証。予約同時実行数2 |
+| Records Read | 議事録、集計、生徒図鑑、モモトークの閲覧で予約同時実行数8を共有。公開OGPは専用Lambdaで生成 |
 | Records Projector | 新しい完了討論を勝者イラストのFIFOへ渡す。導入前の完了記録は従来の投影・通知経路で処理 |
 | 勝者イラストWorker | 勝者の最終案の静止画を生成し、確定した版と本文、Android通知のoutboxを同時に保存。公開後に元チャットへWeb記録リンクを投稿 |
 | Records Admin Status | 許可されたAWS/CloudWatch状態だけを集約。予約同時実行数2 |
