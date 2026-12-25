@@ -64,6 +64,8 @@
   /* 入口と記録庫で同じ布を使う。入退室の途中で織りが遅れて現れないようにする。 */
   --records-book-paper-light: #fdfbf6;
   --records-book-paper-dark: #0e1c29;
+  /* ログインの明暗切替ではライトのときも墨色の終点を参照する。 */
+  --records-volume-paper-dark: #1e2228;
   --records-book-navy: #123d68;
   --records-book-imprint: #c8e5ef;
   --records-book-foil: #a7ebfb;
@@ -114,7 +116,9 @@
   --records-tie-ink: #7d4462;
   --records-sheet-paper: var(--records-book-paper-light);
   --records-sheet-ink: #172944;
+  --records-sheet-heading: var(--records-sheet-ink);
   --records-sheet-muted: #485b70;
+  --records-sheet-link: var(--records-link);
   --records-sheet-gold: #805611;
   --records-sheet-line: #c7d0d5;
   --records-sheet-rule: #7f8c98;
@@ -202,13 +206,26 @@
   --records-cyan-ink: #80e5f0;
   --records-pink-ink: #f0a4c7;
   --records-tie-ink: #f3bad3;
-  --records-sheet-paper: #11243c;
-  --records-sheet-ink: #f2f3ec;
-  --records-sheet-muted: #c4d0dc;
+  /* 見開きと集計で、墨色の紙に載せる文字と罫の濃さを揃える。 */
+  --records-volume-ink: #f3efe7;
+  --records-volume-heading: #faf6ec;
+  --records-volume-muted: #bfbcb3;
+  --records-volume-link: #a9cbe5;
+  --records-volume-line: #484c52;
+  --records-volume-line-strong: #938f85;
+  --records-sheet-paper: var(--records-volume-paper-dark);
+  --records-sheet-ink: var(--records-volume-ink);
+  --records-sheet-heading: var(--records-volume-heading);
+  --records-sheet-muted: var(--records-volume-muted);
+  --records-sheet-link: var(--records-volume-link);
   --records-sheet-gold: #f6d678;
-  --records-sheet-line: #384b60;
-  --records-sheet-rule: #94a4b3;
-  --records-sheet-avatar: #26394f;
+  --records-sheet-line: var(--records-volume-line);
+  --records-sheet-rule: var(--records-volume-line-strong);
+  --records-sheet-avatar: color-mix(
+    in srgb,
+    var(--records-sheet-ink) 10%,
+    var(--records-sheet-paper)
+  );
   --records-ranking-label-surface: rgb(19 48 68 / 98%);
   --records-meter-track: rgb(221 245 250 / 12%);
   --records-meter-shadow: rgb(0 7 14 / 28%);

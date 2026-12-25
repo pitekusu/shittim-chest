@@ -50,7 +50,7 @@
 /* 未対応の透明度設定を否定しても真にはならない。無地の配色と装飾の条件を分ける。 */
 @media not ((forced-colors: active) or (prefers-contrast: more)) {
   .volume {
-    --records-book-paper-dark: #1e2228;
+    --records-book-paper-dark: var(--records-volume-paper-dark);
     --book-action: var(--records-book-action);
     --book-label: var(--records-book-on-action);
   }
@@ -60,11 +60,11 @@
     --records-archive-background: var(--records-book-paper-dark);
     --records-reading-surface: var(--records-book-paper-dark);
     --records-archive-rail: #344963;
-    --records-ink-900: #f3efe7;
-    --records-ink-600: #bfbcb3;
-    --records-link: #a9cbe5;
-    --records-line: #484c52;
-    --records-line-strong: #938f85;
+    --records-ink-900: var(--records-volume-ink);
+    --records-ink-600: var(--records-volume-muted);
+    --records-link: var(--records-volume-link);
+    --records-line: var(--records-volume-line);
+    --records-line-strong: var(--records-volume-line-strong);
     --records-control-background: var(--records-reading-surface);
     --records-control-background-soft: color-mix(
       in srgb,
@@ -72,7 +72,7 @@
       var(--records-reading-surface)
     );
     --records-avatar-border: var(--records-archive-rail);
-    --book-heading: #faf6ec;
+    --book-heading: var(--records-volume-heading);
   }
 }
 

@@ -2308,8 +2308,15 @@ test("the score sheet keeps all three columns aligned across wide screens and th
   await expect(heading).toHaveCSS("color", "rgb(23, 41, 68)");
   await expect(leadingCount).toHaveCSS("color", "rgb(128, 86, 17)");
   await page.getByRole("switch", { name: "ダークモード" }).click();
-  await expect(surface).toHaveCSS("background-color", "rgb(17, 36, 60)");
-  await expect(heading).toHaveCSS("color", "rgb(242, 243, 236)");
+  await expect(surface).toHaveCSS("background-color", "rgb(30, 34, 40)");
+  await expect(surface).toHaveCSS("background-image", "none");
+  await expect(heading).toHaveCSS("color", "rgb(250, 246, 236)");
+  await expect(victories).toHaveCSS("color", "rgb(243, 239, 231)");
+  await expect(page.locator("#wins time")).toHaveCSS("color", "rgb(191, 188, 179)");
+  await expect(page.getByRole("link", { name: "勝利回数" })).toHaveCSS(
+    "color",
+    "rgb(169, 203, 229)",
+  );
   await expect(leadingCount).toHaveCSS("color", "rgb(246, 214, 120)");
   const initialWidth = (await victories.boundingBox())!.width;
   await page.setViewportSize({ width: 2560, height: 1440 });

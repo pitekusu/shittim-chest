@@ -43,6 +43,10 @@ function InkSample({ theme, palette }: { readonly theme: Theme; readonly palette
           <dd>{contrast(palette, "sheet-ink", "sheet-paper")}</dd>
         </div>
         <div>
+          <dt>集計の日時と紙</dt>
+          <dd>{contrast(palette, "sheet-muted", "sheet-paper")}</dd>
+        </div>
+        <div>
           <dt>首位の金色と紙</dt>
           <dd>{contrast(palette, "sheet-gold", "sheet-paper")}</dd>
         </div>
@@ -110,7 +114,7 @@ export function Colors() {
         議題を読むところには少し黄みのある生成りを敷きます。本文は濃い紺。日付の青は一段薄くして先に議題を拾えるようにしています。
       </p>
       <p>
-        暗い画面では、議題を読む紙は深い青、集計の紙は首位の金色が映える紺にします。この本とログイン画面には墨色を使います。
+        ダークモードでは、議題を読む紙に深い青を使います。「いろいろな記録」の集計には、この本やメモリアルロビーと同じ墨色の紙を敷き、首位の数字と王冠を金色で示します。
       </p>
       <div hidden ref={refs} aria-hidden="true">
         {themes.map(([theme]) => (

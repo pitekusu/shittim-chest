@@ -2,6 +2,8 @@
 .paper {
   --ink: var(--records-sheet-ink);
   --muted: var(--records-sheet-muted);
+  --records-link: var(--records-sheet-link);
+  --records-focus: var(--records-link);
   --gold: var(--records-sheet-gold);
   --line: var(--records-sheet-line);
   --hair: 1px solid var(--line);
@@ -38,6 +40,7 @@
   list-style: none;
 }
 .paper :where(h1, h2, h3) {
+  color: var(--records-sheet-heading);
   font-weight: 700;
   line-height: 1.5;
   text-wrap: balance;
