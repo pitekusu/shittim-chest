@@ -99,6 +99,10 @@
   margin-block-start: 0.375rem;
   color: var(--muted);
 }
+.share > span {
+  display: inline-block;
+  margin-inline-start: 0.125em;
+}
 .gapNote:not(:empty) {
   display: flex;
   justify-content: center;

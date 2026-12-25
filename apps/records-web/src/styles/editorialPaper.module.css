@@ -83,6 +83,27 @@
   font-size: var(--caption);
   margin-inline-start: 0.22em;
 }
+/* 確定値で桁幅とベースラインを保ち、途中の数字はその上に右揃えで描く。 */
+.counter:has(> [data-current]) {
+  position: relative;
+  white-space: nowrap;
+}
+.counter > [data-current] {
+  position: absolute;
+  inset-inline-end: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.counter > [data-current]::before {
+  content: attr(data-current);
+}
+.counter > [data-current] + span {
+  opacity: 0;
+}
+.sectionLabel output .counter {
+  display: inline-block;
+  margin-inline: 0.125em;
+}
 .rank,
 .quantity,
 .stamp time > span {

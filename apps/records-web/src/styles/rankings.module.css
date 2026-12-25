@@ -110,12 +110,12 @@
   fill: none;
   stroke-linejoin: round;
 }
-.hearts [data-filled="true"] {
+.hearts [data-filled="true"]:not([data-waiting]) {
   fill: var(--key);
   stroke: color-mix(in srgb, var(--key) 55%, var(--ink));
   stroke-width: 1.35;
 }
-:global([data-theme="dark"]) .hearts [data-filled="true"] {
+:global([data-theme="dark"]) .hearts [data-filled="true"]:not([data-waiting]) {
   stroke: var(--key);
 }
 .crown,

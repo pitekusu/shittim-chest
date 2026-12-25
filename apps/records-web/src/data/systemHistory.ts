@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-25T17:38:38+09:00",
+    updatedAt: "2026-12-26T00:00:15+09:00",
+    summary:
+      "Web版の「いろいろな記録」を開くと、勝数と円弧、親愛度のハート、依頼回数と概算費用のグラフが上から順に約3秒で伸びます。操作を始めるとすぐに集計結果が表示されます。",
+  },
+  {
+    updatedAt: "2026-12-25T23:44:20+09:00",
     summary:
       "Web版の「いろいろな記録」で、3人の勝数と親愛度を見比べやすくしました。ページの先頭から依頼回数や概算費用にも直接移れます。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/51800637741",
   },
   {
     updatedAt: "2026-12-25T13:58:10+09:00",

@@ -4,6 +4,7 @@ import { getRankings } from "../api/rankings";
 import { AffectionRankings } from "../components/AffectionRankings";
 import { CostDashboard } from "../components/CostDashboard";
 import { RankingColumn } from "../components/EditorialRankings";
+import { RankingEntrance } from "../components/RankingEntrance";
 import { useAuthenticationRecovery } from "../hooks/useAuthenticationRecovery";
 import { victoryPortrait } from "../lib/victoryPortrait";
 import common from "../styles/common.module.css";
@@ -44,16 +45,18 @@ export default function RankingsPage() {
           <a href="#cost">概算費用</a>
         </nav>
       </header>
-      <RankingColumn variant="wins" entries={wins} query={rankings} />
-      <AffectionRankings order={order} />
-      <div className={styles.dual}>
-        <RankingColumn
-          variant="requests"
-          entries={rankings.data?.requests ?? []}
-          query={rankings}
-        />
-        <CostDashboard />
-      </div>
+      <RankingEntrance>
+        <RankingColumn variant="wins" entries={wins} query={rankings} />
+        <AffectionRankings order={order} />
+        <div className={styles.dual}>
+          <RankingColumn
+            variant="requests"
+            entries={rankings.data?.requests ?? []}
+            query={rankings}
+          />
+          <CostDashboard />
+        </div>
+      </RankingEntrance>
     </div>
   );
 }
