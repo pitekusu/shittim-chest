@@ -76,6 +76,8 @@ export default function MomotalkPage() {
   const [roomId, setRoomId] = useState<string | null>(null);
   const [order, setOrder] = useState("default");
   const [search, setSearch] = useState<string | null>(null);
+  const [searchDraft, setSearchDraft] = useState("");
+  const composingSearch = useRef(false);
   const [preview, setPreview] = useState("");
   const searchField = useRef<HTMLInputElement>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
@@ -93,9 +95,22 @@ export default function MomotalkPage() {
     });
   }
 
-  function toggleSearch(open: boolean) {
+  function editSearch(value: string) {
+    setSearchDraft(value);
+    if (composingSearch.current || value === search) return;
+    setSearch(value);
+    if (list.current) list.current.scrollTop = 0;
+  }
+
+  function resetSearch(open: boolean) {
+    composingSearch.current = false;
+    setSearchDraft("");
     setSearch(open ? "" : null);
     if (list.current) list.current.scrollTop = 0;
+  }
+
+  function toggleSearch(open: boolean) {
+    resetSearch(open);
     requestAnimationFrame(() => (open ? searchField : searchButton).current?.focus());
   }
 
@@ -174,8 +189,7 @@ export default function MomotalkPage() {
                 if (week === weekId) return;
                 setRoomId(null);
                 setPreview("");
-                setSearch(null);
-                if (list.current) list.current.scrollTop = 0;
+                resetSearch(false);
               }}
               hasMore={weeksQuery.hasNextPage}
               loadingMore={weeksQuery.isFetchingNextPage}
@@ -220,10 +234,7 @@ export default function MomotalkPage() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setSearch(null);
-                  if (list.current) list.current.scrollTop = 0;
-                }}
+                onClick={() => resetSearch(false)}
                 title="トーク一覧"
                 aria-label="トーク一覧"
                 aria-pressed={search === null}
@@ -241,14 +252,18 @@ export default function MomotalkPage() {
                       aria-label="質問者名"
                       placeholder="質問者名で探す"
                       type="search"
-                      value={search}
-                      onChange={(event) => {
-                        setSearch(event.currentTarget.value);
-                        if (list.current) list.current.scrollTop = 0;
+                      value={searchDraft}
+                      onChange={(event) => editSearch(event.currentTarget.value)}
+                      onCompositionStart={() => {
+                        composingSearch.current = true;
+                      }}
+                      onCompositionEnd={(event) => {
+                        composingSearch.current = false;
+                        editSearch(event.currentTarget.value);
                       }}
                       onKeyDown={(event) => {
-                        if (event.key === "Escape" && !event.nativeEvent.isComposing && !search)
-                          toggleSearch(false);
+                        if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+                        if (!composingSearch.current && !searchDraft) toggleSearch(false);
                       }}
                     />
                     <button

@@ -277,6 +277,16 @@ describe("Momotalk requester list", () => {
     expect(names()).toEqual(["あおいＡ", "つき組", "ほし組"]);
     fireEvent.click(screen.getByRole("button", { name: "名前で探す" }));
     const field = screen.getByRole("searchbox", { name: "質問者名" });
+    fireEvent.compositionStart(field);
+    for (const value of ["ぐみ", "組"]) {
+      fireEvent.change(field, { target: { value } });
+      expect(field).toHaveValue(value);
+      expect(names()).toEqual(["あおいＡ", "つき組", "ほし組"]);
+      expect(screen.getByText("3人が見つかりました。")).toBeInTheDocument();
+    }
+    fireEvent.compositionEnd(field, { data: "組" });
+    expect(names()).toEqual(["つき組", "ほし組"]);
+    expect(screen.getByText("2人が見つかりました。")).toBeInTheDocument();
     fireEvent.change(field, { target: { value: " あおいa " } });
     expect(names()).toEqual(["あおいＡ"]);
     expect(screen.getByText("読み込み済みの3人が対象です。")).toBeVisible();
