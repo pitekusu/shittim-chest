@@ -42,13 +42,15 @@ function renderRankings(result: ReturnType<typeof rankingsResponse>) {
 }
 
 describe("RankingsPage", () => {
-  it("keeps the clock stopped until the last section settles, even on error", async () => {
-    const costs = Promise.withResolvers<Response>();
-    vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
+  it("starts the other sections when a stalled cost request times out", async () => {
+    const timeout = new AbortController();
+    const deadline = vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeout.signal);
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);
-      return path.includes("/costs?")
-        ? costs.promise
-        : Promise.resolve(response(insightResponse(path)));
+      if (!path.includes("/costs?")) return Promise.resolve(response(insightResponse(path)));
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+      });
     });
     const frame = vi.fn<typeof requestAnimationFrame>().mockReturnValue(1);
     vi.stubGlobal("requestAnimationFrame", frame);
@@ -59,12 +61,8 @@ describe("RankingsPage", () => {
     await screen.findByRole("list", { name: "勝利回数ランキング" });
     await screen.findByRole("figure", { name: /アロナから先生への親愛度 625点/ });
     expect(frame).not.toHaveBeenCalled();
-    costs.resolve(
-      response(
-        { error: { code: "INTERNAL_ERROR", message: "読み込めません。", requestId: "test" } },
-        500,
-      ),
-    );
+    expect(deadline).toHaveBeenCalledWith(20_000);
+    timeout.abort(new DOMException("Time limit exceeded", "TimeoutError"));
     expect(await screen.findByRole("alert")).toHaveTextContent("費用を取得できません");
     expect(frame).toHaveBeenCalledTimes(1);
     const tick = frame.mock.calls[0]![0];

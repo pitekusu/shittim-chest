@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { response } from "../test/recordsTestUtils";
+import { rankingsResponse, response } from "../test/recordsTestUtils";
 import { getAdminPrompts, getAdminRevision, getAdminRevisions } from "./admin";
 import { getAdminStatus } from "./adminStatus";
 import { getAffectionRankings } from "./affectionRankings";
@@ -88,6 +88,26 @@ describe("Retryable GET cancellation", () => {
 });
 
 describe("Insights GET recovery", () => {
+  it.each(["empty", "HTML", "WebKit"])("recovers from a non-JSON 503 (%s)", async (kind) => {
+    vi.useFakeTimers();
+    const gateway = new Response(kind === "HTML" ? "<h1>Service Unavailable</h1>" : null, {
+      status: 503,
+    });
+    if (kind === "WebKit") {
+      vi.spyOn(gateway, "json").mockRejectedValue(new DOMException("Invalid JSON", "SyntaxError"));
+    }
+    const result = rankingsResponse();
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(gateway)
+      .mockResolvedValueOnce(response(result));
+    vi.stubGlobal("fetch", fetchMock);
+    const request = getRankings();
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(request).resolves.toEqual(result);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it.each([429, 503])("retries a gateway %i once with the same request", async (status) => {
     vi.useFakeTimers();
     const fetchMock = vi.fn<typeof fetch>(() =>

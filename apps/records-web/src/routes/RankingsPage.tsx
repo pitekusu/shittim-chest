@@ -15,22 +15,28 @@ import common from "../styles/common.module.css";
 import styles from "../styles/editorialPaper.module.css";
 import motion from "../styles/routeMotion.module.css";
 
+// Allow for the read API's 10 s timeout and a cold start, but don't hold
+// every counter indefinitely if one connection stalls.
+function insightSignal(signal: AbortSignal) {
+  return AbortSignal.any([signal, AbortSignal.timeout(20_000)]);
+}
+
 export default function RankingsPage() {
   const [period, setPeriod] = useState<CostPeriod>("week");
   const rankings = useQuery({
     queryKey: ["rankings"],
-    queryFn: ({ signal }) => getRankings(signal),
+    queryFn: ({ signal }) => getRankings(insightSignal(signal)),
   });
   const affection = useInfiniteQuery({
     queryKey: ["affection-rankings"],
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => getAffectionRankings(pageParam, signal),
+    queryFn: ({ pageParam, signal }) => getAffectionRankings(pageParam, insightSignal(signal)),
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     select: (data) => mergeAffectionRankingPages(data.pages, data.pageParams),
   });
   const costs = useQuery({
     queryKey: ["costs", period],
-    queryFn: ({ signal }) => getCosts(period, signal),
+    queryFn: ({ signal }) => getCosts(period, insightSignal(signal)),
   });
   useAuthenticationRecovery(rankings.error);
   useAuthenticationRecovery(affection.error);
