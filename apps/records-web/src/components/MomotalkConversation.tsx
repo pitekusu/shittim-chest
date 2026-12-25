@@ -1,63 +1,35 @@
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import type { MomotalkImage, MomotalkMessage, MomotalkRoomResponse } from "../api/momotalk";
 import { participantPortraits } from "../lib/victoryPortrait";
 import common from "../styles/common.module.css";
 import styles from "../styles/momotalk.module.css";
+import { Heart, TalkIcon } from "./MomotalkIcons";
+import { MomotalkText } from "./MomotalkText";
 import { Avatar } from "./Avatar";
 
 const IMAGE_MOODS = { happy: "楽しそう", neutral: "自然体", unhappy: "嫌そう" };
 const graphemes = new Intl.Segmenter("ja", { granularity: "grapheme" });
 
-const paths = {
-  calendar: "M7 3v4m10-4v4M3 10h18M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2",
-  chevron: "m6 9 6 6 6-6",
-  check: "m5 12 4 4L19 6",
-  back: "M20 12H4m7 7-7-7 7-7",
-  next: "m9 6 6 6-6 6",
-  pause: "M8 5v14m8-14v14",
-  resume: "M6 4v16l13-8z",
-  replay: "M4 10a8.2 8.2 0 1 1 1.2 7M4 4v6h6",
-  skip: "M4 5v14l10-7zM19 5v14",
-  up: "M12 20V4m-7 7 7-7 7 7",
-  down: "M12 4v16m-7-7 7 7 7-7",
-  expand: "M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6",
-  save: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
-  close: "m5 5 14 14M5 19 19 5",
-};
-
-export function TalkIcon({ name }: { readonly name: keyof typeof paths }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="20"
-      height="20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={paths[name]} />
-    </svg>
-  );
-}
-
 function usePlayback(messages: readonly MomotalkMessage[]) {
   const [completed, setCompleted] = useState(0);
   const [letters, setLetters] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [skipped, setSkipped] = useState(false);
   const [visible, setVisible] = useState(() => document.visibilityState !== "hidden");
   const [reduced, setReduced] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
 
+  const [skipped, setSkipped] = useState(reduced);
+
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     const onVisibility = () => setVisible(document.visibilityState !== "hidden");
-    const onPreference = () => setReduced(preference.matches);
+    const onPreference = () => {
+      setReduced(preference.matches);
+      // Restoring motion must not restart a conversation the reader already sees in full.
+      if (preference.matches) setSkipped(true);
+    };
     document.addEventListener("visibilitychange", onVisibility);
     preference.addEventListener("change", onPreference);
     return () => {
@@ -94,6 +66,7 @@ function usePlayback(messages: readonly MomotalkMessage[]) {
   return {
     shown,
     reducedMotion: reduced,
+    playedToEnd: !skipped && !reduced && completed > 0 && completed === messages.length,
     paused,
     togglePause: () => setPaused((value) => !value),
     visibleEnd: offsets[letters] ?? currentText?.length ?? 0,
@@ -184,22 +157,41 @@ type Speaker = MomotalkRoomResponse["participants"][number];
 
 function Message({
   speaker,
-  children,
-  typing,
+  text,
+  visibleEnd,
 }: {
   readonly speaker: Speaker;
-  readonly children: ReactNode;
-  readonly typing?: boolean;
+  readonly text: string;
+  readonly visibleEnd?: number;
 }) {
   return (
-    <li className={styles.message} data-participant={speaker.slot} aria-hidden={typing}>
+    <li
+      className={styles.message}
+      data-participant={speaker.slot}
+      aria-hidden={visibleEnd !== undefined}
+    >
       <span className={styles.portrait} aria-hidden="true">
-        <Avatar avatar={speaker.avatar} />
+        <Avatar
+          avatar={speaker.avatar}
+          fallbackText={graphemes.segment(speaker.displayName.trim()).containing(0)?.segment}
+        />
       </span>
-      <div>
-        <strong>{speaker.displayName}</strong>
-        <p className={styles.bubble}>{children}</p>
-      </div>
+      <strong>
+        <bdi>{speaker.displayName}</bdi>
+      </strong>
+      <p className={styles.bubble} data-multiline={text.includes("\n") || undefined}>
+        {visibleEnd === undefined ? (
+          <span className={styles.line}>{text}</span>
+        ) : visibleEnd > 0 ? (
+          <MomotalkText text={text} end={visibleEnd} />
+        ) : (
+          <span className={styles.typing}>
+            <i />
+            <i />
+            <i />
+          </span>
+        )}
+      </p>
     </li>
   );
 }
@@ -217,11 +209,7 @@ const CompletedMessages = memo(function CompletedMessages({
     <>
       {messages.slice(0, shown).map((message) => {
         const speaker = participants.find((item) => item.slot === message.participant);
-        return speaker ? (
-          <Message key={message.id} speaker={speaker}>
-            {message.text}
-          </Message>
-        ) : null;
+        return speaker ? <Message key={message.id} speaker={speaker} text={message.text} /> : null;
       })}
     </>
   );
@@ -240,52 +228,114 @@ function Photo({
   if (!people.length) return null;
   const names = people.map(({ participant }) => participant.displayName).join("・");
   return (
-    <li className={styles.photo}>
-      <figure>
-        <figcaption>この週の写真</figcaption>
-        {item.state === "ready" && item.thumbnailUrl ? (
-          <button
-            className={styles.thumbnail}
-            type="button"
-            aria-haspopup="dialog"
-            aria-label={`${names}の自撮り（AI生成） タップして拡大・保存`}
-            onClick={(event) => onOpen(event.detail > 0)}
+    <figure
+      className={styles.photo}
+      data-available={item.state === "ready" && Boolean(item.thumbnailUrl)}
+    >
+      <figcaption>この週の写真</figcaption>
+      <span aria-hidden="true" className={styles.heartPrint}>
+        <Heart />
+        <Heart />
+      </span>
+      {item.state === "ready" && item.thumbnailUrl ? (
+        <button
+          className={styles.thumbnail}
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={`${names}の自撮り（AI生成） タップして拡大・保存`}
+          onClick={(event) => onOpen(event.detail > 0)}
+        >
+          <img
+            src={item.thumbnailUrl}
+            alt={`${names}の自撮り（AI生成）`}
+            referrerPolicy="no-referrer"
+            loading="lazy"
+            width={320}
+            height={480}
+          />
+          <span>
+            <TalkIcon name="expand" />
+            拡大・保存
+          </span>
+        </button>
+      ) : (
+        <p>{item.state === "pending" ? "画像を準備しています" : "画像を生成できませんでした"}</p>
+      )}
+      <dl className={styles.imageSubjects}>
+        {people.map(({ participant, mood }) => (
+          <div key={participant.slot} data-participant={participant.slot}>
+            <dt>{participant.displayName}</dt>
+            <dd>{IMAGE_MOODS[mood]}</dd>
+          </div>
+        ))}
+      </dl>
+    </figure>
+  );
+}
+
+const risingHeart =
+  "M23 45C15 39 9 34 9 27.7 9 19.6 18 18.1 23 24 28 18.1 37 19.6 37 27.7 37 34 31 39 23 45Z";
+
+function AffectionLeader({
+  person,
+  celebrate,
+}: {
+  readonly person: Speaker;
+  readonly celebrate: boolean;
+}) {
+  const [showHearts, setShowHearts] = useState(celebrate);
+  return (
+    <div className={styles.leader}>
+      <span className={styles.leaderFace}>
+        <img
+          data-participant={person.slot}
+          src={participantPortraits[person.slot].url ?? undefined}
+          width="256"
+          height="256"
+          alt={`週の集計時に親愛度が最も高かった参加者　${person.displayName}`}
+          draggable={false}
+        />
+        <Heart />
+        {showHearts && celebrate && (
+          <svg
+            className={styles.echo}
+            viewBox="0 0 44 48"
+            width="44"
+            height="48"
+            aria-hidden="true"
+            onAnimationEnd={() => setShowHearts(false)}
           >
-            <img
-              src={item.thumbnailUrl}
-              alt={`${names}の自撮り（AI生成）`}
-              referrerPolicy="no-referrer"
-              loading="lazy"
-              width={320}
-              height={480}
+            <path
+              d={risingHeart}
+              stroke="var(--rose)"
+              strokeWidth="2"
+              fill="none"
+              strokeLinejoin="round"
             />
-            <span>
-              <TalkIcon name="expand" />
-              拡大・保存
-            </span>
-          </button>
-        ) : (
-          <p>{item.state === "pending" ? "画像を準備しています" : "画像を生成できませんでした"}</p>
+            <path d={risingHeart} fill="var(--rose)" />
+          </svg>
         )}
-        <dl className={styles.imageSubjects}>
-          {people.map(({ participant, mood }) => (
-            <div key={participant.slot} data-participant={participant.slot}>
-              <dt>{participant.displayName}</dt>
-              <dd>{IMAGE_MOODS[mood]}</dd>
-            </div>
-          ))}
-        </dl>
-      </figure>
-    </li>
+      </span>
+      <div aria-hidden="true">
+        <span>この週の親愛度トップ</span>
+        <strong>
+          <bdi>{person.displayName}</bdi>
+        </strong>
+      </div>
+    </div>
   );
 }
 
 export function Conversation({
   data,
   onBack,
+  title,
+  onPreview,
 }: {
   readonly data: MomotalkRoomResponse;
   readonly onBack: () => void;
+  readonly title: RefObject<HTMLHeadingElement | null>;
+  readonly onPreview: (text: string) => void;
 }) {
   const playback = usePlayback(data.messages);
   const transcript = useRef<HTMLElement>(null);
@@ -296,44 +346,62 @@ export function Conversation({
     null,
   );
   const image = data.images.find((candidate) => candidate.mood === viewer?.mood);
-  const title = useRef<HTMLHeadingElement>(null);
+  const lastScroll = useRef(0);
 
   useEffect(() => {
     title.current?.focus({ preventScroll: true });
-  }, []);
+  }, [title]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const viewport = transcript.current;
     const list = posts.current;
     if (!viewport || !list || typeof ResizeObserver === "undefined") return;
-    // Measure the rendered lines, including late fonts and the photo. Replaying
-    // one more grapheme usually changes neither the line count nor the scroll.
-    const observer = new ResizeObserver(() => {
+    const update = () => {
       const end = viewport.scrollHeight - viewport.clientHeight;
-      if (followsBottom.current) viewport.scrollTop = end;
+      // Let the browser clamp to its fractional scroll limit.
+      if (followsBottom.current) viewport.scrollTop = viewport.scrollHeight;
+      lastScroll.current = viewport.scrollTop;
       setJump(end <= 1 ? null : end - viewport.scrollTop < 2 ? "up" : "down");
-    });
+    };
+    const observer = new ResizeObserver(update);
     observer.observe(viewport);
     observer.observe(list);
+    // Place the final row before the first frame of the hearts, including on narrow screens.
+    update();
     return () => observer.disconnect();
-  }, []);
+  }, [playback.done]);
 
   function jumpTo(edge: "up" | "down") {
     const viewport = transcript.current;
     if (!viewport) return;
     followsBottom.current = edge === "down";
-    viewport.scrollTop = followsBottom.current ? viewport.scrollHeight : 0;
     viewport.focus({ preventScroll: true });
+    viewport.scrollTop = followsBottom.current ? viewport.scrollHeight : 0;
+  }
+
+  function toPhoto() {
+    const button = posts.current?.querySelector<HTMLButtonElement>("figure button");
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: "nearest", behavior: "instant" });
   }
 
   const current = data.messages[playback.shown];
-  const currentSpeaker = data.participants.find(
-    (participant) => participant.slot === current?.participant,
-  );
+  const currentSpeaker = data.participants.find((person) => person.slot === current?.participant);
   const last = data.messages[playback.shown - 1];
   const ready = data.room.state === "ready";
-  const leader = ready && data.participants.find((person) => person.slot === data.affectionLeader);
   const total = data.messages.length;
+  const leader =
+    ready &&
+    playback.done &&
+    data.participants.find((person) => person.slot === data.affectionLeader);
+  const stamp = leader && <AffectionLeader person={leader} celebrate={playback.playedToEnd} />;
+  // Keep the final row mounted if a later poll adds or updates a photo.
+  const attachments = data.images.length ? data.images : leader ? [null] : [];
+  const photoReady =
+    playback.done && data.images.some((item) => item.state === "ready" && item.thumbnailUrl);
+  useLayoutEffect(() => {
+    onPreview(last?.text ?? "");
+  }, [last?.text, onPreview]);
 
   return (
     <section
@@ -342,152 +410,154 @@ export function Conversation({
       aria-label={`${data.room.requester.displayName}についての会話`}
     >
       <header className={styles.roomHeader}>
-        <button type="button" className={styles.back} aria-label="一覧へ戻る" onClick={onBack}>
+        <button
+          type="button"
+          className={styles.back}
+          aria-label="質問者一覧へ戻る"
+          onClick={onBack}
+        >
           <TalkIcon name="back" />
+          <span>質問者一覧</span>
         </button>
         <div className={styles.roomTitle}>
-          <h2 ref={title} tabIndex={-1}>
-            {data.room.requester.displayName}
+          <h2 ref={title} tabIndex={-1} title={data.room.requester.displayName}>
+            <bdi>{data.room.requester.displayName}</bdi>
           </h2>
-          <p>この週の質問 {data.room.questionCount}回</p>
+          <p>
+            質問 <span>{data.room.questionCount}回</span>
+          </p>
         </div>
-        {ready && total > 0 && (
-          <div className={styles.playbackBar} data-static={playback.reducedMotion || undefined}>
-            {jump && (
-              <button
-                type="button"
-                className={styles.jump}
-                onClick={() => jumpTo(jump)}
-                aria-label={jump === "up" ? "会話の冒頭へ" : "会話の続きへ"}
-                title={jump === "up" ? "会話の冒頭へ" : "会話の続きへ"}
-              >
-                <TalkIcon name={jump} />
-                <span>{jump === "up" ? "冒頭へ" : "続きへ"}</span>
-              </button>
-            )}
-            <span className={styles.counter}>
-              {playback.done ? (
-                `発言 ${total}件`
-              ) : (
-                <>
-                  <span>{playback.paused ? "一時停止中" : "再生中"}</span>
-                  <span>
-                    {playback.shown + 1} / {total}
-                  </span>
-                </>
-              )}
-            </span>
-            {!playback.done && (
-              <button
-                type="button"
-                onClick={playback.togglePause}
-                aria-label={playback.paused ? "再生を続ける" : "一時停止"}
-              >
-                <TalkIcon name={playback.paused ? "resume" : "pause"} />
-              </button>
-            )}
-            {!playback.reducedMotion && (
-              <button
-                type="button"
-                className={styles.playbackAction}
-                data-playing={!playback.done || undefined}
-                onClick={() => {
-                  if (playback.done) {
-                    followsBottom.current = true;
-                    playback.replay();
-                  } else {
-                    playback.skip();
-                  }
-                }}
-              >
-                <TalkIcon name={playback.done ? "replay" : "skip"} />
-                {playback.done ? "もう一度再生" : "すべて表示"}
-              </button>
-            )}
-          </div>
+        {photoReady && (
+          <button type="button" onClick={toPhoto} aria-label="写真へ" className={styles.toPhoto}>
+            <TalkIcon name="image" />
+            <span>写真へ</span>
+          </button>
         )}
       </header>
-      <div className={styles.scene}>
-        {leader && (
-          <img
-            className={styles.leader}
-            data-participant={leader.slot}
-            src={participantPortraits[leader.slot].url ?? undefined}
-            alt={`週の集計時に親愛度が最も高かった参加者　${leader.displayName}`}
-            draggable={false}
-          />
+      <section
+        ref={transcript}
+        className={styles.transcript}
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users scroll the transcript independently of the page.
+        tabIndex={0}
+        aria-label="会話本文"
+        onScroll={(event) => {
+          const el = event.currentTarget;
+          const end = el.scrollHeight - el.clientHeight;
+          // A queued scroll event may arrive after the next line has increased scrollHeight.
+          if (
+            followsBottom.current &&
+            el.scrollTop >= lastScroll.current - 1 &&
+            end - el.scrollTop >= 2
+          )
+            el.scrollTop = el.scrollHeight;
+          followsBottom.current = end - el.scrollTop < 2;
+          lastScroll.current = el.scrollTop;
+          setJump(end <= 1 ? null : followsBottom.current ? "up" : "down");
+        }}
+      >
+        {!ready && (
+          <output className={styles.empty}>
+            {data.room.state === "preparing"
+              ? "3人が話す準備をしています。完成するとここに届きます。"
+              : "この週の会話を生成できませんでした。過去の週の会話は引き続き読めます。"}
+          </output>
         )}
-        <section
-          ref={transcript}
-          className={styles.transcript}
-          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users scroll the transcript independently of the page.
-          tabIndex={0}
-          aria-label="会話本文"
-          onScroll={() => {
-            const element = transcript.current;
-            if (!element) return;
-            const end = element.scrollHeight - element.clientHeight;
-            followsBottom.current = end - element.scrollTop < 2;
-            setJump(end <= 1 ? null : followsBottom.current ? "up" : "down");
-          }}
-        >
-          {!ready && (
-            <output className={styles.empty}>
-              {data.room.state === "preparing"
-                ? "3人が話す準備をしています。完成するとここに届きます。"
-                : "この週の会話を生成できませんでした。過去の週の会話は引き続き読めます。"}
-            </output>
-          )}
-          <ol
-            ref={posts}
-            className={styles.messages}
-            aria-label="チャットの発言"
-            data-single-photo={data.images.length === 1 || undefined}
-          >
-            <CompletedMessages
-              messages={data.messages}
-              participants={data.participants}
-              shown={playback.shown}
+        <ol ref={posts} className={styles.messages} aria-label="チャットの発言">
+          <CompletedMessages
+            messages={data.messages}
+            participants={data.participants}
+            shown={playback.shown}
+          />
+          {!playback.done && current && currentSpeaker && (
+            <Message
+              speaker={currentSpeaker}
+              text={current.text}
+              visibleEnd={playback.visibleEnd}
             />
-            {!playback.done && current && currentSpeaker && (
-              <Message speaker={currentSpeaker} typing>
-                {playback.visibleEnd > 0 ? (
-                  <>
-                    <span className={styles.revealed}>
-                      {current.text.slice(0, playback.visibleEnd)}
-                    </span>
-                    <span className={styles.unrevealed}>
-                      {current.text.slice(playback.visibleEnd)}
-                    </span>
-                  </>
-                ) : (
-                  <span className={styles.typing}>
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                )}
-              </Message>
-            )}
-            {playback.done &&
-              data.images.map((item) => (
-                <Photo
-                  key={item.mood}
-                  item={item}
-                  participants={data.participants}
-                  onOpen={(pointer) => setViewer({ pointer, mood: item.mood })}
-                />
-              ))}
-          </ol>
-          {ready && (
-            <p className={common.visuallyHidden} aria-live="polite" aria-atomic="true">
-              {last
-                ? `${data.participants.find((p) => p.slot === last.participant)?.displayName}: ${last.text}`
-                : "会話の再生を開始しました"}
-            </p>
           )}
-        </section>
-      </div>
+          {playback.done &&
+            attachments.map((item, index) => {
+              const final = index === attachments.length - 1;
+              return (
+                <li className={styles.attached} key={final ? "final" : item?.mood}>
+                  {item && (
+                    <Photo
+                      item={item}
+                      participants={data.participants}
+                      onOpen={(pointer) => setViewer({ pointer, mood: item.mood })}
+                    />
+                  )}
+                  {final && stamp}
+                </li>
+              );
+            })}
+        </ol>
+        {ready && (
+          <p className={common.visuallyHidden} aria-live="polite" aria-atomic="true">
+            {last
+              ? `${data.participants.find((p) => p.slot === last.participant)?.displayName}、${last.text}`
+              : "会話の再生を開始しました"}
+          </p>
+        )}
+      </section>
+      {ready && total > 0 && (
+        <div className={styles.playbackBar}>
+          <span className={styles.counter}>
+            {playback.done ? (
+              `発言 ${total}件`
+            ) : (
+              <>
+                <span>{playback.paused ? "一時停止中" : "再生中"}</span>
+                <span>
+                  {playback.shown + 1} / {total}
+                </span>
+              </>
+            )}
+          </span>
+          {jump && (
+            <button
+              className={styles.jump}
+              type="button"
+              aria-label={jump === "up" ? "会話の冒頭へ" : "会話の末尾へ"}
+              title={jump === "up" ? "冒頭へ" : "末尾へ"}
+              onClick={() => jumpTo(jump)}
+            >
+              <TalkIcon name={jump} />
+              <span>{jump === "up" ? "冒頭へ" : "末尾へ"}</span>
+            </button>
+          )}
+          {!playback.done && (
+            <button
+              type="button"
+              onClick={playback.togglePause}
+              className={styles.pause}
+              aria-label={playback.paused ? "再生を再開" : "一時停止"}
+            >
+              <TalkIcon name={playback.paused ? "resume" : "pause"} />
+              <span>{playback.paused ? "再生を再開" : "一時停止"}</span>
+              <span aria-hidden="true" className={styles.shortPause}>
+                {playback.paused ? "再開" : "停止"}
+              </span>
+            </button>
+          )}
+          {!playback.reducedMotion && (
+            <button
+              type="button"
+              className={styles.playbackAction}
+              onClick={() => {
+                if (playback.done) {
+                  followsBottom.current = true;
+                  playback.replay();
+                } else playback.skip();
+              }}
+            >
+              <TalkIcon name={playback.done ? "replay" : "skip"} />
+              {playback.done ? "もう一度再生" : "すべて表示"}
+            </button>
+          )}
+        </div>
+      )}
+
       {viewer && image?.state === "ready" && (
         <ImageViewer
           image={image}
