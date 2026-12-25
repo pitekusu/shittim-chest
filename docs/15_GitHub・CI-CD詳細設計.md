@@ -224,6 +224,15 @@ default setupからの移行判断と当時の抽出結果は[整理前の記録
 マージ・配信に必要な`android-gate`は常に実行し、分類成功と両ジョブの結果を`tools/check_ci_scope.py`で確認する。
 対象なら両方の成功、明示的な対象外なら両方のskipを要求する。
 
+CI、CodeQL、Dependency Graph、Android配布は[共通のJDKセットアップ](https://github.com/pitekusu/shittim-chest/blob/main/.github/actions/setup-android-jdk/action.yml)を使う。
+Adoptiumの検索APIが停止しても同じJDKを取得できるよう、`.java-version` のビルド番号まで含む版から
+[Temurin 21の公式配布先](https://github.com/adoptium/temurin21-binaries/releases)のLinux x64アーカイブと署名を直接指定する。
+固定したSHA-256と[Adoptiumの署名](https://adoptium.net/installation/gpg-verification/)を展開前に検証し、
+`actions/setup-java` の `jdkfile` で検証済みファイルを導入後、`IMPLEMENTOR_VERSION` を照合する。
+JDK更新時は `.java-version` と共通Actionの `JDK_SHA256` を同時に更新する。
+同梱の `adoptium.asc` は[従来のsetup-javaの公開鍵](https://github.com/actions/setup-java/blob/77dd5b2ce225ea11469928ac317850245a74ae78/src/distributions/temurin/adoptium-key.ts)と同じもので、
+鍵変更時は配布元が公開する指紋と照合して `SIGNER` も更新する。
+
 | 検証 | 内容 |
 |---|---|
 | ツールチェーン | JDKはAndroidの`.java-version`、GradleはWrapper、SDK／Build Toolsはアプリの固定値と一致 |
