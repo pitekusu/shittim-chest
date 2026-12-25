@@ -8,23 +8,41 @@ runs:
       with:
         node-version-file: .node-version
         package-manager-cache: false
-    - name: Read the exact JDK version
-      id: version
+    - name: Verify the pinned Temurin archive and its Adoptium signature
+      id: temurin
       shell: bash
       working-directory: ${{ github.workspace }}
+      env:
+        JDK_SHA256: bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e
+        SIGNER: 3B04D753C9050D9A5D343F39843C48A565F8F04B
       run: |
-        # setup-java's file parser drops the fourth JEP 322 version component.
+        # Keep the exact JEP 322 build without resolving it through api.adoptium.net.
+        [[ "${RUNNER_OS}/${RUNNER_ARCH}" == Linux/X64 ]]
         version=$(<apps/records-android/.java-version)
-        [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?\+[0-9]+$ ]]
-        printf 'value=%s\n' "${version}" >> "${GITHUB_OUTPUT}"
-    - name: Install Temurin
+        [[ "${version}" =~ ^21\.[0-9]+\.[0-9]+(\.[0-9]+)?\+[0-9]+$ ]]
+        dir=$(mktemp -d "${RUNNER_TEMP}/temurin.XXXXXXXX")
+        archive="OpenJDK21U-jdk_x64_linux_hotspot_${version/+/_}.tar.gz"
+        url="https://github.com/adoptium/temurin21-binaries/releases/download/jdk-${version/+/%2B}/${archive}"
+        for suffix in '' .sig; do
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            "${url}${suffix}" --output "${dir}/${archive}${suffix}"
+        done
+        cd "${dir}"
+        printf '%s  %s\n' "${JDK_SHA256}" "${archive}" | sha256sum --check --strict
+        # setup-java's jdkfile provider needs signature verification before extraction.
+        gpg --batch --homedir "${dir}" --dearmor --output adoptium.gpg "${GITHUB_ACTION_PATH}/adoptium.asc"
+        gpgv --keyring "${dir}/adoptium.gpg" --status-fd 1 "${archive}.sig" "${archive}" \
+          | grep -F -- "[GNUPG:] VALIDSIG ${SIGNER} "
+        printf 'version=%s\nfile=%s/%s\n' "${version}" "${dir}" "${archive}" >> "${GITHUB_OUTPUT}"
+    - name: Install the verified Temurin archive
       uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
       with:
-        distribution: temurin
-        java-version: ${{ steps.version.outputs.value }}
-        verify-signature: true
+        distribution: jdkfile
+        java-version: ${{ steps.temurin.outputs.version }}
+        jdk-file: ${{ steps.temurin.outputs.file }}
+        force-download: true
     - name: Verify the installed build
       shell: bash
       env:
-        EXPECTED_JAVA_VERSION: ${{ steps.version.outputs.value }}
+        EXPECTED_JAVA_VERSION: ${{ steps.temurin.outputs.version }}
       run: grep -Fx -- "IMPLEMENTOR_VERSION=\"Temurin-${EXPECTED_JAVA_VERSION}\"" "${JAVA_HOME}/release"
