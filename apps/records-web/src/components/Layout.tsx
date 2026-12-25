@@ -150,9 +150,10 @@ export function Layout({
   const inMemorial = useMatch("/memorial") !== null;
   const inMomotalk = useMatch("/momotalk") !== null;
   const inGallery = useMatch("/gallery/:cardId?") !== null;
+  const inInsights = useMatch("/insights") !== null;
   const inPrompts = useMatch("/admin/prompts") !== null;
   const inStatus = useMatch("/admin") !== null;
-  const reading = inMemorial || inMomotalk || inGallery || inPrompts || inStatus;
+  const reading = inMemorial || inMomotalk || inGallery || inInsights || inPrompts || inStatus;
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const accountTrigger = useRef<HTMLButtonElement>(null);
   const mobile = useSyncExternalStore(
@@ -225,6 +226,7 @@ export function Layout({
       data-reading={reading || undefined}
       data-status={inStatus || undefined}
       data-memorial={inMemorial || undefined}
+      data-insights={inInsights || undefined}
       data-gallery={inGallery || undefined}
       data-momotalk={inMomotalk || undefined}
     >

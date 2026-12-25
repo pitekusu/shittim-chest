@@ -936,6 +936,24 @@
   }
 }
 
+/* 集計欄から余白まで同じ紙を敷き、明暗の切替時も文字と背景を同時に替える。 */
+.appShell[data-insights] {
+  --records-page-background: var(--records-sheet-paper);
+  transition: none;
+}
+
+.appShell[data-insights] .mainContent {
+  padding-block: clamp(1.5rem, 2.1vw, 2.625rem) 4.5rem;
+  color: var(--records-sheet-ink);
+  min-inline-size: 0;
+}
+
+@media (max-width: 767px) {
+  .appShell[data-insights] .mainContent {
+    padding-block-end: var(--records-space-8);
+  }
+}
+
 .appShell[data-gallery] .mainContent {
   width: min(100%, var(--records-gallery-max));
 }

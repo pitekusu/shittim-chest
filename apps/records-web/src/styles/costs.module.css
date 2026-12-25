@@ -1,0 +1,213 @@
+.cost {
+  container: cost / inline-size;
+}
+.body {
+  display: grid;
+  gap: 0.875rem;
+  padding-block-start: 1.25rem;
+}
+.total,
+.range {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.25rem 1.25rem;
+  flex-wrap: wrap;
+}
+.total strong {
+  font-size: 1.25rem;
+}
+.total output {
+  font-weight: 700;
+  font-size: 1.75rem;
+  line-height: 1.35;
+  text-autospace: no-autospace;
+}
+.range {
+  column-gap: 0.75rem;
+  color: var(--muted);
+  margin-block-start: 0.5rem;
+}
+.range b {
+  white-space: nowrap;
+  font-size: var(--caption);
+}
+.range time,
+.credit time {
+  white-space: nowrap;
+  text-autospace: no-autospace;
+}
+
+.chart {
+  display: flex;
+  gap: 3px;
+  height: 0.875rem;
+  margin-block-start: var(--records-space-field);
+}
+.chart span {
+  background: var(--category);
+}
+.cost [data-kind="fargate"] {
+  --category: #60c7ce;
+}
+.cost [data-kind="lambda"] {
+  --category: #80a9e0;
+}
+.cost [data-kind="dynamodb"] {
+  --category: #f1aa5e;
+}
+.cost [data-kind="s3"] {
+  --category: #80c88f;
+}
+.cost [data-kind="otherAws"] {
+  --category: #a797db;
+}
+.cost [data-kind="openai"] {
+  --category: #e589a9;
+}
+.expenses tr > :nth-child(2) {
+  width: 22%;
+}
+.expenses tr > :last-child {
+  width: 29%;
+}
+.expenses th span {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+.expenses th span::before {
+  content: "";
+  width: 0.75rem;
+  height: 0.75rem;
+  flex: none;
+  background: var(--category);
+}
+.expenses :is(th, td) {
+  height: 2.75rem;
+}
+.expenses td {
+  white-space: nowrap;
+  text-autospace: no-autospace;
+}
+.credit,
+.note {
+  color: var(--muted);
+  max-width: 48ic;
+}
+.credit:not(:empty) {
+  margin-block: 0.625rem;
+}
+
+.detail summary {
+  list-style: none;
+}
+.detail summary::-webkit-details-marker {
+  display: none;
+}
+.detail:not([open]) summary svg {
+  transform: rotate(-90deg);
+}
+.detailHead,
+.detail dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--records-space-field);
+  align-items: baseline;
+}
+.detailHead {
+  padding-block: 0.625rem;
+  font-weight: 700;
+}
+.detail dl {
+  margin-block-end: 0.75rem;
+}
+.detail dl > div {
+  padding-block: 0.325rem;
+}
+.detail dl > div:first-child {
+  font-weight: 700;
+  border-block-start: var(--hair);
+  padding-block-start: 0.75rem;
+}
+.detail dl > div + div {
+  padding-inline-start: 1.25rem;
+}
+.detail dt {
+  text-autospace: no-autospace;
+}
+.detail dd {
+  text-align: end;
+}
+
+@container cost (width < 24rem) {
+  .expenses tr > :nth-child(2),
+  .expenses tr > :last-child {
+    width: auto;
+    padding-inline-start: 0.5rem;
+  }
+  .expenses th span {
+    gap: 0.375rem;
+  }
+  .expenses th span::before {
+    width: 0.375rem;
+    height: 0.875rem;
+  }
+  .expenses td,
+  .range time,
+  .credit time {
+    white-space: normal;
+  }
+}
+@container cost (width < 14rem) {
+  .expenses table,
+  .expenses tbody {
+    display: block;
+  }
+  .expenses thead {
+    position: absolute;
+    clip-path: inset(50%);
+    height: 1px;
+    width: 1px;
+    overflow: hidden;
+  }
+  .expenses tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.25rem 0.5rem;
+    padding-block: 0.5rem;
+    border-block-start: var(--hair);
+  }
+  .expenses tbody tr > :is(th, td) {
+    height: auto;
+    padding: 0;
+    border: 0;
+    width: auto;
+  }
+  .expenses tbody th {
+    flex-basis: 100%;
+  }
+  .detailHead,
+  .detail dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+  .detailHead strong {
+    text-align: end;
+  }
+  .detail dl > div + div {
+    padding-inline-start: 0.625rem;
+  }
+  .detail dt {
+    word-break: normal;
+    text-wrap: balance;
+  }
+}
+@media (forced-colors: active) {
+  .chart,
+  .expenses th span::before {
+    display: none;
+  }
+}

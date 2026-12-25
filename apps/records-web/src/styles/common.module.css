@@ -151,13 +151,6 @@
   color: var(--records-ink-600);
 }
 
-.insightsGeneratedAt {
-  margin-top: 12px;
-  color: var(--records-ink-600);
-  font-size: 0.76rem;
-  font-weight: 700;
-}
-
 .avatar {
   display: inline-grid;
   width: 46px;

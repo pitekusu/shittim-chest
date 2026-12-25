@@ -749,7 +749,7 @@
   white-space: pre-wrap;
 }
 
-.affectionHeart {
+.affectionHearts svg {
   display: block;
   width: 100%;
   min-width: 0;
@@ -764,7 +764,7 @@
     stroke 180ms ease;
 }
 
-.affectionHeartFilled {
+.affectionHearts [data-filled="true"] {
   fill: var(--affection-end);
   filter: drop-shadow(0 0 4px color-mix(in srgb, var(--affection-start) 40%, transparent));
   stroke: var(--affection-start);
@@ -933,7 +933,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .affectionHeart {
+  .affectionHearts svg {
     transition: none;
   }
   .detailNavigation a:active {

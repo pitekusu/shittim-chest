@@ -15,8 +15,12 @@ const image: AvatarRef = {
 describe("victoryPortrait", () => {
   it("selects the transparent portrait by signed asset path after a rename", () => {
     expect(victoryPortrait(image)).toEqual({
-      ...image,
-      url: expect.stringContaining("participant-c-cutout"),
+      participant: "participant-c",
+      avatar: {
+        ...image,
+        fallbackVariant: "lavender",
+        url: expect.stringContaining("participant-c-cutout"),
+      },
     });
   });
 
@@ -27,7 +31,7 @@ describe("victoryPortrait", () => {
       alt: "安倍晋三AIの肖像",
       fallbackVariant: "lavender",
     };
-    expect(victoryPortrait(unknown)).toEqual(unknown);
-    expect(victoryPortrait(missing)).toEqual(missing);
+    expect(victoryPortrait(unknown)).toEqual({ avatar: unknown });
+    expect(victoryPortrait(missing)).toEqual({ avatar: missing });
   });
 });

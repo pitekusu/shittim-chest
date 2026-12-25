@@ -5,6 +5,7 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import { RecordsApiError } from "../api/http";
 import { getRecord } from "../api/recordDetail";
 import type { ParticipantSlot, RecordDetailResponse } from "../api/types";
+import { AffectionHearts } from "../components/AffectionHearts";
 import { Avatar } from "../components/Avatar";
 import { ErrorPanel } from "../components/ErrorPanel";
 import { RecordFollowUps } from "../components/RecordFollowUps";
@@ -24,7 +25,6 @@ const RECORD_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const JAPANESE_HEADING_CLASS = `${commonStyles.japaneseText} ${commonStyles.japaneseHeading}`;
 const JAPANESE_PROSE_CLASS = `${commonStyles.japaneseText} ${commonStyles.japaneseProse}`;
 const READABLE_JAPANESE_PROSE_CLASS = `${JAPANESE_PROSE_CLASS} ${commonStyles.readableMeasure}`;
-const AFFECTION_HEART_COUNT = 10;
 
 function DetailNavigation({
   hasAffection,
@@ -85,41 +85,6 @@ function DetailNavigation({
         </a>
       ))}
     </nav>
-  );
-}
-
-function AffectionHearts({
-  participantName,
-  requesterName,
-  score,
-}: {
-  readonly participantName: string;
-  readonly requesterName: string;
-  readonly score: number;
-}): React.JSX.Element {
-  const filledHearts = Math.min(AFFECTION_HEART_COUNT, Math.max(0, Math.floor(score / 100)));
-  return (
-    <figure
-      className={detailStyles.affectionHearts}
-      aria-label={`${participantName}から${requesterName}への親愛度 ${score}点（1000点満点、ハート${AFFECTION_HEART_COUNT}個中${filledHearts}個）`}
-    >
-      {Array.from({ length: AFFECTION_HEART_COUNT }, (_, index) => {
-        const filled = index < filledHearts;
-        return (
-          <svg
-            key={index}
-            className={`${detailStyles.affectionHeart} ${
-              filled ? detailStyles.affectionHeartFilled : ""
-            }`}
-            data-filled={filled}
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path d="M12 21 4.13 13.56A5.18 5.18 0 0 1 11.45 6.23L12 6.8l.55-.57a5.18 5.18 0 0 1 7.32 7.33Z" />
-          </svg>
-        );
-      })}
-    </figure>
   );
 }
 
@@ -364,6 +329,7 @@ export function RecordDocument({
                     </span>
                   </div>
                   <AffectionHearts
+                    className={detailStyles.affectionHearts}
                     participantName={person.displayName}
                     requesterName={record.requester.displayName}
                     score={change.after}
