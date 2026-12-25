@@ -3929,6 +3929,7 @@ test("Memorial keeps the previous page under the closing cover and reveals the l
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
   const nav = page.locator(isMobile ? "nav[data-mobile-bar]" : "[data-archive-sidebar]");
+  const lookup = page.waitForResponse("**/api/v1/memorial");
   await nav.locator('a[href="/memorial"]').click();
   await expect(page).toHaveURL(/\/memorial$/u);
   const entry = page.locator("dialog[data-arriving]");
@@ -3966,15 +3967,21 @@ test("Memorial keeps the previous page under the closing cover and reveals the l
   expect(closing.edge).toBeGreaterThan(closing.dock);
   expect(closing.edge).toBeLessThan(closing.width);
   expect(closing.paper).toBe(0);
+  await (await lookup).finished();
+  await page.clock.runFor(1_800);
   const closed = await sample(1_800);
   expect(closed.edge).toBeCloseTo(closed.width, 0);
   expect(closed.paper).toBeGreaterThan(0);
   expect(closed.paper).toBeLessThan(1);
-  await page.clock.runFor(2_050);
+  const stamp = page.locator('dialog[open] img[src*="memorial-wax"]');
+  await expect(stamp).toHaveCSS("opacity", "1");
+  await page.clock.runFor(250);
   await expect(archive).toHaveCount(0);
   const lobby = page.locator("main [inert][data-route-motion-ready]");
   await expect(lobby).toBeAttached();
   await expect(page.locator("dialog[open] [data-open]")).toBeVisible();
+  await sample(100);
+  await expect(stamp).toHaveCSS("opacity", "1");
   expect((await sample(1_800)).bottom).toBeGreaterThan(0);
   expect((await sample(2_620)).right).toBeLessThanOrEqual(closed.width);
   const cleared = await sample(2_750);
@@ -4072,6 +4079,7 @@ test("Memorial keeps the envelope sealed through a slow lookup and only plays th
   await expect(entry.getByText("入室を確認しています")).toBeVisible();
   await expect(entry.getByText(/アロナ/u)).toHaveCount(0);
   await expect(entry.locator("[data-open]")).toHaveCount(0);
+  await expect(entry.locator('img[src*="memorial-lock"]')).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
   lookup.resolve();

@@ -272,9 +272,6 @@
 .escape[aria-hidden="true"] {
   visibility: hidden;
 }
-.envelope[data-open] .lock {
-  opacity: 0;
-}
 .envelope[data-open] .fold {
   z-index: 1;
   transform: perspective(220cqi) rotateX(180deg);
@@ -480,12 +477,6 @@
       inset: 0;
       background: linear-gradient(170deg, #fffdf2bb, #fff9dc00 52%, #72441518);
       animation: light 900ms 1850ms linear both;
-    }
-    & .envelope[data-open] .seal {
-      animation: appear 175ms 200ms var(--records-ease-out) backwards;
-    }
-    & .envelope[data-open] .lock {
-      animation: exit 175ms 200ms step-end backwards;
     }
   }
 }

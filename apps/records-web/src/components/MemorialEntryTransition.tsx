@@ -131,7 +131,7 @@ export function MemorialEntryTransition({
       </div>
       <div className={styles.inside}>
         <div className={styles.stationery}>
-          <MemorialLetter opened={!checking && !arriving} />
+          <MemorialLetter state={checking ? "locked" : arriving ? "sealed" : "open"} />
         </div>
         <div className={styles.salutation}>
           <h1>

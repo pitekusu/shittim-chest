@@ -4,7 +4,12 @@ import { BookSignature } from "./Brand";
 import styles from "../styles/memorialEntry.module.css";
 
 // 封を解いても印は底の折り返しに残す。状態はダイアログの文面で伝える。
-export function MemorialLetter({ opened = false }: { readonly opened?: boolean }) {
+export function MemorialLetter({
+  state = "locked",
+}: {
+  readonly state?: "locked" | "sealed" | "open";
+}) {
+  const opened = state === "open";
   return (
     <div aria-hidden="true" className={styles.envelope} data-open={opened || undefined}>
       <div className={styles.pocketBack} />
@@ -41,8 +46,7 @@ export function MemorialLetter({ opened = false }: { readonly opened?: boolean }
         </div>
       </div>
       <div className={styles.stamp}>
-        <img className={styles.lock} alt="" src={lock} width="288" height="288" />
-        {opened && <img className={styles.seal} alt="" src={seal} width="288" height="288" />}
+        <img alt="" src={state === "locked" ? lock : seal} width="288" height="288" />
       </div>
     </div>
   );
