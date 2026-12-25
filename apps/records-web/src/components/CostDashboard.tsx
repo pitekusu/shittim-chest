@@ -1,10 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import type { UseQueryResult } from "@tanstack/react-query";
 
-import { getCosts, jpyMicros } from "../api/costs";
+import { jpyMicros } from "../api/costs";
 import { RecordsApiError } from "../api/http";
 import type { CostPeriod, CostsResponse, OpenAICostLine } from "../api/types";
-import { useAuthenticationRecovery } from "../hooks/useAuthenticationRecovery";
 import { routeMotionDelay } from "../lib/routePresentation";
 import common from "../styles/common.module.css";
 import styles from "../styles/costs.module.css";
@@ -33,13 +31,15 @@ const categories = [
   ["openai", "OpenAI"],
 ] as const satisfies readonly (readonly [keyof CostsResponse["breakdown"], string])[];
 
-export function CostDashboard() {
-  const [period, setPeriod] = useState<CostPeriod>("week");
-  const costs = useQuery({
-    queryKey: ["costs", period],
-    queryFn: ({ signal }) => getCosts(period, signal),
-  });
-  useAuthenticationRecovery(costs.error);
+export function CostDashboard({
+  costs,
+  period,
+  onPeriodChange,
+}: {
+  readonly costs: UseQueryResult<CostsResponse>;
+  readonly period: CostPeriod;
+  readonly onPeriodChange: (period: CostPeriod) => void;
+}) {
   const apiError = costs.error instanceof RecordsApiError ? costs.error : undefined;
   const { data } = costs;
   return (
@@ -62,7 +62,7 @@ export function CostDashboard() {
           label="費用の集計期間"
           options={periods}
           value={period}
-          onChange={setPeriod}
+          onChange={onPeriodChange}
         />
       </RankingHeader>
       {costs.isPending && (

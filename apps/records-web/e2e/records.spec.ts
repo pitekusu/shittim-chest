@@ -2010,6 +2010,75 @@ test("affection crowns count resets only for the selected participant @desktop",
   }
 });
 
+test("a slow ranking and a temporary gateway error do not consume the entrance @desktop", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await mockAuthenticatedApi(page);
+  const wins = Promise.withResolvers<void>();
+  await page.route("**/api/v1/insights/rankings", async (route) => {
+    await wins.promise;
+    await route.fallback();
+  });
+  let attempts = 0;
+  await page.route("**/api/v1/insights/affection-rankings?*", (route) => {
+    if (++attempts === 1) {
+      return route.fulfill({ status: 503, json: { message: "Service Unavailable" } });
+    }
+    return route.fallback();
+  });
+  await page.goto("/");
+  const link = page.getByRole("link", { name: /^いろいろ/ });
+  await expect(link).toBeVisible();
+  await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+  await link.click();
+  const cost = page.locator("#cost output [data-current]");
+  const hearts = page
+    .locator("#affection li")
+    .first()
+    .locator('[data-filled="true"]:not([data-waiting])');
+  await expect
+    .poll(
+      async () => {
+        await page.clock.runFor(250);
+        return (
+          (await page.locator("#cost output").isVisible()) &&
+          (await page.locator("#affection li").first().isVisible())
+        );
+      },
+      { intervals: [50, 100] },
+    )
+    .toBe(true);
+  await page.clock.runFor(3500);
+  await expect(page.locator("#wins")).toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("main [role=alert]")).toHaveCount(0);
+  await expect(cost).toHaveAttribute("data-current", "—");
+  await expect(hearts).toHaveCount(0);
+  expect(attempts).toBe(2);
+
+  wins.resolve();
+  const count = page.locator("#wins li strong").first().locator("[data-current]");
+  await expect
+    .poll(
+      async () => {
+        await page.clock.runFor(40);
+        return count.count();
+      },
+      { intervals: [50, 100] },
+    )
+    .toBe(1);
+  await page.clock.runFor(400);
+  const current = Number(await count.getAttribute("data-current"));
+  expect(current).toBeGreaterThan(0);
+  expect(current).toBeLessThan(20);
+  await expect(hearts).toHaveCount(0);
+  await page.clock.runFor(900);
+  await expect(hearts).not.toHaveCount(0);
+  await expect(cost).toHaveAttribute("data-current", "—");
+  await page.clock.runFor(1750);
+  await expect(page.locator("main [data-current], main [data-waiting]")).toHaveCount(0);
+});
+
 test("rankings count up from top to bottom in three seconds @desktop", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });

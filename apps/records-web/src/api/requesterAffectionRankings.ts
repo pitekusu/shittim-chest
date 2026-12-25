@@ -1,5 +1,6 @@
 import requesterAffectionRankingsResponseValidator from "../generated/requester-affection-rankings-response-validator.mjs";
-import { RecordsApiError, requestJson } from "./http";
+import { RecordsApiError } from "./http";
+import { requestGetWithRetry } from "./retryableGet";
 import type { RequesterAffectionRankingsResponse } from "./types";
 
 export const REQUESTER_AFFECTION_PAGE_LIMIT = 10;
@@ -23,10 +24,10 @@ export async function getRequesterAffectionRankings(
     limit: String(REQUESTER_AFFECTION_PAGE_LIMIT),
   });
   if (cursor !== undefined) query.set("cursor", cursor);
-  const response = await requestJson(
+  const response = await requestGetWithRetry(
     `/api/v1/insights/affection-rankings?${query.toString()}`,
     isRequesterAffectionRankingsResponse,
-    { signal },
+    signal,
   );
   if (cursor !== undefined && response.nextCursor === cursor) {
     throw new RecordsApiError(

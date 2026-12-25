@@ -1,5 +1,5 @@
 import costsResponseValidator from "../generated/costs-response-validator.mjs";
-import { requestJson } from "./http";
+import { requestGetWithRetry } from "./retryableGet";
 import type { CostPeriod, CostsResponse } from "./types";
 
 // The schema fixes JPY amounts to six decimals. Sum before rounding for display.
@@ -32,5 +32,5 @@ function isCostsResponse(value: unknown): value is CostsResponse {
 
 export async function getCosts(period: CostPeriod, signal?: AbortSignal): Promise<CostsResponse> {
   const query = new URLSearchParams({ period, contract: "aws-breakdown-v1" });
-  return requestJson(`/api/v1/insights/costs?${query.toString()}`, isCostsResponse, { signal });
+  return requestGetWithRetry(`/api/v1/insights/costs?${query.toString()}`, isCostsResponse, signal);
 }

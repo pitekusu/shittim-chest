@@ -17,7 +17,8 @@ export const cues = {
 
 type Draw = (elapsed: number) => void;
 
-// One clock per visit. Independently fetched rows join at the current time.
+// One clock per visit. Register each row as it arrives, but don't spend
+// any of its cue while the other initial requests are still loading.
 // A frame updates only the decorative layer, never the React tree or live regions.
 function createEntrance() {
   const draws = new Set<Draw>();
@@ -41,6 +42,10 @@ function createEntrance() {
     controller?.abort();
     if (frame !== undefined) cancelAnimationFrame(frame);
     frame = undefined;
+  }
+
+  function play() {
+    if (elapsed !== Infinity) frame ??= requestAnimationFrame(tick);
   }
 
   function finish() {
@@ -77,7 +82,6 @@ function createEntrance() {
       draws.add(draw);
       if (elapsed <= cue.start) paint(node, 0);
       else draw(elapsed);
-      frame ??= requestAnimationFrame(tick);
       return () => {
         // React can reuse a row for a refreshed result before its cue ends.
         if (draws.delete(draw)) paint(node, 1);
@@ -85,14 +89,23 @@ function createEntrance() {
     };
   }
 
-  return { listen, reveal };
+  return { listen, play, reveal };
 }
 
 const Entrance = createContext<ReturnType<typeof createEntrance> | null>(null);
 
-export function RankingEntrance({ children }: { readonly children: ReactNode }) {
+export function RankingEntrance({
+  ready,
+  children,
+}: {
+  readonly ready: boolean;
+  readonly children: ReactNode;
+}) {
   const [entrance] = useState(createEntrance);
   useLayoutEffect(() => entrance.listen(), [entrance]);
+  useLayoutEffect(() => {
+    if (ready) entrance.play();
+  }, [entrance, ready]);
   return <Entrance value={entrance}>{children}</Entrance>;
 }
 

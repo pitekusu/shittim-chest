@@ -2,8 +2,8 @@ import adminApplyResponseValidator from "../generated/admin-apply-response-valid
 import adminPromptsResponseValidator from "../generated/admin-prompts-response-validator.mjs";
 import adminRevisionResponseValidator from "../generated/admin-revision-response-validator.mjs";
 import adminRevisionsResponseValidator from "../generated/admin-revisions-response-validator.mjs";
-import { requestAdminGet } from "./adminGet";
 import { requestJson } from "./http";
+import { requestGetWithRetry } from "./retryableGet";
 import type {
   AdminApplyRequest,
   AdminApplyResponse,
@@ -38,7 +38,7 @@ function mutationHeaders(csrfToken: string, idempotencyKey: string): HeadersInit
 }
 
 export function getAdminPrompts(signal?: AbortSignal): Promise<AdminPromptsResponse> {
-  return requestAdminGet("/api/v1/admin/prompts", isAdminPromptsResponse, signal);
+  return requestGetWithRetry("/api/v1/admin/prompts", isAdminPromptsResponse, signal);
 }
 
 export function applyAdminPrompts(
@@ -60,7 +60,7 @@ export function getAdminRevisions(
   const search = new URLSearchParams();
   if (cursor !== undefined) search.set("cursor", cursor);
   const query = search.size > 0 ? `?${search.toString()}` : "";
-  return requestAdminGet(
+  return requestGetWithRetry(
     `/api/v1/admin/prompts/revisions${query}`,
     isAdminRevisionsResponse,
     signal,
@@ -71,7 +71,7 @@ export function getAdminRevision(
   revision: string,
   signal?: AbortSignal,
 ): Promise<AdminRevisionResponse> {
-  return requestAdminGet(
+  return requestGetWithRetry(
     `/api/v1/admin/prompts/revisions/${encodeURIComponent(revision)}`,
     isAdminRevisionResponse,
     signal,

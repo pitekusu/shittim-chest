@@ -1,6 +1,6 @@
 import adminStatusResponseValidator from "../generated/admin-status-response-validator.mjs";
-import { requestAdminGet } from "./adminGet";
 import { requestJson } from "./http";
+import { requestGetWithRetry } from "./retryableGet";
 import type { AdminStatusResponse } from "./types";
 
 function isAdminStatusResponse(value: unknown): value is AdminStatusResponse {
@@ -8,7 +8,7 @@ function isAdminStatusResponse(value: unknown): value is AdminStatusResponse {
 }
 
 export function getAdminStatus(signal?: AbortSignal): Promise<AdminStatusResponse> {
-  return requestAdminGet("/api/v1/admin/status", isAdminStatusResponse, signal);
+  return requestGetWithRetry("/api/v1/admin/status", isAdminStatusResponse, signal);
 }
 
 export function refreshAdminStatus(
