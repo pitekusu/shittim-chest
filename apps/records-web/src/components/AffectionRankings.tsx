@@ -20,6 +20,7 @@ import paper from "../styles/editorialPaper.module.css";
 import styles from "../styles/rankings.module.css";
 import motion from "../styles/routeMotion.module.css";
 import { AffectionHearts } from "./AffectionHearts";
+import { cues, RankingNumber, useRankingReveal } from "./RankingEntrance";
 import {
   DisclosureMark,
   RankingError,
@@ -96,6 +97,19 @@ function useRequesterRankings(active: boolean) {
   };
 }
 
+function fillHearts(score: number, maxScore: number) {
+  let previous = -1;
+  return (figure: HTMLElement, progress: number) => {
+    const points = Math.round(score * progress);
+    const filled = Math.floor((points * figure.children.length) / maxScore);
+    if (filled === previous) return;
+    previous = filled;
+    figure.querySelectorAll('[data-filled="true"]').forEach((heart, index) => {
+      heart.toggleAttribute("data-waiting", index >= filled);
+    });
+  };
+}
+
 function AffectionRow({
   entry,
   participantName,
@@ -110,6 +124,8 @@ function AffectionRow({
   readonly portrait?: boolean;
 }) {
   const { rank, displayName, avatar, score, resetCount = 0 } = entry;
+  const cue = cues.affection(rank);
+  const reveal = useRankingReveal();
   return (
     <li
       value={rank}
@@ -123,6 +139,7 @@ function AffectionRow({
       <div className={styles.meter}>
         <AffectionHearts
           className={styles.hearts}
+          ref={reveal?.(cue, fillHearts(score, maxScore))}
           {...{ participantName, requesterName, score, maxScore }}
         />
         {resetCount > 0 && (
@@ -130,13 +147,17 @@ function AffectionRow({
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="m3 7 5 4 4-7 4 7 5-4-2 11H5Z M6 21h12" />
             </svg>
-            <span aria-hidden="true">×{resetCount.toLocaleString("ja-JP")}</span>
+            <span aria-hidden="true">
+              ×<RankingNumber cue={cue} value={resetCount} />
+            </span>
             <span className={common.visuallyHidden}>メモリアルロビーのリセット {resetCount}回</span>
           </span>
         )}
       </div>
       <span className={styles.points}>
-        <strong>{score}</strong>
+        <strong>
+          <RankingNumber cue={cue} value={score} format="points" />
+        </strong>
         <small>点</small>
       </span>
     </li>

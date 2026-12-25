@@ -10,6 +10,7 @@ import common from "../styles/common.module.css";
 import styles from "../styles/costs.module.css";
 import paper from "../styles/editorialPaper.module.css";
 import motion from "../styles/routeMotion.module.css";
+import { cues, RankingNumber, revealBar, useRankingReveal } from "./RankingEntrance";
 import {
   DisclosureMark,
   RankingError,
@@ -90,6 +91,7 @@ export function CostDashboard() {
 }
 
 function CostBreakdown({ data }: { readonly data: CostsResponse }) {
+  const reveal = useRankingReveal();
   const {
     openaiSubscriptionCredit: credit,
     openaiBreakdown: lines,
@@ -100,7 +102,7 @@ function CostBreakdown({ data }: { readonly data: CostsResponse }) {
     const amount = data.breakdown[key];
     if (amount === undefined) return [];
     const share = total > 0 ? (Number(amount) / total) * 100 : 0;
-    return [{ key, label, amount: formatJpy(amount), share }];
+    return [{ key, label, amount: roundedYen(amount), share }];
   });
 
   return (
@@ -108,7 +110,9 @@ function CostBreakdown({ data }: { readonly data: CostsResponse }) {
       <div>
         <div className={styles.total}>
           <strong>概算合計</strong>
-          <output aria-label="概算合計">{formatJpy(data.total)}</output>
+          <output aria-label="概算合計">
+            <RankingNumber cue={cues.cost} format="yen" value={roundedYen(data.total)} />
+          </output>
         </div>
         <div className={styles.range}>
           <span>
@@ -118,7 +122,7 @@ function CostBreakdown({ data }: { readonly data: CostsResponse }) {
           {data.status === "partial" && <b>一部集計中</b>}
         </div>
         {total > 0 && (
-          <div className={styles.chart} aria-hidden="true">
+          <div className={styles.chart} aria-hidden="true" ref={reveal?.(cues.cost, revealBar)}>
             {items.map(
               ({ key, share }) =>
                 share > 0 && <span key={key} data-kind={key} style={{ flexGrow: share }} />,
@@ -137,13 +141,21 @@ function CostBreakdown({ data }: { readonly data: CostsResponse }) {
             </tr>
           </thead>
           <tbody>
-            {items.map(({ key, label, amount, share }) => (
+            {items.map(({ key, label, amount, share }, index) => (
               <tr data-kind={key} key={key}>
                 <th scope="row">
                   <span>{label}</span>
                 </th>
-                <td>{share > 0 && share < 1 ? "1%未満" : `${Math.round(share)}%`}</td>
-                <td>{amount}</td>
+                <td>
+                  {share > 0 && share < 1 ? (
+                    "1%未満"
+                  ) : (
+                    <RankingNumber cue={cues.expense(index)} value={Math.round(share)} suffix="%" />
+                  )}
+                </td>
+                <td>
+                  <RankingNumber cue={cues.expense(index)} format="yen" value={amount} />
+                </td>
               </tr>
             ))}
           </tbody>
@@ -222,10 +234,13 @@ function OpenAICostDetails({ lines }: { readonly lines: readonly OpenAICostLine[
   );
 }
 
-function formatJpy(value: string | bigint): string {
+function roundedYen(value: string | bigint): bigint {
   const micros = typeof value === "bigint" ? value : jpyMicros(value);
-  const rounded = (micros + 999_999n) / 1_000_000n;
-  return `¥${rounded.toLocaleString("ja-JP")}`;
+  return (micros + 999_999n) / 1_000_000n;
+}
+
+function formatJpy(value: string | bigint): string {
+  return `¥${roundedYen(value).toLocaleString("ja-JP")}`;
 }
 
 function formatCalendarDate(value: string): string {

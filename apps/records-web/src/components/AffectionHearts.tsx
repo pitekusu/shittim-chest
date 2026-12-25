@@ -1,3 +1,5 @@
+import type { Ref } from "react";
+
 const HEART_COUNT = 10;
 
 export function AffectionHearts({
@@ -6,16 +8,19 @@ export function AffectionHearts({
   score,
   maxScore = 1000,
   className,
+  ref,
 }: {
   readonly participantName: string;
   readonly requesterName: string;
   readonly score: number;
   readonly maxScore?: number;
   readonly className: string;
+  readonly ref?: Ref<HTMLElement>;
 }) {
   const filled = Math.min(HEART_COUNT, Math.max(0, Math.floor((score * HEART_COUNT) / maxScore)));
   return (
     <figure
+      ref={ref}
       className={className}
       aria-label={`${participantName}から${requesterName}への親愛度 ${score}点（${maxScore}点満点、ハート${HEART_COUNT}個中${filled}個）`}
     >

@@ -7,6 +7,7 @@ import common from "../styles/common.module.css";
 import paper from "../styles/editorialPaper.module.css";
 import styles from "../styles/editorialRankings.module.css";
 import motion from "../styles/routeMotion.module.css";
+import { cues, RankingNumber, revealBar, useRankingReveal } from "./RankingEntrance";
 import {
   RankingError,
   RankingHeader,
@@ -15,9 +16,20 @@ import {
   RankingTime,
 } from "./RankingParts";
 
-function shareLabel(count: number, total: number): string {
-  const rounded = total > 0 ? Math.round((count / total) * 100) : 0;
-  return count > 0 && rounded === 0 ? "1%未満" : `${rounded}%`;
+function Share({
+  entry,
+  total,
+  wins = false,
+}: {
+  readonly entry: RankingEntry;
+  readonly total: number;
+  readonly wins?: boolean;
+}) {
+  const rounded = total > 0 ? Math.round((entry.count / total) * 100) : 0;
+  if (entry.count > 0 && rounded === 0) return "1%未満";
+  return (
+    <RankingNumber cue={wins ? cues.wins : cues.requests(entry.rank)} value={rounded} suffix="%" />
+  );
 }
 
 type StandingsProps = {
@@ -26,6 +38,7 @@ type StandingsProps = {
 };
 
 function RequestTable({ entries, total }: StandingsProps) {
+  const reveal = useRankingReveal();
   return (
     <table className={styles.requestTable} data-large={total >= 10000}>
       <caption className={common.visuallyHidden}>
@@ -56,7 +69,9 @@ function RequestTable({ entries, total }: StandingsProps) {
                 回数
               </span>
               <span className={paper.quantity}>
-                <strong>{entry.count.toLocaleString("ja-JP")}</strong>
+                <strong>
+                  <RankingNumber cue={cues.requests(entry.rank)} value={entry.count} />
+                </strong>
                 <small>回</small>
               </span>
             </td>
@@ -67,10 +82,15 @@ function RequestTable({ entries, total }: StandingsProps) {
               <div className={styles.portion}>
                 {total > 0 && (
                   <span className={styles.track} aria-hidden="true">
-                    <span style={{ width: `${(entry.count / total) * 100}%` }} />
+                    <span
+                      ref={reveal?.(cues.requests(entry.rank), revealBar)}
+                      style={{ width: `${(entry.count / total) * 100}%` }}
+                    />
                   </span>
                 )}
-                <span>{shareLabel(entry.count, total)}</span>
+                <span>
+                  <Share entry={entry} total={total} />
+                </span>
               </div>
             </td>
           </tr>
@@ -92,7 +112,9 @@ function VictoryDifference({ entries, total }: StandingsProps) {
     <span className={styles.difference}>
       <RankingName name={leader.displayName} />と
       {seconds.length === 1 ? <RankingName name={second.displayName} /> : "2位"}は
-      <b>{(leader.count - second.count).toLocaleString("ja-JP")}勝差</b>
+      <b>
+        <RankingNumber cue={cues.wins} value={leader.count - second.count} suffix="勝差" />
+      </b>
     </span>
   );
 }
@@ -107,6 +129,8 @@ function VictoryPortrait({
   readonly total: number;
 }) {
   const arc = "M34.123 155.28A86 86 0 1 1 165.877 155.28";
+  const reveal = useRankingReveal();
+  const share = total > 0 ? (100 * entry.count) / total : 0;
   return (
     <div className={styles.dial} aria-hidden="true">
       {total > 0 && (
@@ -127,7 +151,11 @@ function VictoryPortrait({
               d={arc}
               strokeWidth="5"
               pathLength="100"
-              strokeDasharray={`${(100 * entry.count) / total} 100`}
+              strokeDasharray={`${share} 100`}
+              ref={reveal?.(cues.wins, (path: SVGPathElement, progress) => {
+                path.style.strokeDashoffset = progress === 1 ? "" : String(share * (1 - progress));
+                path.style.visibility = progress === 0 ? "hidden" : "";
+              })}
             />
           )}
         </svg>
@@ -157,9 +185,15 @@ function VictoryStandings({ entries, total }: StandingsProps) {
                 </h3>
               </div>
               <div className={styles.value}>
-                <strong>{entry.count.toLocaleString("ja-JP")}</strong>勝
+                <strong>
+                  <RankingNumber cue={cues.wins} value={entry.count} />
+                </strong>
+                勝
               </div>
-              <div className={styles.share}>全勝利の{shareLabel(entry.count, total)}</div>
+              <div className={styles.share}>
+                全勝利の
+                <Share entry={entry} total={total} wins />
+              </div>
             </div>
           </li>
         ))}
@@ -205,7 +239,7 @@ export function RankingColumn({
               aria-label={`${title}ランキングの${wins ? "合計" : "上位合計"}`}
             >
               {wins ? "全" : `上位${entries.length}人で`}
-              {total.toLocaleString("ja-JP")}
+              <RankingNumber cue={wins ? cues.wins : cues.requests(1)} value={total} />
               {wins ? "勝" : "回"}
             </output>
           )

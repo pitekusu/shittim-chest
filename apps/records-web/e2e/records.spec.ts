@@ -1734,6 +1734,7 @@ test("dark theme covers login, archive, detail, and rankings @desktop", async ({
   await page.goto("/insights");
   await expect(page.getByRole("heading", { name: "いろいろな記録" })).toBeVisible();
   await page.mouse.move(0, 0);
+  await expect(page.locator("main [data-current]")).toHaveCount(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await expect(page).toHaveScreenshot("records-dark-insights.png", {
     animations: "disabled",
@@ -2009,7 +2010,68 @@ test("affection crowns count resets only for the selected participant @desktop",
   }
 });
 
+test("rankings count up from top to bottom in three seconds @desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+  await mockAuthenticatedApi(page);
+  await page.goto("/insights");
+  const win = page.locator("#wins li strong").first();
+  const arc = page.locator("#wins path[pathLength]").first();
+  const row = page.locator("#affection li").first();
+  const hearts = row.locator('svg[data-filled="true"]:not([data-waiting])');
+  const request = page.locator("#requests tbody strong").first();
+  const cost = page.getByRole("status", { name: "概算合計" });
+  await expect
+    .poll(
+      async () => {
+        await page.clock.runFor(80);
+        return (await win.isVisible()) && (await row.isVisible()) && (await cost.isVisible());
+      },
+      { intervals: [50, 100, 100] },
+    )
+    .toBe(true);
+  await page.clock.runFor(400);
+  const current = async (field: Locator) =>
+    Number(await field.locator("[data-current]").getAttribute("data-current"));
+  const winBox = await win.boundingBox();
+  expect(await current(win)).toBeGreaterThan(0);
+  expect(await current(win)).toBeLessThan(20);
+  await expect(win).toHaveText("20");
+  const remaining = await arc.evaluate((path) =>
+    Number((path as SVGPathElement).style.strokeDashoffset),
+  );
+  expect(remaining).toBeGreaterThan(0);
+  expect(remaining).toBeLessThan(37);
+  await expect(hearts).toHaveCount(0);
+  await expect(row.getByRole("figure")).toHaveAccessibleName(/625点.*6個/);
+
+  await page.clock.runFor(800);
+  await expect(win.locator("[data-current]")).toHaveCount(0);
+  expect(await win.boundingBox()).toEqual(winBox);
+  const points = await current(row.locator("strong"));
+  expect(points).toBeGreaterThan(100);
+  expect(points).toBeLessThan(625);
+  await expect(hearts).toHaveCount(Math.floor(points / 100));
+  expect(await current(request)).toBe(0);
+  await expect(cost.locator("[data-current]")).toHaveAttribute("data-current", "—");
+
+  await page.clock.runFor(900);
+  await expect(hearts).toHaveCount(6);
+  expect(await current(request)).toBeGreaterThan(0);
+  expect(await current(request)).toBeLessThan(12);
+  await expect(cost.locator("[data-current]")).toHaveAttribute("data-current", /^¥[1-9]/);
+  await expect(page.locator("#requests tbody [style*='clip-path']").first()).toBeVisible();
+  await expect(page.locator("#cost [style*='clip-path']")).toBeVisible();
+  await page.clock.runFor(940);
+  await expect(
+    page.locator("main [data-current], main [data-waiting], main [style*='clip-path']"),
+  ).toHaveCount(0);
+  await expect(cost).toHaveText("¥124");
+});
+
 test("authenticated member can review responsive rankings", async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await mockAuthenticatedApi(page);
   await page.goto("/insights");
 
@@ -2063,6 +2125,7 @@ test("authenticated member can review responsive rankings", async ({ page }, tes
   const affection = page.getByRole("region", { name: "親愛度ランキング" });
   const costDashboard = page.getByRole("region", { name: "概算費用" });
   await expect(costDashboard).toContainText("¥124");
+  await expect(page.locator("main [data-current], main [data-waiting]")).toHaveCount(0);
   const [winBox, affectionBox, requestBox, costBox] = await Promise.all(
     [wins, affection, requests, costDashboard].map((section) => section.boundingBox()),
   );

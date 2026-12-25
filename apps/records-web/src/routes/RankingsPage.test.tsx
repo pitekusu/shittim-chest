@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { mockMediaQuery } from "../test/mediaQuery";
 import {
   affectionRankingsResponse,
   costsResponse,
@@ -41,6 +42,33 @@ function renderRankings(result: ReturnType<typeof rankingsResponse>) {
 }
 
 describe("RankingsPage", () => {
+  it("settles all counters on keyboard input and keeps a new cost period still", async () => {
+    const { container } = renderRankings(rankingsResponse());
+    const total = await screen.findByRole("status", { name: "概算合計" });
+    expect(total.querySelector("[data-current]")).toHaveAttribute("aria-hidden", "true");
+    expect(total).toHaveTextContent("¥124");
+    const month = screen.getByRole("radio", { name: "今月" });
+    fireEvent.keyDown(month, { key: "Tab" });
+    expect(container.querySelector("[data-current], [data-waiting]")).toBeNull();
+    fireEvent.click(month);
+    expect(await screen.findByRole("status", { name: "概算合計" })).toHaveTextContent("¥124");
+    expect(container.querySelector("[data-current], [data-waiting]")).toBeNull();
+  });
+
+  it("honours a motion preference change immediately and never restarts the counters", async () => {
+    const motion = mockMediaQuery(
+      "(prefers-reduced-motion: reduce), (forced-colors: active)",
+      false,
+    );
+    const { container } = renderRankings(rankingsResponse());
+    const affection = await screen.findByRole("figure", { name: /アロナから先生への親愛度 625点/ });
+    expect(affection.querySelector("[data-waiting]")).not.toBeNull();
+    act(() => motion.change(true));
+    expect(container.querySelector("[data-current], [data-waiting]")).toBeNull();
+    act(() => motion.change(false));
+    expect(container.querySelector("[data-current], [data-waiting]")).toBeNull();
+  });
+
   it("keeps the four cost rows when the response predates the AWS split", async () => {
     vi.stubGlobal(
       "fetch",
@@ -57,7 +85,8 @@ describe("RankingsPage", () => {
     const requestsPanel = screen.getByRole("region", { name: "依頼回数" });
     expect(await within(wins).findByRole("heading", { name: "アロナ" })).toBeVisible();
     expect(wins).toHaveTextContent("アロナとプラナは2勝差");
-    expect(within(wins).getByText("全勝利の37%")).toBeVisible();
+    expect(within(wins).getByText("37%")).toBeVisible();
+    expect(wins).toHaveTextContent("全勝利の37%");
     expect(
       within(wins).getByRole("status", { name: "勝利回数ランキングの合計" }),
     ).toHaveTextContent("全54勝");
@@ -188,7 +217,8 @@ describe("RankingsPage", () => {
     renderRankings(result);
     const wins = await screen.findByRole("region", { name: "勝利回数" });
     expect(await within(wins).findByRole("heading", { name: "アロナ" })).toBeVisible();
-    expect(within(wins).getByText("全勝利の100%")).toBeVisible();
+    expect(within(wins).getByText("100%")).toBeVisible();
+    expect(wins).toHaveTextContent("全勝利の100%");
     expect(within(wins).getAllByRole("listitem")).toHaveLength(1);
     expect(within(wins).queryByText(/勝差/)).not.toBeInTheDocument();
     const requests = screen.getByRole("table", { name: /^依頼回数ランキング/u });
