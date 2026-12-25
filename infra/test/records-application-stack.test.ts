@@ -654,6 +654,7 @@ describe("RecordsApplicationStack", () => {
     template.hasResourceProperties("AWS::Lambda::Function", {
       FunctionName: "shittim-chest-production-records-read",
       Handler: "shittim_records.read_handler.read_handler",
+      ReservedConcurrentExecutions: 8,
     });
     template.resourceCountIs("AWS::Lambda::Version", 7);
     template.resourceCountIs("AWS::Lambda::Alias", 7);
