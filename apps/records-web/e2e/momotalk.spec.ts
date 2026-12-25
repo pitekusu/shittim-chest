@@ -296,6 +296,7 @@ test("opens the animated selfie with the motion preference and can start or stop
   await dialog.getByRole("button", { name: "閉じる" }).click();
 
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.getByRole("button", { name: "もう一度再生" }).click();
   await page.getByRole("button", { name: "すべて表示" }).click();
   await trigger.click();
   await expect(artwork).toHaveAttribute("src", image.url!);
@@ -351,7 +352,9 @@ test("the portrait follows the frozen leader for the selected week and requester
   const expectLeader = async (name: string, slot: ParticipantSlot) => {
     await expect(portrait).toHaveAccessibleName(new RegExp(name));
     await expect(portrait).toHaveAttribute("data-participant", slot);
-    await expect(portrait).toBeInViewport();
+    // In reduced motion reading starts at the top, with the portrait next to the last post.
+    await portrait.scrollIntoViewIfNeeded();
+    await expect(portrait).toBeInViewport({ ratio: 1 });
     await expect
       .poll(() => portrait.evaluate((img: HTMLImageElement) => img.naturalWidth))
       .toBeGreaterThan(0);
@@ -408,6 +411,13 @@ test("reduced motion reveals all messages immediately and dark mode remains read
     page.getByRole("list", { name: "チャットの発言" }).getByRole("listitem"),
   ).toHaveCount(10);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  const body = page.getByRole("region", { name: "会話本文" });
+  const portrait = page.getByRole("img", { name: /集計時に親愛度/ });
+  await expect(portrait).toBeVisible();
+  expect(await body.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(page.getByRole("button", { name: "もう一度再生" })).toBeVisible();
+  await expect(portrait).toBeVisible();
 });
 
 test("week menu is readable and switches weeks with keyboard and touch", async ({ page }) => {
@@ -545,6 +555,33 @@ test("earlier-week failure keeps the selected conversation and retries only that
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
+function visibleMessage(bubble: HTMLElement) {
+  const box = bubble.getBoundingClientRect();
+  const node = document.createTreeWalker(bubble, NodeFilter.SHOW_TEXT).nextNode();
+  // Custom highlights affect painted text, not innerText. The fallback hides its suffix with visibility.
+  const unread = CSS.highlights?.get("momotalk-unread")?.values().next().value;
+  const masked =
+    unread &&
+    node &&
+    unread.startContainer === node &&
+    unread.endOffset === node.textContent?.length &&
+    getComputedStyle(node.parentElement!, "::highlight(momotalk-unread)").color ===
+      "rgba(0, 0, 0, 0)";
+  const visible = masked ? node.textContent!.slice(0, unread.startOffset) : bubble.innerText;
+  const range = document.createRange();
+  const positions = [];
+  if (node) {
+    for (const { index, segment } of new Intl.Segmenter("ja").segment(visible)) {
+      range.setStart(node, index);
+      range.setEnd(node, index + segment.length);
+      const rect = range.getBoundingClientRect();
+      if (rect.top >= box.bottom) throw new Error("A visible grapheme was clipped by the bubble");
+      positions.push([Math.round(rect.left - box.left), Math.round(rect.top - box.top)]);
+    }
+  }
+  return { visible, positions, height: box.height };
+}
+
 test("revealing a Japanese message keeps every visible grapheme on its final line", async ({
   page,
   isMobile,
@@ -561,24 +598,7 @@ test("revealing a Japanese message keeps every visible grapheme on its final lin
   await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 150));
   await page.evaluate(() => document.fonts.ready);
 
-  // Use the visible text, not textContent, which may include the unrevealed suffix.
-  const read = () =>
-    first.evaluate((bubble: HTMLElement) => {
-      const box = bubble.getBoundingClientRect();
-      const visible = bubble.innerText;
-      const node = document.createTreeWalker(bubble, NodeFilter.SHOW_TEXT).nextNode();
-      const range = document.createRange();
-      const positions = [];
-      if (node) {
-        for (const { index, segment } of new Intl.Segmenter("ja").segment(visible)) {
-          range.setStart(node, index);
-          range.setEnd(node, index + segment.length);
-          const rect = range.getBoundingClientRect();
-          positions.push([Math.round(rect.left - box.left), Math.round(rect.top - box.top)]);
-        }
-      }
-      return { visible, positions, height: box.height };
-    });
+  const read = () => first.evaluate(visibleMessage);
   const frames = [];
   for (let step = 0; step < 90; step++) {
     await page.clock.runFor(35);
@@ -589,7 +609,12 @@ test("revealing a Japanese message keeps every visible grapheme on its final lin
   expect(frames.length).toBeGreaterThan(40);
   expect(frames.at(-1)?.visible).toBe(text);
   await page.clock.runFor(700);
-  await expect(page.getByRole("listitem").filter({ hasText: text })).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "チャットの発言" })
+      .getByRole("listitem")
+      .filter({ hasText: text }),
+  ).toBeVisible();
   const final = await read();
   expect(frames[0].height).toBeLessThan(final.height);
   for (const frame of frames) {
@@ -606,18 +631,19 @@ test("pause, resume and skip keep the same week, speaker and reading controls", 
   await setup(page);
   const transcript = page.getByRole("region", { name: "会話本文" });
   const posts = page.getByRole("list", { name: "チャットの発言" }).getByRole("listitem");
-  await expect(transcript).toContainText("先生、", { useInnerText: true });
+  const first = transcript.locator("li p").first();
+  await expect.poll(async () => (await first.evaluate(visibleMessage)).visible).toContain("先生、");
   await page.getByRole("button", { name: "一時停止" }).click();
-  const paused = await transcript.innerText();
-  expect(paused).not.toContain(lines[0][1]);
+  const paused = await first.evaluate(visibleMessage);
+  expect(paused.visible).not.toContain(lines[0][1]);
   await page.clock.runFor(3500);
-  expect(await transcript.innerText()).toEqual(paused);
+  expect(await first.evaluate(visibleMessage)).toEqual(paused);
   await expect(page.getByText(/一時停止中/)).toBeVisible();
   await page.getByRole("button", { name: /今週とこれまで/ }).click();
   await page.getByRole("button", { name: "2026年9月13日の週 最新" }).click();
-  await expect(page.getByRole("button", { name: "再生を続ける" })).toBeVisible();
-  expect(await transcript.innerText()).toEqual(paused);
-  await page.getByRole("button", { name: "再生を続ける" }).click();
+  await expect(page.getByRole("button", { name: "再生を再開" })).toBeVisible();
+  expect(await first.evaluate(visibleMessage)).toEqual(paused);
+  await page.getByRole("button", { name: "再生を再開" }).click();
   await page.clock.runFor(3200);
   await expect(posts.first()).toContainText(lines[0][1]);
   await page.getByRole("button", { name: "すべて表示" }).click();
@@ -645,7 +671,7 @@ test("reading earlier posts suspends automatic scrolling even as the photo arriv
     )
     .toBe(true);
   await body.evaluate((el) => (el.scrollTop = 0));
-  const follow = page.getByRole("button", { name: "会話の続きへ" });
+  const follow = page.getByRole("button", { name: "会話の末尾へ" });
   await expect(follow).toBeVisible();
   await page.getByRole("button", { name: "すべて表示" }).click();
   await expect(page.getByRole("figure")).toBeAttached();
@@ -669,6 +695,10 @@ test("fits the narrow reading area above navigation and returns focus to the sel
   await expect(photo).toBeInViewport({ ratio: 1 });
   const leader = page.getByRole("img", { name: /集計時に親愛度/ });
   expect(await leader.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(
+    await photo.evaluate((el) => el.closest("figure")!.getBoundingClientRect().bottom),
+  );
+  await expect(leader).toBeInViewport({ ratio: 1 });
+  expect(await leader.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
     await body.evaluate((el) => el.getBoundingClientRect().bottom),
   );
   const nav = page.getByRole("navigation", { name: "モバイルナビゲーション" });
@@ -678,13 +708,13 @@ test("fits the narrow reading area above navigation and returns focus to the sel
   await page.getByRole("button", { name: "会話の冒頭へ" }).click();
   await expect(body).toBeFocused();
   await expect(body).toHaveJSProperty("scrollTop", 0);
-  await page.getByRole("button", { name: "会話の続きへ" }).click();
+  await page.getByRole("button", { name: "会話の末尾へ" }).click();
   await expect.poll(bottomGap).toBeLessThan(2);
   await page.getByRole("button", { name: "一覧へ戻る" }).click();
   await expect(page.getByRole("button", { name: /散歩好きの先生/ })).toBeFocused();
 });
 
-test("wide panes keep the photograph beside the script and reflow at enlarged text @desktop", async ({
+test("wide panes pair the last photograph with the affection leader and reflow at enlarged text @desktop", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -702,12 +732,18 @@ test("wide panes keep the photograph beside the script and reflow at enlarged te
     await expect(transcript).toHaveJSProperty("scrollTop", 0);
     await expect(photo).toBeInViewport({ ratio: 1 });
     const portrait = page.getByRole("img", { name: /集計時に親愛度/ });
-    expect(await portrait.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThan(
-      await photo.evaluate((el) => el.getBoundingClientRect().bottom),
-    );
-    expect(await photo.evaluate((el) => el.getBoundingClientRect().left)).toBeGreaterThan(
-      await posts.first().evaluate((el) => el.getBoundingClientRect().right),
-    );
+    await expect(portrait).toBeInViewport({ ratio: 1 });
+    const photoBox = await photo.evaluate((el) => el.getBoundingClientRect().toJSON());
+    const leaderBox = await portrait.evaluate((el) => el.getBoundingClientRect().toJSON());
+    const lastBox = await posts
+      .nth(8)
+      .locator("p")
+      .evaluate((el) => el.getBoundingClientRect().toJSON());
+    expect(photoBox.top).toBeGreaterThan(lastBox.bottom);
+    expect(Math.abs(photoBox.left - lastBox.left)).toBeLessThan(1);
+    expect(leaderBox.left).toBeGreaterThan(photoBox.right);
+    expect(leaderBox.top).toBeGreaterThanOrEqual(photoBox.top);
+    expect(leaderBox.bottom).toBeLessThan(photoBox.bottom);
     expect(await transcript.evaluate((el) => el.clientHeight)).toBeGreaterThan(height * 0.75);
     expect(await page.locator("main").evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
   }
@@ -722,4 +758,106 @@ test("wide panes keep the photograph beside the script and reflow at enlarged te
   for (const region of [page.locator("body"), transcript, photo]) {
     expect(await region.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   }
+});
+
+test("the leader arrives with the last photo and two hearts rise only on normal completion", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await setup(
+    page,
+    [week],
+    undefined,
+    messages.map((post) => ({ ...post, text: "はい。" })),
+  );
+  // A late, high-resolution image must not resize the grid or displace the portrait.
+  const thumbnail = Promise.withResolvers<void>();
+  await page.route(
+    "**/test-selfie.svg",
+    async (route) => {
+      await thumbnail.promise;
+      await route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536"><rect width="1024" height="1536" fill="#dff8fc"/></svg>',
+      });
+    },
+    { times: 1 },
+  );
+  const transcript = page.getByRole("list", { name: "チャットの発言" });
+  const portrait = page.getByRole("img", { name: /集計時に親愛度/ });
+  const photo = page.getByRole("figure");
+  await transcript.evaluate((el) => {
+    const report = () => {
+      const leader = el.querySelector('img[alt*="集計時に親愛度"]');
+      const image = el.querySelector("figure");
+      if (
+        Boolean(leader) !== Boolean(image) ||
+        (leader && el.querySelectorAll("li[data-participant]:not([aria-hidden=true])").length !== 9)
+      )
+        el.dataset.early = "true";
+    };
+    report();
+    new MutationObserver(report).observe(el, { childList: true, subtree: true });
+    el.addEventListener("animationstart", (event) => {
+      if (event.target instanceof SVGPathElement)
+        el.dataset.rises = String(Number(el.dataset.rises ?? 0) + 1);
+    });
+  });
+  // Step across individual React commits so each effect has installed its next timer.
+  const advance = async () => {
+    await page.clock.fastForward(750);
+    return transcript.getByRole("listitem").count();
+  };
+  await expect.poll(advance, { intervals: [20] }).toBeGreaterThan(1);
+  await expect(portrait).toHaveCount(0);
+  await expect(photo).toHaveCount(0);
+  await expect.poll(advance, { intervals: [20] }).toBe(10);
+  await expect(portrait).toBeInViewport({ ratio: 1 });
+  await expect(photo).toBeVisible();
+  await expect(transcript).not.toHaveAttribute("data-early", "true");
+  await expect(transcript).toHaveAttribute("data-rises", "2");
+  const restingPosition = await portrait.boundingBox();
+  const reservedBox = await photo.boundingBox();
+  thumbnail.resolve();
+  await expect(photo.getByRole("img")).toHaveJSProperty("naturalHeight", 1536);
+  expect(await photo.boundingBox()).toEqual(reservedBox);
+  await expect
+    .poll(() => transcript.evaluate((el) => el.getAnimations({ subtree: true }).length))
+    .toBe(0);
+  expect(await portrait.boundingBox()).toEqual(restingPosition);
+  await page.getByRole("button", { name: "もう一度再生" }).click();
+  await expect(portrait).toHaveCount(0);
+  await page.getByRole("button", { name: "すべて表示" }).click();
+  await expect(portrait).toBeVisible();
+  expect(await transcript.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await expect(transcript).toHaveAttribute("data-rises", "2");
+});
+
+test("finding people by name and switching order keep the current conversation @desktop", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await setup(page);
+  await page.getByRole("button", { name: "一時停止" }).click();
+  const roster = page.getByRole("complementary", { name: "質問者一覧" });
+  const find = roster.getByRole("button", { name: "名前で探す" });
+  await find.press("Enter");
+  const field = roster.getByRole("searchbox", { name: "質問者名" });
+  await expect(field).toBeFocused();
+  await field.fill("海辺");
+  await expect(roster.getByText("該当する質問者はいません。")).toBeVisible();
+  await field.fill("先生");
+  await expect(roster.getByRole("button", { name: /散歩好き/ })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await field.clear();
+  await field.press("Escape");
+  await expect(find).toBeFocused();
+  await roster.getByRole("combobox").selectOption({ label: "質問数順" });
+  await expect(page.getByRole("button", { name: "再生を再開" })).toBeVisible();
+  await page.getByRole("button", { name: "モモトークの見方" }).click();
+  await expect(page.getByRole("dialog", { name: "モモトークの見方" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "モモトークの見方" })).toBeFocused();
 });

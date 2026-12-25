@@ -80,13 +80,21 @@ describe("Momotalk week selection", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: /週の先生/ }));
     fireEvent.click(await screen.findByRole("button", { name: "すべて表示" }));
-    expect(screen.getByText("閲覧中の週の会話です。")).toBeVisible();
+    expect(
+      within(screen.getByRole("list", { name: "チャットの発言" })).getByText(
+        "閲覧中の週の会話です。",
+      ),
+    ).toBeVisible();
 
     // Exercise the same query refresh used by the periodic poll, without waiting a minute.
     await act(async () => client.refetchQueries({ queryKey: ["momotalk", "weeks"], exact: true }));
     expect(weeks).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("button", { name: /2026年9月13日の週/ })).toBeVisible();
-    expect(screen.getByText("閲覧中の週の会話です。")).toBeVisible();
+    expect(
+      within(screen.getByRole("list", { name: "チャットの発言" })).getByText(
+        "閲覧中の週の会話です。",
+      ),
+    ).toBeVisible();
     expect(room).toHaveBeenCalledTimes(1);
     expect(rooms.mock.calls.some(([weekId]) => weekId === nextWeek.weekId)).toBe(false);
 
@@ -96,7 +104,7 @@ describe("Momotalk week selection", () => {
       expect(rooms.mock.calls.some(([weekId]) => weekId === nextWeek.weekId)).toBe(true),
     );
     expect(screen.queryByText("閲覧中の週の会話です。")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "質問者を選択してください。" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "質問者を選んでください" })).toBeVisible();
     client.clear();
   });
 });
@@ -224,6 +232,66 @@ describe("Momotalk selfies", () => {
       );
       fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
     }
+    client.clear();
+  });
+});
+
+describe("Momotalk requester list", () => {
+  it("filters loaded names locally, keeps question counts numeric and restores the API order", async () => {
+    const sample = (name: string, id: string, questionCount: number) => ({
+      ...conversation.room,
+      roomId: id.repeat(43),
+      questionCount,
+      requester: { displayName: name, avatar: placeholder(name, "cyan") },
+    });
+    const rooms = [sample("つき組", "a", 2), sample("あおいＡ", "b", 0), sample("ほし組", "c", 12)];
+    vi.mocked(getMomotalkWeeks).mockResolvedValue({
+      schemaVersion: 1,
+      weeks: [week],
+      nextCursor: null,
+    });
+    const list = vi
+      .mocked(getMomotalkRooms)
+      .mockResolvedValueOnce({ schemaVersion: 1, week, rooms, nextCursor: "more" })
+      .mockResolvedValueOnce({
+        schemaVersion: 1,
+        week,
+        rooms: [sample("あおいＢ", "d", 1)],
+        nextCursor: null,
+      });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/momotalk"]}>
+          <MomotalkPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByRole("button", { name: /あおいＡ/ });
+    const names = () =>
+      screen.getAllByRole("listitem").map((item) => item.querySelector("bdi")?.textContent);
+    const order = screen.getByRole("combobox", { name: "質問者の並び順" });
+    fireEvent.change(order, { target: { value: "count" } });
+    expect(names()).toEqual(["ほし組", "つき組", "あおいＡ"]);
+    fireEvent.change(order, { target: { value: "name" } });
+    expect(names()).toEqual(["あおいＡ", "つき組", "ほし組"]);
+    fireEvent.click(screen.getByRole("button", { name: "名前で探す" }));
+    const field = screen.getByRole("searchbox", { name: "質問者名" });
+    fireEvent.change(field, { target: { value: " あおいa " } });
+    expect(names()).toEqual(["あおいＡ"]);
+    expect(screen.getByText("読み込み済みの3人が対象です。")).toBeVisible();
+    fireEvent.change(field, { target: { value: "あおいb" } });
+    expect(screen.getByText("該当する質問者はいません。")).toBeVisible();
+    expect(list).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "もっと見る" }));
+    await screen.findByRole("button", { name: /あおいＢ/ });
+    expect(names()).toEqual(["あおいＢ"]);
+    expect(list).toHaveBeenLastCalledWith(week.weekId, "more", expect.any(AbortSignal));
+    expect(screen.queryByText(/読み込み済みの/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "検索を閉じる" }));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "default" } });
+    expect(names()).toEqual(["つき組", "あおいＡ", "ほし組", "あおいＢ"]);
+    expect(getMomotalkRoom).not.toHaveBeenCalled();
     client.clear();
   });
 });
