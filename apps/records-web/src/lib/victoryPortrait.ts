@@ -1,4 +1,4 @@
-import type { AvatarRef } from "../api/types";
+import type { AvatarRef, ParticipantSlot } from "../api/types";
 import { personaAvatars } from "./personaAvatars";
 
 export const participantPortraits = {
@@ -9,12 +9,17 @@ export const participantPortraits = {
   },
 };
 
-export function victoryPortrait(avatar: AvatarRef): AvatarRef {
-  if (avatar.kind !== "image" || !avatar.url) return avatar;
-  // The v1 wins response identifies the participant by its signed avatar object's key.
-  const path = URL.parse(avatar.url)?.pathname;
-  const portrait = Object.entries(participantPortraits).find(([slot]) =>
-    path?.endsWith(`/participants/${slot}/avatar.webp`),
-  );
-  return portrait ? { ...avatar, url: portrait[1].url } : avatar;
+const slots = Object.keys(participantPortraits) as ParticipantSlot[];
+
+// The wins API has no participant field. Only the known avatar object keys
+// identify a slot across renames. Neither rank nor display name is an identity.
+export function victoryPortrait(avatar: AvatarRef): {
+  readonly participant?: ParticipantSlot;
+  readonly avatar: AvatarRef;
+} {
+  const path = avatar.kind === "image" && avatar.url ? URL.parse(avatar.url)?.pathname : undefined;
+  const participant = slots.find((slot) => path?.endsWith(`/participants/${slot}/avatar.webp`));
+  return participant
+    ? { participant, avatar: { ...avatar, ...participantPortraits[participant] } }
+    : { avatar };
 }

@@ -56,22 +56,28 @@ describe("RankingsPage", () => {
     const wins = screen.getByRole("region", { name: "勝利回数" });
     const requestsPanel = screen.getByRole("region", { name: "依頼回数" });
     expect(await within(wins).findByRole("heading", { name: "アロナ" })).toBeVisible();
-    expect(within(wins).getByText("2位のプラナに2勝差")).toBeVisible();
+    expect(wins).toHaveTextContent("アロナとプラナは2勝差");
     expect(within(wins).getByText("全勝利の37%")).toBeVisible();
     expect(
       within(wins).getByRole("status", { name: "勝利回数ランキングの合計" }),
     ).toHaveTextContent("全54勝");
     expect(
       within(requestsPanel).getByRole("status", { name: "依頼回数ランキングの上位合計" }),
-    ).toHaveTextContent("上位合計32回");
-    const runnersUp = within(wins).getByRole("table", { name: "勝利回数ランキング" });
-    expect(within(runnersUp).getByRole("row", { name: /2位.*プラナ.*18.*33%/ })).toBeVisible();
-    expect(within(runnersUp).getByRole("row", { name: /3位.*安倍晋三AI.*16.*30%/ })).toBeVisible();
-    const requests = within(requestsPanel).getByRole("table", { name: "依頼回数ランキング" });
+    ).toHaveTextContent("上位3人で32回");
+    const standings = within(wins).getByRole("list", { name: "勝利回数ランキング" });
+    const winners = within(standings).getAllByRole("listitem");
+    expect(winners).toHaveLength(3);
+    expect(winners[0].textContent).toMatch(/1位.*アロナ.*20勝.*37%/);
+    expect(winners[1].textContent).toMatch(/2位.*プラナ.*18勝.*33%/);
+    expect(winners[2].textContent).toMatch(/3位.*安倍晋三AI.*16勝.*30%/);
+    const requests = within(requestsPanel).getByRole("table", { name: /^依頼回数ランキング/u });
     expect(within(requests).getAllByRole("row", { name: /1位.*12.*38%/ })).toHaveLength(2);
     expect(within(requests).getByRole("row", { name: /3位.*先生.*8.*25%/ })).toBeVisible();
-    const time = screen.getByText(/2026[.年]0?8[.月]22.*09:00/);
-    expect(time).toHaveAttribute("datetime", "2026-08-22T00:00:00Z");
+    for (const panel of [wins, requestsPanel]) {
+      const time = panel.querySelector("time");
+      expect(time).toHaveTextContent("2026年8月22日 09:00");
+      expect(time).toHaveAttribute("datetime", "2026-08-22T00:00:00Z");
+    }
     const costs = await screen.findByRole("region", { name: "概算費用" });
     expect(within(costs).getByText("¥124")).toBeVisible();
     expect(within(costs).getByText("¥1")).toBeVisible();
@@ -80,14 +86,15 @@ describe("RankingsPage", () => {
     expect(within(costs).getByText("¥22")).toBeVisible();
     expect(within(costs).getByText("1%未満")).toBeVisible();
     expect(within(costs).getByText("81%")).toBeVisible();
-    const costRows = within(costs).getAllByRole("listitem");
+    const costTable = within(costs).getByRole("table", { name: "費用の内訳" });
+    const costRows = within(costTable).getAllByRole("rowheader");
     const categories = ["Fargate", "Lambda", "その他AWS", "OpenAI"];
     expect(costRows).toHaveLength(categories.length);
     for (const [index, category] of categories.entries()) {
       expect(within(costRows[index]!).getByText(category)).toBeVisible();
     }
     expect(within(costs).getByText("一部集計中")).toBeVisible();
-    expect(within(costs).getByText(/Route 53は含みません/)).toBeVisible();
+    expect(costs).toHaveTextContent("Route 53の共有固定費は含みません。");
     expect(within(costs).getByRole("radio", { name: "直近7日" })).toBeChecked();
     const affection = screen.getByRole("region", { name: "親愛度ランキング" });
     expect(within(affection).getByRole("heading", { name: "親愛度ランキング" })).toBeVisible();
@@ -95,9 +102,9 @@ describe("RankingsPage", () => {
     expect(within(affection).getByRole("heading", { name: "プラナ" })).toBeVisible();
     expect(within(affection).getByRole("heading", { name: "安倍晋三AI" })).toBeVisible();
     for (const participantName of ["アロナ", "プラナ", "安倍晋三AI"]) {
-      expect(
-        within(affection).getByRole("img", { name: `${participantName}のアイコン` }),
-      ).toBeVisible();
+      const ranking = within(affection).getByRole("region", { name: participantName });
+      expect(ranking.querySelector("header img")).toHaveAttribute("alt", "");
+      expect(within(ranking).queryByRole("img")).toBeNull();
     }
     const fullHearts = within(affection).getByRole("figure", {
       name: "安倍晋三AIからパワー系ウナギへの親愛度 1000点（1000点満点、ハート10個中10個）",
@@ -122,10 +129,11 @@ describe("RankingsPage", () => {
     renderRankings(result);
     const wins = await screen.findByRole("region", { name: "勝利回数" });
     expect(await within(wins).findByText("同率1位")).toBeVisible();
-    const rows = within(wins).getByRole("table", { name: "勝利回数ランキング" });
-    expect(within(rows).getByRole("row", { name: /1位.*アロナ.*20\s*勝/ })).toBeVisible();
-    expect(within(rows).getByRole("row", { name: /1位.*プラナ.*20\s*勝/ })).toBeVisible();
-    expect(within(rows).getByRole("row", { name: /3位.*安倍晋三AI/ })).toBeVisible();
+    const rows = within(wins).getAllByRole("listitem");
+    expect(rows[0].textContent).toMatch(/1位.*アロナ.*20勝/);
+    expect(rows[1].textContent).toMatch(/1位.*プラナ.*20勝/);
+    expect(rows[2].textContent).toMatch(/3位.*安倍晋三AI/);
+    expect(rows.map((row) => row.dataset.first)).toEqual(["true", "true", "false"]);
     expect(within(wins).queryByText(/勝差/)).not.toBeInTheDocument();
   });
 
@@ -134,8 +142,14 @@ describe("RankingsPage", () => {
     result.wins = result.wins.map((entry) => ({ ...entry, count: 0, rank: 1 }));
     renderRankings(result);
     const wins = await screen.findByRole("region", { name: "勝利回数" });
-    const table = await within(wins).findByRole("table", { name: "勝利回数ランキング" });
-    expect(within(table).getAllByRole("row", { name: /0\s*勝.*0%/ })).toHaveLength(3);
+    const list = await within(wins).findByRole("list", { name: "勝利回数ランキング" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      expect(row.textContent).toMatch(/0勝.*0%/);
+      expect(row).not.toHaveTextContent("1位");
+      expect(row).toHaveAttribute("data-first", "false");
+    }
     expect(within(wins).queryByText("同率1位")).not.toBeInTheDocument();
     expect(within(wins).queryByText(/勝差/)).not.toBeInTheDocument();
   });
@@ -145,8 +159,11 @@ describe("RankingsPage", () => {
     result.wins[2] = { ...result.wins[2]!, rank: 2, count: 18 };
     renderRankings(result);
     const wins = await screen.findByRole("region", { name: "勝利回数" });
-    expect(await within(wins).findByText("2位と2勝差")).toBeVisible();
-    expect(within(wins).getAllByRole("row", { name: /2位.*18\s*勝/ })).toHaveLength(2);
+    expect(await within(wins).findByText("2勝差")).toBeVisible();
+    expect(wins).toHaveTextContent("アロナと2位は2勝差");
+    const seconds = within(wins).getAllByRole("listitem").slice(1);
+    expect(seconds).toHaveLength(2);
+    for (const row of seconds) expect(row.textContent).toMatch(/2位.*18勝/);
   });
 
   it("shows rounded shares for small counts, and distinguishes them from zero", async () => {
@@ -158,7 +175,7 @@ describe("RankingsPage", () => {
       { ...result.requests[2]!, rank: 4, count: 0, displayName: "未集計の先生" },
     ];
     renderRankings(result);
-    const table = await screen.findByRole("table", { name: "依頼回数ランキング" });
+    const table = await screen.findByRole("table", { name: /^依頼回数ランキング/u });
     expect(within(table).getByRole("row", { name: /2位.*吹雪型JC.*3.*1%$/ })).toBeVisible();
     expect(within(table).getByRole("row", { name: /3位.*先生.*1.*1%未満/ })).toBeVisible();
     expect(within(table).getByRole("row", { name: /4位.*未集計の先生.*0.*0%/ })).toBeVisible();
@@ -172,9 +189,9 @@ describe("RankingsPage", () => {
     const wins = await screen.findByRole("region", { name: "勝利回数" });
     expect(await within(wins).findByRole("heading", { name: "アロナ" })).toBeVisible();
     expect(within(wins).getByText("全勝利の100%")).toBeVisible();
-    expect(within(wins).queryByRole("table")).not.toBeInTheDocument();
+    expect(within(wins).getAllByRole("listitem")).toHaveLength(1);
     expect(within(wins).queryByText(/勝差/)).not.toBeInTheDocument();
-    const requests = screen.getByRole("table", { name: "依頼回数ランキング" });
+    const requests = screen.getByRole("table", { name: /^依頼回数ランキング/u });
     expect(within(requests).getAllByRole("row")).toHaveLength(2);
     expect(within(requests).getByRole("row", { name: /1位.*12.*100%/ })).toBeVisible();
   });
@@ -185,7 +202,69 @@ describe("RankingsPage", () => {
       const panel = await screen.findByRole("region", { name });
       expect(await within(panel).findByText("まだ集計対象がありません")).toBeVisible();
       expect(within(panel).queryByRole("table")).not.toBeInTheDocument();
+      expect(within(panel).queryByRole("list")).not.toBeInTheDocument();
     }
+  });
+
+  it.each([
+    { slots: ["c", "a", "b"], expected: ["安倍晋三AI", "アロナ", "プラナ"] },
+    { slots: ["c", "a", "a"], expected: ["アロナ", "プラナ", "安倍晋三AI"] },
+    { slots: ["c", "a", "unknown"], expected: ["アロナ", "プラナ", "安倍晋三AI"] },
+  ])(
+    "aligns affection columns only for three unique portrait keys ($slots)",
+    async ({ slots, expected }) => {
+      const result = rankingsResponse();
+      result.wins = result.wins.map((entry, index) => ({
+        ...entry,
+        displayName: `改名後の参加者${index + 1}`,
+        avatar: {
+          ...entry.avatar,
+          kind: "image",
+          url: `https://assets.example/participants/participant-${slots[index]}/avatar.webp?format=webp`,
+        },
+      }));
+      const { client } = renderRankings(result);
+      const affection = screen.getByRole("region", { name: "親愛度ランキング" });
+      await screen.findByRole("heading", { name: "改名後の参加者1" });
+      await waitFor(() =>
+        expect(
+          within(affection)
+            .getAllByRole("heading", { level: 3 })
+            .map((h) => h.textContent),
+        ).toEqual(expected),
+      );
+      expect(client.getQueryData(["affection-rankings"])).toMatchObject({
+        pages: [
+          {
+            rankings: [
+              { participant: "participant-a" },
+              { participant: "participant-b" },
+              { participant: "participant-c" },
+            ],
+          },
+        ],
+      });
+    },
+  );
+
+  it("keeps the first grapheme and the full name if an avatar fails", async () => {
+    const result = rankingsResponse();
+    result.requests[0] = {
+      ...result.requests[0]!,
+      displayName: "👩‍🚀宇宙観測会",
+      avatar: {
+        ...result.requests[0]!.avatar,
+        kind: "image",
+        url: "https://assets.example/unavailable.webp",
+      },
+    };
+    renderRankings(result);
+    const name = await screen.findByRole("rowheader", { name: "👩‍🚀宇宙観測会" });
+    const image = name.querySelector("img")!;
+    expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
+    fireEvent.error(image);
+    expect(within(name).getByText("👩‍🚀")).toBeVisible();
+    expect(name).toHaveAccessibleName("👩‍🚀宇宙観測会");
   });
 
   it("shows affection through third rank including ties and stops paging past the visible ranks", async () => {
@@ -228,7 +307,7 @@ describe("RankingsPage", () => {
     ).toEqual(["/api/v1/insights/affection-rankings?limit=50"]);
   });
 
-  it("uses the current persona name for its icon without making hearts live regions", async () => {
+  it("announces the current persona name without a duplicate portrait or live hearts", async () => {
     const renamedAffection = affectionRankingsResponse();
     renamedAffection.rankings[0].displayName = "アロナ改";
     vi.stubGlobal(
@@ -249,10 +328,10 @@ describe("RankingsPage", () => {
 
     const affection = await screen.findByRole("region", { name: "親愛度ランキング" });
     expect(await within(affection).findByRole("heading", { name: "アロナ改" })).toBeVisible();
-    expect(await within(affection).findByRole("img", { name: "アロナ改のアイコン" })).toBeVisible();
-    expect(
-      within(affection).queryByRole("img", { name: "アロナのアイコン" }),
-    ).not.toBeInTheDocument();
+    const renamed = within(affection).getByRole("region", { name: "アロナ改" });
+    expect(renamed.querySelector("header img")).toHaveAttribute("alt", "");
+    expect(within(renamed).queryByRole("img")).toBeNull();
+    expect(within(affection).queryByRole("heading", { name: "アロナ" })).toBeNull();
     const heartsLabel = "アロナ改からパワー系ウナギへの親愛度 987点（1000点満点、ハート10個中9個）";
     expect(within(affection).getByRole("figure", { name: heartsLabel })).toBeVisible();
     expect(within(affection).queryByRole("status", { name: heartsLabel })).not.toBeInTheDocument();

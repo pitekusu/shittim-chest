@@ -39,6 +39,14 @@ function InkSample({ theme, palette }: { readonly theme: Theme; readonly palette
           <dd>{contrast(palette, "link", "reading-surface")}</dd>
         </div>
         <div>
+          <dt>集計の本文と紙</dt>
+          <dd>{contrast(palette, "sheet-ink", "sheet-paper")}</dd>
+        </div>
+        <div>
+          <dt>首位の金色と紙</dt>
+          <dd>{contrast(palette, "sheet-gold", "sheet-paper")}</dd>
+        </div>
+        <div>
           <dt>この本の本文と紙</dt>
           <dd>{contrast(palette, "text", "volume")}</dd>
         </div>
@@ -102,7 +110,7 @@ export function Colors() {
         議題を読むところには少し黄みのある生成りを敷きます。本文は濃い紺。日付の青は一段薄くして先に議題を拾えるようにしています。
       </p>
       <p>
-        暗い画面には紙が二種類あります。記録を読むところは深い青。この本とログイン画面は布の色がよくわかる墨色です。
+        暗い画面では、議題を読む紙は深い青、集計の紙は首位の金色が映える紺にします。この本とログイン画面には墨色を使います。
       </p>
       <div hidden ref={refs} aria-hidden="true">
         {themes.map(([theme]) => (

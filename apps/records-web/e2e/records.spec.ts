@@ -2017,10 +2017,11 @@ test("authenticated member can review responsive rankings", async ({ page }, tes
   await expect(insightsHeading).toBeVisible();
   const wins = page.getByRole("region", { name: "勝利回数", exact: true });
   const requests = page.getByRole("region", { name: "依頼回数", exact: true });
-  const winTable = wins.getByRole("table", { name: "勝利回数ランキング" });
+  const standings = wins.getByRole("list", { name: "勝利回数ランキング" });
   const requestTable = requests.getByRole("table", { name: "依頼回数ランキング" });
   await expect(wins.getByRole("heading", { name: "アロナ" })).toBeVisible();
-  await expect(wins.getByText("2位のプラナに2勝差")).toBeVisible();
+  await expect(wins).toContainText("アロナとプラナは2勝差");
+  await expect(standings.getByRole("listitem")).toHaveCount(3);
   await expect(requestTable.getByRole("columnheader")).toHaveText([
     "順位",
     "依頼者",
@@ -2029,7 +2030,10 @@ test("authenticated member can review responsive rankings", async ({ page }, tes
   ]);
   await expect(requestTable.getByRole("row")).toHaveCount(8);
   await expect(requestTable.getByRole("row", { name: /1位.*12/ })).toHaveCount(2);
-  const portrait = winTable.getByRole("row", { name: /3位.*安倍晋三AI/ }).locator("img");
+  const portrait = standings
+    .getByRole("listitem")
+    .filter({ hasText: /3位.*安倍晋三AI/ })
+    .locator("img");
   const hasCutout = await portrait.evaluate(async (image: HTMLImageElement) => {
     await image.decode();
     const canvas = document.createElement("canvas");
@@ -2046,7 +2050,7 @@ test("authenticated member can review responsive rankings", async ({ page }, tes
   expect(hasCutout).toBe(true);
   await page.evaluate(() => document.fonts.ready);
   for (const [section, table] of [
-    [wins, winTable],
+    [wins, standings],
     [requests, requestTable],
   ] as const) {
     const [header, rows] = await Promise.all([
@@ -2056,28 +2060,45 @@ test("authenticated member can review responsive rankings", async ({ page }, tes
     expect(Math.abs(header!.x - rows!.x)).toBeLessThan(1);
     expect(Math.abs(header!.x + header!.width - rows!.x - rows!.width)).toBeLessThan(1);
   }
-  const [winBox, requestBox] = await Promise.all([wins.boundingBox(), requests.boundingBox()]);
-  if (testInfo.project.name === "desktop-chromium") {
-    expect(winBox!.x + winBox!.width).toBeLessThan(requestBox!.x);
-    expect(Math.abs(winBox!.y - requestBox!.y)).toBeLessThan(1);
-    const [winBottom, requestBottom] = await Promise.all(
-      [winTable, requestTable].map((table) =>
-        table.evaluate((element) => element.getBoundingClientRect().bottom),
+  const affection = page.getByRole("region", { name: "親愛度ランキング" });
+  const costDashboard = page.getByRole("region", { name: "概算費用" });
+  await expect(costDashboard).toContainText("¥124");
+  const [winBox, affectionBox, requestBox, costBox] = await Promise.all(
+    [wins, affection, requests, costDashboard].map((section) => section.boundingBox()),
+  );
+  expect(winBox!.y + winBox!.height).toBeLessThanOrEqual(affectionBox!.y);
+  expect(affectionBox!.y + affectionBox!.height).toBeLessThanOrEqual(requestBox!.y);
+  const wide = testInfo.project.name === "desktop-chromium";
+  if (wide) {
+    expect(requestBox!.x + requestBox!.width).toBeLessThan(costBox!.x);
+    expect(Math.abs(costBox!.y - requestBox!.y)).toBeLessThan(1);
+    const [requestRule, costRule] = await Promise.all(
+      [requests, costDashboard].map((section) =>
+        section.locator("header").evaluate((header) => header.getBoundingClientRect().bottom),
       ),
     );
-    expect(Math.abs(winBottom - requestBottom)).toBeLessThan(1);
+    expect(Math.abs(requestRule! - costRule!)).toBeLessThan(1);
   } else {
-    expect(winBox!.y + winBox!.height).toBeLessThanOrEqual(requestBox!.y);
+    expect(requestBox!.y + requestBox!.height).toBeLessThanOrEqual(costBox!.y);
   }
-  const affection = page.getByRole("region", { name: "親愛度ランキング" });
   await expect(affection.getByRole("heading", { name: "アロナ" })).toBeVisible();
   await expect(affection.getByRole("heading", { name: "プラナ" })).toBeVisible();
   await expect(affection.getByRole("heading", { name: "安倍晋三AI" })).toBeVisible();
   for (const participantName of ["アロナ", "プラナ", "安倍晋三AI"]) {
-    await expect(
-      affection.getByRole("img", { name: `${participantName}のアイコン` }),
-    ).toBeVisible();
     const ranking = affection.getByRole("region", { name: participantName });
+    const face = ranking.locator("header img");
+    await expect(face).toHaveAttribute("alt", "");
+    if (wide) {
+      await expect(face).toBeHidden();
+      const victory = standings
+        .getByRole("listitem")
+        .filter({ has: page.getByRole("heading", { name: participantName }) });
+      const [above, below] = await Promise.all([victory.boundingBox(), ranking.boundingBox()]);
+      expect(Math.abs(above!.x - below!.x)).toBeLessThan(1);
+      expect(Math.abs(above!.width - below!.width)).toBeLessThan(1);
+    } else {
+      await expect(face).toBeVisible();
+    }
     const scoreEdges = await ranking
       .locator("li strong")
       .evaluateAll((scores) => scores.map((score) => score.getBoundingClientRect().right));
@@ -2102,10 +2123,10 @@ test("authenticated member can review responsive rankings", async ({ page }, tes
   await expect(
     affection.getByRole("button", { name: "親愛度ランキングの続きを読み込む" }),
   ).toHaveCount(0);
-  const costDashboard = page.getByRole("region", { name: "概算費用" });
-  await expect(costDashboard).toContainText("¥124");
   await expect(costDashboard).toContainText("一部集計中");
-  await expect(costDashboard.getByRole("listitem")).toHaveText([
+  await expect(
+    costDashboard.getByRole("table", { name: "費用の内訳" }).locator("tbody tr"),
+  ).toHaveText([
     "Fargate8%¥10",
     "Lambda2%¥2",
     "DynamoDB5%¥7",
@@ -2113,7 +2134,7 @@ test("authenticated member can review responsive rankings", async ({ page }, tes
     "その他AWS2%¥3",
     "OpenAI81%¥100",
   ]);
-  await expect(winTable).toBeVisible();
+  await expect(standings).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     await page.evaluate(() => document.documentElement.clientWidth),
   );
@@ -2135,11 +2156,112 @@ test("authenticated member can review responsive rankings", async ({ page }, tes
   await expect(affection.getByRole("heading", { name: "親愛度ランキング" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   for (const participantName of ["アロナ", "プラナ", "安倍晋三AI"]) {
-    const cardBox = await affection.getByRole("region", { name: participantName }).boundingBox();
-    expect(cardBox).not.toBeNull();
-    expect(cardBox!.x).toBeGreaterThanOrEqual(0);
-    expect(cardBox!.x + cardBox!.width).toBeLessThanOrEqual(320);
+    const groupBox = await affection.getByRole("region", { name: participantName }).boundingBox();
+    expect(groupBox).not.toBeNull();
+    expect(groupBox!.x).toBeGreaterThanOrEqual(0);
+    expect(groupBox!.x + groupBox!.width).toBeLessThanOrEqual(320);
   }
+});
+
+test("switching rankings or periods keeps the focused control in place during a slow load", async ({
+  page,
+}) => {
+  await mockAuthenticatedApi(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/insights");
+  const affection = page.getByRole("region", { name: "親愛度ランキング" });
+  const cost = page.getByRole("region", { name: "概算費用" });
+  await expect(affection.getByRole("figure").first()).toBeVisible();
+  await expect(cost.getByText("¥124")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  const people = Promise.withResolvers<void>();
+  const month = Promise.withResolvers<void>();
+  await page.route("**/api/v1/insights/affection-rankings?*view=requesters*", async (route) => {
+    await people.promise;
+    await route.fulfill({ json: requesterAffectionPage(["東校舎の先生"]) });
+  });
+  await page.route("**/api/v1/insights/costs?*period=month*", async (route) => {
+    await month.promise;
+    await route.fulfill({ json: { ...costs, period: "month" } });
+  });
+
+  const links = page.getByRole("navigation", { name: "集計の見出し" });
+  for (const [section, link, option, gate] of [
+    [affection, "親愛度", "依頼者別", people],
+    [cost, "概算費用", "今月", month],
+  ] as const) {
+    await links.getByRole("link", { name: link }).click();
+    const radio = section.getByRole("radio", { name: option });
+    const before = await radio.boundingBox();
+    try {
+      await radio.check();
+      await expect(section).toHaveAttribute("aria-busy", "true");
+      await expect(radio).toBeFocused();
+      await expect(section.locator("time")).toHaveCount(0);
+      if (section === cost) await expect(cost.getByText("¥124")).toHaveCount(0);
+      const pending = await radio.boundingBox();
+      expect(Math.abs(before!.x - pending!.x)).toBeLessThan(1);
+      expect(Math.abs(before!.y - pending!.y)).toBeLessThan(1);
+    } finally {
+      gate.resolve();
+    }
+    await expect(section).toHaveAttribute("aria-busy", "false");
+    await expect(section.locator("time").first()).toBeVisible();
+    await expect(radio).toBeFocused();
+  }
+});
+
+test("the score sheet keeps all three columns aligned across wide screens and themes @desktop", async ({
+  page,
+}) => {
+  await mockAuthenticatedApi(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.route("**/api/v1/insights/rankings", (route) =>
+    route.fulfill({
+      json: {
+        ...rankings,
+        wins: rankings.wins.map(({ rank, count }, index) => ({
+          ...rankings.wins[(index + 1) % 3],
+          rank,
+          count,
+        })),
+      },
+    }),
+  );
+  await page.goto("/insights");
+  const surface = page.locator("[data-insights]");
+  const victories = page.getByRole("list", { name: "勝利回数ランキング" });
+  const affection = page.getByRole("region", { name: "親愛度ランキング" });
+  const expected = ["プラナ", "安倍晋三AI", "アロナ"];
+  for (const region of [victories, affection]) {
+    await expect(region.getByRole("heading", { level: 3 })).toHaveText(expected);
+  }
+  await page.evaluate(() => document.fonts.ready);
+  const leadingCount = victories.getByRole("listitem").first().locator("strong");
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(surface).toHaveCSS("background-color", "rgb(253, 251, 246)");
+  await expect(heading).toHaveCSS("color", "rgb(23, 41, 68)");
+  await expect(leadingCount).toHaveCSS("color", "rgb(128, 86, 17)");
+  await page.getByRole("switch", { name: "ダークモード" }).click();
+  await expect(surface).toHaveCSS("background-color", "rgb(17, 36, 60)");
+  await expect(heading).toHaveCSS("color", "rgb(242, 243, 236)");
+  await expect(leadingCount).toHaveCSS("color", "rgb(246, 214, 120)");
+  const initialWidth = (await victories.boundingBox())!.width;
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  expect((await victories.boundingBox())!.width).toBeCloseTo(initialWidth, 0);
+  const edges = (rows: Element[]) => rows.map((row) => Math.round(row.getBoundingClientRect().x));
+  const wins = await victories.getByRole("listitem").evaluateAll(edges);
+  const names = await affection.getByRole("region").evaluateAll(edges);
+  expect(names).toEqual(wins);
+  const jump = page
+    .getByRole("navigation", { name: "集計の見出し" })
+    .getByRole("link", { name: "親愛度" });
+  await jump.press("Enter");
+  await expect(affection).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(affection.getByRole("radio", { name: "人格別" })).toBeFocused();
 });
 
 test("ranking tables fit without internal scrolling under the production CSP @desktop", async ({
@@ -2168,7 +2290,7 @@ test("ranking tables fit without internal scrolling under the production CSP @de
     }),
   );
   await page.goto("/insights");
-  const wins = page.getByRole("table", { name: "勝利回数ランキング" });
+  const wins = page.getByRole("list", { name: "勝利回数ランキング" });
   const requests = page.getByRole("table", { name: "依頼回数ランキング" });
   await expect(wins).toBeVisible();
   await expect(requests.getByRole("rowheader", { name: longName })).toBeVisible();
@@ -2241,19 +2363,19 @@ test("shows applied and upcoming ChatGPT credits in the selected period's costs 
   await page.goto("/insights");
 
   const dashboard = page.getByRole("region", { name: "概算費用" });
-  const openaiRow = dashboard.getByRole("listitem").filter({ hasText: "OpenAI" });
+  const openaiRow = dashboard.getByRole("row").filter({ hasText: "OpenAI" });
   await expect(openaiRow.getByText("¥100")).toBeVisible();
   await expect(dashboard.getByText(/ChatGPT特典/)).toHaveCount(0);
 
   await expect(dashboard.getByRole("radio")).toHaveCount(3);
   await expect(dashboard.getByRole("radio", { name: "直近7日" })).toBeChecked();
-  await dashboard.getByText("今月", { exact: true }).click();
+  await dashboard.getByRole("radio", { name: "今月", exact: true }).check();
   await expect(dashboard.getByRole("radio", { name: "今月" })).toBeChecked();
 
   await expect(openaiRow.getByText("¥65")).toBeVisible();
-  await expect(openaiRow.getByText("（ChatGPT特典で約¥36を充当）")).toBeVisible();
+  await expect(dashboard.getByText("OpenAIの料金にChatGPT特典を約¥36充当しました。")).toBeVisible();
   await expect(dashboard.getByText("¥89", { exact: true })).toBeVisible();
-  const details = openaiRow.locator("details");
+  const details = dashboard.locator("details");
   const summaryOffset = () =>
     dashboard
       .getByText("¥89", { exact: true })
@@ -2278,7 +2400,7 @@ test("shows applied and upcoming ChatGPT credits in the selected period's costs 
   await expect(
     dashboard.getByText(/次回のChatGPT特典付与予定は2026年9月1日（\$29\.00）/),
   ).toBeVisible();
-  await dashboard.getByText("直近7日", { exact: true }).click();
+  await dashboard.getByRole("radio", { name: "直近7日", exact: true }).check();
   await expect(openaiRow.getByText("¥100")).toBeVisible();
   await expect(details).toHaveCount(0);
 });
@@ -2451,7 +2573,7 @@ test("switches affection grouping explicitly and pages ten requesters without pr
 
   await nextPage.click();
   await expect(affection.getByRole("heading", { level: 3 })).toHaveCount(2);
-  await expect(affection.getByRole("heading", { name: "次のページの先生11" })).toBeVisible();
+  await expect(affection.getByRole("heading", { name: "次のページの先生11" })).toBeFocused();
   await expect(sameNames).toHaveCount(0);
   await expect(previousPage).toBeEnabled();
   await expect(nextPage).toBeDisabled();
@@ -2461,16 +2583,17 @@ test("switches affection grouping explicitly and pages ten requesters without pr
   ]);
 
   await previousPage.click();
+  await expect(affection.getByRole("heading", { level: 3 }).first()).toBeFocused();
   await expect(affection.getByRole("heading", { level: 3 })).toHaveCount(10);
-  await grouping.getByText("人格別", { exact: true }).click();
+  await grouping.getByRole("radio", { name: "人格別", exact: true }).check();
   await expect(affection.getByRole("heading", { name: "アロナ", exact: true })).toBeVisible();
   await expect(affection.getByRole("button", { name: "4位以下を表示" })).toBeVisible();
-  await grouping.getByText("依頼者別", { exact: true }).click();
+  await grouping.getByRole("radio", { name: "依頼者別", exact: true }).check();
   await expect(sameNames).toHaveCount(2);
   expect(requesterRequests).toHaveLength(2);
 });
 
-test("requester affection cards remain readable with long names, narrow widths and large text @desktop", async ({
+test("requester affection rows remain readable with long names, narrow widths and large text @desktop", async ({
   page,
 }) => {
   await mockAuthenticatedApi(page);
@@ -2489,8 +2612,8 @@ test("requester affection cards remain readable with long names, narrow widths a
   const affection = page.getByRole("region", { name: "親愛度ランキング" });
   await affection
     .getByRole("radiogroup", { name: "親愛度ランキングの表示方法" })
-    .getByText("依頼者別", { exact: true })
-    .click();
+    .getByRole("radio", { name: "依頼者別", exact: true })
+    .check();
   const requester = affection.getByRole("region", { name: longName, exact: true });
   await expect(requester).toBeVisible();
   await expect(requester.getByRole("listitem")).toHaveCount(3);
@@ -2505,10 +2628,10 @@ test("requester affection cards remain readable with long names, narrow widths a
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     ),
   ).toBeLessThanOrEqual(1);
-  const cardBox = await requester.boundingBox();
-  expect(cardBox).not.toBeNull();
-  expect(cardBox!.x).toBeGreaterThanOrEqual(0);
-  expect(cardBox!.x + cardBox!.width).toBeLessThanOrEqual(321);
+  const groupBox = await requester.boundingBox();
+  expect(groupBox).not.toBeNull();
+  expect(groupBox!.x).toBeGreaterThanOrEqual(0);
+  expect(groupBox!.x + groupBox!.width).toBeLessThanOrEqual(321);
   await expect(affection.getByRole("button", { name: "前の10人", exact: true })).toBeDisabled();
   await expect(affection.getByRole("button", { name: "次の10人", exact: true })).toBeDisabled();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);

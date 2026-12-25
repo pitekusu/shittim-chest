@@ -1,107 +1,77 @@
-import "@radix-ui/themes/tokens/base.css";
-import "@radix-ui/themes/tokens/colors/slate.css";
-import "@radix-ui/themes/components.css";
-import { Avatar as RadixAvatar } from "@radix-ui/themes";
 import type { UseQueryResult } from "@tanstack/react-query";
 
 import { RecordsApiError } from "../api/http";
-import type { AvatarRef, RankingEntry, RankingsResponse } from "../api/types";
-import { formatCompletedDateTime } from "../lib/dateTime";
+import type { RankingEntry, RankingsResponse } from "../api/types";
 import { routeMotionDelay } from "../lib/routePresentation";
-import { victoryPortrait } from "../lib/victoryPortrait";
-import commonStyles from "../styles/common.module.css";
+import common from "../styles/common.module.css";
+import paper from "../styles/editorialPaper.module.css";
 import styles from "../styles/editorialRankings.module.css";
-import routeStyles from "../styles/routeMotion.module.css";
-
-const nameSegments = new Intl.Segmenter("ja", { granularity: "grapheme" });
+import motion from "../styles/routeMotion.module.css";
+import {
+  RankingError,
+  RankingHeader,
+  RankingName,
+  RankingPortrait,
+  RankingTime,
+} from "./RankingParts";
 
 function shareLabel(count: number, total: number): string {
   const rounded = total > 0 ? Math.round((count / total) * 100) : 0;
   return count > 0 && rounded === 0 ? "1%未満" : `${rounded}%`;
 }
 
-export function RankingPortrait({
-  avatar,
-  name,
-  className,
-}: {
-  readonly avatar: AvatarRef;
-  readonly name: string;
-  readonly className: string;
-}) {
-  return (
-    <span className={className} aria-hidden="true">
-      <RadixAvatar
-        src={avatar.kind === "image" ? (avatar.url ?? undefined) : undefined}
-        alt=""
-        referrerPolicy="no-referrer"
-        fallback={nameSegments.segment(name.trim()).containing(0)?.segment ?? "?"}
-        size="1"
-        radius="full"
-      />
-    </span>
-  );
-}
-
-type RankingVariant = "wins" | "requests";
-
-function RankingTable({
-  variant,
-  entries,
-  total,
-}: {
-  readonly variant: RankingVariant;
+type StandingsProps = {
   readonly entries: readonly RankingEntry[];
   readonly total: number;
-}) {
-  const wins = variant === "wins";
+};
+
+function RequestTable({ entries, total }: StandingsProps) {
   return (
-    <table className={`${styles.table} ${wins ? styles.wins : styles.requests}`}>
-      <caption className={commonStyles.visuallyHidden}>
-        {wins ? "勝利回数ランキング" : "依頼回数ランキング"}
+    <table className={styles.requestTable} data-large={total >= 10000}>
+      <caption className={common.visuallyHidden}>
+        依頼回数ランキング。割合は上位{entries.length}人の依頼合計に対する割合です。
       </caption>
-      <thead className={wins ? styles.hiddenHeader : undefined}>
+      <thead>
         <tr>
-          {["順位", wins ? "参加者" : "依頼者", wins ? "勝利回数" : "回数", "割合"].map((label) => (
-            <th scope="col" key={label}>
-              <span className={wins ? commonStyles.visuallyHidden : undefined}>{label}</span>
-            </th>
-          ))}
+          <th scope="col">順位</th>
+          <th scope="col">依頼者</th>
+          <th scope="col">回数</th>
+          <th scope="col">割合</th>
         </tr>
       </thead>
       <tbody>
         {entries.map((entry, index) => (
-          <tr
-            key={`${entry.rank}-${entry.displayName}-${index}`}
-            className={entry.rank === 1 && total > 0 ? styles.first : undefined}
-            data-persona={wins ? entry.avatar.fallbackVariant : undefined}
-          >
-            <td>{entry.rank}位</td>
+          <tr key={index} data-first={entry.rank === 1 && total > 0}>
+            <td>
+              <span className={paper.rank}>{entry.rank}位</span>
+            </td>
             <th scope="row">
-              <span className={styles.name}>
-                <RankingPortrait
-                  avatar={wins ? victoryPortrait(entry.avatar) : entry.avatar}
-                  name={entry.displayName}
-                  className={wins ? styles.runnerPortrait : styles.requesterAvatar}
-                />
-                <span>{entry.displayName}</span>
-              </span>
+              <div className={styles.requestWho}>
+                <RankingPortrait avatar={entry.avatar} name={entry.displayName} />
+                <RankingName name={entry.displayName} />
+              </div>
             </th>
             <td>
-              <strong>{entry.count}</strong>
-              <small>{wins ? " 勝" : " 回"}</small>
+              <span className={styles.mobileKey} aria-hidden="true">
+                回数
+              </span>
+              <span className={paper.quantity}>
+                <strong>{entry.count.toLocaleString("ja-JP")}</strong>
+                <small>回</small>
+              </span>
             </td>
             <td>
-              <span className={styles.portion}>
-                {!wins && total > 0 && (
+              <span className={styles.mobileKey} aria-hidden="true">
+                割合
+              </span>
+              <div className={styles.portion}>
+                {total > 0 && (
                   <span className={styles.track} aria-hidden="true">
-                    {entry.count > 0 && (
-                      <span style={{ width: `${(entry.count / total) * 100}%` }} />
-                    )}
+                    <span style={{ width: `${(entry.count / total) * 100}%` }} />
                   </span>
                 )}
-                {shareLabel(entry.count, total)}
-              </span>
+                <span>{shareLabel(entry.count, total)}</span>
+              </div>
             </td>
           </tr>
         ))}
@@ -110,166 +80,170 @@ function RankingTable({
   );
 }
 
-function VictoryStandings({
-  entries,
+function VictoryDifference({ entries, total }: StandingsProps) {
+  if (total === 0) return null;
+  const leaders = entries.filter((entry) => entry.rank === 1);
+  if (leaders.length > 1) return <strong className={styles.difference}>同率1位</strong>;
+  const [leader] = leaders;
+  const seconds = entries.filter((entry) => entry.rank === 2);
+  const [second] = seconds;
+  if (!leader || !second || second.count >= leader.count) return null;
+  return (
+    <span className={styles.difference}>
+      <RankingName name={leader.displayName} />と
+      {seconds.length === 1 ? <RankingName name={second.displayName} /> : "2位"}は
+      <b>{(leader.count - second.count).toLocaleString("ja-JP")}勝差</b>
+    </span>
+  );
+}
+
+// The open arc is divided into ten equal intervals. The exact counts and
+// the rounded percentage are text, so neither colour nor the arc is required.
+function VictoryPortrait({
+  entry,
   total,
 }: {
-  readonly entries: readonly RankingEntry[];
+  readonly entry: RankingEntry;
   readonly total: number;
 }) {
-  const leaders = entries.filter((entry) => entry.rank === 1);
-  const [leader] = leaders;
-  if (total === 0 || leaders.length !== 1 || !leader) {
-    return (
-      <>
-        {total > 0 && leaders.length > 1 && <p className={styles.lead}>同率1位</p>}
-        <RankingTable variant="wins" entries={entries} total={total} />
-      </>
-    );
-  }
-  const runners = entries.filter((entry) => entry.rank !== 1);
-  const seconds = runners.filter((entry) => entry.rank === 2);
-  const [second] = seconds;
+  const arc = "M34.123 155.28A86 86 0 1 1 165.877 155.28";
+  return (
+    <div className={styles.dial} aria-hidden="true">
+      {total > 0 && (
+        <svg viewBox="0 0 200 200" fill="none">
+          <g>
+            {Array.from({ length: 11 }, (_, index) => (
+              <path
+                key={index}
+                transform={`rotate(${index * 26 - 130} 100 100)`}
+                d={index % 5 === 0 ? "M100 1v9" : "M100 5v5"}
+              />
+            ))}
+          </g>
+          <path className={styles.axis} d={arc} strokeWidth="2" />
+          {entry.count > 0 && (
+            <path
+              className={styles.arc}
+              d={arc}
+              strokeWidth="5"
+              pathLength="100"
+              strokeDasharray={`${(100 * entry.count) / total} 100`}
+            />
+          )}
+        </svg>
+      )}
+      <RankingPortrait avatar={entry.avatar} name={entry.displayName} portrait />
+    </div>
+  );
+}
+
+function VictoryStandings({ entries, total }: StandingsProps) {
   return (
     <>
-      <div
-        className={`${styles.spotlight} ${styles.halftone}`}
-        data-persona={leader.avatar.fallbackVariant}
-      >
-        <div className={styles.leaderCopy}>
-          <div className={styles.winner}>
-            <span>1位</span>
-            <h3>{leader.displayName}</h3>
-          </div>
-          <p className={styles.score}>
-            <strong>{leader.count}</strong>勝
-          </p>
-          <p className={styles.share}>全勝利の{shareLabel(leader.count, total)}</p>
-        </div>
-        <RankingPortrait
-          avatar={victoryPortrait(leader.avatar)}
-          name={leader.displayName}
-          className={styles.leaderPortrait}
-        />
+      <ol className={styles.medals} aria-label="勝利回数ランキング" data-large={total >= 10000}>
+        {entries.map((entry, index) => (
+          <li
+            key={index}
+            value={entry.rank}
+            data-persona={entry.avatar.fallbackVariant}
+            data-first={entry.rank === 1 && total > 0}
+          >
+            <VictoryPortrait entry={entry} total={total} />
+            <div className={styles.tally}>
+              <div className={styles.winnerName}>
+                {total > 0 && <span className={paper.rank}>{entry.rank}位</span>}
+                <h3>
+                  <RankingName name={entry.displayName} />
+                </h3>
+              </div>
+              <div className={styles.value}>
+                <strong>{entry.count.toLocaleString("ja-JP")}</strong>勝
+              </div>
+              <div className={styles.share}>全勝利の{shareLabel(entry.count, total)}</div>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div className={styles.gapNote}>
+        <VictoryDifference entries={entries} total={total} />
       </div>
-      <div className={styles.winShares} aria-hidden="true">
-        {entries.map(
-          (entry, index) =>
-            entry.count > 0 && (
-              <span
-                key={`${entry.rank}-${index}`}
-                data-persona={entry.avatar.fallbackVariant}
-                style={{ flexGrow: entry.count }}
-              />
-            ),
-        )}
-      </div>
-      {second && second.count < leader.count && (
-        <p className={styles.lead}>
-          {seconds.length === 1 ? `2位の${second.displayName}に` : "2位と"}
-          {leader.count - second.count}勝差
-        </p>
-      )}
-      {runners.length > 0 && <RankingTable variant="wins" entries={runners} total={total} />}
     </>
   );
 }
 
-function RankingColumn({
+export function RankingColumn({
   variant,
+  entries,
   query,
 }: {
-  readonly variant: RankingVariant;
+  readonly variant: "wins" | "requests";
+  readonly entries: readonly RankingEntry[];
   readonly query: UseQueryResult<RankingsResponse>;
 }) {
   const wins = variant === "wins";
   const title = wins ? "勝利回数" : "依頼回数";
-  const entries = query.data?.[variant] ?? [];
   const total = entries.reduce((sum, entry) => sum + entry.count, 0);
   const error = query.error instanceof RecordsApiError ? query.error : undefined;
   const preparing = error?.status === 503 && error.code === "INSIGHTS_UNAVAILABLE";
 
   return (
     <section
-      className={`${styles.column} ${routeStyles.routeMotionItem}`}
+      id={variant}
+      tabIndex={-1}
+      className={`${wins ? styles.wins : styles.requests} ${motion.routeMotionItem}`}
       style={routeMotionDelay(wins ? 60 : 100)}
       aria-labelledby={`${variant}-ranking-title`}
       aria-busy={query.isPending}
     >
-      <header className={styles.sectionHead}>
-        <h2 id={`${variant}-ranking-title`}>{title}</h2>
-        {query.isSuccess && entries.length > 0 && (
-          <output aria-label={`${title}ランキングの${wins ? "合計" : "上位合計"}`}>
-            {wins ? "全" : "上位合計"}
-            {total}
-            {wins ? "勝" : "回"}
-          </output>
-        )}
-      </header>
+      <RankingHeader
+        id={`${variant}-ranking-title`}
+        title={title}
+        description={
+          entries.length > 0 && (
+            <output
+              className={styles.description}
+              aria-label={`${title}ランキングの${wins ? "合計" : "上位合計"}`}
+            >
+              {wins ? "全" : `上位${entries.length}人で`}
+              {total.toLocaleString("ja-JP")}
+              {wins ? "勝" : "回"}
+            </output>
+          )
+        }
+      >
+        {query.data && <RankingTime value={query.data.generatedAt} />}
+      </RankingHeader>
       {query.isPending && (
-        <p className={styles.status} aria-live="polite">
+        <p className={paper.status} aria-live="polite">
           集計結果を読み込んでいます。
         </p>
       )}
       {preparing && (
-        <output className={styles.status}>
+        <output className={paper.status}>
           <strong>集計を準備しています</strong>
           <span>最初の集計が終わるまで、しばらくお待ちください。</span>
         </output>
       )}
       {query.isError && !preparing && (
-        <div className={styles.status} role="alert">
-          <strong>ランキングを読み込めませんでした</strong>
-          <span>{error?.message ?? "通信状態を確認してください。"}</span>
-          <button
-            type="button"
-            className={commonStyles.secondaryButton}
-            onClick={() => void query.refetch()}
-          >
-            もう一度試す
-          </button>
-        </div>
+        <RankingError
+          title={
+            query.data ? "ランキングを更新できませんでした" : "ランキングを読み込めませんでした"
+          }
+          message={error?.message ?? "通信状態を確認してください。"}
+          retry={() => void query.refetch()}
+        />
       )}
-      {query.isSuccess &&
+      {query.data &&
         (entries.length === 0 ? (
-          <p className={styles.status}>
+          <p className={paper.status}>
             <strong>まだ集計対象がありません</strong>
             <span>完了した議論が記録されると、ここに表示されます。</span>
           </p>
         ) : wins ? (
           <VictoryStandings entries={entries} total={total} />
         ) : (
-          <RankingTable variant={variant} entries={entries} total={total} />
+          <RequestTable entries={entries} total={total} />
         ))}
     </section>
-  );
-}
-
-export function EditorialRankings({ query }: { readonly query: UseQueryResult<RankingsResponse> }) {
-  return (
-    <>
-      <header
-        className={`${styles.masthead} ${routeStyles.routeMotionItem}`}
-        data-route-motion-ready={query.isPending ? undefined : ""}
-        style={routeMotionDelay(0)}
-      >
-        <div className={styles.folio}>
-          <span>シッテムの箱 議事録</span>
-          {query.data && (
-            <span>
-              最終集計
-              <time dateTime={query.data.generatedAt}>
-                {formatCompletedDateTime(query.data.generatedAt)}
-              </time>
-            </span>
-          )}
-        </div>
-        <h1 tabIndex={-1}>いろいろな記録</h1>
-      </header>
-      <div className={styles.spread}>
-        <RankingColumn variant="wins" query={query} />
-        <RankingColumn variant="requests" query={query} />
-      </div>
-    </>
   );
 }

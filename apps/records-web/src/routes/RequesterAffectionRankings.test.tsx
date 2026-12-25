@@ -178,3 +178,61 @@ it("restarts from the latest first page when the snapshot cursor has expired", a
   expect(firstPageRequests).toBe(2);
   expect(within(panel).getByRole("button", { name: "前の10人" })).toBeDisabled();
 });
+
+it("retains names and focus until a new first page replaces the previous snapshot", async () => {
+  const pending = Promise.withResolvers<Response>();
+  const requests: (string | null)[] = [];
+  mockApi((url) => {
+    const cursor = url.searchParams.get("cursor");
+    requests.push(cursor);
+    if (cursor) return response({ ...requesterPage("表示中の依頼者"), nextCursor: null });
+    if (requests.length === 1) return response(requesterPage());
+    if (requests.length === 3) return pending.promise;
+    return response({ ...requesterPage("最新の依頼者"), nextCursor: null });
+  });
+  const { panel } = await openRequesterView();
+  const next = await within(panel).findByRole("button", { name: "次の10人" });
+  next.focus();
+  fireEvent.click(next);
+  const displayed = await within(panel).findByRole("heading", { name: "表示中の依頼者" });
+  expect(displayed).toHaveFocus();
+  const reload = within(panel).getByRole("button", { name: "最新の集計に更新" });
+  reload.focus();
+  fireEvent.click(reload);
+  await waitFor(() => expect(reload).toHaveAttribute("aria-disabled", "true"));
+  expect(reload).toHaveFocus();
+  expect(displayed).toBeVisible();
+  fireEvent.click(reload);
+  await act(async () =>
+    pending.resolve(
+      response(
+        { error: { code: "INSIGHTS_UNAVAILABLE", message: "更新できません", requestId: "test" } },
+        503,
+      ),
+    ),
+  );
+  expect(await within(panel).findByRole("alert")).toHaveTextContent("更新できませんでした");
+  expect(displayed).toBeVisible();
+  expect(reload).toHaveFocus();
+  fireEvent.click(reload);
+  expect(await within(panel).findByRole("heading", { name: "最新の依頼者" })).toBeVisible();
+  expect(reload).toHaveFocus();
+  expect(within(panel).getByRole("button", { name: "前の10人" })).toBeDisabled();
+  expect(requests).toEqual([null, "requester-next", null, null]);
+});
+
+it("respects a later focus change while fetching a page", async () => {
+  const pending = Promise.withResolvers<Response>();
+  mockApi((url) => (url.searchParams.has("cursor") ? pending.promise : response(requesterPage())));
+  const { panel } = await openRequesterView();
+  const next = await within(panel).findByRole("button", { name: "次の10人" });
+  next.focus();
+  fireEvent.click(next);
+  const destination = screen.getByRole("radio", { name: "今月" });
+  destination.focus();
+  await act(async () =>
+    pending.resolve(response({ ...requesterPage("次の依頼者"), nextCursor: null })),
+  );
+  expect(await within(panel).findByRole("heading", { name: "次の依頼者" })).toBeVisible();
+  expect(destination).toHaveFocus();
+});
