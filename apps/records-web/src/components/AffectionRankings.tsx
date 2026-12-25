@@ -1,7 +1,11 @@
-import { infiniteQueryOptions, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  useInfiniteQuery,
+  useQueryClient,
+  type UseInfiniteQueryResult,
+} from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
 
-import { getAffectionRankings, mergeAffectionRankingPages } from "../api/affectionRankings";
 import { RecordsApiError } from "../api/http";
 import {
   getRequesterAffectionRankings,
@@ -9,6 +13,7 @@ import {
 } from "../api/requesterAffectionRankings";
 import type {
   AffectionRankingEntry,
+  AffectionRankingsResponse,
   ParticipantAffectionRanking,
   ParticipantSlot,
 } from "../api/types";
@@ -372,19 +377,17 @@ function RequesterList({
   );
 }
 
-export function AffectionRankings({ order }: { readonly order?: readonly ParticipantSlot[] }) {
+export function AffectionRankings({
+  order,
+  query,
+}: {
+  readonly order?: readonly ParticipantSlot[];
+  readonly query: UseInfiniteQueryResult<AffectionRankingsResponse>;
+}) {
   const [expanded, setExpanded] = useState(false);
   const [view, setView] = useState<(typeof views)[number][0]>("participants");
   const isRoster = view === "requesters";
   const roster = useRequesterRankings(isRoster);
-  const query = useInfiniteQuery({
-    queryKey: ["affection-rankings"],
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => getAffectionRankings(pageParam, signal),
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-    select: (data) => mergeAffectionRankingPages(data.pages, data.pageParams),
-  });
-  useAuthenticationRecovery(query.error);
   const { data } = query;
   const initialError = data === undefined ? query.error : null;
   const paginationError = query.isFetchNextPageError ? query.error : null;

@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-26T01:26:25+09:00",
+    updatedAt: "2026-12-26T01:57:05+09:00",
+    summary:
+      "Web版の「いろいろな記録」で、各欄の読み込みが終わってから勝利回数を起点に数字やグラフが動くようにしました。混雑時には取得できなかった集計だけを自動で一度読み直します。",
+  },
+  {
+    updatedAt: "2026-12-26T01:49:07+09:00",
     summary:
       "Web版の「いろいろな記録」で、ダークモードの背景をメモリアルロビーと同じ墨色に揃えました。見出しや本文、集計日時も同じ配色で表示します。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/51816037026",
   },
   {
     updatedAt: "2026-12-26T01:25:22+09:00",

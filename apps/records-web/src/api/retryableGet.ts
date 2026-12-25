@@ -21,7 +21,7 @@ function waitForRetry(signal?: AbortSignal): Promise<void> {
 }
 
 // Only GET requests retry, once. A cancelled route must not send the retry.
-export async function requestAdminGet<T>(
+export async function requestGetWithRetry<T>(
   path: string,
   validate: ResponseValidator<T>,
   signal?: AbortSignal,
@@ -30,7 +30,14 @@ export async function requestAdminGet<T>(
   try {
     return await requestJson(path, validate, { signal });
   } catch (error) {
-    if (!(error instanceof RecordsApiError) || !RETRYABLE_STATUSES.has(error.status)) throw error;
+    // A snapshot still being built won't be ready after a short backoff.
+    if (
+      !(error instanceof RecordsApiError) ||
+      !RETRYABLE_STATUSES.has(error.status) ||
+      error.code === "INSIGHTS_UNAVAILABLE"
+    ) {
+      throw error;
+    }
   }
   await waitForRetry(signal);
   signal?.throwIfAborted();

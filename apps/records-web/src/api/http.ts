@@ -37,7 +37,18 @@ export async function requestJson<T>(
     credentials: "same-origin",
     headers,
   });
-  const value: unknown = await response.json();
+  const value: unknown = await response.json().catch((error: unknown) => {
+    // Keep the status for empty or HTML error pages. WebKit reports JSON
+    // syntax errors as a DOMException. Abort and transport errors must propagate.
+    if (
+      !response.ok &&
+      (error instanceof SyntaxError ||
+        (error instanceof DOMException && error.name === "SyntaxError"))
+    ) {
+      return null;
+    }
+    throw error;
+  });
   if (!response.ok) {
     if (!isErrorResponse(value)) {
       throw new RecordsApiError(

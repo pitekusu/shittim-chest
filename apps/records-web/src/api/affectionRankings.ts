@@ -1,5 +1,6 @@
 import affectionRankingsResponseValidator from "../generated/affection-rankings-response-validator.mjs";
-import { RecordsApiError, requestJson } from "./http";
+import { RecordsApiError } from "./http";
+import { requestGetWithRetry } from "./retryableGet";
 import type { AffectionRankingsResponse, ParticipantSlot } from "./types";
 
 export const AFFECTION_RANKINGS_PAGE_LIMIT = 50;
@@ -114,9 +115,9 @@ export async function getAffectionRankings(
 ): Promise<AffectionRankingsResponse> {
   const query = new URLSearchParams({ limit: String(AFFECTION_RANKINGS_PAGE_LIMIT) });
   if (cursor !== undefined) query.set("cursor", cursor);
-  return requestJson(
+  return requestGetWithRetry(
     `/api/v1/insights/affection-rankings?${query.toString()}`,
     isAffectionRankingsResponse,
-    { signal },
+    signal,
   );
 }

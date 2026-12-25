@@ -100,6 +100,10 @@
 .counter > [data-current]::before {
   content: attr(data-current);
 }
+/* 別の欄を待つ間、演出の始点を実際の 0 件に見せない。 */
+.paper[data-loading] .counter > [data-current]::before {
+  content: "—";
+}
 .counter > [data-current] + span {
   opacity: 0;
 }

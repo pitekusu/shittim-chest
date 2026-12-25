@@ -42,6 +42,61 @@ function renderRankings(result: ReturnType<typeof rankingsResponse>) {
 }
 
 describe("RankingsPage", () => {
+  it("starts the other sections when a stalled cost request times out", async () => {
+    const timeout = new AbortController();
+    const deadline = vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeout.signal);
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      if (!path.includes("/costs?")) return Promise.resolve(response(insightResponse(path)));
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+      });
+    });
+    const frame = vi.fn<typeof requestAnimationFrame>().mockReturnValue(1);
+    vi.stubGlobal("requestAnimationFrame", frame);
+    const { container } = renderRoute(<RankingsPage />, {
+      initialEntry: "/insights",
+      path: "/insights",
+    });
+    await screen.findByRole("list", { name: "勝利回数ランキング" });
+    await screen.findByRole("figure", { name: /アロナから先生への親愛度 625点/ });
+    expect(frame).not.toHaveBeenCalled();
+    expect(deadline).toHaveBeenCalledWith(20_000);
+    timeout.abort(new DOMException("Time limit exceeded", "TimeoutError"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("費用を取得できません");
+    expect(frame).toHaveBeenCalledTimes(1);
+    const tick = frame.mock.calls[0]![0];
+    tick(10000);
+    tick(10500);
+    expect(container.querySelector("#wins li strong [data-current]")).toHaveAttribute(
+      "data-current",
+      "13",
+    );
+    tick(13000);
+    expect(container.querySelector("[data-current], [data-waiting]")).toBeNull();
+  });
+
+  it("skips the entrance for late data when the user interacts while loading", async () => {
+    const rankings = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      return path === "/api/v1/insights/rankings"
+        ? rankings.promise
+        : Promise.resolve(response(insightResponse(path)));
+    });
+    const { container } = renderRoute(<RankingsPage />, {
+      initialEntry: "/insights",
+      path: "/insights",
+    });
+    await screen.findByRole("status", { name: "概算合計" });
+    fireEvent.keyDown(document, { key: "Tab" });
+    rankings.resolve(response(rankingsResponse()));
+    await screen.findByRole("list", { name: "勝利回数ランキング" });
+    expect(
+      container.querySelector("[data-current], [data-waiting], [style*='stroke-dashoffset']"),
+    ).toBeNull();
+  });
+
   it("settles all counters on keyboard input and keeps a new cost period still", async () => {
     const { container } = renderRankings(rankingsResponse());
     const total = await screen.findByRole("status", { name: "概算合計" });

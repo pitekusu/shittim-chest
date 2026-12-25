@@ -1,5 +1,5 @@
 import rankingsResponseValidator from "../generated/rankings-response-validator.mjs";
-import { requestJson } from "./http";
+import { requestGetWithRetry } from "./retryableGet";
 import type { RankingsResponse } from "./types";
 
 function isRankingsResponse(value: unknown): value is RankingsResponse {
@@ -7,5 +7,5 @@ function isRankingsResponse(value: unknown): value is RankingsResponse {
 }
 
 export async function getRankings(signal?: AbortSignal): Promise<RankingsResponse> {
-  return requestJson("/api/v1/insights/rankings", isRankingsResponse, { signal });
+  return requestGetWithRetry("/api/v1/insights/rankings", isRankingsResponse, signal);
 }

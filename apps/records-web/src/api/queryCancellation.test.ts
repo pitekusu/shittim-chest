@@ -16,9 +16,15 @@ afterEach(() => {
 describe("read cancellation", () => {
   it("forwards the caller's signal across every read and preserves the original abort", async () => {
     const controller = new AbortController();
-    controller.abort();
     const abort = new DOMException("The operation was aborted", "AbortError");
-    const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(abort);
+    const fetchMock = vi.fn<typeof fetch>(
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), {
+            once: true,
+          });
+        }),
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     const reads = [
@@ -35,12 +41,13 @@ describe("read cancellation", () => {
       getMomotalkRooms("2026-W40", undefined, controller.signal),
       getMomotalkRoom("2026-W40", "room", controller.signal),
     ];
-    const results = await Promise.allSettled(reads);
     expect(fetchMock).toHaveBeenCalledTimes(reads.length);
     for (const [, init] of fetchMock.mock.calls) {
       expect(init?.signal).toBe(controller.signal);
       expect(init?.credentials).toBe("same-origin");
     }
+    controller.abort(abort);
+    const results = await Promise.allSettled(reads);
     for (const result of results) {
       expect(result.status).toBe("rejected");
       expect((result as PromiseRejectedResult).reason).toBe(abort);
