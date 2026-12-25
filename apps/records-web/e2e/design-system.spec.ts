@@ -246,6 +246,11 @@ test("swatches read real light and dark tokens and local examples keep their inp
     });
   });
   const network = await book(page, path + "#colors");
+  for (const label of ["集計の紙", "この本の紙"]) {
+    await expect(
+      page.getByRole("button", { name: `ダークの${label} #1E2228をコピー` }),
+    ).toBeVisible();
+  }
   const values = await page.locator("figure [data-records-palette]").evaluateAll((samples) =>
     samples.slice(0, 2).map((sample) => {
       const css = getComputedStyle(sample);

@@ -7,6 +7,11 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
+    updatedAt: "2026-12-26T01:06:29+09:00",
+    summary:
+      "Web版の「いろいろな記録」で、ダークモードの背景をメモリアルロビーと同じ墨色に揃えました。見出しや本文、集計日時も同じ配色で表示します。",
+  },
+  {
     updatedAt: "2026-12-26T00:59:59+09:00",
     summary:
       "Web版のメモリアルロビーで、入室が確認できると封を開く前から封蝋に「S」のロゴが現れます。",
