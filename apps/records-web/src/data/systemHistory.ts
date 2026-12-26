@@ -7,12 +7,19 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-26T23:24:16+09:00",
+    updatedAt: "2026-12-27T01:10:01+09:00",
+    summary:
+      "Web版の「3人の意見」で、一人ずつ初回意見と最終案を続けて読めます。スクロールすると、話者の顔と名前が切り替わります。「最終決定」は挿絵を大きくし、勝者の筆跡で本文から署名までを一枚の便箋にまとめました。",
+  },
+  {
+    updatedAt: "2026-12-27T00:04:31+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/51964134293",
     summary:
       "Discordのお知らせに、アカシアの木のロゴとプラナ、安倍晋三、アロナが並ぶ「Notice」の画像が付くようになりました。",
   },
   {
-    updatedAt: "2026-12-26T23:00:48+09:00",
+    updatedAt: "2026-12-26T23:41:13+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/51961794351",
     summary:
       "Web版の「議論の記録」を日付別の目録に刷新しました。長い質問と3人の意見を読みやすくし、ダークモードは墨色に揃えました。読み込み中はページが一枚ずつめくれます。",
   },

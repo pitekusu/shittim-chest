@@ -193,13 +193,9 @@
 .opinions[data-narrow="true"] {
   max-width: 390px;
 }
-.opinions > div {
-  gap: var(--records-space-field);
-}
-.opinions h3 {
-  font-size: 1.12rem;
-}
+
 .dimension {
+  margin-block-end: var(--records-space-field);
   display: flex;
   align-items: center;
   gap: 1rem;

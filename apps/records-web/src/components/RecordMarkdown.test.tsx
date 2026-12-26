@@ -56,6 +56,26 @@ describe("RecordMarkdown", () => {
     expect(code.textContent).toBe("+---+\n| A |\n");
   });
 
+  it("breaks only plain opinion paragraphs and keeps quoted sentences together", () => {
+    const first = "屋上で見上げた冬の星空を、次の朝にみんなで絵にします。".repeat(3);
+    const quote = "先生が「よく見えたね。今度はどの星を探そうか？」と聞きました。";
+    const last = "校舎の屋根と星の位置を目印にして、同じ場所でまた観察しましょう。".repeat(3);
+    const plain = first + quote + last;
+    const link = "[星図](https://example.invalid/chart)";
+    const { container } = render(
+      <RecordMarkdown opinion className="">
+        {[plain, plain + link, "**" + plain + "**"].join("\n\n")}
+      </RecordMarkdown>,
+    );
+    const pieces = Array.from(container.querySelectorAll("p"), (p) => p.textContent);
+    expect(pieces).toEqual([first + quote, last, plain + "星図", plain]);
+    expect(screen.getByRole("link", { name: "星図" })).toHaveAttribute(
+      "href",
+      "https://example.invalid/chart",
+    );
+    expect(container.querySelector("strong")?.textContent).toBe(plain);
+  });
+
   it("gives one complete sentence to the title and retains the entire question and choices", () => {
     const title = "観察会で最初にどの星を紹介しますか？";
     const conditions =

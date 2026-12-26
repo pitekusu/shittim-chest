@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 
 import { RecordsApiError } from "../api/http";
 import { getRecord } from "../api/recordDetail";
 import type { ParticipantSlot, RecordDetailResponse } from "../api/types";
 import { AffectionHearts } from "../components/AffectionHearts";
+import { OpinionRelay } from "../components/OpinionRelay";
 import { RecordLoading } from "../components/RecordLoading";
 import { Portrait, RecordArrow } from "../components/RecordMarks";
 import { Avatar } from "../components/Avatar";
@@ -13,20 +14,22 @@ import { ErrorPanel } from "../components/ErrorPanel";
 import { RecordFollowUps } from "../components/RecordFollowUps";
 import { RecordImages } from "../components/RecordImages";
 import { RecordMarkdown } from "../components/RecordMarkdown";
-import { VoteGraph } from "../components/VoteGraph";
+import { PARTICIPANT_SLOTS, VoteGraph } from "../components/VoteGraph";
 import { useAuthenticationRecovery } from "../hooks/useAuthenticationRecovery";
 import { revisionDateParts } from "../lib/dateTime";
+import { speakerName } from "../lib/memorialParticipants";
 import { setPageMetadata } from "../lib/pageMetadata";
 import { routeMotionDelay } from "../lib/routePresentation";
 import commonStyles from "../styles/common.module.css";
 import detailStyles from "../styles/detail.module.css";
+import "../styles/memorialFonts.generated.css";
 import routeStyles from "../styles/routeMotion.module.css";
+import note from "../styles/winnerNote.module.css";
 import { NotFoundPage } from "./NotFoundPage";
 
 const RECORD_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const JAPANESE_HEADING_CLASS = `${commonStyles.japaneseText} ${commonStyles.japaneseHeading}`;
 const JAPANESE_PROSE_CLASS = `${commonStyles.japaneseText} ${commonStyles.japaneseProse}`;
-const READABLE_JAPANESE_PROSE_CLASS = `${JAPANESE_PROSE_CLASS} ${commonStyles.readableMeasure}`;
 
 function DetailNavigation({
   hasAffection,
@@ -182,8 +185,15 @@ export function RecordDocument({
     setPageMetadata(record);
     return () => setPageMetadata();
   }, [record]);
-  const participant = (slot: ParticipantSlot) =>
-    record.participants.find((item) => item.slot === slot)!;
+  const participants = useMemo(
+    () =>
+      record.participants.map((person) => ({
+        ...person,
+        displayName: speakerName(person.slot, person.displayName),
+      })),
+    [record.participants],
+  );
+  const participant = (slot: ParticipantSlot) => participants.find((item) => item.slot === slot)!;
   const winnerVotes =
     record.result.voteCounts.find((item) => item.participant === record.result.winner)?.count ?? 0;
   const winner = participant(record.result.winner);
@@ -255,40 +265,15 @@ export function RecordDocument({
           <h2 id="opinions-title" className={JAPANESE_HEADING_CLASS} tabIndex={-1}>
             3人の意見
           </h2>
-          <div className={detailStyles.opinionGrid}>
-            {record.participants.map((person) => {
-              const initial = record.initialOpinions.find(
-                (item) => item.participant === person.slot,
-              )!;
-              const final = record.finalProposals.find((item) => item.participant === person.slot)!;
-              return (
-                <article
-                  className={detailStyles.opinion}
-                  data-person={person.slot}
-                  key={person.slot}
-                >
-                  <header>
-                    <Portrait slot={person.slot} />
-                    <h3>{person.displayName}</h3>
-                  </header>
-                  <div>
-                    <h4>初回意見</h4>
-                    <strong className={commonStyles.japaneseText}>{initial.summary}</strong>
-                    <RecordMarkdown className={JAPANESE_PROSE_CLASS}>
-                      {initial.proposal}
-                    </RecordMarkdown>
-                  </div>
-                  <div className={detailStyles.finalProposal}>
-                    <h4>最終案</h4>
-                    <strong className={commonStyles.japaneseText}>{final.title}</strong>
-                    <RecordMarkdown className={JAPANESE_PROSE_CLASS}>
-                      {final.proposal}
-                    </RecordMarkdown>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+          <OpinionRelay
+            key={record.recordId}
+            speakers={PARTICIPANT_SLOTS.map((slot) => ({
+              slot,
+              name: participant(slot).displayName,
+              initial: record.initialOpinions.find((opinion) => opinion.participant === slot)!,
+              final: record.finalProposals.find((proposal) => proposal.participant === slot)!,
+            }))}
+          />
         </section>
         {record.affection && (
           <section
@@ -412,7 +397,7 @@ export function RecordDocument({
           </h2>
           <div className={detailStyles.ballots}>
             <div className={detailStyles.plot}>
-              <VoteGraph record={record} />
+              <VoteGraph record={{ ...record, participants }} />
               {record.voting && (
                 <p className={JAPANESE_PROSE_CLASS}>
                   {record.voting.decidedBy === "majority"
@@ -490,7 +475,6 @@ export function RecordDocument({
         </section>
         <section
           className={`${detailStyles.detailSection} ${detailStyles.decisionSection} ${routeStyles.routeMotionItem}`}
-
           data-route-motion-terminal=""
           style={routeMotionDelay(record.affection ? 160 : 120)}
           aria-labelledby="decision-title"
@@ -498,33 +482,38 @@ export function RecordDocument({
           <h2 id="decision-title" className={JAPANESE_HEADING_CLASS} tabIndex={-1}>
             最終決定
           </h2>
-          <div className={detailStyles.winnerPanel} data-person={winner.slot}>
-            <Portrait slot={winner.slot} />
-            <div>
-              <h3>
-                <small>勝者</small>
-                {winner.displayName}
-              </h3>
-              {record.finalDecision.victoryMessage && (
-                <blockquote className={READABLE_JAPANESE_PROSE_CLASS}>
-                  {record.finalDecision.victoryMessage}
-                </blockquote>
-              )}
-            </div>
-          </div>
-          <RecordMarkdown
-            className={`${detailStyles.decisionText} ${READABLE_JAPANESE_PROSE_CLASS}`}
+          <article
+            className={note.sheet}
+            data-stationery={winner.slot}
+            aria-labelledby="decision-signature"
           >
-            {record.finalDecision.decision}
-          </RecordMarkdown>
-          {record.winnerIllustration && (
-            <WinnerIllustration
-              key={record.recordId}
-              recordId={record.recordId}
-              image={record.winnerIllustration}
-              alt={`${winner.displayName}が「${record.finalProposals.find((proposal) => proposal.participant === winner.slot)!.title}」を実行するイラスト`}
-            />
-          )}
+            {record.winnerIllustration && (
+              <WinnerIllustration
+                key={record.recordId}
+                recordId={record.recordId}
+                image={record.winnerIllustration}
+                alt={`${winner.displayName}が「${record.finalProposals.find((proposal) => proposal.participant === winner.slot)!.title}」を実行するイラスト`}
+              />
+            )}
+            <div className={note.letter}>
+              <div className={note.writing}>
+                {record.finalDecision.victoryMessage && (
+                  <blockquote className={JAPANESE_PROSE_CLASS}>
+                    {record.finalDecision.victoryMessage}
+                  </blockquote>
+                )}
+                <RecordMarkdown className={JAPANESE_PROSE_CLASS}>
+                  {record.finalDecision.decision}
+                </RecordMarkdown>
+              </div>
+              <div className={note.signature}>
+                <h3 id="decision-signature">
+                  <span>勝者</span> <bdi>{winner.displayName}</bdi>
+                </h3>
+                <Portrait slot={winner.slot} />
+              </div>
+            </div>
+          </article>
           <div className={detailStyles.decisionColumns}>
             <div>
               <h3>実行案</h3>
@@ -607,7 +596,8 @@ function WinnerIllustration({
   }
   return (
     <img
-      className={detailStyles.winnerIllustration}
+      className={note.illustration}
+      data-portrait={image.height > image.width || undefined}
       src={renewed.data?.url ?? image.url}
       alt={alt}
       width={image.width}
