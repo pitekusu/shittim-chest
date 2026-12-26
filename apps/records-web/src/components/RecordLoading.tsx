@@ -1,15 +1,26 @@
 import styles from "./RecordLoading.module.css";
 
-function Leaf() {
-  // Each fold turns around the preceding edge, keeping the spine in place.
+function Page({ left = false }: { readonly left?: boolean }) {
   return (
-    <span className={styles.leaf}>
-      <span>
-        <span>
-          <span />
-        </span>
-      </span>
-    </span>
+    <>
+      <path
+        className={styles.paper}
+        d={
+          left ? "M72 26Q54 16 12 18L12 82Q54 80 72 90Z" : "M72 26Q90 16 132 18L132 82Q90 80 72 90Z"
+        }
+      />
+      <g className={styles.print}>
+        <path className={styles.heading} d={left ? "M22 32Q38 32 49 34" : "M81 36Q99 32 115 32"} />
+        <path
+          className={styles.lines}
+          d={
+            left
+              ? "M22 42Q46 42 63 46M22 49Q46 49 63 53M22 56Q46 56 63 60M22 63Q38 63 48 65"
+              : "M81 46Q99 42 122 42M81 53Q99 49 122 49M81 60Q99 56 122 56M81 67Q92 64 101 64"
+          }
+        />
+      </g>
+    </>
   );
 }
 
@@ -39,18 +50,17 @@ export function PageTurn() {
         <path fill="var(--records-persona-cyan)" stroke="none" d="M129 28H143V38H129Z" />
         <path fill="var(--records-persona-pink)" stroke="none" d="M129 43H143V53H129Z" />
         <path fill="var(--records-persona-lavender)" stroke="none" d="M129 58H143V68H129Z" />
-        <path
-          className={styles.paper}
-          d="M72 26Q54 16 12 18V82Q54 80 72 90Q90 80 132 82V18Q90 16 72 26ZM72 26V90"
-        />
-        <path className={styles.heading} d="M22 32Q38 32 49 34M81 36Q99 32 115 32" />
-        <path
-          className={styles.lines}
-          d="M22 42Q46 42 63 46M22 49Q46 49 63 53M22 56Q46 56 63 60M22 63Q38 63 48 65M81 46Q99 42 122 42M81 53Q99 49 122 49M81 60Q99 56 122 56M81 67Q92 64 101 64"
-        />
+        <Page left />
+        <Page />
+        <g className={styles.turn}>
+          <g className={styles.recto}>
+            <Page />
+          </g>
+          <g className={styles.verso}>
+            <Page left />
+          </g>
+        </g>
       </svg>
-      <Leaf />
-      <Leaf />
     </span>
   );
 }

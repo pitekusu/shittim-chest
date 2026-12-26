@@ -1447,12 +1447,9 @@ test("the archive and its document turn pages only while waiting for the initial
     .getByRole("status")
     .filter({ has: page.locator("svg") });
   const turns = () =>
-    status.evaluate((e) =>
-      e
-        .getAnimations({ subtree: true })
-        .map((a) => a.effect!.getTiming())
-        .filter((t) => t.duration === 1800),
-    );
+    status
+      .locator("svg")
+      .evaluate((svg) => svg.getAnimations({ subtree: true }).map((a) => a.effect!.getTiming()));
   try {
     await page.goto("/");
     await expect(status).toHaveText("記録を読み込んでいます");
@@ -1460,8 +1457,33 @@ test("the archive and its document turn pages only while waiting for the initial
     await expect(status.locator("svg")).toBeInViewport({ ratio: 1 });
     const pageTurns = await turns();
     expect(pageTurns.length).toBeGreaterThan(1);
-    expect(new Set(pageTurns.map((t) => t.delay))).toEqual(new Set([240, 475]));
-    expect(pageTurns.every((t) => t.iterations === 2)).toBe(true);
+    expect(
+      pageTurns.every((t) => t.delay === 240 && t.duration === 900 && t.iterations === 4),
+    ).toBe(true);
+    // One sheet crosses the gutter. Sample both sides of the fold and the
+    // pause before the next turn, even when the browser has a slow clock.
+    const poses = await status.locator("svg").evaluate((svg) => {
+      if (!(svg instanceof SVGSVGElement)) throw new Error("Expected the open book");
+      const turns = svg.getAnimations({ subtree: true });
+      const surfaces = turns
+        .map((turn) => (turn.effect as KeyframeEffect).target)
+        .filter((target): target is SVGPathElement => target instanceof SVGPathElement);
+      return [0.24, 0.42, 0.48, 0.7, 0.95, 1.24, 4].map((offset) => {
+        for (const turn of turns) {
+          turn.pause();
+          turn.currentTime = 240 + offset * 900;
+        }
+        const visible = surfaces.filter((path) => Number(getComputedStyle(path).opacity) > 0);
+        if (visible.length === 0) return "rest";
+        if (visible.length === 2) {
+          const [front, back] = visible;
+          return front.isPointInStroke(back.getPointAtLength(0)) ? "joined" : "gap";
+        }
+        if (visible.length !== 1) return "overlap";
+        return visible[0].getBBox().x < svg.viewBox.baseVal.width / 2 ? "left" : "right";
+      });
+    });
+    expect(poses).toEqual(["right", "joined", "joined", "left", "rest", "right", "rest"]);
     const search = page.getByRole("searchbox");
     await search.focus();
     await page.emulateMedia({ reducedMotion: "reduce" });
