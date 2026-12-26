@@ -568,6 +568,16 @@ PR #990からSyftの97パッケージ中、`libsqlite3-0` だけが `3.46.1-7+de
 [ビルダーのARM64版](https://hub.docker.com/hardened-images/catalog/dhi/python/images/python%2Fdebian-13%2F3.15-sfw-dev/sha256-5234e706b871d408b2b37063c94068111bec362ef3e9324422c17e4c30fab356/vulnerabilities)には
 aclのHigh 2件（CVE-2026-54369、CVE-2026-54370）が残る。DHIに修正版の記載はなく、完成イメージにlibaclは含まれない。
 
+PR #1018の[Core配信計画](https://github.com/pitekusu/shittim-chest/actions/runs/51933322516)と
+[本番の署名検証済み成果物](https://github.com/pitekusu/shittim-chest/actions/runs/51637936687/artifacts/17788604472)のARM64 manifestは
+`sha256:03048eb579493297f5e0125171b6845e1e9691e9324dfe615d149837f1fb285f` で一致した。
+本番のSBOMをGrype 0.124.0の2026年12月26日版DBで再検査し、VEX適用前後とも29組、Criticalと修正可能なHighは0組だった。
+修正版の記載がないHighは `libsqlite3-0` の `3.46.1-7+deb13u2+dhi10` に対する
+[CVE-2026-159452](https://osv.dev/vulnerability/DHI-r2jz-vr6c-vjax-e4dc) 1組。
+CoreはDynamoDBを使い、利用者提供のSQLiteファイルやFTS5索引を検索する経路は確認されていない。
+事前承認に基づき、実測config `sha256:5f144e551f58dc67d1f459a77ce012f3deae29765b3448954069b414be74606e` に限り
+2027年1月2日09:00（日本時間）に失効する7日間の受容を記録した。
+
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。
 

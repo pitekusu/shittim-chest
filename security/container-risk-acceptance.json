@@ -1,5 +1,24 @@
 {
   "schema_version": 6,
   "maximum_validity_days": 90,
-  "acceptances": []
+  "acceptances": [
+    {
+      "vulnerability_id": "DHI-r2jz-vr6c-vjax-e4dc",
+      "package": "libsqlite3-0",
+      "image_config_digests": {
+        "production": [
+          "sha256:5f144e551f58dc67d1f459a77ce012f3deae29765b3448954069b414be74606e"
+        ]
+      },
+      "status": "affected",
+      "justification": "PR #1018のCore配信で検出したCVE-2026-159452を、同一の本番ARM64イメージのSBOMで再確認した。DHIの修正版の記載はなく、VEX適用後もHighが残る。事前承認に基づき、この実測イメージに限り7日間受容する。",
+      "impact": "SQLite FTS5の破損した索引を検索すると、ヒープ領域を破損し、処理中のプロセスでコードを実行される恐れがある。",
+      "exploitability": "討論の永続化にはDynamoDBを使う。Coreで利用者提供のSQLiteファイルやFTS5索引を開いたり、利用者が指定したSQLを実行したりする処理は確認されていない。",
+      "evidence": "libsqlite3-0 3.46.1-7+deb13u2+dhi10（arm64）。本番の署名検証済み配信成果物 https://github.com/pitekusu/shittim-chest/actions/runs/51637936687/artifacts/17788604472 と同一のmanifestを検査した配信計画 https://github.com/pitekusu/shittim-chest/actions/runs/51933322516 。Grype 0.124.0の2026年12月26日版DBで再検査。DHIの判定 https://osv.dev/vulnerability/DHI-r2jz-vr6c-vjax-e4dc 。",
+      "approved_on": "2026-12-26",
+      "expires_on": "2027-01-01",
+      "reevaluation_conditions": "修正版の公開、VEX判定・検出・バージョン・入力経路・イメージの変更、または期限到達時に再評価し、解消した項目は削除する。",
+      "owner": "pitekusu"
+    }
+  ]
 }
