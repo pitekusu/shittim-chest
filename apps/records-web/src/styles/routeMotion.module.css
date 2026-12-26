@@ -39,6 +39,18 @@
   text-align: center;
 }
 
+/* A cached route should not flash a separate message before the records arrive. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-journal] .routeLoading {
+    animation: routeWait 1ms step-end var(--records-loading-delay) backwards;
+  }
+}
+@keyframes routeWait {
+  from {
+    opacity: 0;
+  }
+}
+
 @keyframes routeSceneEnter {
   from {
     opacity: 0.78;

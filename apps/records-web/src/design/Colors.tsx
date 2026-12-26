@@ -15,7 +15,10 @@ const themes = [
 
 function InkSample({ theme, palette }: { readonly theme: Theme; readonly palette: Palette }) {
   return (
-    <div data-records-palette={theme} className={styles.sample}>
+    <div
+      data-records-palette={theme}
+      className={theme === "dark" ? `${styles.sample} ${book.volume}` : styles.sample}
+    >
       <div className={styles.cover}>
         <ArchiveSeal className={styles.imprint} />
         <span>議事録</span>
@@ -114,11 +117,15 @@ export function Colors() {
         議題を読むところには少し黄みのある生成りを敷きます。本文は濃い紺。日付の青は一段薄くして先に議題を拾えるようにしています。
       </p>
       <p>
-        ダークモードでは、議題を読む紙に深い青を使います。「いろいろな記録」の集計には、この本やメモリアルロビーと同じ墨色の紙を敷き、首位の数字と王冠を金色で示します。
+        ダークモードでは、議題を探す目録から最後の一文まで、墨色の紙が続きます。見出しは少し明るい象牙色、日付は落ち着いた灰色です。「いろいろな記録」では同じ紙に、首位の数字と王冠を金色で示します。
       </p>
       <div hidden ref={refs} aria-hidden="true">
         {themes.map(([theme]) => (
-          <div key={theme} data-records-palette={theme}>
+          <div
+            key={theme}
+            data-records-palette={theme}
+            className={theme === "dark" ? book.volume : undefined}
+          >
             <span className={theme === "dark" ? book.volume : undefined} />
           </div>
         ))}

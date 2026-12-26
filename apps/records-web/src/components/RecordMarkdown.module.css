@@ -16,22 +16,23 @@
 
 .scroll {
   max-inline-size: 100%;
+  margin-block: 1em;
+  scrollbar-color: var(--records-ink-600) var(--records-reading-surface);
   overflow-x: auto;
 }
 
 .codeScroll {
-  margin-block: 1em;
-  border: 1px solid var(--records-panel-border);
-  border-radius: var(--records-radius-control);
-  background: var(--records-surface-strong);
+  border: 1px solid var(--rule, var(--records-sheet-line));
+  border-radius: 2px;
+  background: var(--wash, var(--records-reading-surface));
 }
 
 .body pre {
   margin: 0;
   padding: 0.75rem;
-  font-size: 0.9rem;
+  font-size: var(--records-type-control);
   font-weight: 400;
-  line-height: 1.5;
+  line-height: 1.6;
   overflow-wrap: normal;
   white-space: pre;
   word-break: normal;
@@ -39,10 +40,21 @@
 
 .body table {
   border-collapse: collapse;
+  font-size: var(--records-type-control);
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: normal;
 }
 
 .body :is(th, td) {
-  padding: 0.375rem 0.625rem;
-  border: 1px solid var(--records-panel-border);
+  padding: 0.55em 1em;
+  border: 1px solid var(--rule, var(--records-sheet-line));
+}
+
+.body th {
+  background: var(--wash);
+  text-align: start;
+}
+.body :is(th, td) {
+  vertical-align: top;
 }

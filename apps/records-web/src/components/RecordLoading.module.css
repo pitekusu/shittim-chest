@@ -1,0 +1,295 @@
+.loading {
+  margin: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--records-space-field);
+  min-height: max(12rem, 90svh - 28rem);
+  --spread-width: clamp(8.5rem, 8.25vw, 11rem);
+  --start: var(--records-loading-delay);
+  --turn-count: 4;
+  color: var(--records-ink-900);
+  text-align: center;
+  font-size: var(--records-type-reading);
+  line-height: 1.7;
+  letter-spacing: 0.04em;
+}
+
+/* Center in the space left by the index filters or the empty detail page. */
+.loading[data-detail] {
+  min-height: max(12rem, 90svh - 6rem);
+}
+@media (width < 44rem) {
+  .loading[data-detail] {
+    min-height: max(12rem, 90svh - 12rem);
+  }
+}
+.book {
+  display: block;
+  width: min(var(--spread-width, 8.5rem), 100%);
+  aspect-ratio: 144/104;
+  color: var(--records-sheet-link);
+  --paper: var(--records-sheet-paper);
+  --edge: color-mix(in srgb, currentColor 80%, var(--paper));
+}
+.book svg {
+  display: block;
+  width: 100%;
+  stroke-width: 1.35;
+  overflow: visible;
+}
+.cover {
+  fill: var(--records-book-cover);
+}
+.edge {
+  fill: var(--paper);
+  stroke: var(--edge);
+}
+.pages {
+  opacity: 0.55;
+  stroke-width: 0.75;
+}
+.paper {
+  fill: var(--paper);
+  stroke: var(--edge);
+}
+.heading {
+  stroke-width: 2;
+}
+.lines {
+  opacity: 0.55;
+  stroke-width: 1.4;
+}
+.turn {
+  display: none;
+}
+
+/* A single sheet. Both faces share the artwork of the resting spread.
+   Return to the right only while the turn is hidden. */
+@media (prefers-reduced-motion: no-preference) {
+  .loading {
+    animation: arrive var(--records-popup-enter-duration) var(--records-ease-out) var(--start)
+      backwards;
+  }
+  .turn {
+    display: initial;
+  }
+  .turn .paper,
+  .turn .print {
+    transform-origin: 72px 26px;
+    animation: liftInk 900ms linear var(--start, 0ms) var(--turn-count, infinite) both;
+  }
+  .recto .paper {
+    fill: color-mix(in srgb, currentColor 5%, var(--paper));
+    animation-name: curl;
+  }
+  .verso .paper {
+    animation-name: release;
+  }
+  .verso .print {
+    animation-name: landInk;
+  }
+  /* Keep both sides pinned to the spine without interpolating SVG paths. */
+  @supports not (d: path("M0 0")) {
+    .turn .paper {
+      vector-effect: non-scaling-stroke;
+    }
+    .turn .print {
+      --edge-opacity: 0;
+    }
+    .turn .paper,
+    .turn .print {
+      animation-name: pivot;
+    }
+    .turn .verso > * {
+      --tilt: 14deg;
+      animation-direction: reverse;
+    }
+  }
+}
+@media (forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .loading,
+  .turn .paper,
+  .turn .print {
+    animation: none;
+  }
+  .turn {
+    display: none;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes pivot {
+  0%,
+  4% {
+    opacity: 0;
+  }
+  9% {
+    transform: scaleX(1) skewY(0deg);
+    opacity: 1;
+  }
+  22% {
+    transform: scaleX(0.95) skewY(calc(var(--tilt, -14deg) * 0.18));
+  }
+  34% {
+    transform: scaleX(0.7) skewY(calc(var(--tilt, -14deg) * 0.6));
+  }
+  /* Fade the ink before the two outlines meet at subpixel width. */
+  43% {
+    opacity: 1;
+  }
+  47% {
+    opacity: var(--edge-opacity, 1);
+  }
+  49.9% {
+    transform: scaleX(0.002) skewY(var(--tilt, -14deg));
+    opacity: var(--edge-opacity, 1);
+  }
+  50.1%,
+  100% {
+    transform: scaleX(0.002) skewY(var(--tilt, -14deg));
+    opacity: 0;
+  }
+}
+@keyframes liftInk {
+  0% {
+    opacity: 0;
+  }
+  8% {
+    transform: scaleX(1) skewY(0);
+    opacity: 1;
+  }
+  16% {
+    transform: scaleX(0.99) skewY(-1deg);
+  }
+  24% {
+    transform: scaleX(0.92) skewY(-5deg);
+  }
+  31% {
+    transform: scaleX(0.72) skewY(-7deg);
+    opacity: 1;
+  }
+  37% {
+    transform: scaleX(0.46) skewY(-6deg);
+    opacity: 0.85;
+  }
+  42%,
+  100% {
+    transform: scaleX(0.16) skewY(-3deg);
+    opacity: 0;
+  }
+}
+@keyframes landInk {
+  0%,
+  37% {
+    transform: translate(27px, -11px) skewX(-6deg) scaleX(0.04) skewY(1deg);
+    opacity: 0;
+  }
+  42% {
+    transform: translate(17px, -11px) skewX(-6deg) scaleX(0.19) skewY(4deg);
+    opacity: 0.7;
+  }
+  48% {
+    transform: translate(7px, -7px) skewX(-5deg) scaleX(0.43) skewY(6deg);
+    opacity: 1;
+  }
+  55% {
+    transform: translate(2px, -4px) skewX(-2deg) scaleX(0.71) skewY(8deg);
+  }
+  62% {
+    transform: translate(0, 0) skewX(-1deg) scaleX(0.88) skewY(6deg);
+  }
+  70% {
+    transform: translate(0, 0) skewX(0deg) scaleX(0.97) skewY(2deg);
+  }
+  80% {
+    transform: translate(0, 0) skewX(0deg) scaleX(1) skewY(0deg);
+    opacity: 1;
+  }
+  86%,
+  100% {
+    transform: none;
+    opacity: 0;
+  }
+}
+
+/* The front stays bound at (72,26) and (72,90). From 31% to 62% its
+   outer edge and the back's inner edge are the same moving crease. */
+@keyframes curl {
+  0% {
+    opacity: 0;
+  }
+  8% {
+    d: path("M72 26Q90 16 132 18L132 82Q90 80 72 90Z");
+    opacity: 1;
+  }
+  16% {
+    d: path("M72 26Q91 16 132 15L131 80Q91 80 72 90Z");
+  }
+  24% {
+    d: path("M72 26Q101 17 128 8L121 79Q96 82 72 90Z");
+  }
+  31% {
+    d: path("M72 26Q107 15 117 3L107 76Q99 86 72 90Z");
+  }
+  37% {
+    d: path("M72 26Q102 14 104 4L96 81Q95 86 72 90Z");
+  }
+  42% {
+    d: path("M72 26Q91 17 91 10L87 85Q86 88 72 90Z");
+  }
+  48% {
+    d: path("M72 26Q81 20 81 16L79 88Q79 89 72 90Z");
+  }
+  55% {
+    d: path("M72 26Q74 23 74 22L74 89Q74 90 72 90Z");
+    opacity: 1;
+  }
+  62%,
+  100% {
+    d: path("M72 26Q72 26 72 26L72 90Q72 90 72 90Z");
+    opacity: 0;
+  }
+}
+@keyframes release {
+  0%,
+  31% {
+    d: path("M117 3Q117 3 117 3L107 76Q107 76 107 76Z");
+    opacity: 0;
+  }
+  33% {
+    opacity: 1;
+  }
+  37% {
+    d: path("M104 4Q104 0 98 0L88 77Q96 78 96 81Z");
+  }
+  42% {
+    d: path("M91 10Q91 5 79 0L69 78Q87 81 87 85Z");
+  }
+  48% {
+    d: path("M81 16Q81 9 56 1L49 77Q79 83 79 88Z");
+  }
+  55% {
+    d: path("M74 22Q74 13 33 5L30 77Q74 82 74 89Z");
+  }
+  62% {
+    d: path("M72 26Q69 17 20 10L19 79Q66 81 72 90Z");
+  }
+  70% {
+    d: path("M72 26Q59 16 14 15L14 80Q57 80 72 90Z");
+  }
+  80% {
+    d: path("M72 26Q54 16 12 18L12 82Q54 80 72 90Z");
+    opacity: 1;
+  }
+  86%,
+  100% {
+    opacity: 0;
+  }
+}

@@ -2,6 +2,7 @@
 export const speakers = [
   {
     name: "アロナ",
+    slot: "participant-a",
     color: "cyan",
     initial: "図鑑を選ぶ",
     final: "草花の図鑑",
@@ -10,6 +11,7 @@ export const speakers = [
   },
   {
     name: "プラナ",
+    slot: "participant-b",
     color: "pink",
     initial: "物語を読む",
     final: "短編集",
@@ -18,6 +20,7 @@ export const speakers = [
   },
   {
     name: "安倍晋三AI",
+    slot: "participant-c",
     color: "lavender",
     initial: "地元の歴史を知る",
     final: "郷土史",

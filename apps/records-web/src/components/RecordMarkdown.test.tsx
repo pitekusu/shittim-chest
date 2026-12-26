@@ -55,4 +55,60 @@ describe("RecordMarkdown", () => {
     expect(code).toHaveAttribute("tabindex", "0");
     expect(code.textContent).toBe("+---+\n| A |\n");
   });
+
+  it("gives one complete sentence to the title and retains the entire question and choices", () => {
+    const title = "観察会で最初にどの星を紹介しますか？";
+    const conditions =
+      "遠くまで出かけず学校の屋上から肉眼で見つけられることを条件に、星図の使い方も教えてください。";
+    const source = [
+      title,
+      conditions,
+      "",
+      "1. **三つ星**",
+      "2. シリウス",
+      "",
+      "# 補足",
+      "観察は15分です。",
+    ].join("\n");
+    render(
+      <RecordMarkdown className="" question>
+        {source}
+      </RecordMarkdown>,
+    );
+    const primary = screen.getAllByRole("heading", { level: 1 });
+    expect(primary).toHaveLength(1);
+    expect(primary[0]).toHaveTextContent(title);
+    expect(primary[0]).toHaveAttribute("tabIndex", "-1");
+    expect(screen.getByText(conditions, { exact: true })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "補足" })).toBeVisible();
+    const choices = within(screen.getByRole("list")).getAllByRole("listitem");
+    expect(choices[0]!.querySelector("strong")).toHaveTextContent("三つ星");
+    expect(choices[1]).toHaveTextContent("シリウス");
+  });
+
+  it("does not cut a long sentence, a Markdown link, or a link label into an artificial heading", () => {
+    const before = "次の観察会では";
+    const after =
+      "を使いながら初めて参加する生徒にも分かりやすいように夜空の星を見つける手順を説明してください。";
+    render(
+      <RecordMarkdown className="" question>
+        {before + "[この星図](https://example.invalid/chart)" + after}
+      </RecordMarkdown>,
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "議題" })).toBeVisible();
+    const link = screen.getByRole("link", { name: "この星図" });
+    expect(link).toHaveAttribute("href", "https://example.invalid/chart");
+    expect(link.parentElement).toHaveTextContent(before + "この星図" + after);
+  });
+  it("keeps an uninterrupted long question after a short generic heading", () => {
+    const question =
+      "図書室の席で誰もが静かに過ごせるよう窓際に机を並べる配置と大きな机を中央に置く配置のそれぞれについて利点を教えてください。";
+    render(
+      <RecordMarkdown className="" question>
+        {question}
+      </RecordMarkdown>,
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "議題" })).toBeVisible();
+    expect(screen.getByText(question)).toBeVisible();
+  });
 });

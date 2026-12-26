@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-26T18:53:53+09:00",
+    updatedAt: "2026-12-26T23:00:48+09:00",
+    summary:
+      "Web版の「議論の記録」を日付別の目録に刷新しました。長い質問と3人の意見を読みやすくし、ダークモードは墨色に揃えました。読み込み中はページが一枚ずつめくれます。",
+  },
+  {
+    updatedAt: "2026-12-26T19:14:47+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/51932401382",
     summary:
       "Discordで最初の議論依頼に応答が間に合わないことがあったため、受付のメモリを384 MBから512 MBに戻しました。",
   },

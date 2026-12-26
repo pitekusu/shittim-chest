@@ -352,6 +352,16 @@
   }
 }
 
-.filters.filters::before {
-  content: none;
+.filters.filters input {
+  padding-inline: 0;
+}
+.turnStudy {
+  display: grid;
+  justify-items: center;
+  gap: var(--records-space-caption);
+  padding-block: var(--records-space-6);
+  border-block: 1px solid var(--design-rule);
+}
+.turnStudy .transport {
+  justify-content: center;
 }

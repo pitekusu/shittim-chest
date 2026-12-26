@@ -286,3 +286,60 @@
   cursor: wait;
   transform: none;
 }
+
+.japaneseWord {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* Keep recovery within the reading surface, including nested follow-ups. */
+:global([data-journal]) .messagePanel {
+  max-width: none;
+  margin: 0;
+  padding: var(--records-space-section) 0;
+  gap: var(--records-space-caption);
+  place-items: start;
+  text-align: start;
+  border: 0;
+  border-block-start: 1px solid var(--records-sheet-line);
+  border-radius: 0;
+  color: var(--records-ink-900);
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+
+  &:has(h4) {
+    padding-block: var(--records-space-field);
+    border-block-start: 0;
+  }
+  & .errorRing {
+    display: none;
+  }
+  & :is(h1, h2) {
+    margin: 0;
+    font-size: var(--records-type-section);
+  }
+  & p {
+    max-inline-size: 48ic;
+    line-break: strict;
+    text-wrap: pretty;
+    word-break: auto-phrase;
+    margin: 0;
+  }
+  & .requestId {
+    font-size: var(--records-type-caption);
+  }
+  & .primaryButton {
+    padding: 9px 18px;
+    margin-block-start: var(--records-space-caption);
+    font-size: var(--records-type-control);
+    font-weight: 700;
+    background: var(--records-link);
+    color: var(--records-reading-surface);
+    border: 1px solid transparent;
+    border-radius: 3px;
+    box-shadow: none;
+  }
+}

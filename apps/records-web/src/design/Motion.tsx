@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { BookIndex } from "../components/Brand";
+import { PageTurn } from "../components/RecordLoading";
 import book from "../styles/book.module.css";
 import transition from "../styles/brandTransition.module.css";
 import guide from "./guide.module.css";
@@ -8,6 +9,50 @@ import styles from "./playground.module.css";
 
 const staticQuery =
   "(prefers-reduced-motion: reduce), (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active)";
+
+function TurnStudy({ reduce }: { readonly reduce: boolean }) {
+  const [rate, setRate] = useState(0);
+  const paper = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    for (const turn of paper.current?.getAnimations({ subtree: true }) ?? []) {
+      if (!rate || reduce) {
+        turn.pause();
+        turn.currentTime = 0;
+      } else {
+        turn.updatePlaybackRate(rate);
+        turn.play();
+      }
+    }
+  }, [rate, reduce]);
+  return (
+    <div className={styles.turnStudy}>
+      <div ref={paper}>
+        <PageTurn />
+      </div>
+      <span>記録を開いています</span>
+      <fieldset className={guide.controls} aria-label="ページを繰る速さ">
+        {(
+          [
+            ["再生", 1],
+            ["ゆっくり再生", 0.25],
+            ["停止", 0],
+          ] as const
+        ).map(([label, value]) => (
+          <button
+            type="button"
+            className={guide.button}
+            key={label}
+            disabled={reduce}
+            aria-pressed={(reduce ? 0 : rate) === value}
+            onClick={() => setRate(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </fieldset>
+    </div>
+  );
+}
 
 export function Motion() {
   const [forced, setForced] = useState(() => window.matchMedia(staticQuery).matches);
@@ -117,6 +162,11 @@ export function Motion() {
           12　本物の開閉から紙の動きだけを取り出しました。横幅が狭いときは上下に開きます。実際の入退室では紙の向こうに静止した蔵書印と挨拶が現れます。
         </figcaption>
       </figure>
+      <h3 className={guide.block}>記録を開くとき</h3>
+      <p>
+        読み込みが0.24秒を超えると、三色の索引がついた議事録が現れます。右下の角が浮き、紙が反りながら左のページに重なります。1枚につき0.9秒、4枚で静止します。記録が届けば途中でも本文に切り替わります。ここでは同じ動きを繰り返し再生できます。
+      </p>
+      <TurnStudy reduce={reduce} />
       <details>
         <summary>何秒ずつずらしている？</summary>
         <ul className={guide.ruleList}>
