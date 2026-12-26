@@ -246,7 +246,7 @@ test("swatches read real light and dark tokens and local examples keep their inp
     });
   });
   const network = await book(page, path + "#colors");
-  for (const label of ["集計の紙", "この本の紙"]) {
+  for (const label of ["記録を読む紙", "集計の紙", "この本の紙"]) {
     await expect(
       page.getByRole("button", { name: `ダークの${label} #1E2228をコピー` }),
     ).toBeVisible();
@@ -260,6 +260,10 @@ test("swatches read real light and dark tokens and local examples keep their inp
       ];
     }),
   );
+  expect(values).toEqual([
+    ["#FDFBF6", "#17324D"],
+    ["#1E2228", "#F3EFE7"],
+  ]);
   for (const [i, name] of ["ライト", "ダーク"].entries()) {
     const [surface, ink] = values[i];
     await expect(
@@ -363,7 +367,14 @@ test("the example measures the actual opinion grid and spacing tokens @desktop",
   const example = page.locator('section[aria-labelledby="layout"]');
   const columns = example.getByRole("article");
   await expect(columns).toHaveCount(3);
-  await expect(example.getByText(/px\s+3列\s+間隔20px/u)).toBeVisible();
+  const grid = columns.first().locator("..");
+  const width = (await grid.boundingBox())!.width;
+  const expectedGap = Math.round(width * 0.04);
+  await expect(example.getByText(`${Math.round(width)}px 3列 間隔${expectedGap}px`)).toBeVisible();
+  expect(await grid.evaluate((el) => parseFloat(getComputedStyle(el).columnGap))).toBeCloseTo(
+    width * 0.04,
+    1,
+  );
   const lefts = () =>
     columns.evaluateAll((cards) => new Set(cards.map((n) => n.getBoundingClientRect().left)).size);
   expect(await lefts()).toBe(3);
@@ -408,7 +419,9 @@ test("search, selection, status, retry and dialog are local examples", async ({ 
   await page.getByRole("option", { name: "すべて" }).click();
   await expect(search).toHaveValue("図書室");
   await section.getByRole("button", { name: "読み込み中", exact: true }).click();
-  await expect(section.getByRole("button", { name: "読み込み中…", exact: true })).toBeDisabled();
+  await expect(section.getByRole("status")).toHaveText("記録を読み込んでいます。");
+  await expect(section.locator('[aria-busy="true"] svg')).toBeVisible();
+  await expect(open).toHaveCount(0);
   await section.getByRole("button", { name: "エラー", exact: true }).click();
   await section.getByRole("button", { name: "もう一度試す" }).click();
   await expect(search).toHaveValue("図書室");
@@ -440,7 +453,23 @@ test("replay uses the book animation and respects reduced motion", async ({ page
   await expect(paper).toHaveAttribute("data-session", "logout");
   await section.getByRole("button", { name: "開く", exact: true }).click();
   await expect(paper).toHaveAttribute("data-session", "login");
+  const speed = section.getByRole("group", { name: "ページを繰る速さ" });
+  const slow = speed.getByRole("button", { name: "ゆっくり再生" });
+  const playback = () =>
+    speed.evaluate((controls) =>
+      controls
+        .parentElement!.getAnimations({ subtree: true })
+        .map((a) => [a.playState, a.playbackRate]),
+    );
+  await slow.click();
+  await expect.poll(playback).toContainEqual(["running", 0.25]);
+  await speed.getByRole("button", { name: "再生", exact: true }).click();
+  await expect.poll(playback).toContainEqual(["running", 1]);
+  await speed.getByRole("button", { name: "停止" }).click();
+  await expect.poll(playback).toContainEqual(["paused", 1]);
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(slow).toBeDisabled();
+  await expect.poll(playback).toEqual([]);
   await expect(section.getByRole("button", { name: "動きを減らす" })).toBeDisabled();
   await section.getByRole("button", { name: "開く", exact: true }).click();
   expect(await paper.evaluate((n) => n.getAnimations({ subtree: true }).length)).toBe(0);

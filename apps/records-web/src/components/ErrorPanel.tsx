@@ -8,7 +8,7 @@ export function ErrorPanel({
   titleAs: Heading = "h1",
 }: {
   readonly title: string;
-  readonly titleAs?: "h1" | "h3";
+  readonly titleAs?: "h1" | "h2" | "h3" | "h4";
   readonly message: string;
   readonly requestId?: string;
   readonly onRetry?: () => void;

@@ -1,17 +1,18 @@
 .voteGraph {
-  --vote-line: var(--records-vote-line);
-  --vote-line-strong: var(--records-vote-line-strong);
-  --vote-arrow: var(--records-vote-arrow);
-  --vote-halo: var(--records-vote-halo);
-  --vote-glow: rgb(75 194 220 / 25%);
-  margin: 0 0 28px;
+  --vote-line: var(--records-link);
+  --vote-halo: var(--records-reading-surface);
+  margin: 0 auto;
+  width: 100%;
+  max-width: 44rem;
+  align-self: start;
+}
+.voteGraph[data-layout="compact"] {
+  max-width: 24rem;
 }
 
 .graphStage {
   position: relative;
   width: 100%;
-  max-width: 900px;
-  min-height: 260px;
   margin-inline: auto;
   isolation: isolate;
 }
@@ -26,16 +27,8 @@
   overflow: visible;
 }
 
-.gradientStart {
-  stop-color: var(--vote-line);
-}
-
-.gradientEnd {
-  stop-color: var(--vote-line-strong);
-}
-
 .voteEdge {
-  opacity: 0.86;
+  opacity: 1;
   transition: opacity 180ms ease;
 }
 
@@ -61,6 +54,7 @@
 }
 
 .edgeLine {
+  stroke: var(--vote-line);
   stroke-width: 3.5;
   transition: stroke-width 180ms ease;
 }
@@ -71,7 +65,6 @@
   stroke-dasharray: 0.075 0.925;
   stroke-dashoffset: 1;
   stroke-width: 3;
-  filter: drop-shadow(0 0 4px var(--vote-glow));
 }
 
 .edgeHitArea {
@@ -86,8 +79,8 @@
 }
 
 .startDot {
-  fill: var(--vote-line-strong);
-  stroke: var(--records-avatar-border);
+  fill: var(--vote-line);
+  stroke: var(--vote-halo);
   stroke-width: 2;
   transform-box: fill-box;
   transform-origin: center;
@@ -95,8 +88,8 @@
 }
 
 .arrowShape {
-  fill: var(--vote-arrow);
-  stroke: var(--vote-arrow);
+  fill: var(--vote-line);
+  stroke: var(--vote-line);
   stroke-linejoin: round;
   stroke-width: 0.5;
   vector-effect: non-scaling-stroke;
@@ -104,15 +97,10 @@
 
 .targetPulse {
   opacity: 0;
-  stroke: var(--vote-line-strong);
+  stroke: var(--vote-line);
   stroke-width: 3;
   transform-box: fill-box;
   transform-origin: center;
-}
-
-.voteEdge[data-relation="active"],
-.voteEdge[data-relation="outgoing"] {
-  opacity: 1;
 }
 
 .voteEdge[data-relation="incoming"] {
@@ -133,7 +121,11 @@
 }
 
 .voteEdge:has(.edgeHitArea:focus-visible) .edgeHalo {
-  stroke: rgb(181 235 244 / 100%);
+  stroke: var(--records-ink-900);
+  stroke-width: 10px;
+}
+.voteEdge:has(.edgeHitArea:focus-visible) .edgeLine {
+  stroke: var(--vote-halo);
 }
 
 .voteNode {
@@ -142,43 +134,36 @@
   min-width: 0;
   min-height: 0;
   aspect-ratio: 1;
-  padding: 9px;
-  border: 3px solid var(--records-line-strong);
+  padding: 2px;
+  border: 2px solid var(--records-ink-600);
   border-radius: 50%;
-  background: var(--records-vote-node);
-  box-shadow:
-    0 0 0 5px var(--records-vote-node-ring),
-    0 12px 30px rgb(45 119 148 / 9%);
   color: var(--records-ink-900);
+  background: var(--records-reading-surface);
   cursor: pointer;
-  font: inherit;
-  font-size: clamp(0.72rem, 1.5vw, 0.96rem);
-  font-weight: 800;
-  line-height: 1.2;
+  font-size: var(--records-type-control);
+  font-weight: 700;
+  line-height: 1.4;
   overflow-wrap: anywhere;
+  text-wrap: balance;
   text-autospace: normal;
   transform: translate(-50%, -50%);
   transition:
     border-color 180ms ease,
-    box-shadow 180ms ease,
-    transform 180ms ease;
+    box-shadow 180ms ease;
 }
-
 .voteNode:focus-visible,
 .voteNode[data-highlighted="true"] {
-  border-color: var(--vote-line-strong);
-  box-shadow:
-    0 0 0 6px rgb(88 217 232 / 17%),
-    0 14px 34px rgb(45 119 148 / 15%);
+  border-color: var(--vote-line);
+  box-shadow: 0 0 0 2px var(--vote-line);
 }
-
+.voteNode:focus-visible {
+  outline: 3px solid var(--vote-line);
+  outline-offset: 6px;
+}
 @media (hover: hover) and (pointer: fine) {
   .voteNode:hover {
-    border-color: var(--vote-line-strong);
-    box-shadow:
-      0 0 0 6px rgb(88 217 232 / 17%),
-      0 14px 34px rgb(45 119 148 / 15%);
-    transform: translate(-50%, -50%) scale(1.035);
+    border-color: var(--vote-line);
+    box-shadow: 0 0 0 2px var(--vote-line);
   }
 }
 
@@ -188,21 +173,16 @@
   transition: none;
 }
 
-.voteGraph:has(:focus-visible) .voteNode {
-  transform: translate(-50%, -50%);
-}
-
 .voteTooltip {
   position: absolute;
   z-index: 4;
   max-width: min(240px, 68%);
   padding: 7px 11px;
-  border: 1px solid var(--records-line-strong);
-  border-radius: 10px;
-  background: var(--records-vote-tooltip);
-  box-shadow: var(--records-shadow-soft);
+  border: 1px solid var(--vote-line);
+  border-radius: 3px;
+  background: var(--vote-halo);
   color: var(--records-ink-900);
-  font-size: 0.76rem;
+  font-size: var(--records-type-caption);
   font-weight: 700;
   line-height: 1.4;
   pointer-events: none;
@@ -213,7 +193,7 @@
   margin-top: 4px;
   padding-bottom: 4px;
   color: var(--records-ink-600);
-  font-size: 0.72rem;
+  font-size: var(--records-type-caption);
   line-height: 1.5;
   text-align: center;
 }
@@ -323,35 +303,15 @@
   }
 }
 
-@media (max-width: 899px) {
-  .graphStage {
-    max-width: 380px;
-    min-height: 330px;
-  }
-
+@container record (width<30rem) {
   .voteNode {
-    font-size: clamp(0.68rem, 2.2vw, 0.88rem);
+    font-size: var(--records-type-caption);
   }
-}
-
-@media (max-width: 479px) {
-  .graphStage {
-    min-height: 0;
-  }
-
-  .voteNode {
-    padding: 7px;
-    border-width: 2.5px;
-    font-size: clamp(0.64rem, 3.2vw, 0.8rem);
-  }
-
   .voteTooltip {
     max-width: 74%;
-    font-size: 0.7rem;
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
   .voteEdge,
   .edgeLine,
   .voteNode {
@@ -376,10 +336,34 @@
     display: none;
     animation: none;
   }
-
-  .voteNode:hover,
-  .voteNode:focus-visible,
-  .voteNode[data-highlighted="true"] {
-    transform: translate(-50%, -50%);
+}
+@media (forced-colors: active) {
+  .voteGraph {
+    --vote-line: CanvasText;
+    --vote-halo: Canvas;
+  }
+  .voteNode {
+    border-color: ButtonText;
+  }
+  .voteEdge[data-relation] {
+    opacity: 1;
+  }
+  .voteEdge[data-relation="unrelated"] .edgeLine {
+    stroke-width: 1.75;
+  }
+  .voteEdge:is([data-relation="active"], [data-relation="outgoing"]) .edgeLine {
+    stroke-width: 5;
+  }
+  .voteEdge:has(.edgeHitArea:focus-visible) .edgeHalo {
+    stroke: Highlight;
+  }
+  .voteEdge:has(.edgeHitArea:focus-visible) .edgeLine {
+    stroke: Canvas;
+  }
+  .voteNode:focus-visible {
+    outline-color: Highlight;
+  }
+  .voteNode[aria-pressed="true"] {
+    border-width: 5px;
   }
 }

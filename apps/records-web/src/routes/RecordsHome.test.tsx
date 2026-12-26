@@ -111,13 +111,17 @@ describe("RecordsHome", () => {
     const requests = mockApi();
     renderRoute(home);
     const card = await screen.findByRole("article");
-    expect(within(card).getByText("休日の過ごし方を決める")).toBeVisible();
-    expect(within(card).getByText("2026年8月15日 15:00")).toHaveAttribute(
-      "datetime",
-      "2026-08-15T06:00:00Z",
-    );
+    expect(
+      within(card).getByRole("heading", {
+        level: 3,
+        name: "休日の過ごし方を決める",
+      }),
+    ).toBeVisible();
+    const timestamp = within(card).getByRole("time");
+    expect(timestamp).toHaveTextContent("2026年8月15日 15:00");
+    expect(timestamp).toHaveAttribute("datetime", "2026-08-15T06:00:00Z");
     expect(within(card).getByRole("link")).toHaveAccessibleName(
-      /2026年8月15日 15:00 休日の過ごし方を決める 依頼者\s*依頼者\s*勝者\s*アロナ 記録を読む/,
+      /2026年8月15日\s*15:00 休日の過ごし方を決める 依頼者\s*依頼者\s*勝者\s*アロナ\s*記録を読む/,
     );
     expect(screen.queryByText(/所要時間|Evidence|外部根拠/)).not.toBeInTheDocument();
     expect(requests).toContain("/api/v1/records?limit=12&contract=record-followups-v1&sort=newest");
@@ -127,6 +131,32 @@ describe("RecordsHome", () => {
         "/api/v1/records?limit=12&contract=record-followups-v1&sort=oldest",
       ),
     );
+  });
+
+  it("groups records on Tokyo dates and keeps a long question's context in its link", async () => {
+    const lead = "朝の読書には何を選びますか？";
+    const context =
+      "校内の図書室で借りることができて、朝の放送までに読み切れるような短い物語を紹介してください。";
+    const records = [
+      { ...item(0, lead + context), completedAt: "2026-12-31T16:03:00Z" },
+      { ...item(1), completedAt: "2026-12-31T15:00:00Z" },
+      { ...item(2), completedAt: "2026-12-31T14:59:00Z" },
+    ];
+    searchMock(() => response(page(records)));
+    renderRoute(home);
+    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "読書" } });
+    const title = await screen.findByRole("heading", { name: lead, level: 3 });
+    const groups = screen.getAllByRole("heading", { level: 2 });
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toHaveTextContent("2027年1月1日（金）");
+    expect(groups[1]).toHaveTextContent("2026年12月31日（木）");
+    expect(screen.getAllByRole("time").map((time) => time.textContent)).toEqual([
+      "2027年1月1日 01:03",
+      "2027年1月1日 00:00",
+      "2026年12月31日 23:59",
+    ]);
+    expect(title.closest("a")).toHaveTextContent(context);
+    expect(title.closest("a")).toHaveAttribute("href", "/records/" + records[0]!.recordId);
   });
 
   it("identifies attached images in list and search cards without fetching details or images", async () => {
@@ -215,7 +245,12 @@ describe("RecordsHome", () => {
     expect(screen.queryByText("該当する記録はありません")).not.toBeInTheDocument();
     expect(screen.getByText("全記録から探しています。")).toBeVisible();
     finish(response(page([item(1, "検索語を含まない先頭160文字のプレビュー")])));
-    expect(await screen.findByText("検索語を含まない先頭160文字のプレビュー")).toBeVisible();
+    expect(
+      await screen.findByRole("heading", {
+        level: 3,
+        name: "検索語を含まない先頭160文字のプレビュー",
+      }),
+    ).toBeVisible();
     expect(screen.getByRole("searchbox")).toHaveAccessibleDescription(
       /全記録の質問文・勝者名を検索/,
     );
@@ -287,7 +322,12 @@ describe("RecordsHome", () => {
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
     await waitFor(() => expect(aborted).toBe(true));
     fireEvent.change(input, { target: { value: "新しい条件" } });
-    expect(await screen.findByText("新しい条件の結果")).toBeVisible();
+    expect(
+      await screen.findByRole("heading", {
+        level: 3,
+        name: "新しい条件の結果",
+      }),
+    ).toBeVisible();
     expect(bodies.map((body) => body.search)).toEqual(["確定した検索", "新しい条件"]);
   });
 
@@ -311,11 +351,24 @@ describe("RecordsHome", () => {
     renderRoute(home);
     await screen.findByRole("article");
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "検索" } });
-    expect(await screen.findByRole("alert")).toHaveTextContent("一時的な失敗");
-    expect(screen.getByText("途中まで見つかった記録")).toBeVisible();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("一時的な失敗");
+    expect(within(alert).getByRole("heading", { level: 2 })).toBeVisible();
+    expect(
+      screen.getByRole("heading", {
+        level: 3,
+        name: "途中まで見つかった記録",
+      }),
+    ).toBeVisible();
     expect(screen.queryByText("該当する記録はありません")).not.toBeInTheDocument();
     fireEvent.click(within(screen.getByRole("alert")).getByRole("button"));
-    expect(await screen.findByText("再試行で見つかった記録")).toBeVisible();
+    expect(
+      await screen.findByRole("heading", {
+        level: 3,
+        name: "再試行で見つかった記録",
+      }),
+    ).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
     expect(bodies.map((body) => body.cursor)).toEqual([undefined, "retry-here", "retry-here"]);
   });
 
@@ -332,7 +385,12 @@ describe("RecordsHome", () => {
     renderRoute(home);
     await screen.findByRole("article");
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "検索" } });
-    expect(await screen.findByText("再開した検索結果")).toBeVisible();
+    expect(
+      await screen.findByRole("heading", {
+        level: 3,
+        name: "再開した検索結果",
+      }),
+    ).toBeVisible();
     expect(bodies.map((body) => body.cursor)).toEqual([undefined, "expired", undefined]);
   });
 
@@ -358,7 +416,12 @@ describe("RecordsHome", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "検索" } });
     await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(12));
     expect(bodies).toHaveLength(2);
-    expect(screen.queryByText("記録 13")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", {
+        level: 3,
+        name: "記録 13",
+      }),
+    ).not.toBeInTheDocument();
     await waitFor(() => expect(sentinel.observe).toHaveBeenCalled());
     sentinel.enter();
     await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(24));
@@ -416,14 +479,29 @@ describe("RecordsHome", () => {
     renderRoute(home);
     await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(12));
     fireEvent.click(screen.getByRole("button", { name: "さらに読み込む" }));
-    expect(await screen.findByText("十三件目の読み込み済み記録")).toBeVisible();
+    expect(
+      await screen.findByRole("heading", {
+        level: 3,
+        name: "十三件目の読み込み済み記録",
+      }),
+    ).toBeVisible();
     expect(screen.getAllByRole("article")).toHaveLength(13);
     const search = screen.getByRole("searchbox");
     fireEvent.change(search, { target: { value: "新しい検索" } });
-    expect(await screen.findByText("新しい検索の記録 11")).toBeVisible();
+    expect(
+      await screen.findByRole("heading", {
+        level: 3,
+        name: "新しい検索の記録 11",
+      }),
+    ).toBeVisible();
     expect(screen.getAllByRole("article")).toHaveLength(12);
     fireEvent.change(search, { target: { value: "" } });
-    expect(await screen.findByText("十三件目の読み込み済み記録")).toBeVisible();
+    expect(
+      await screen.findByRole("heading", {
+        level: 3,
+        name: "十三件目の読み込み済み記録",
+      }),
+    ).toBeVisible();
     expect(screen.getAllByRole("article")).toHaveLength(13);
   });
 });

@@ -60,6 +60,13 @@ function minimumDistanceToNode(
   return minimum;
 }
 
+// Include the whole curve: disjoint midpoints and endpoints alone did not
+// prevent the two outer routes from crossing by the centre participant.
+function samples(route: VoteRoute) {
+  return Array.from({ length: 61 }, (_, step) =>
+    pointOnCubicCurve(route.start, route.control1, route.control2, route.end, step / 60),
+  );
+}
 describe("vote graph geometry", () => {
   it.each([WIDE_VOTE_LAYOUT, COMPACT_VOTE_LAYOUT])(
     "terminates routes outside the node boundary in the $kind layout",
@@ -127,6 +134,15 @@ describe("vote graph geometry", () => {
           for (const candidateC of choices["participant-c"]) {
             const routes = createVoteRoutes(votes([candidateA, candidateB, candidateC]), layout);
             expect(new Set(routes.map((route) => route.key)).size).toBe(3);
+            const curves = routes.map(samples);
+            for (let i = 1; i < curves.length; i++) {
+              for (const other of curves.slice(0, i)) {
+                const gap = Math.min(
+                  ...curves[i]!.flatMap((p) => other.map((q) => distance(p, q))),
+                );
+                expect(gap).toBeGreaterThan(12);
+              }
+            }
             for (const route of routes) {
               for (const point of routePoints(route)) {
                 expect(Number.isFinite(point.x)).toBe(true);

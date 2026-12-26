@@ -56,6 +56,7 @@
   --records-type-title: clamp(1.5rem, 1.125rem + 1.2cqi, 2.25rem);
   --records-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --records-press-duration: 120ms;
+  --records-loading-delay: 240ms;
   --records-popup-enter-duration: 180ms;
   --records-popup-exit-duration: 120ms;
   --records-font-display: "Delogy", "LINE Seed JP", "Hiragino Sans", "Yu Gothic UI", sans-serif;

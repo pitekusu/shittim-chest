@@ -110,10 +110,9 @@ describe("RecordDetail", () => {
     expect(screen.getByRole("heading", { name: "最終決定" })).toBeVisible();
     expect(screen.getByText("勝利しました")).toBeVisible();
     expect(screen.getByText("実行する")).toBeVisible();
-    expect(screen.getByText("2026年8月15日 15:00")).toHaveAttribute(
-      "datetime",
-      "2026-08-15T06:00:00Z",
-    );
+    const timestamp = screen.getByRole("time");
+    expect(timestamp).toHaveTextContent("2026年8月15日 15:00");
+    expect(timestamp).toHaveAttribute("datetime", "2026-08-15T06:00:00Z");
   });
 
   it("renders the applied affection change for all three participants", () => {
@@ -163,9 +162,11 @@ describe("RecordDetail", () => {
     expect(within(section).getByText("依頼者")).toBeVisible();
     expect(within(section).getByText("依頼者のアバター")).toBeVisible();
     expect(within(section).queryByText("0 — 1000")).not.toBeInTheDocument();
-    expect(within(section).getByLabelText("実増減 +35点")).toBeVisible();
-    expect(within(section).getByLabelText("実増減 -43点")).toBeVisible();
-    expect(within(section).getByLabelText("実増減 +13点")).toBeVisible();
+    for (const change of ["+35", "-43", "+13"]) {
+      const delta = within(section).getByText(change, { selector: "span" });
+      expect(delta).toBeVisible();
+      expect(delta).toHaveTextContent(`実増減 ${change}点`);
+    }
     const cards = within(section).getAllByRole("article");
     expect(within(cards[0]!).getByText(detail.affection.participants[0]!.reason!)).toBeVisible();
     expect(cards[0]!.querySelector("b")).toBeNull();

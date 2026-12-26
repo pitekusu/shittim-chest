@@ -1,3 +1,4 @@
+import { CSPProvider } from "@base-ui/react/csp-provider";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -5,15 +6,20 @@ import { RecordsApiError } from "../api/http";
 import { getRecordRequesters } from "../api/recordList";
 import type { ParticipantSlot, RequesterSummary } from "../api/types";
 import { AvatarSelect, type AvatarSelectOption } from "../components/AvatarSelect";
-import { DebateCard } from "../components/DebateCard";
+import { RecordLoading } from "../components/RecordLoading";
+import { RecordRow } from "../components/RecordRow";
 import { ErrorPanel } from "../components/ErrorPanel";
 import { useAuthenticationRecovery } from "../hooks/useAuthenticationRecovery";
 import { useRecordsArchive } from "../hooks/useRecordsArchive";
 import { archiveListQuery } from "../lib/archiveListQuery";
+import { revisionDateParts } from "../lib/dateTime";
 import { routeMotionDelay } from "../lib/routePresentation";
+import book from "../styles/book.module.css";
 import commonStyles from "../styles/common.module.css";
 import styles from "../styles/home.module.css";
 import routeStyles from "../styles/routeMotion.module.css";
+
+const weekday = new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", weekday: "short" });
 
 export default function RecordsHome({
   csrfToken,
@@ -25,6 +31,9 @@ export default function RecordsHome({
   const client = useQueryClient();
   const { filters, requestedCount, showMore, updateFilters, rememberRecord } = useRecordsArchive();
   const { winner, sort, search, requester } = filters;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const requesterRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const observedPageCountRef = useRef<number | undefined>(undefined);
   const [appendMotionIds, setAppendMotionIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -212,6 +221,19 @@ export default function RecordsHome({
     () => (criteriaReady ? loadedRecords.slice(0, requestedCount) : []),
     [criteriaReady, loadedRecords, requestedCount],
   );
+  const days = useMemo(
+    () =>
+      Map.groupBy(
+        visibleRecords.map((record, index) => ({
+          record,
+          index,
+          when: revisionDateParts(record.completedAt),
+        })),
+        ({ when }) => when.month + when.day,
+      ),
+    [visibleRecords],
+  );
+  const filtered = !!(normalizedSearch || requester || winner);
   const needsMore =
     (searchActive || requestedCount > 12) && loadedRecords.length < requestedCount && hasNextPage;
   const searching = !criteriaReady || records.isPending || (needsMore && !records.isError);
@@ -258,158 +280,204 @@ export default function RecordsHome({
   return (
     <div className={styles.archivePage}>
       <header
-        className={`${commonStyles.pageHeader} ${routeStyles.routeMotionItem}`}
+        className={`${styles.heading} ${routeStyles.routeMotionItem}`}
         data-route-motion-ready={searching ? undefined : ""}
         style={routeMotionDelay(0)}
       >
-        <p className={commonStyles.eyebrow} lang="en">
-          RECORDS ARCHIVE
-        </p>
         <h1
+          ref={headingRef}
           className={`${commonStyles.japaneseText} ${commonStyles.japaneseHeading}`}
           tabIndex={-1}
         >
           議論の記録
         </h1>
-      </header>
-      <section
-        className={`${styles.filters} ${routeStyles.routeMotionItem}`}
-        data-route-motion-terminal={!searching && visibleRecords.length === 0 ? "" : undefined}
-        style={routeMotionDelay(40)}
-        aria-label="記録の絞り込み"
-      >
-        <label>
-          フリーワード検索
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => updateFilters({ search: event.target.value })}
-            onCompositionStart={() => setComposing(true)}
-            onCompositionEnd={(event) => {
-              updateFilters({ search: event.currentTarget.value });
-              setComposing(false);
-            }}
-            maxLength={1000}
-            placeholder="質問文などを入力"
-            aria-describedby="archive-search-scope"
-          />
-        </label>
-        <AvatarSelect
-          label="依頼者"
-          value={requester}
-          options={requesterOptions}
-          status={
-            candidates.isFetching
-              ? "依頼者の候補を読み込んでいます。"
-              : candidates.isError
-                ? "依頼者の候補を読み込めませんでした。メニューを閉じて再試行できます。"
-                : undefined
-          }
-          onOpen={() => setRequesterFilterOpened(true)}
-          onChange={(value) => updateFilters({ requester: value })}
-        />
-        <AvatarSelect
-          label="勝者"
-          value={winner}
-          options={winnerOptions}
-          onChange={(value) => updateFilters({ winner: value })}
-        />
-        <fieldset className={styles.sortField}>
-          <legend>並び順</legend>
-          <div className={styles.sortSegment} data-sort={sort}>
-            <label className={styles.sortOption}>
-              <input
-                className={commonStyles.visuallyHidden}
-                type="radio"
-                name="records-sort"
-                value="newest"
-                checked={sort === "newest"}
-                onChange={() => updateFilters({ sort: "newest" })}
-              />
-              <span>新しい順</span>
-            </label>
-            <label className={styles.sortOption}>
-              <input
-                className={commonStyles.visuallyHidden}
-                type="radio"
-                name="records-sort"
-                value="oldest"
-                checked={sort === "oldest"}
-                onChange={() => updateFilters({ sort: "oldest" })}
-              />
-              <span>古い順</span>
-            </label>
-          </div>
-        </fieldset>
-      </section>
-      {candidates.isError && (
-        <ErrorPanel
-          title="依頼者の候補を読み込めませんでした"
-          message="通信状態を確認してください。"
-          onRetry={() =>
-            void (candidates.isFetchNextPageError
-              ? candidates.fetchNextPage()
-              : candidates.refetch())
-          }
-        />
-      )}
-      <div className={styles.archiveResults}>
-        <p id="archive-search-scope" className={styles.searchScope} aria-live="polite">
-          {normalizedSearch || requester ? "全記録の質問文・勝者名を検索" : "完了した議論を表示"}
-          {criteriaReady && visibleRecords.length > 0 && (
+        <output className={styles.total}>
+          {!searching && !records.isError && (
             <>
-              {" "}
-              · <strong>{visibleRecords.length}</strong> 件を表示
+              <b>{visibleRecords.length}</b>件を表示
             </>
           )}
-          {searching ? " · 検索中" : !hasNextPage && !records.isError ? " · すべて確認済み" : ""}
-        </p>
-        {(normalizedSearch !== "" || requester !== "" || winner !== "") && (
-          <button
-            className={styles.clearFilters}
-            type="button"
-            onClick={() => updateFilters({ search: "", requester: "", winner: "" })}
-          >
-            絞り込みを解除
-          </button>
-        )}
-      </div>
-      {searching && (
-        <p className={styles.loadingLine} aria-live="polite">
-          {normalizedSearch || requester ? "全記録から探しています。" : "記録を読み込んでいます。"}
-        </p>
+        </output>
+      </header>
+      <CSPProvider disableStyleElements>
+        <section
+          className={`${styles.filters} ${routeStyles.routeMotionItem}`}
+          data-route-motion-terminal={!searching && visibleRecords.length === 0 ? "" : undefined}
+          style={routeMotionDelay(40)}
+          aria-label="記録の絞り込み"
+        >
+          <label>
+            全記録から検索
+            <span className={styles.search}>
+              <svg
+                aria-hidden="true"
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                fill="none"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              >
+                <circle cx="10" cy="10" r="6.5" />
+                <path d="m15 15 6 6" />
+              </svg>
+              <input
+                ref={searchRef}
+                type="search"
+                autoComplete="off"
+                value={search}
+                onChange={(event) => updateFilters({ search: event.target.value })}
+                onCompositionStart={() => setComposing(true)}
+                onCompositionEnd={(event) => {
+                  updateFilters({ search: event.currentTarget.value });
+                  setComposing(false);
+                }}
+                maxLength={1000}
+                placeholder="議題や勝者名を入力"
+                aria-describedby="archive-search-scope"
+              />
+            </span>
+          </label>
+          <span id="archive-search-scope" hidden>
+            全記録の質問文・勝者名を検索
+          </span>
+          <AvatarSelect
+            positionerClassName={book.volume}
+            ref={requesterRef}
+            label="依頼者"
+            value={requester}
+            options={requesterOptions}
+            status={
+              candidates.isFetching
+                ? "依頼者の候補を読み込んでいます。"
+                : candidates.isError
+                  ? "依頼者の候補を読み込めませんでした。メニューを閉じて再試行できます。"
+                  : undefined
+            }
+            onOpen={() => setRequesterFilterOpened(true)}
+            onChange={(value) => updateFilters({ requester: value })}
+          />
+          <AvatarSelect
+            positionerClassName={book.volume}
+            label="勝者"
+            value={winner}
+            options={winnerOptions}
+            onChange={(value) => updateFilters({ winner: value })}
+          />
+          <fieldset className={styles.sortField}>
+            <legend>並び順</legend>
+            <div className={styles.sortSegment} data-sort={sort}>
+              {(["newest", "oldest"] as const).map((value) => (
+                <label className={styles.sortOption} key={value}>
+                  <input
+                    className={commonStyles.visuallyHidden}
+                    type="radio"
+                    name="records-sort"
+                    value={value}
+                    checked={sort === value}
+                    onChange={() => updateFilters({ sort: value })}
+                  />
+                  {value === "newest" ? "新しい順" : "古い順"}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {filtered && (
+            <button
+              type="button"
+              className={styles.clearFilters}
+              onClick={() => {
+                updateFilters({ search: "", requester: "", winner: "" });
+                searchRef.current?.focus();
+              }}
+            >
+              絞り込みを解除
+            </button>
+          )}
+        </section>
+      </CSPProvider>
+      {candidates.isError && (
+        <ErrorPanel
+          titleAs="h2"
+          title="依頼者の候補を読み込めませんでした"
+          message="通信状態を確認してください。"
+          onRetry={() => {
+            requesterRef.current?.focus();
+            void (candidates.isFetchNextPageError
+              ? candidates.fetchNextPage()
+              : candidates.refetch());
+          }}
+        />
       )}
+      {searching &&
+        visibleRecords.length === 0 &&
+        (filtered ? (
+          <output className={styles.loadingLine}>全記録から探しています。</output>
+        ) : (
+          <RecordLoading />
+        ))}
       {criteriaReady && records.isError && (
         <ErrorPanel
+          titleAs="h2"
           title="記録を読み込めませんでした"
           message={error?.message ?? "通信状態を確認してください。"}
           requestId={error?.requestId}
-          onRetry={() => void (isFetchNextPageError ? fetchNextPage() : records.refetch())}
+          onRetry={() => {
+            headingRef.current?.focus();
+            void (isFetchNextPageError ? fetchNextPage() : records.refetch());
+          }}
         />
       )}
       {!searching && !records.isError && !hasNextPage && visibleRecords.length === 0 && (
-        <section className={commonStyles.emptyState}>
-          <span aria-hidden="true">◇</span>
-          <h2>該当する記録はありません</h2>
-          <p>条件を変更して、もう一度探してみてください。</p>
+        <section className={styles.empty}>
+          <h2>{filtered ? "該当する記録はありません" : "まだ記録がありません"}</h2>
+          {filtered && <p>条件を変更して、もう一度探してみてください。</p>}
         </section>
       )}
       <section
-        className={styles.cardGrid}
+        className={styles.index}
         aria-label="完了した議論"
         data-archive-ready={!searching && !records.isFetching ? "" : undefined}
       >
-        {visibleRecords.map((record, index) => (
-          <DebateCard
-            key={record.recordId}
-            record={record}
-            motionDelay={60 + Math.min(index, 5) * 12}
-            motionTerminal={index === visibleRecords.length - 1}
-            appended={appendMotionIds.has(record.recordId)}
-            onAppendAnimationEnd={consumeAppendMotion}
-            onOpen={rememberRecord}
-          />
-        ))}
+        {days.size > 0 && (
+          <div className={styles.columns} aria-hidden="true">
+            <span>完了日</span>
+            <span>時刻</span>
+            <span>議題</span>
+            <span>依頼者</span>
+            <span>勝者</span>
+          </div>
+        )}
+        {Array.from(days, ([date, group]) => {
+          const first = group[0]!;
+          return (
+            <div key={date} className={styles.dayGroup}>
+              <h2 className={styles.day}>
+                <span>{first.when.month}</span>
+                <b>
+                  {first.when.day}
+                  <span>（{weekday.format(new Date(first.record.completedAt))}）</span>
+                </b>
+              </h2>
+              <div className={styles.entries}>
+                {group.map(({ record, index, when }) => (
+                  <RecordRow
+                    key={record.recordId}
+                    record={record}
+                    date={date}
+                    time={when.time}
+                    motionDelay={60 + Math.min(index, 5) * 12}
+                    motionTerminal={index === visibleRecords.length - 1}
+                    appended={appendMotionIds.has(record.recordId)}
+                    onAppendAnimationEnd={consumeAppendMotion}
+                    onOpen={rememberRecord}
+                  />
+                ))}
+              </div>
+            </div>
+          );
+        })}
       </section>
       {canShowMore && (
         <div

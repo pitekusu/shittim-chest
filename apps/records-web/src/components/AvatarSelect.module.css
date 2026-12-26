@@ -1,0 +1,276 @@
+.avatarSelectButton,
+.avatarSelectOption {
+  display: grid;
+  width: 100%;
+  align-items: center;
+  border: 0;
+  color: var(--records-ink-900);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+}
+
+.filterAvatar,
+.filterIcon {
+  width: 28px;
+  height: 28px;
+}
+
+.filterAvatar,
+.filterIcon {
+  display: grid;
+  place-items: center;
+}
+
+.filterIcon > img,
+.filterIcon > svg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.filterAvatar > :first-child {
+  width: 28px;
+  height: 28px;
+  border-width: 2px;
+  box-shadow: 0 0 0 1px var(--records-line-strong);
+}
+
+.filterAvatar > :first-child > span {
+  width: 9px;
+  height: 9px;
+  border-width: 3px;
+}
+
+.selectChevron {
+  display: grid;
+  width: 14px;
+  height: 14px;
+  place-items: center;
+  color: var(--records-ink-600);
+  line-height: 0;
+  transition: none;
+}
+
+.selectChevron svg,
+.selectedCheck svg {
+  display: block;
+}
+
+.avatarSelectButton[aria-expanded="true"] .selectChevron {
+  transform: rotate(180deg);
+}
+
+.selectChevron[data-animate-chevron] {
+  transition: transform var(--records-popup-exit-duration) var(--records-ease-out);
+}
+
+.selectChevron[data-animate-chevron][data-popup-open] {
+  transition-duration: var(--records-popup-enter-duration);
+}
+
+.avatarSelectMenu {
+  width: 100%;
+  max-height: min(320px, var(--available-height));
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--records-line-strong);
+  border-radius: 14px;
+  background: var(--records-menu-background);
+  box-shadow: var(--records-shadow);
+  transform-origin: var(--transform-origin);
+}
+.avatarSelectMenu:not([data-instant="true"]) {
+  transition:
+    opacity var(--records-popup-enter-duration) var(--records-ease-out),
+    transform var(--records-popup-enter-duration) var(--records-ease-out);
+}
+.avatarSelectMenu[data-starting-style],
+.avatarSelectMenu[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.97);
+}
+.avatarSelectMenu[data-ending-style] {
+  transition-duration: var(--records-popup-exit-duration);
+}
+.avatarSelectMenu[data-instant="true"] {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .selectChevron[data-animate-chevron][data-popup-open],
+  .selectChevron[data-animate-chevron] {
+    transition-duration: 0ms;
+  }
+
+  .avatarSelectMenu {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+.avatarSelectPositioner {
+  z-index: 40;
+  width: var(--anchor-width);
+}
+
+.avatarSelectStatus:not(:empty) {
+  display: block;
+  padding: 7px 8px;
+  color: var(--records-ink-600);
+  font-size: var(--records-type-caption);
+}
+
+.avatarSelectOption {
+  min-height: 44px;
+  grid-template-columns: 28px minmax(0, 1fr) 18px;
+  gap: 9px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  background: transparent;
+}
+
+.avatarSelectOption[data-highlighted],
+.avatarSelectOption[aria-selected="true"] {
+  background: var(--records-cyan-100);
+  outline: none;
+}
+
+.selectedCheck {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  color: var(--records-cyan-ink);
+  line-height: 0;
+}
+
+.inlineField {
+  min-width: 0;
+}
+
+.inlineField .avatarSelectButton {
+  display: flex;
+  gap: var(--records-space-caption);
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--records-type-control);
+}
+
+.inlineField [data-select-label] {
+  flex: none;
+  color: var(--records-ink-600);
+  font-size: var(--records-type-caption);
+  font-weight: 400;
+}
+
+.inlineField [data-select-value] {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-break: strict;
+  text-wrap: pretty;
+}
+
+.filterField {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--records-ink-600);
+  font-size: var(--records-type-caption);
+  font-weight: 700;
+}
+.filterField .avatarSelectButton {
+  display: flex;
+  gap: var(--records-space-caption);
+  padding: 0;
+  min-height: 46px;
+  border-bottom: 1px solid var(--records-ink-600);
+  font-size: var(--records-type-control);
+  font-weight: 400;
+  background: var(--records-reading-surface);
+}
+.filterField .avatarSelectButton:focus-visible {
+  outline: 3px solid var(--records-link);
+  outline-offset: 3px;
+}
+.filterField .avatarSelectButton:is(:active, [aria-expanded="true"]) {
+  border-color: var(--records-link);
+  background: color-mix(in srgb, var(--records-link) 7%, var(--records-reading-surface));
+}
+.filterField [data-select-value] {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.filterField .selectChevron {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--records-link);
+}
+.filterField .selectChevron svg {
+  width: 20px;
+  height: 20px;
+}
+.filterField .filterAvatar,
+.readingMenu .filterAvatar {
+  flex: none;
+}
+.filterField .filterAvatar > :first-child,
+.readingMenu .filterAvatar > :first-child {
+  border: 0;
+  box-shadow: none;
+}
+.readingMenu {
+  /* Keep the portrait, full participant name and checkmark together on phones. */
+  width: min(calc(100vw - 32px), max(13.5rem, var(--anchor-width)));
+}
+.readingMenu .avatarSelectMenu {
+  background: var(--records-reading-surface);
+  color: var(--records-ink-900);
+  border: 1px solid var(--records-ink-600);
+  border-radius: 4px;
+  box-shadow: 0 5px 16px -8px color-mix(in srgb, var(--records-ink-900) 15%, transparent);
+  line-height: 1.6;
+  line-break: strict;
+  overflow-wrap: anywhere;
+}
+.readingMenu .avatarSelectOption {
+  min-height: 46px;
+  font-weight: 400;
+  border-radius: 2px;
+}
+.readingMenu .avatarSelectOption:not(:has(.filterAvatar, .filterIcon)) {
+  grid-template-columns: minmax(0, 1fr) 18px;
+}
+.readingMenu .avatarSelectOption:is([aria-selected="true"], [data-highlighted]) {
+  background: color-mix(in srgb, var(--records-link) 7%, var(--records-reading-surface));
+}
+.readingMenu .avatarSelectOption[aria-selected="true"] {
+  font-weight: 700;
+}
+.readingMenu .avatarSelectOption[data-highlighted] {
+  outline: 2px solid var(--records-link);
+  outline-offset: -2px;
+}
+.readingMenu .selectedCheck {
+  color: var(--records-link);
+}
+@media (hover: hover) and (pointer: fine) {
+  .filterField .avatarSelectButton:hover {
+    box-shadow: inset 0 -1px var(--records-link);
+    border-color: var(--records-link);
+  }
+}
+@media (prefers-contrast: more), (forced-colors: active), (prefers-reduced-transparency: reduce) {
+  .readingMenu .avatarSelectMenu {
+    box-shadow: none;
+  }
+}

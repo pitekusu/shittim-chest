@@ -1,0 +1,89 @@
+/* The reading pages and their public examples share the same paper and speaker marks. */
+.sheet {
+  --ink: var(--records-ink-900);
+  --heading: var(--book-heading, var(--ink));
+  --sub: var(--records-ink-600);
+  --link: var(--records-link);
+  --paper: var(--records-reading-surface);
+  --rule: var(--records-sheet-line);
+  --faint: color-mix(in srgb, var(--ink) 11%, var(--paper));
+  --control: var(--records-type-control);
+  --caption: var(--records-type-caption);
+  min-width: 0;
+  color: var(--ink);
+  line-height: 1.6;
+  line-break: strict;
+  overflow-wrap: anywhere;
+  text-autospace: normal;
+}
+.sheet :where(h1, h2, h3, h4) {
+  color: var(--heading);
+}
+.sheet :where(h1, h2, h3, h4, b, strong) {
+  font-weight: 700;
+}
+.sheet :where(h1, h2, h3, h4, p, blockquote, fieldset) {
+  margin: 0;
+}
+.sheet time {
+  font-variant-numeric: tabular-nums;
+  text-autospace: no-autospace;
+}
+.sheet a {
+  color: var(--link);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+.sheet :where(a, button) svg {
+  flex: none;
+}
+.sheet [data-person="participant-a"] {
+  --persona: var(--records-persona-cyan);
+  --pale: var(--records-cyan-100);
+}
+.sheet [data-person="participant-b"] {
+  --persona: var(--records-persona-pink);
+  --pale: var(--records-pink-100);
+}
+.sheet [data-person="participant-c"] {
+  --persona: var(--records-persona-lavender);
+  --pale: var(--records-lavender-100);
+}
+.portrait {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--size, 48px);
+  block-size: var(--size, 48px);
+  position: relative;
+  isolation: isolate;
+  vertical-align: middle;
+}
+.portrait::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 12% 0 0;
+  background: var(--pale);
+  border-block-end: 3px solid var(--persona);
+  border-radius: 54% 54% 0 0;
+}
+.portrait > :first-child {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  .sheet {
+    --rule: var(--sub);
+    --faint: var(--sub);
+  }
+  .portrait::before {
+    border-color: var(--sub);
+  }
+}

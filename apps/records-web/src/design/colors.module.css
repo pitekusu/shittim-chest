@@ -27,7 +27,11 @@
   align-content: center;
   gap: 0.6rem;
 }
+.sample[data-records-palette="light"] {
+  --book-heading: var(--records-ink-900);
+}
 .paper strong {
+  color: var(--book-heading, var(--records-ink-900));
   font-size: clamp(1rem, 2.5cqi, 1.3rem);
 }
 .paper a {

@@ -2,7 +2,9 @@ import type { Root } from "hast";
 import Markdown, { type Components, type UrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { questionLead, questionTitleLimit } from "../lib/questionLead";
 import commonStyles from "../styles/common.module.css";
+import { QuestionWords } from "./QuestionWords";
 import styles from "./RecordMarkdown.module.css";
 
 function MarkdownScroll({
@@ -23,6 +25,14 @@ function MarkdownScroll({
 }
 
 const markdownComponents: Components = {
+  h1: ({ children, className, tabIndex }) =>
+    tabIndex === -1 ? (
+      <h1 className={className} tabIndex={tabIndex}>
+        <QuestionWords>{children}</QuestionWords>
+      </h1>
+    ) : (
+      <h2>{children}</h2>
+    ),
   a: ({ children, href, title }) =>
     href ? (
       <a href={href} title={title} rel="noreferrer">
@@ -57,17 +67,30 @@ function recordQuestionHeading() {
   return (tree: Root) => {
     const first = tree.children[0];
     const properties = { className: [commonStyles.japaneseHeading], tabIndex: -1 };
+    let title = "議題";
     if (first?.type === "element" && (first.tagName === "p" || /^h[1-6]$/.test(first.tagName))) {
-      first.tagName = "h1";
-      first.properties = properties;
-    } else {
-      tree.children.unshift({
-        type: "element",
-        tagName: "h1",
-        properties,
-        children: [{ type: "text", value: "議題" }],
-      });
+      const length = (first.position?.end.offset ?? 0) - (first.position?.start.offset ?? 0);
+      if (length <= questionTitleLimit) {
+        first.tagName = "h1";
+        first.properties = properties;
+        return;
+      }
+      const lead = first.children[0];
+      if (first.tagName === "p" && lead?.type === "text") {
+        const sentence = questionLead(lead.value);
+        if (sentence) {
+          title = sentence;
+          lead.value = lead.value.slice(title.length).trimStart();
+        }
+      }
+      first.tagName = "p";
     }
+    tree.children.unshift({
+      type: "element",
+      tagName: "h1",
+      properties,
+      children: [{ type: "text", value: title }],
+    });
   };
 }
 

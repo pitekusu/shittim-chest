@@ -63,7 +63,13 @@ function ImageViewer({
           </button>
         </div>
       ) : (
-        <div className={styles.imageViewport} data-original-size={originalSize}>
+        <section
+          className={styles.imageViewport}
+          data-original-size={originalSize}
+          aria-label="添付画像の表示範囲"
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Allow keyboard scrolling at original size.
+          tabIndex={originalSize ? 0 : undefined}
+        >
           <img
             key={`${image.attachmentId}:${revision}`}
             src={image.url}
@@ -73,7 +79,7 @@ function ImageViewer({
             referrerPolicy="no-referrer"
             onError={onFailure}
           />
-        </div>
+        </section>
       )}
     </dialog>
   );

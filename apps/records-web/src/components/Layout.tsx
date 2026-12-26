@@ -153,7 +153,11 @@ export function Layout({
   const inInsights = useMatch("/insights") !== null;
   const inPrompts = useMatch("/admin/prompts") !== null;
   const inStatus = useMatch("/admin") !== null;
-  const reading = inMemorial || inMomotalk || inGallery || inInsights || inPrompts || inStatus;
+  const inList = useMatch("/") !== null;
+  const inRecord = useMatch("/records/:recordId") !== null;
+  const inArchive = inList || inRecord;
+  const reading =
+    inArchive || inMemorial || inMomotalk || inGallery || inInsights || inPrompts || inStatus;
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const accountTrigger = useRef<HTMLButtonElement>(null);
   const mobile = useSyncExternalStore(
@@ -221,10 +225,11 @@ export function Layout({
   return (
     <div
       className={
-        inPrompts || inStatus || inMemorial || inGallery
+        inArchive || inPrompts || inStatus || inMemorial || inGallery
           ? `${styles.appShell} ${book.volume}`
           : styles.appShell
       }
+      data-journal={inArchive || undefined}
       data-reading={reading || undefined}
       data-status={inStatus || undefined}
       data-memorial={inMemorial || undefined}

@@ -12,10 +12,15 @@ export const systemHistory: readonly SystemHistoryEntry[] = [
       "Discordのお知らせに、アカシアの木のロゴとプラナ、安倍晋三、アロナが並ぶ「Notice」の画像が付くようになりました。",
   },
   {
+    updatedAt: "2026-12-26T23:00:48+09:00",
+    summary:
+      "Web版の「議論の記録」を日付別の目録に刷新しました。長い質問と3人の意見を読みやすくし、ダークモードは墨色に揃えました。読み込み中はページが一枚ずつめくれます。",
+  },
+  {
     updatedAt: "2026-12-26T19:14:47+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/51932401382",
     summary:
       "Discordで最初の議論依頼に応答が間に合わないことがあったため、受付のメモリを384 MBから512 MBに戻しました。",
-    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/51932401382",
   },
   {
     updatedAt: "2026-12-26T17:15:56+09:00",
