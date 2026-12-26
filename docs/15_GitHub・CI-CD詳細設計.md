@@ -4,7 +4,7 @@ aliases:
 tags: [project, shittim-chest, github, ci-cd, detailed-design]
 status: current
 created: 2026-07-16
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # GitHub・CI-CD詳細設計
@@ -577,6 +577,13 @@ PR #1018の[Core配信計画](https://github.com/pitekusu/shittim-chest/actions/
 CoreはDynamoDBを使い、利用者提供のSQLiteファイルやFTS5索引を検索する経路は確認されていない。
 事前承認に基づき、実測config `sha256:5f144e551f58dc67d1f459a77ce012f3deae29765b3448954069b414be74606e` に限り
 2027年1月2日09:00（日本時間）に失効する7日間の受容を記録した。
+
+PR #1021でDiscordのお知らせ画像を同梱した後の[ARM64イメージのSBOM](https://github.com/pitekusu/shittim-chest/actions/runs/51961301333/artifacts/17917047036)と
+[Grypeの検出結果](https://github.com/pitekusu/shittim-chest/actions/runs/51961301333/artifacts/17916922611)を照合した。
+VEX適用前後とも29組、Criticalと修正可能なHighは0組で、Highは同じ版のSQLiteに対する
+[CVE-2026-159452](https://security-tracker.debian.org/tracker/CVE-2026-159452)の1組だけだった。
+SQLiteの利用経路に変更はなく、事前承認に基づき実測config
+`sha256:ca5514b8eed36dd90dda51b4edb33005fa5bf2a776f180ed4f058fec0afa3a48` を加えた。失効日時は同じ。
 
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。
