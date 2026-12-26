@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import type { RecordListItem } from "../api/types";
 import type { ArchiveAction } from "../hooks/useRecordsArchive";
+import { speakerName } from "../lib/memorialParticipants";
 import { questionLead, questionTitleLimit } from "../lib/questionLead";
 import { routeMotionDelay } from "../lib/routePresentation";
 import commonStyles from "../styles/common.module.css";
@@ -130,7 +131,7 @@ export function RecordRow({
             <Portrait slot={winner.slot} />
             <span>
               <small>勝者</small>
-              <b>{winner.displayName}</b>
+              <b>{speakerName(winner.slot, winner.displayName)}</b>
             </span>
           </span>
         )}

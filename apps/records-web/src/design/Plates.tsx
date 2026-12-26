@@ -5,7 +5,8 @@ import ivoryMark from "../assets/shittim-s/ivory.svg?no-inline";
 import navyMark from "../assets/shittim-s/navy.svg?no-inline";
 import ivorySeal from "../assets/shittim-s/seal-ivory.svg?no-inline";
 import navySeal from "../assets/shittim-s/seal-navy.svg?no-inline";
-import { Portrait } from "../components/RecordMarks";
+import { OpinionRelay } from "../components/OpinionRelay";
+import { speakerName } from "../lib/memorialParticipants";
 import { ArchiveSeal, BookSignature } from "../components/Brand";
 import { destinations, NavigationIcon } from "../components/Layout";
 import detail from "../styles/detail.module.css";
@@ -140,6 +141,27 @@ export function Brand() {
   );
 }
 
+const readingExample = speakers.map(({ slot, name, initial, final }, index) => ({
+  slot,
+  name: speakerName(slot, name),
+  initial: {
+    summary: initial,
+    proposal: [
+      "先生、図書室の窓から見えるあの白い花、何という名前でしょう？　表紙を開けば、校庭を探検できる本がいいです。",
+      "昼休みの終わりに、続きが気になる一冊を。明日も図書室に来たくなると思います。",
+      "ここに学校が建つ前は、どんな町だったのか。古い写真を今の景色と並べてみましょう。",
+    ][index],
+  },
+  final: {
+    title: final,
+    proposal: [
+      "花の色から引ける図鑑なら、昼休みにも使えそうです。白い花のページを、先生と一緒に探します！",
+      "一話ずつ読める短い物語を選びます。残りの時間でアロナ先輩と、校庭にも行けますね。",
+      "昔の通学路の地図が入った本を選びました。どの道が今も残っているか、足を運んで確かめたいですね。",
+    ][index],
+  },
+}));
+
 export function LayoutExample() {
   const [narrow, setNarrow] = useState(false);
   const [dimensions, setDimensions] = useState("");
@@ -158,7 +180,7 @@ export function LayoutExample() {
   return (
     <>
       <p>
-        図書室に置く本を一冊選びます。横に読むと3人の意見を比べられます。縦に読むと、一人の意見がどう変わったかを追えます。
+        図書室に置く本を一冊選びます。一人ずつ、初回意見から最終案まで読んでみましょう。スクロールに合わせて、顔と名前、目次の印が切り替わります。
       </p>
       <figure className={guide.block}>
         <fieldset
@@ -185,29 +207,12 @@ export function LayoutExample() {
         <div className={styles.opinions} data-narrow={narrow}>
           <div className={detail.recordDocument}>
             <div className={styles.dimension}>{dimensions}</div>
-            <div className={detail.opinionGrid} ref={grid}>
-              {speakers.map((person) => (
-                <article key={person.color} className={detail.opinion} data-person={person.slot}>
-                  <header>
-                    <Portrait slot={person.slot} />
-                    <h3>{person.name}</h3>
-                  </header>
-                  <div>
-                    <h4>初回意見</h4>
-                    <strong>{person.initial}</strong>
-                  </div>
-                  <div className={detail.finalProposal}>
-                    <h4>最終案</h4>
-                    <strong>{person.final}</strong>
-                  </div>
-                </article>
-              ))}
-            </div>
+            <OpinionRelay ref={grid} speakers={readingExample} />
           </div>
         </div>
         <figcaption>
           図 08　{records[0].title}
-          　実際の段組みに短い見本を入れています。本文の幅が900pxに届かないときは一人ずつ縦に並びます。
+          　幅に余裕があるときは左に話者、中央に発言、右に目次を置きます。スマホでは話者が本文の上に残ります。
         </figcaption>
       </figure>
       <div className={guide.split}>
@@ -233,7 +238,7 @@ export function LayoutExample() {
       <details>
         <summary>議事録の段組みと余白</summary>
         <p>
-          目録は日付ごとにまとめ、議題の右に依頼者と勝者を置きます。幅が足りないときは議題の下に二人の名前が移ります。詳細の意見欄は本文の幅が900px以上で3列になります。列の間は本文幅の4%を目安に28〜70px空けます。
+          目録は日付ごとにまとめ、議題の右に依頼者と勝者を置きます。幅が足りないときは議題の下に二人の名前が移ります。発言の幅は約40字まで。紙幅が64rem未満なら目次を上へ、54rem未満なら顔と名前も上へ移します。列の間は紙幅の4%を目安に28〜70px空けます。
         </p>
       </details>
     </>

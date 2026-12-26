@@ -13,6 +13,7 @@ import { useAuthenticationRecovery } from "../hooks/useAuthenticationRecovery";
 import { useRecordsArchive } from "../hooks/useRecordsArchive";
 import { archiveListQuery } from "../lib/archiveListQuery";
 import { revisionDateParts } from "../lib/dateTime";
+import { memorialParticipants, speakerName } from "../lib/memorialParticipants";
 import { routeMotionDelay } from "../lib/routePresentation";
 import book from "../styles/book.module.css";
 import commonStyles from "../styles/common.module.css";
@@ -193,24 +194,21 @@ export default function RecordsHome({
             .map((participant) => [participant.slot, participant] as const),
         ),
     );
-    const defaults = {
-      "participant-a": { displayName: "アロナ", fallbackVariant: "cyan" },
-      "participant-b": { displayName: "プラナ", fallbackVariant: "pink" },
-      "participant-c": { displayName: "安倍晋三AI", fallbackVariant: "lavender" },
-    } as const;
     return [
       { value: "", label: "すべて", avatar: null },
-      ...Object.entries(defaults).map(([slot, fallback]) => {
+      ...Object.entries(memorialParticipants).map(([slot, fallback]) => {
         const participantSlot = slot as ParticipantSlot;
         const participant = participants.get(participantSlot);
         return {
           value: participantSlot,
-          label: participant?.displayName ?? fallback.displayName,
+          label: participant
+            ? speakerName(participantSlot, participant.displayName)
+            : fallback.name,
           avatar: participant?.avatar ?? {
             kind: "placeholder" as const,
             url: null,
-            alt: `${fallback.displayName}のアバター`,
-            fallbackVariant: fallback.fallbackVariant,
+            alt: `${fallback.name}のアバター`,
+            fallbackVariant: fallback.color,
           },
         };
       }),

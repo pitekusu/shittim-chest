@@ -1685,22 +1685,21 @@ test("record detail identifies the requester and uses affection hearts", async (
     name: "プラナからパワー系ウナギへの親愛度 518点（1000点満点、ハート10個中5個）",
   });
   const abeHearts = affection.getByRole("figure", {
-    name: "安倍晋三AIからパワー系ウナギへの親愛度 495点（1000点満点、ハート10個中4個）",
+    name: "安倍晋三からパワー系ウナギへの親愛度 495点（1000点満点、ハート10個中4個）",
   });
   await expect(aronaHearts.locator('[data-filled="true"]')).toHaveCount(5);
   await expect(plannaHearts.locator('[data-filled="true"]')).toHaveCount(5);
   await expect(abeHearts.locator('[data-filled="true"]')).toHaveCount(4);
   for (const change of detailWithAffection.affection.participants) {
     const person = participants.find((item) => item.slot === change.participant)!;
+    const name = person.slot === "participant-c" ? "安倍晋三" : person.displayName;
     const card = affection.getByRole("article").filter({
       has: page.getByRole("heading", {
-        name: person.displayName,
+        name,
         exact: true,
       }),
     });
-    await expect(
-      card.getByRole("heading", { name: `${person.displayName}から一言` }),
-    ).toBeVisible();
+    await expect(card.getByRole("heading", { name: `${name}から一言` })).toBeVisible();
     await expect(card.getByText(change.reason)).toBeVisible();
   }
 
@@ -1825,9 +1824,9 @@ test("archive controls remain usable across responsive breakpoints @desktop", as
     expect(cardBox).not.toBeNull();
     expect(cardBox!.x + cardBox!.width).toBeLessThanOrEqual(viewport.width);
     await page.getByRole("combobox", { name: "勝者" }).press("Enter");
-    const option = page.getByRole("option", { name: "安倍晋三AI" });
+    const option = page.getByRole("option", { name: "安倍晋三", exact: true });
     await expect(option).toBeInViewport({ ratio: 1 });
-    const lines = await option.getByText("安倍晋三AI", { exact: true }).evaluate((el) => {
+    const lines = await option.getByText("安倍晋三", { exact: true }).evaluate((el) => {
       const name = document.createRange();
       name.selectNodeContents(el);
       return name.getClientRects().length;
@@ -3203,6 +3202,209 @@ test("loads the next archive page automatically near the end of the loaded cards
   await expect(page.getByRole("button", { name: "さらに読み込む" })).toHaveCount(0);
 });
 
+for (const [winner, hand, signature, width, height] of [
+  ["participant-a", "Hachi Maru Pop", "Hachi Maru Pop", 1536, 1024],
+  ["participant-b", "New Tegomin", "New Tegomin", 1536, 1024],
+  ["participant-c", "Yuji Syuku", "Zhi Mang Xing", 1024, 1536],
+] as const) {
+  test(`the final decision uses ${winner}'s handwriting and the whole illustration @desktop`, async ({
+    page,
+  }) => {
+    const runnerUp = winner === "participant-a" ? "participant-b" : "participant-a";
+    const url = `${MEMORIAL_MEDIA_ORIGIN}/winner-illustrations/${RECORD_ID}.webp?fixture`;
+    const record = {
+      ...detail,
+      votes: detail.votes.map((vote) => ({
+        ...vote,
+        candidate: vote.voter === winner ? runnerUp : winner,
+      })),
+      result: {
+        ...detail.result,
+        winner,
+        voteCounts: detail.result.voteCounts.map(({ participant }) => ({
+          participant,
+          count: participant === winner ? 2 : participant === runnerUp ? 1 : 0,
+        })),
+      },
+      finalDecision: { ...detail.finalDecision, winner },
+      winnerIllustration: {
+        url,
+        width,
+        height,
+        sha256: "a".repeat(64),
+        sizeBytes: 128,
+        urlExpiresAt: "2026-08-15T06:30:00Z",
+      },
+    };
+    await mockAuthenticatedApi(page, record);
+    await page.route(url, (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`,
+      }),
+    );
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    if (winner === "participant-c") {
+      await page.goto("/");
+      await page.getByRole("combobox", { name: "勝者" }).click();
+      await page.getByRole("option", { name: "安倍晋三", exact: true }).click();
+      const entry = page.getByRole("article");
+      await expect(entry.getByText("安倍晋三", { exact: true })).toBeVisible();
+      await entry.getByRole("link", { name: detail.question }).click();
+    } else {
+      await page.goto(`/records/${RECORD_ID}`);
+    }
+    const decision = page.getByRole("region", { name: "最終決定" });
+    const note = decision.locator("[data-stationery]");
+    const name = note.locator("bdi");
+    const image = note.getByRole("img", { name: /を実行するイラスト/u });
+    await expect(note).toHaveAttribute("data-stationery", winner);
+    const signedName =
+      winner === "participant-c"
+        ? "安倍晋三"
+        : participants.find((person) => person.slot === winner)!.displayName;
+    await expect(name).toHaveText(signedName);
+    await expect(image).toHaveAttribute("alt", new RegExp("^" + signedName + "が", "u"));
+    await expect(name).toHaveCSS("font-family", new RegExp(signature));
+    await expect(note.getByRole("blockquote")).toHaveCSS("font-family", new RegExp(hand));
+    await expect(note.getByText(record.finalDecision.decision)).toHaveCSS(
+      "font-family",
+      new RegExp(hand, "u"),
+    );
+    await expect(decision.getByRole("heading", { name: "実行案" })).toHaveCSS(
+      "font-family",
+      /LINE Seed JP/u,
+    );
+    await image.scrollIntoViewIfNeeded();
+    await image.evaluate((node: HTMLImageElement) => node.decode());
+    await page.evaluate(() => document.fonts.ready);
+    const art = (await image.boundingBox())!;
+    const paper = (await note.boundingBox())!;
+    expect(art.width / art.height).toBeCloseTo(width / height, 2);
+    const prose = (await note.getByText(record.finalDecision.decision).boundingBox())!;
+    const autograph = (await name.boundingBox())!;
+    expect(art.x).toBeGreaterThan(paper.x);
+    expect(art.y).toBeGreaterThan(paper.y);
+    expect(art.y + art.height).toBeLessThan(paper.y + paper.height);
+    expect(art.x + art.width).toBeLessThan(paper.x + paper.width);
+    if (width > height) {
+      expect(art.width).toBeGreaterThan(paper.width * 0.9);
+      expect(art.y + art.height).toBeLessThan(prose.y);
+      expect(autograph.x).toBeGreaterThan(prose.x + prose.width);
+    } else {
+      expect(art.width).toBeGreaterThan(paper.width * 0.46);
+      expect(art.x + art.width).toBeLessThan(prose.x);
+      expect(autograph.y).toBeGreaterThan(prose.y + prose.height);
+      await page.setViewportSize({ width: 2560, height: 1440 });
+      const wideArt = (await image.boundingBox())!;
+      const wideProse = (await note.getByText(record.finalDecision.decision).boundingBox())!;
+      expect(wideArt.width).toBeGreaterThan(800);
+      expect(wideArt.width / wideArt.height).toBeCloseTo(width / height, 2);
+      expect(wideArt.x + wideArt.width).toBeLessThan(wideProse.x);
+      expect(wideProse.width).toBeGreaterThan(450);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobileArt = (await image.boundingBox())!;
+    const mobileProse = (await note.getByText(record.finalDecision.decision).boundingBox())!;
+    expect(mobileArt.width).toBeGreaterThan(350);
+    expect(mobileArt.y + mobileArt.height).toBeLessThan(mobileProse.y);
+    expect((await name.boundingBox())!.y).toBeGreaterThan(mobileProse.y + mobileProse.height);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    const lines = await name.evaluate(
+      (node) => node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight),
+    );
+    expect(lines).toBeCloseTo(1, 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  });
+}
+
+test("scrolling keeps the speaker and phase in view in both directions", async ({
+  page,
+  isMobile,
+}) => {
+  await page.setViewportSize(
+    isMobile ? { width: 390, height: 844 } : { width: 1920, height: 1080 },
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const long =
+    "遠くの街の明かりが届かないところで星を探します。みんなで同じ星を見つけたら、隣の人と星の色を比べます。".repeat(
+      13,
+    );
+  await mockAuthenticatedApi(page, {
+    ...detail,
+    initialOpinions: detail.initialOpinions.map((opinion) => ({ ...opinion, proposal: long })),
+    finalProposals: detail.finalProposals.map((proposal) => ({ ...proposal, proposal: long })),
+  });
+  await page.goto(`/records/${RECORD_ID}`);
+  const guide = page.getByRole("region", { name: "読んでいる発言" });
+  const nav = page.getByRole("navigation", { name: "発言を選ぶ" });
+  const chapters = page.getByRole("navigation", { name: "議論内ナビゲーション" });
+  const turns = page.getByRole("region", { name: "3人の意見" }).getByRole("article");
+  const names = ["アロナ", "プラナ", "安倍晋三"].flatMap((name) => [
+    name + "の初回意見",
+    name + "の最終案",
+  ]);
+  await expect(turns).toHaveCount(6);
+  await page.evaluate(() => document.fonts.ready);
+  const marker = nav.locator('[aria-current="step"]');
+  await chapters.getByRole("link", { name: "3人の意見" }).click();
+  const initialFocus = page.getByRole("heading", { name: "3人の意見", exact: true });
+  for (const i of [0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 0]) {
+    // ボタンの操作を通さず、長文の途中へ順方向・逆方向にスクロールする。
+    await turns.nth(i).evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      window.scrollTo({
+        top: scrollY + box.top + box.height / 2 - innerHeight * 0.32,
+        behavior: "instant",
+      });
+    });
+    const [name, phase] = names[i].split("の");
+    await expect(marker).toHaveAccessibleName(`${i + 1} ${phase}、${name}`);
+    await expect(guide.getByText(name, { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(guide.getByText(phase, { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(guide.locator("img")).toBeInViewport({ ratio: 1 });
+    const bar = (await chapters.boundingBox())!;
+    expect((await guide.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+  }
+  await expect(initialFocus).toBeFocused();
+  await nav.getByRole("button", { name: "4 最終案、プラナ" }).press("Enter");
+  const fourth = turns.nth(3).getByRole("heading");
+  await expect(fourth).toBeFocused();
+  await expect(fourth).toBeInViewport({ ratio: 1 });
+  await expect(marker).toHaveAccessibleName("4 最終案、プラナ");
+  if (isMobile) {
+    const profile = (await guide.boundingBox())!;
+    expect((await fourth.boundingBox())!.y).toBeGreaterThan(profile.y + profile.height);
+    // 一行でも残っている間は直上に前の話者を保つ。戻ってきた場合も同じ境界を使う。
+    const tail = turns.nth(3).locator("p").last();
+    const alignEnd = async (amount: number) => {
+      await tail.evaluate(
+        (el, y) =>
+          window.scrollBy({ top: el.getBoundingClientRect().bottom - y, behavior: "instant" }),
+        profile.y + profile.height + amount,
+      );
+    };
+    await alignEnd(-6);
+    await expect(marker).toHaveAccessibleName("5 初回意見、安倍晋三");
+    await alignEnd(44);
+    await expect(marker).toHaveAccessibleName("4 最終案、プラナ");
+    await expect(fourth).toBeFocused();
+  }
+  await guide.getByRole("button", { name: /^次へ/u }).click();
+  await expect(marker).toHaveAccessibleName("5 初回意見、安倍晋三");
+  await guide.getByRole("button", { name: /^前へ/u }).click();
+  await expect(marker).toHaveAccessibleName("4 最終案、プラナ");
+  await chapters.getByRole("link", { name: "投票" }).click();
+  await expect(page.getByRole("heading", { name: "投票", exact: true })).toBeFocused();
+  // 端末によっては前の節が数pxだけ固定目次の背後に残る。投票の紙面にはみ出さないことを確かめる。
+  const guideBox = (await guide.boundingBox())!;
+  const navBox = (await chapters.boundingBox())!;
+  expect(guideBox.y + guideBox.height).toBeLessThanOrEqual(navBox.y + navBox.height);
+  await expect(guide.locator("img")).not.toBeInViewport();
+});
+
 test("record detail stays inside the mobile viewport with long Japanese content @mobile", async ({
   page,
 }) => {
@@ -3283,7 +3485,10 @@ test("record detail keeps ASCII art aligned and scrolls wide blocks within the p
     expect(scroll.offset, caption).toBeGreaterThan(0);
   }
 
-  const proseLineCount = await page.getByText(prose, { exact: true }).evaluate((element) => {
+  const paragraphs = page.getByRole("article", { name: "アロナの初回意見" }).locator("p");
+  expect((await paragraphs.allTextContents()).join("")).toBe(prose);
+  expect(await paragraphs.count()).toBeGreaterThan(1);
+  const proseLineCount = await paragraphs.first().evaluate((element) => {
     const range = document.createRange();
     range.selectNodeContents(element);
     return range.getClientRects().length;
@@ -3318,7 +3523,7 @@ test("vote graph keeps distinct routes, interactions, and responsive layouts @de
   await expect(graph).toHaveAttribute("data-revealed", "true");
   await expect(graph.getByLabel("アロナがプラナに投票")).toBeVisible();
   await expect(graph.getByLabel("プラナがアロナに投票")).toBeVisible();
-  await expect(graph.getByLabel("安倍晋三AIがアロナに投票")).toBeVisible();
+  await expect(graph.getByLabel("安倍晋三がアロナに投票")).toBeVisible();
 
   await expect(graph).toHaveScreenshot("vote-graph-desktop.png", {
     animations: "disabled",

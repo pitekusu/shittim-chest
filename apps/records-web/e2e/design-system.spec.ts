@@ -365,22 +365,29 @@ test("the example measures the actual opinion grid and spacing tokens @desktop",
   await page.setViewportSize({ width: 1440, height: 900 });
   const network = await book(page, path + "#layout");
   const example = page.locator('section[aria-labelledby="layout"]');
-  const columns = example.getByRole("article");
-  await expect(columns).toHaveCount(3);
-  const grid = columns.first().locator("..");
+  const speeches = example.getByRole("article");
+  await expect(speeches).toHaveCount(6);
+  const index = example.getByRole("navigation", { name: "発言を選ぶ" });
+  const grid = index.locator("..");
+  const profile = example.getByRole("region", { name: "読んでいる発言" });
   const width = (await grid.boundingBox())!.width;
+  const columns = width >= 64 * 16 ? 3 : 2;
   const expectedGap = Math.round(width * 0.04);
-  await expect(example.getByText(`${Math.round(width)}px 3列 間隔${expectedGap}px`)).toBeVisible();
+  await expect(
+    example.getByText(`${Math.round(width)}px ${columns}列 間隔${expectedGap}px`),
+  ).toBeVisible();
   expect(await grid.evaluate((el) => parseFloat(getComputedStyle(el).columnGap))).toBeCloseTo(
     width * 0.04,
     1,
   );
-  const lefts = () =>
-    columns.evaluateAll((cards) => new Set(cards.map((n) => n.getBoundingClientRect().left)).size);
-  expect(await lefts()).toBe(3);
+  expect((await profile.boundingBox())!.x).toBeLessThan((await speeches.first().boundingBox())!.x);
   await example.getByRole("button", { name: "スマホ幅" }).click();
   await expect(example.getByText(/390px\s+1列/u)).toBeVisible();
-  expect(await lefts()).toBe(1);
+  expect((await profile.boundingBox())!.x).toBeCloseTo((await speeches.first().boundingBox())!.x);
+  await index.getByRole("button", { name: "4 最終案、プラナ" }).click();
+  await expect(profile).toContainText("プラナ");
+  await expect(profile).toContainText("最終案");
+  await expect(speeches.nth(3).getByRole("heading")).toBeFocused();
   const ruler = example.getByLabel("余白の寸法").locator("i");
   await expect(ruler).toHaveCount(6);
   expect(

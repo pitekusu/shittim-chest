@@ -115,6 +115,81 @@ describe("RecordDetail", () => {
     expect(timestamp).toHaveAttribute("datetime", "2026-08-15T06:00:00Z");
   });
 
+  it("pairs each speaker's two turns by slot and keeps the full text in reading order", () => {
+    const record = recordDetail();
+    const lead = "先生、子どもが「見えた！　これは何の星？」と聞いたんです。";
+    const rest = "少し離れた場所からも校舎の上に白い月が見えます。".repeat(9);
+    const original = {
+      ...record,
+      participants: record.participants.toReversed(),
+      initialOpinions: record.initialOpinions
+        .map((opinion, index) => ({
+          ...opinion,
+          summary: index === 0 ? lead + rest : opinion.summary,
+          proposal: "初回の本文" + index,
+        }))
+        .toReversed(),
+      finalProposals: record.finalProposals.map((proposal, index) => ({
+        ...proposal,
+        proposal: "最終の本文" + index,
+      })),
+    };
+    renderRoute(<RecordDocument record={original} />);
+    const opinions = within(screen.getByRole("region", { name: "3人の意見" }));
+    const turns = opinions.getAllByRole("article");
+    expect(turns).toHaveLength(6);
+    for (const [i, person] of ["アロナ", "プラナ", "安倍晋三"].entries()) {
+      const initial = turns[i * 2];
+      const final = turns[i * 2 + 1];
+      expect(initial).toHaveAccessibleName(person + "の初回意見");
+      expect(final).toHaveAccessibleName(person + "の最終案");
+      expect(initial).toHaveTextContent("初回の本文" + i);
+      expect(final).toHaveTextContent("最終の本文" + i);
+    }
+    expect(turns[0].querySelector("strong")?.textContent).toBe(lead);
+    expect(turns[0].textContent).toContain(lead + rest);
+    expect(turns[0].querySelectorAll(":scope > p").length).toBeGreaterThan(1);
+    expect(original.participants[0].displayName).toBe("安倍晋三AI");
+  });
+
+  it("preserves the winner's words, including a final name, without adding a letter closing", () => {
+    const record = recordDetail();
+    const victoryMessage = "  <b>みなさん</b>、ありがとうございます。\n\nアロナ";
+    renderRoute(
+      <RecordDocument
+        record={{ ...record, finalDecision: { ...record.finalDecision, victoryMessage } }}
+      />,
+    );
+    const decision = screen.getByRole("region", { name: "最終決定" });
+    expect(within(decision).getByRole("heading", { name: "勝者 アロナ" })).toBeVisible();
+    const message = within(decision).getByRole("blockquote");
+    expect(message.textContent).toBe(victoryMessage);
+    expect(message.children).toHaveLength(0);
+    expect(decision).not.toHaveTextContent("アロナより");
+  });
+
+  it("keeps the saved display name without inventing a victory message or illustration", () => {
+    const record = recordDetail();
+    const winner = "participant-c";
+    renderRoute(
+      <RecordDocument
+        record={{
+          ...record,
+          participants: record.participants.map((person) =>
+            person.slot === winner ? { ...person, displayName: "安倍晋三" } : person,
+          ),
+          result: { ...record.result, winner },
+          finalDecision: { ...record.finalDecision, winner, victoryMessage: null },
+        }}
+      />,
+    );
+    const decision = within(screen.getByRole("region", { name: "最終決定" }));
+    expect(decision.getByRole("heading", { name: "勝者 安倍晋三" })).toBeVisible();
+    expect(decision.queryByRole("blockquote")).not.toBeInTheDocument();
+    expect(decision.queryByRole("img")).not.toBeInTheDocument();
+    expect(decision.getByText("実行する")).toBeVisible();
+  });
+
   it("renders the applied affection change for all three participants", () => {
     const detail = {
       ...recordDetail(),
@@ -178,7 +253,7 @@ describe("RecordDetail", () => {
       name: "アロナから依頼者への親愛度 625点（1000点満点、ハート10個中6個）",
     });
     const tenHearts = within(section).getByRole("figure", {
-      name: "安倍晋三AIから依頼者への親愛度 1000点（1000点満点、ハート10個中10個）",
+      name: "安倍晋三から依頼者への親愛度 1000点（1000点満点、ハート10個中10個）",
     });
     expect(sixHearts.querySelectorAll('[data-filled="true"]')).toHaveLength(6);
     expect(tenHearts.querySelectorAll('[data-filled="true"]')).toHaveLength(10);

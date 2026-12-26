@@ -1,0 +1,462 @@
+/* 発言の列は全幅でも約40字。両脇に読み位置と行き先を置く。 */
+.relay {
+  --pinned: var(--chapter-top, 0px);
+  --top: calc(var(--pinned) + clamp(16px, 2.4cqi, 36px));
+
+  display: grid;
+  grid-template-columns: minmax(10.5rem, 1fr) minmax(0, 41ic) minmax(12rem, 1fr);
+  align-items: start;
+  gap: 2rem var(--column);
+}
+.relay button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 44px;
+  background: none;
+  color: var(--link);
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-size: var(--control);
+  line-height: 1.55;
+}
+.relay button:focus-visible {
+  outline-offset: 1px;
+}
+.profile,
+.index {
+  position: sticky;
+  top: var(--top);
+}
+.profile {
+  --size: min(14.7cqi, 13.5rem);
+  grid-area: 1/1;
+  justify-self: center;
+  width: max(var(--size), 10rem);
+  max-inline-size: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  column-gap: 0.75rem;
+}
+.profile > [data-person] {
+  grid-column: 1/-1;
+  justify-self: center;
+  margin-block-end: 1.375rem;
+}
+.identity {
+  display: grid;
+  gap: 0.15rem;
+  line-height: 1.5;
+}
+.identity strong {
+  font-size: clamp(1.25rem, 1rem + 0.65cqi, 1.625rem);
+  letter-spacing: 0.045em;
+  color: var(--heading);
+}
+.position {
+  font-size: var(--caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--sub);
+  line-height: 1.5;
+  text-autospace: no-autospace;
+}
+.position b {
+  font-size: 1.25rem;
+  color: var(--ink);
+}
+.progress {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-column: 1/-1;
+  gap: 4px;
+  margin-block-start: 1rem;
+}
+.progress span {
+  height: 3px;
+  background: var(--rule);
+}
+.progress span::after {
+  content: "";
+  display: block;
+  height: 100%;
+  background: var(--persona);
+  transform-origin: left;
+}
+.progress [data-state="next"]::after {
+  transform: scaleX(0);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .progress [data-state="reading"]::after {
+    transform: scaleX(max(0.08, var(--read, 0)));
+  }
+}
+.paging {
+  grid-column: 1/-1;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.5rem;
+}
+.paging button:disabled {
+  color: var(--sub);
+  opacity: 0.48;
+  cursor: default;
+}
+.paging button:last-child {
+  margin-inline-start: auto;
+}
+
+/* 目次は参加者ごとに初回意見、最終案の順で本文と揃える。 */
+.index {
+  grid-area: 1/3;
+  display: grid;
+  gap: clamp(1.2rem, 3vh, 2.4rem);
+  padding-inline-start: clamp(1.5rem, 3.1cqi, 3rem);
+  border-inline-start: 1px solid var(--rule);
+  font-size: var(--control);
+  line-height: 1.6;
+}
+.index > div {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+}
+.index strong {
+  color: var(--heading);
+  margin-bottom: 0.35rem;
+  letter-spacing: 0.04em;
+}
+.index button {
+  padding-inline: 1.125rem 0.5rem;
+  gap: 0.85rem;
+  position: relative;
+  color: var(--sub);
+}
+.index button span {
+  inline-size: 1em;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--caption);
+}
+.index button[aria-current] {
+  color: var(--ink);
+  font-weight: 700;
+}
+.index button::before {
+  content: "";
+  position: absolute;
+  inset: 0.65rem auto 0.65rem 0;
+  width: 3px;
+  background: var(--persona);
+  transform: scaleY(0);
+}
+.index [aria-current]::before {
+  transform: none;
+}
+
+.script {
+  position: relative;
+  grid-area: 1/2;
+  min-inline-size: 0;
+  --offset: var(--top);
+}
+.speech {
+  padding-block-end: clamp(3.75rem, 9svh, 7rem);
+  line-height: 1.95;
+  font-size: clamp(var(--text), 1rem + 0.14cqi, 1.125rem);
+}
+.speech:nth-child(odd) {
+  padding-block-end: clamp(2.125rem, 4.8svh, 3.875rem);
+}
+.speech:last-child {
+  padding-block-end: 0;
+}
+@container record (width >= 54rem) {
+  /* 最後が短い発言でも、目次から直接開いたときに顔を目次の下へ隠さない。 */
+  .speech:last-child {
+    min-block-size: max(var(--speaker-height, 0px), var(--index-height, 0px));
+  }
+}
+/* 見出し間の境目で前後の発言が同時に見えるときも、本文を単独で識別できる。 */
+.script .speech > h3 {
+  margin: 0 0 1rem;
+  font-size: var(--control);
+  font-weight: 400;
+  color: var(--sub);
+  line-height: 1.6;
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+.speech > h3 b {
+  color: var(--heading);
+  font-weight: 700;
+}
+.speech > h3 > [data-person] {
+  --size: 2.625rem;
+}
+.speech > h3:not(:has([data-person]))::before {
+  display: block;
+  flex: none;
+  content: "";
+  width: 2rem;
+  height: 2px;
+  background: var(--persona);
+}
+.script .speech :is(h3, a, [tabindex]) {
+  scroll-margin-block-start: var(--offset);
+  scroll-margin-block-end: 28px;
+}
+.speech > h3:focus-visible {
+  outline-offset: 5px;
+}
+.lead {
+  display: block;
+  font-size: clamp(1.25rem, 1rem + 0.7cqi, 1.6875rem);
+  color: var(--heading);
+  line-height: 1.6;
+  text-wrap: balance;
+  letter-spacing: 0.015em;
+  margin-block-end: 0.95em;
+}
+.script .speech p + p,
+.speech p + div {
+  margin-block-start: 1.1em;
+}
+.script .speech > p {
+  white-space: pre-wrap;
+}
+
+@container record (width < 64rem) {
+  .relay {
+    grid-template-columns: minmax(10.5rem, 20%) minmax(0, 41ic);
+    justify-content: center;
+  }
+  .profile {
+    grid-area: 2/1;
+    --size: clamp(8rem, 17cqi, 11rem);
+  }
+  .script {
+    grid-area: 2/2;
+  }
+  .index {
+    grid-row: 1;
+    grid-column: 1/-1;
+    position: static;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border: 0;
+    padding: 0;
+    border-block-end: 1px solid var(--rule);
+    gap: 1rem;
+  }
+  .index > div {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 clamp(0.75rem, 1.8cqi, 1.35rem);
+  }
+  .index strong {
+    margin: 0;
+  }
+  .index button {
+    padding: 0;
+  }
+  .index button span {
+    display: none;
+  }
+  .index button::before {
+    inset: auto 0 -1px;
+    width: auto;
+    height: 3px;
+    transform: scaleX(0);
+  }
+  .index button[aria-current]::before {
+    transform: none;
+  }
+}
+@container record (width < 54rem) {
+  .relay {
+    grid-template-columns: minmax(0, 41ic);
+    row-gap: 1.2rem;
+  }
+  .index {
+    gap: 0.55rem;
+  }
+  .index > div {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    justify-content: center;
+    justify-items: center;
+    gap: 0.25rem 0.9rem;
+  }
+  .index strong {
+    grid-column: 1/-1;
+  }
+  .profile {
+    --size: 3.4rem;
+    top: var(--pinned);
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: clamp(0.625rem, 2.6cqi, 1.15rem);
+    background: var(--paper);
+    z-index: 2;
+    padding: 0.625rem 0 0.875rem;
+  }
+  .profile > [data-person] {
+    margin: 0;
+  }
+  .identity {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: baseline;
+    gap: 0.7rem;
+  }
+  .identity strong {
+    font-size: var(--name);
+  }
+  .position {
+    margin-inline-start: auto;
+  }
+  .paging {
+    margin: 0;
+    gap: 0.25rem;
+  }
+  .paging button {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .paging button span {
+    display: none;
+  }
+  .progress {
+    position: absolute;
+    margin: 0;
+    inset: auto 0 0.52rem;
+  }
+  .script {
+    grid-area: 3/1;
+    --offset: calc(var(--pinned) + var(--speaker-height, 5rem) + 1rem);
+  }
+  .speech {
+    font-size: var(--text);
+    padding-block-end: clamp(3.25rem, 8svh, 4.5rem);
+  }
+}
+@container record (width < 37rem) {
+  .index > div {
+    grid-template-columns: auto;
+    row-gap: 0;
+  }
+  .index button {
+    font-size: var(--caption);
+  }
+  .index > div + div {
+    border-inline-start: 1px solid var(--faint);
+  }
+  .index > div {
+    padding-block-end: 0.4rem;
+  }
+  .index button::before {
+    inset: 0.75rem auto 0.75rem -0.65rem;
+    width: 3px;
+    height: auto;
+  }
+  .identity {
+    display: grid;
+    gap: 0;
+    line-height: 1.42;
+  }
+  .identity strong {
+    order: -1;
+  }
+  .profile {
+    --size: 3rem;
+  }
+}
+@container record (width < 22rem) {
+  .position {
+    display: none;
+  }
+  .paging {
+    margin-left: auto;
+  }
+  .profile {
+    --size: 2.6rem;
+  }
+  .index {
+    gap: 0;
+  }
+  .index strong {
+    font-size: var(--caption);
+  }
+}
+@container record (width < 17rem) {
+  .index {
+    grid-template-columns: 1fr;
+    gap: 0.4rem;
+  }
+  .index > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.65rem;
+    padding: 0;
+  }
+  .index > div + div {
+    border-inline-start: 0;
+  }
+  .index strong {
+    flex-basis: 100%;
+    text-align: center;
+  }
+  .profile {
+    --size: min(16cqi, 2.4rem);
+    gap: 0.4rem;
+  }
+  .identity strong {
+    font-size: var(--control);
+    letter-spacing: 0;
+  }
+  .paging {
+    gap: 0;
+  }
+  .script .speech :is(.lead, p, div) {
+    word-break: normal;
+  }
+}
+@media (max-height: 620px) {
+  .index {
+    position: static;
+  }
+  @container record (width >= 54rem) {
+    .profile {
+      --size: clamp(2.6rem, 20svh, 7rem);
+    }
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .relay button:not(:disabled):hover {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .index button::before {
+    transition: transform 180ms var(--records-ease-out);
+  }
+  .relay button:active:not(:disabled) svg {
+    transform: scale(0.94);
+  }
+  .relay button svg {
+    transition: transform 120ms var(--records-ease-out);
+  }
+}
+@media (forced-colors: active) {
+  .index button[aria-current] {
+    text-decoration: underline;
+  }
+  .paging button:disabled {
+    opacity: 1;
+    color: GrayText;
+  }
+}

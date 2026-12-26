@@ -1,0 +1,59 @@
+/* 便箋と勝者の一筆で原紙とインクを共有する。折り方や版面はそれぞれで決める。 */
+.paper {
+  --pitch: 1.875rem;
+  position: relative;
+  isolation: isolate;
+  color-scheme: light;
+  font-synthesis: none;
+  color: var(--ink-on-stock, #17324d);
+  background-color: var(--stock-color);
+}
+.paper[data-stationery="participant-a"] {
+  --face: "Hachi Maru Pop";
+  --stock: url("../assets/stationery/letter-pad.webp");
+  --stock-color: #f0f6fb;
+}
+.paper[data-stationery="participant-b"] {
+  --face: "New Tegomin";
+  --stock: url("../assets/stationery/laid-paper.webp");
+  --stock-color: #f7edd9;
+}
+.paper[data-stationery="participant-c"] {
+  --face: "Yuji Syuku";
+  --signature: "Zhi Mang Xing", var(--face);
+  --stock: url("../assets/stationery/ivory-paper.webp");
+  --stock-color: #faf7e9;
+  --ink-on-stock: #211e1a;
+}
+.paper::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-image-source: var(--stock);
+  border-image-repeat: stretch round;
+}
+.paper *::selection {
+  color: #17324d;
+  background: #baedf7;
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .paper {
+    background: #fcfbf7;
+    color: #141414;
+    outline: 1px solid currentColor;
+  }
+  .paper::before {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .paper {
+    color-scheme: inherit;
+  }
+  .paper *::selection {
+    background: Highlight;
+    color: HighlightText;
+  }
+}

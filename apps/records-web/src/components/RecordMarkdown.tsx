@@ -2,7 +2,7 @@ import type { Root } from "hast";
 import Markdown, { type Components, type UrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-import { questionLead, questionTitleLimit } from "../lib/questionLead";
+import { opinionParagraphs, questionLead, questionTitleLimit } from "../lib/questionLead";
 import commonStyles from "../styles/common.module.css";
 import { QuestionWords } from "./QuestionWords";
 import styles from "./RecordMarkdown.module.css";
@@ -54,6 +54,17 @@ const markdownComponents: Components = {
   ),
 };
 
+// 構文解析後のプレーンな段落だけを分ける。リンクや強調、コード、表は組み直さない。
+const opinionComponents: Components = {
+  ...markdownComponents,
+  p: ({ children }) =>
+    typeof children === "string" ? (
+      opinionParagraphs(children).map((paragraph, index) => <p key={index}>{paragraph}</p>)
+    ) : (
+      <p>{children}</p>
+    ),
+};
+
 const recordLinkUrl: UrlTransform = (value, key) => {
   if (key !== "href" || !/^https:\/\/[^/\\\s?#@]/i.test(value)) return undefined;
   const url = URL.parse(value);
@@ -98,15 +109,17 @@ export function RecordMarkdown({
   children,
   className,
   question = false,
+  opinion = false,
 }: {
   readonly children: string;
   readonly className: string;
   readonly question?: boolean;
+  readonly opinion?: boolean;
 }): React.JSX.Element {
   return (
     <div className={`${styles.body} ${className}`}>
       <Markdown
-        components={markdownComponents}
+        components={opinion ? opinionComponents : markdownComponents}
         remarkPlugins={[remarkGfm]}
         rehypePlugins={question ? [recordQuestionHeading] : undefined}
         urlTransform={recordLinkUrl}
