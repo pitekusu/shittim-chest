@@ -225,6 +225,9 @@ def test_affection_channel_post_adds_the_memorial_link_only_for_the_persisted_un
     assert "## 🎉 メモリアルロビーが開放されました！" in affection.content  # noqa: RUF001
     assert "> 💞 **プラナ**との特別なロビーが利用できます。" in affection.content
     assert f"> 🔗 [メモリアルロビーを開く]({memorial_url})" in affection.content
+    assert affection.allows_memorial_preview(memorial_url)
+    assert not affection.allows_memorial_preview(None)
+    assert not any(operation.allows_memorial_preview(memorial_url) for operation in operations[:-1])
     assert all(memorial_url not in operation.content for operation in operations[:-1])
 
     with pytest.raises(ValueError, match="requires the Records Memorial URL"):

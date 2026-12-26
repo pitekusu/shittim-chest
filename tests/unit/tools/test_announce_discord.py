@@ -400,6 +400,21 @@ def test_reject_incorrect_get_verification(
     assert len(list((tmp_path / "state").iterdir())) == 1
 
 
+def test_verify_allows_only_matching_records_link_previews(api) -> None:
+    client, responses, _ = api
+    target = notice.AnnouncementTarget("1", "2", "test-channel", "99", "test-bot")
+    url = "https://shittim.pitekusu.dev/insights"
+    content = f"集計を更新しました。\n{url}"
+    preview = {"type": "link", "url": url}
+    message = history_message(content=content, embeds=[preview], attachments=[banner_attachment()])
+    responses["/channels/2/messages/9"] = message
+    notice.verify_posted_announcement(client, target, "9", content)
+
+    message["embeds"] = [preview, preview]
+    with pytest.raises(notice.AnnouncementError, match="post_verification_failed"):
+        notice.verify_posted_announcement(client, target, "9", content)
+
+
 def test_attempt_survives_timeout_and_is_per_announcement(tmp_path: Path) -> None:
     posts = 0
 

@@ -253,6 +253,21 @@ def _has_notice_banner(attachments: object) -> bool:
     return type(size) is int and size > 0 and image.get("content_type", "image/png") == "image/png"
 
 
+def _matches_link_previews(embeds: object, content: str) -> bool:
+    # Discord may add previews between the POST and either verification GET.
+    if not isinstance(embeds, list):
+        return False
+    links = set(re.findall(r"(?:^|[\s(])(https://shittim\.pitekusu\.dev/[^\s<>()]*)", content))
+    for embed in embeds:
+        if not isinstance(embed, dict) or embed.get("type") not in ("link", "article"):
+            return False
+        url = embed.get("url")
+        if not isinstance(url, str) or url not in links:
+            return False
+        links.remove(url)
+    return True
+
+
 def verify_posted_announcement(
     client: httpx.Client,
     target: AnnouncementTarget,
@@ -269,7 +284,7 @@ def verify_posted_announcement(
         or not isinstance(author, dict)
         or author.get("id") != target.bot_id
         or message.get("content") != content
-        or message.get("embeds") != []
+        or not _matches_link_previews(message.get("embeds"), content)
         or not _has_notice_banner(message.get("attachments"))
     ):
         raise AnnouncementError("post_verification_failed")

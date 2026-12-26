@@ -323,6 +323,7 @@ def build_production_runtime(config: BootstrapConfig) -> ProductionRuntime:
         outbox=outbox,
         clock=clock,
         claim_owner=owner_id,
+        records_memorial_url=config.records_memorial_url,
         image_store=image_store,
     )
     recovery = DiscordOutboxRecovery(

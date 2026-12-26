@@ -54,6 +54,7 @@ _NORMAL_OFFER_LABEL = "１回募集"
 class _MessageOptions(TypedDict, total=False):
     view: discord.ui.View
     reference: discord.MessageReference
+    embeds: list[discord.Embed]
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +65,6 @@ class _Publication:
     attachment: bytes | None = field(default=None, repr=False)
     custom_id: str | None = None
     reply_to_anchor: bool = False
-    suppress_embeds: bool = False
 
 
 class DiscordStudentGacha:
@@ -291,7 +291,7 @@ class DiscordStudentGacha:
             channel_id,
             f"{publication_id}:gallery",
             result_message_id,
-            _Publication(_GALLERY_NOTICE, reply_to_anchor=True, suppress_embeds=True),
+            _Publication(_GALLERY_NOTICE, reply_to_anchor=True),
         )
 
     async def send_failure(
@@ -408,6 +408,8 @@ class DiscordStudentGacha:
                 else discord.File(io.BytesIO(publication.attachment), filename=publication.filename)
             )
             options: _MessageOptions = {}
+            if marker is not None:
+                options["embeds"] = [_marker_embed(marker)]
             if publication.custom_id is not None:
                 options["view"] = _offer_view(publication.custom_id)
             if anchor is not None and publication.reply_to_anchor:
@@ -422,8 +424,6 @@ class DiscordStudentGacha:
                     publication.content,
                     nonce=nonce,
                     allowed_mentions=discord.AllowedMentions.none(),
-                    suppress_embeds=publication.suppress_embeds,
-                    embeds=[] if marker is None else [_marker_embed(marker)],
                     files=[] if file is None else [file],
                     **options,
                 )

@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-27T01:10:01+09:00",
+    updatedAt: "2026-12-27T02:40:12+09:00",
+    summary:
+      "Discordの生徒図鑑、モモトーク、メモリアルロビーのリンクに議事録の表紙が表示されます。",
+  },
+  {
+    updatedAt: "2026-12-27T02:15:01+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/51979952851",
     summary:
       "Web版の「3人の意見」で、一人ずつ初回意見と最終案を続けて読めます。スクロールすると、話者の顔と名前が切り替わります。「最終決定」は挿絵を大きくし、勝者の筆跡で本文から署名までを一枚の便箋にまとめました。",
   },
