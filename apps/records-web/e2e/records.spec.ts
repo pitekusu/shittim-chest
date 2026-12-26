@@ -1420,6 +1420,115 @@ test("the end of the account menu is reachable inside a short viewport at 200% t
   expect(await exit.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
 });
 
+test("the archive and its document turn pages only while waiting for the initial response", async ({
+  page,
+  isMobile,
+}) => {
+  const title = "冬の観察会、最初にどの星を探しますか？";
+  const conditions =
+    "初めて星図を手にする生徒にも分かりやすいように、学校の屋上で肉眼で見つけられる星の探し方を教えてください。";
+  await page.setViewportSize(
+    isMobile ? { width: 390, height: 844 } : { width: 1920, height: 1080 },
+  );
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "no-preference" });
+  await mockAuthenticatedApi(page, { ...detail, question: title + conditions });
+  const list = Promise.withResolvers<void>();
+  const record = Promise.withResolvers<void>();
+  await page.route("**/api/v1/records?*", async (route) => {
+    await list.promise;
+    await route.fallback();
+  });
+  await page.route(`**/api/v1/records/${RECORD_ID}?*`, async (route) => {
+    await record.promise;
+    await route.fallback();
+  });
+  const status = page
+    .getByRole("main")
+    .getByRole("status")
+    .filter({ has: page.locator("svg") });
+  const turns = () =>
+    status.evaluate((e) =>
+      e
+        .getAnimations({ subtree: true })
+        .map((a) => a.effect!.getTiming())
+        .filter((t) => t.duration === 1800),
+    );
+  try {
+    await page.goto("/");
+    await expect(status).toHaveText("記録を読み込んでいます");
+    await expect(status).toHaveCSS("animation-delay", "0.24s");
+    await expect(status.locator("svg")).toBeInViewport({ ratio: 1 });
+    const pageTurns = await turns();
+    expect(pageTurns.length).toBeGreaterThan(1);
+    expect(new Set(pageTurns.map((t) => t.delay))).toEqual(new Set([240, 475]));
+    expect(pageTurns.every((t) => t.iterations === 2)).toBe(true);
+    const search = page.getByRole("searchbox");
+    await search.focus();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    expect(await turns()).toHaveLength(0);
+    await expect(status.locator("svg")).toBeVisible();
+    await expect(search).toBeFocused();
+    list.resolve();
+    const row = page.getByRole("link", { name: new RegExp(title, "u") });
+    await expect(row.getByRole("heading", { level: 3, name: title, exact: true })).toBeVisible();
+    await expect(row).toContainText(conditions);
+    await expect(status).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await row.press("Enter");
+    await expect(status).toHaveText("記録を開いています");
+    await expect(page.getByRole("heading", { level: 1, name: "議論の詳細" })).toHaveCount(1);
+    await expect(status.locator("svg")).toBeInViewport({ ratio: 1 });
+    expect((await turns()).length).toBeGreaterThan(0);
+    await page.emulateMedia({ forcedColors: "active" });
+    expect(await turns()).toHaveLength(0);
+    await expect(status.locator("svg")).toBeVisible();
+    await page.emulateMedia({ forcedColors: "none" });
+    record.resolve();
+    const heading = page.getByRole("heading", { level: 1, name: title, exact: true });
+    await expect(heading).toBeFocused();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await expect(status).toHaveCount(0);
+    const body = page.getByText(conditions, { exact: true });
+    await expect(body).toBeVisible();
+    const summary = page.getByRole("complementary", { name: "議論の結果" });
+    expect((await summary.boundingBox())!.y).toBeLessThan((await body.boundingBox())!.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      page.viewportSize()!.width,
+    );
+  } finally {
+    list.resolve();
+    record.resolve();
+  }
+});
+
+test("retry returns focus to the record heading after a failed request", async ({ page }) => {
+  await mockAuthenticatedApi(page, { ...detail, question: "冬の中庭に置く椅子を選ぶ" });
+  await page.route(
+    `**/api/v1/records/${RECORD_ID}?*`,
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: {
+          error: {
+            code: "ARCHIVE_UNAVAILABLE",
+            message: "一時的に開けません。",
+            requestId: "test-request",
+          },
+        },
+      }),
+    { times: 1 },
+  );
+  await page.goto(`/records/${RECORD_ID}`);
+  const alert = page.getByRole("alert");
+  await expect(alert.getByRole("heading", { level: 1 })).toHaveText("記録を開けませんでした");
+  await expect(page.getByRole("link", { name: "記録一覧へ", exact: true })).toBeVisible();
+  await alert.getByRole("button", { name: "もう一度試す" }).press("Enter");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "冬の中庭に置く椅子を選ぶ" }),
+  ).toBeFocused();
+  await expect(alert).toHaveCount(0);
+});
+
 test("authenticated member can browse the completed archive", async ({ page }) => {
   await mockAuthenticatedApi(page);
   await page.goto("/");
@@ -1525,7 +1634,7 @@ test("individual OGP follows detail navigation and returns to common preview @de
   await page.reload();
   await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toBeVisible();
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", ogImageUrl);
-  await page.getByRole("link", { name: "← 記録一覧へ", exact: true }).click();
+  await page.getByRole("link", { name: "記録一覧へ", exact: true }).click();
   await expect(page).toHaveTitle("シッテムの箱 議事録 | SHITTIM CHEST ARCHIVE");
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", commonImage);
   await expect(page.locator('meta[name="twitter:image:alt"]')).toHaveAttribute(
@@ -1658,7 +1767,7 @@ test("internal navigation keeps focus and distinguishes the archive from a recor
   await page.getByRole("link", { name: detail.question }).click();
   await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toBeFocused();
   await expect(archive).toHaveAttribute("aria-current", "location");
-  await page.getByRole("link", { name: "← 記録一覧へ" }).click();
+  await page.getByRole("link", { name: "記録一覧へ" }).click();
   await expect(page.getByRole("link", { name: detail.question })).toBeFocused();
   await expect(archive).toHaveAttribute("aria-current", "page");
 });
@@ -1681,10 +1790,28 @@ test("archive controls remain usable across responsive breakpoints @desktop", as
     expect(sortBox).not.toBeNull();
     expect(sortLegendBox).not.toBeNull();
     expect(sortBox!.height).toBeGreaterThanOrEqual(46);
-    expect(sortLegendBox!.y + sortLegendBox!.height + 4).toBeLessThanOrEqual(sortBox!.y);
+    if (sortLegendBox!.y < sortBox!.y) {
+      expect(sortLegendBox!.y + sortLegendBox!.height + 4).toBeLessThanOrEqual(sortBox!.y);
+    } else {
+      expect(sortLegendBox!.x + sortLegendBox!.width + 12).toBeLessThanOrEqual(sortBox!.x);
+      expect(sortLegendBox!.y + sortLegendBox!.height / 2).toBeCloseTo(
+        sortBox!.y + sortBox!.height / 2,
+        0,
+      );
+    }
     expect(sortBox!.x + sortBox!.width).toBeLessThanOrEqual(viewport.width);
     expect(cardBox).not.toBeNull();
     expect(cardBox!.x + cardBox!.width).toBeLessThanOrEqual(viewport.width);
+    await page.getByRole("combobox", { name: "勝者" }).press("Enter");
+    const option = page.getByRole("option", { name: "安倍晋三AI" });
+    await expect(option).toBeInViewport({ ratio: 1 });
+    const lines = await option.getByText("安倍晋三AI", { exact: true }).evaluate((el) => {
+      const name = document.createRange();
+      name.selectNodeContents(el);
+      return name.getClientRects().length;
+    });
+    expect(lines).toBe(1);
+    await page.keyboard.press("Escape");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       viewport.width,
     );
@@ -1714,6 +1841,12 @@ test("dark theme covers login, archive, detail, and rankings @desktop", async ({
     "true",
   );
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  const journal = page.locator("[data-journal]");
+  await expect(journal).toHaveCSS("background-color", "rgb(30, 34, 40)");
+  await expect(page.getByRole("heading", { name: "議論の記録" })).toHaveCSS(
+    "color",
+    "rgb(250, 246, 236)",
+  );
   await expect(page).toHaveScreenshot("records-dark-home.png", {
     animations: "disabled",
     fullPage: true,
@@ -1725,6 +1858,11 @@ test("dark theme covers login, archive, detail, and rankings @desktop", async ({
   await expect(page.locator("[data-route-scene]")).toHaveAttribute("data-route-motion", "settled");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await revealVoteGraphBeforeFullPageCapture(page);
+  await expect(journal).toHaveCSS("background-color", "rgb(30, 34, 40)");
+  await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toHaveCSS(
+    "color",
+    "rgb(250, 246, 236)",
+  );
   await expect(page).toHaveScreenshot("records-dark-detail.png", {
     animations: "disabled",
     fullPage: true,
@@ -1753,11 +1891,13 @@ test("manual theme survives reload and logoff while the mobile switch stays usab
   const desktopSwitch = page.getByRole("switch", { name: "ダークモード" });
   await expect(desktopSwitch).toHaveAttribute("aria-checked", "true");
   expect(
-    await page.locator("[data-sort]").evaluate((element) =>
-      getComputedStyle(element, "::before")
-        .transitionDuration.split(",")
-        .every((value) => Number.parseFloat(value) <= 0.01),
-    ),
+    await page.locator("[data-sort] label:has(input:checked)").evaluate((label) => {
+      const indicator = getComputedStyle(label, "::after");
+      return (
+        indicator.height === "3px" &&
+        indicator.transitionDuration.split(",").every((value) => Number.parseFloat(value) <= 0.01)
+      );
+    }),
   ).toBe(true);
   await desktopSwitch.focus();
   await page.keyboard.press("Space");
@@ -3032,7 +3172,7 @@ test("loads the next archive page automatically near the end of the loaded cards
     style.parentNode?.removeChild(style);
   });
 
-  const search = page.getByRole("searchbox", { name: "フリーワード検索" });
+  const search = page.getByRole("searchbox", { name: "全記録から検索" });
   await search.fill("読み込み済みの議論 1");
   await expect(appendedCard).toHaveCount(0);
   await search.clear();
@@ -3145,7 +3285,7 @@ test("a record whose question is an ASCII art block still has a page heading @de
 test("vote graph keeps distinct routes, interactions, and responsive layouts @desktop", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await mockAuthenticatedApi(page);
   await page.goto(`/records/${RECORD_ID}`);
   await page.evaluate(() => document.fonts.ready);
@@ -3173,6 +3313,12 @@ test("vote graph keeps distinct routes, interactions, and responsive layouts @de
     animations: "disabled",
     maxDiffPixels: 20,
   });
+
+  // The graph shares the page with reasons on large screens. Its own width
+  // determines the layout, even when a wider viewport gives it less room.
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect(graph).toHaveAttribute("data-layout", "compact");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
 
   await page.setViewportSize({ width: 1024, height: 900 });
   await expect(graph).toHaveAttribute("data-layout", "wide");
@@ -3866,8 +4012,8 @@ test("sidebar keeps long names readable and logout reachable at large text sizes
   const title = sidebar.getByText("シッテムの箱", { exact: true });
   const heading = page.getByRole("heading", { name: "議論の記録", level: 1 });
   for (const { width, height, gap } of [
-    { width: 1920, height: 1080, gap: 56 },
-    { width: 2560, height: 1440, gap: 140 },
+    { width: 1920, height: 1080, gap: 80 },
+    { width: 2560, height: 1440, gap: 164 },
   ]) {
     await page.setViewportSize({ width, height });
     for (const size of ["100%", "200%"]) {
@@ -6007,14 +6153,14 @@ test("archive restores its in-memory filters, focus and reading position", async
     route.fulfill({ json: { schemaVersion: 1, items, nextCursor: null } }),
   );
   await page.goto("/");
-  const search = page.getByRole("searchbox", { name: "フリーワード検索" });
+  const search = page.getByRole("searchbox", { name: "全記録から検索" });
   await search.fill("休日");
   const target = page.getByRole("link", { name: detail.question });
   await target.scrollIntoViewIfNeeded();
   const top = await page.evaluate(() => window.scrollY);
   await target.click();
   await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toBeVisible();
-  await page.getByRole("link", { name: "← 記録一覧へ", exact: true }).click();
+  await page.getByRole("link", { name: "記録一覧へ", exact: true }).click();
   await expect(search).toHaveValue("休日");
   await expect(target).toBeFocused();
   expect(Math.abs((await page.evaluate(() => window.scrollY)) - top)).toBeLessThanOrEqual(2);
@@ -6137,12 +6283,14 @@ test("follow-up links open related records and restore their originating archive
     }),
   ).toBe(1);
   await origin.click();
-  await expect(page.getByRole("heading", { name: parentQuestion, level: 1 })).toBeFocused();
+  const title = "休日に三人で料理を作ります。";
+  await expect(page.getByRole("heading", { name: title, level: 1, exact: true })).toBeFocused();
+  await expect(page.getByText(parentQuestion.slice(title.length), { exact: true })).toBeVisible();
   await page.goBack();
   await expect(origin).toBeFocused();
 
   const parentCard = page.getByRole("article").filter({
-    has: page.getByRole("heading", { name: parentQuestion, exact: true }),
+    has: page.getByRole("heading", { name: title, level: 3, exact: true }),
   });
   const followUpsAction = parentCard.getByRole("link", { name: "更問を見る" });
   await followUpsAction.click();
@@ -6249,11 +6397,11 @@ test("logout preserves the current page on failure and suppresses duplicate retr
     }
   });
   await page.goto("/");
-  await page.getByRole("searchbox", { name: "フリーワード検索" }).fill("休日");
+  await page.getByRole("searchbox", { name: "全記録から検索" }).fill("休日");
   await accountTrigger(page).click();
   await accountAction(page, "ログアウト").click();
   await expect(page.getByRole("alert")).toContainText("ログアウトできませんでした");
-  await expect(page.getByRole("searchbox", { name: "フリーワード検索" })).toHaveValue("休日");
+  await expect(page.getByRole("searchbox", { name: "全記録から検索" })).toHaveValue("休日");
   const retry = page.getByRole("button", { name: "もう一度ログアウト" });
   await retry.click();
   await expect(retry).toHaveCount(0);
@@ -6466,18 +6614,19 @@ test("record attachments are visible in cards and the question and recover expir
   await expect(attachments.getByRole("button")).toHaveCount(3);
   const trigger = attachments.getByRole("button", { name: "添付画像 2を拡大" });
   const bounds = await trigger.boundingBox();
-  expect(bounds!.width).toBeGreaterThanOrEqual(48);
-  expect(bounds!.width).toBeLessThanOrEqual(80);
-  expect(bounds!.height).toBeGreaterThanOrEqual(48);
-  expect(bounds!.height).toBeLessThanOrEqual(80);
+  expect(bounds!.width).toBeGreaterThanOrEqual(84);
+  expect(bounds!.width).toBeLessThanOrEqual(156);
+  expect(bounds!.height).toBeGreaterThanOrEqual(60);
+  expect(bounds!.height).toBeCloseTo(Math.max(bounds!.width / 1.5, 60), 0);
+  await expect(trigger.locator("img")).toHaveCSS("object-fit", "contain");
   for (const theme of ["dark", "light"]) {
     await page.evaluate(
       (value) => document.documentElement.setAttribute("data-theme", value),
       theme,
     );
-    // The document color updates before the app shell's inherited color transition ends.
-    const themeColor = await page.locator("body").evaluate((body) => getComputedStyle(body).color);
-    await expect(page.getByRole("main")).toHaveCSS("color", themeColor);
+    // The reading surface owns its ink. In dark mode it has a different tone from the app background.
+    const readingInk = theme === "dark" ? "rgb(243, 239, 231)" : "rgb(23, 50, 77)";
+    await expect(page.getByRole("main")).toHaveCSS("color", readingInk);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   }
   await trigger.focus();
@@ -6554,7 +6703,7 @@ test("archive search reaches a full-question match after empty server segments w
   });
   await page.goto("/");
   await expect(page.getByRole("article")).toHaveCount(1);
-  const search = page.getByRole("searchbox", { name: "フリーワード検索" });
+  const search = page.getByRole("searchbox", { name: "全記録から検索" });
   await search.fill("質問全文の後半の検索語");
   await expect.poll(() => bodies.length).toBe(3);
   await expect(page.getByText("該当する記録はありません")).toHaveCount(0);

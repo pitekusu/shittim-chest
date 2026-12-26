@@ -1,4 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { useRef } from "react";
 import { Link } from "react-router-dom";
 
 import { RecordsApiError } from "../api/http";
@@ -11,6 +12,7 @@ import styles from "../styles/detail.module.css";
 import { ErrorPanel } from "./ErrorPanel";
 
 export function RecordFollowUps({ record }: { readonly record: RecordDetailResponse }) {
+  const childrenTitle = useRef<HTMLHeadingElement>(null);
   const branches = useInfiniteQuery({
     queryKey: ["record-follow-ups", record.recordId],
     queryFn: ({ pageParam, signal }) => getRecordFollowUps(record.recordId, pageParam, signal),
@@ -52,7 +54,12 @@ export function RecordFollowUps({ record }: { readonly record: RecordDetailRespo
             <time dateTime={record.completedAt}>{formatCompletedDateTime(record.completedAt)}</time>
           </div>
           <div className={styles.branchGroup}>
-            <h3 id="followups-children" className={styles.branchGroupHeading}>
+            <h3
+              id="followups-children"
+              tabIndex={-1}
+              ref={childrenTitle}
+              className={styles.branchGroupHeading}
+            >
               この議論への更問
             </h3>
             {followUps.length > 0 && (
@@ -81,14 +88,16 @@ export function RecordFollowUps({ record }: { readonly record: RecordDetailRespo
             )}
             {branches.isError && (
               <ErrorPanel
+                titleAs="h4"
                 title="更問を読み込めませんでした"
                 message={error?.message ?? "通信状態を確認してください。"}
                 requestId={error?.requestId}
-                onRetry={() =>
+                onRetry={() => {
+                  childrenTitle.current?.focus();
                   void (branches.isFetchNextPageError
                     ? branches.fetchNextPage()
-                    : branches.refetch())
-                }
+                    : branches.refetch());
+                }}
               />
             )}
             {branches.hasNextPage && !branches.isFetchNextPageError && (

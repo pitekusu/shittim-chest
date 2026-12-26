@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import { AvatarSelect } from "../components/AvatarSelect";
 import { BookSignature } from "../components/Brand";
+import { PageTurn } from "../components/RecordLoading";
+import book from "../styles/book.module.css";
 import { ErrorPanel } from "../components/ErrorPanel";
 import common from "../styles/common.module.css";
 import "../styles/memorialFonts.generated.css";
@@ -217,21 +219,24 @@ export function Controls() {
         <div className={styles.search}>
           <div className={`${home.filters} ${styles.filters}`}>
             <label>
-              フリーワード検索
-              <input
-                type="search"
-                maxLength={100}
-                autoComplete="off"
-                placeholder="例　図書室"
-                value={term}
-                onChange={(e) => {
-                  setTerm(e.currentTarget.value);
-                  setState("検索結果");
-                  setNotice("");
-                }}
-              />
+              全記録から検索
+              <span className={home.search}>
+                <input
+                  type="search"
+                  maxLength={100}
+                  autoComplete="off"
+                  placeholder="例　図書室"
+                  value={term}
+                  onChange={(e) => {
+                    setTerm(e.currentTarget.value);
+                    setState("検索結果");
+                    setNotice("");
+                  }}
+                />
+              </span>
             </label>
             <AvatarSelect
+              positionerClassName={book.volume}
               label="勝者"
               value={winner}
               options={filters}
@@ -270,9 +275,7 @@ export function Controls() {
           </output>
           <div aria-busy={busy} className={styles.results}>
             {busy ? (
-              <button className={common.primaryButton} type="button" disabled>
-                読み込み中…
-              </button>
+              <PageTurn />
             ) : state === "エラー" ? (
               <ErrorPanel
                 titleAs="h3"

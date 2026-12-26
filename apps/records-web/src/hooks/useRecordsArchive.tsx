@@ -16,12 +16,12 @@ export interface ArchiveFilters {
   readonly requester: string;
 }
 
-export type ArchiveCardAction = "record" | "parent" | "follow-ups";
+export type ArchiveAction = "record" | "parent" | "follow-ups";
 
 interface ArchiveReturnTarget {
   readonly recordId: string;
   readonly destinationRecordId: string;
-  readonly action: ArchiveCardAction;
+  readonly action: ArchiveAction;
   readonly scrollY: number;
 }
 
@@ -36,7 +36,7 @@ interface ArchiveActions {
   readonly rememberRecord: (
     recordId: string,
     destinationRecordId?: string,
-    action?: ArchiveCardAction,
+    action?: ArchiveAction,
   ) => void;
   readonly clearReturnTarget: () => void;
   readonly reset: () => void;
@@ -89,7 +89,7 @@ export function RecordsArchiveProvider({ children }: PropsWithChildren): React.J
     });
   }, []);
   const rememberRecord = useCallback(
-    (recordId: string, destinationRecordId = recordId, action: ArchiveCardAction = "record") =>
+    (recordId: string, destinationRecordId = recordId, action: ArchiveAction = "record") =>
       setReturnTarget({ recordId, destinationRecordId, action, scrollY: window.scrollY }),
     [],
   );

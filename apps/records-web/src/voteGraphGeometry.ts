@@ -36,7 +36,7 @@ export const WIDE_VOTE_LAYOUT: VoteGraphLayout = {
   kind: "wide",
   width: 720,
   height: 300,
-  nodeRadius: 50,
+  nodeRadius: 55,
   nodes: {
     "participant-a": { x: 110, y: 162 },
     "participant-b": { x: 360, y: 162 },
@@ -48,7 +48,7 @@ export const COMPACT_VOTE_LAYOUT: VoteGraphLayout = {
   kind: "compact",
   width: 320,
   height: 350,
-  nodeRadius: 43,
+  nodeRadius: 46,
   nodes: {
     "participant-a": { x: 78, y: 86 },
     "participant-b": { x: 242, y: 86 },
@@ -56,8 +56,7 @@ export const COMPACT_VOTE_LAYOUT: VoteGraphLayout = {
   },
 };
 
-// The node has a five-pixel visual halo; eleven units leave a visible 4–8 px gap
-// at the supported rendered sizes instead of hiding the arrow tip beneath it.
+// Leave room for the highlighted node border and an unobstructed arrow tip.
 const NODE_GAP = 11;
 const OBSTACLE_CLEARANCE = 28;
 const CONTROL_STEP = 8;
@@ -189,8 +188,9 @@ function createRoute(
   const normal = canonicalNormal(sourceSlot, targetSlot, layout);
   const direction = sourceIndex < targetIndex ? -1 : 1;
   const signedNormal = scale(normal, direction);
-  const controlInset = Math.abs(sourceIndex - targetIndex) > 1 ? 0.18 : 0.32;
-  let offset = layout.kind === "wide" ? 42 : 28;
+  const controlInset =
+    layout.kind === "wide" && Math.abs(sourceIndex - targetIndex) > 1 ? 0.18 : 0.32;
+  let offset = layout.kind === "wide" ? 42 : 16;
   let [control1, control2] = controlsForOffset(source, target, signedNormal, offset, controlInset);
 
   while (

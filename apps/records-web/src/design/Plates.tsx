@@ -5,13 +5,13 @@ import ivoryMark from "../assets/shittim-s/ivory.svg?no-inline";
 import navyMark from "../assets/shittim-s/navy.svg?no-inline";
 import ivorySeal from "../assets/shittim-s/seal-ivory.svg?no-inline";
 import navySeal from "../assets/shittim-s/seal-navy.svg?no-inline";
-import { Avatar } from "../components/Avatar";
+import { Portrait } from "../components/RecordMarks";
 import { ArchiveSeal, BookSignature } from "../components/Brand";
 import { destinations, NavigationIcon } from "../components/Layout";
 import detail from "../styles/detail.module.css";
 import { systemInfo } from "../systemInfo";
 import { Photograph } from "./Photograph";
-import { options, records, speakers } from "./examples";
+import { records, speakers } from "./examples";
 import guide from "./guide.module.css";
 import styles from "./plates.module.css";
 
@@ -149,7 +149,7 @@ export function LayoutExample() {
     const observer = new ResizeObserver(([entry]) => {
       const { gridTemplateColumns, columnGap } = getComputedStyle(entry.target);
       const count = gridTemplateColumns.split(" ").length;
-      const gap = count > 1 ? "　間隔" + columnGap : "";
+      const gap = count > 1 ? "　間隔" + Math.round(parseFloat(columnGap)) + "px" : "";
       setDimensions(Math.round(entry.contentRect.width) + "px　" + count + "列" + gap);
     });
     observer.observe(grid.current!);
@@ -158,7 +158,7 @@ export function LayoutExample() {
   return (
     <>
       <p>
-        図書室に置く本を一冊選びます。最初の案と話し合った後の案を見比べたい。そこで横に人を並べて同じ段階の発言が一列にそろうようにしました。
+        図書室に置く本を一冊選びます。横に読むと3人の意見を比べられます。縦に読むと、一人の意見がどう変わったかを追えます。
       </p>
       <figure className={guide.block}>
         <fieldset
@@ -186,10 +186,10 @@ export function LayoutExample() {
           <div className={detail.recordDocument}>
             <div className={styles.dimension}>{dimensions}</div>
             <div className={detail.opinionGrid} ref={grid}>
-              {speakers.map((person, i) => (
-                <article key={person.color} className={detail.opinionCard}>
+              {speakers.map((person) => (
+                <article key={person.color} className={detail.opinion} data-person={person.slot}>
                   <header>
-                    <Avatar avatar={options[i].avatar} />
+                    <Portrait slot={person.slot} />
                     <h3>{person.name}</h3>
                   </header>
                   <div>
@@ -233,7 +233,7 @@ export function LayoutExample() {
       <details>
         <summary>議事録の段組みと余白</summary>
         <p>
-          検索結果の一覧は中身の幅が650px以上で2列です。詳細画面の意見欄は900px以上で3列。意見の間は20pxで内側には24px取ります。端末の種類よりも目次などを除いた後に残る幅で決まります。
+          目録は日付ごとにまとめ、議題の右に依頼者と勝者を置きます。幅が足りないときは議題の下に二人の名前が移ります。詳細の意見欄は本文の幅が900px以上で3列になります。列の間は本文幅の4%を目安に28〜70px空けます。
         </p>
       </details>
     </>

@@ -4,7 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
+  useLayoutEffect,
   type CSSProperties,
 } from "react";
 
@@ -19,24 +19,8 @@ import {
   type VoteRoute,
 } from "../voteGraphGeometry";
 
-const COMPACT_QUERY = "(max-width: 899px)";
-
 interface VoteAnimationStyle extends CSSProperties {
   readonly "--edge-delay": string;
-}
-
-function subscribeToCompactLayout(callback: () => void): () => void {
-  const query = window.matchMedia(COMPACT_QUERY);
-  query.addEventListener("change", callback);
-  return () => query.removeEventListener("change", callback);
-}
-
-function compactLayoutSnapshot(): boolean {
-  return window.matchMedia(COMPACT_QUERY).matches;
-}
-
-function useCompactLayout(): boolean {
-  return useSyncExternalStore(subscribeToCompactLayout, compactLayoutSnapshot, () => false);
 }
 
 function relationForRoute(
@@ -52,14 +36,24 @@ function relationForRoute(
 }
 
 export function VoteGraph({ record }: { readonly record: RecordDetailResponse }) {
-  const compact = useCompactLayout();
+  const figureReference = useRef<HTMLElement>(null);
+  const [compact, setCompact] = useState(false);
+  useLayoutEffect(() => {
+    const plot = figureReference.current?.parentElement;
+    if (!plot || !("ResizeObserver" in window)) return;
+    // At 636px the wide diagram gives each name a 97px node.
+    const measure = () => setCompact(plot.clientWidth < 636);
+    const observer = new ResizeObserver(measure);
+    observer.observe(plot);
+    measure();
+    return () => observer.disconnect();
+  }, []);
   const layout = compact ? COMPACT_VOTE_LAYOUT : WIDE_VOTE_LAYOUT;
   const routes = useMemo(() => createVoteRoutes(record.votes, layout), [layout, record.votes]);
   const participantBySlot = useMemo(
     () => new Map(record.participants.map((participant) => [participant.slot, participant])),
     [record.participants],
   );
-  const figureReference = useRef<HTMLElement>(null);
   const [hasRevealed, setHasRevealed] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
   const [hoveredNode, setHoveredNode] = useState<ParticipantSlot | null>(null);
@@ -146,23 +140,6 @@ export function VoteGraph({ record }: { readonly record: RecordDetailResponse })
             矢印の始点が投票者、矢印の先が投票先です。詳細は直後の一覧にも記載しています。
           </desc>
           <defs>
-            {routes.map((route) => {
-              const gradientId = `vote-gradient-${rawId}-${route.key}`;
-              return (
-                <linearGradient
-                  key={gradientId}
-                  id={gradientId}
-                  gradientUnits="userSpaceOnUse"
-                  x1={route.start.x}
-                  y1={route.start.y}
-                  x2={route.end.x}
-                  y2={route.end.y}
-                >
-                  <stop offset="0" className={styles.gradientStart} />
-                  <stop offset="1" className={styles.gradientEnd} />
-                </linearGradient>
-              );
-            })}
             {routes.map((route, index) => {
               const markerId = `vote-arrow-${rawId}-${route.key}`;
               const animationStyle: VoteAnimationStyle = { "--edge-delay": `${index * 140}ms` };
@@ -193,7 +170,6 @@ export function VoteGraph({ record }: { readonly record: RecordDetailResponse })
             const sourceName = participantBySlot.get(route.source)?.displayName ?? route.source;
             const targetName = participantBySlot.get(route.target)?.displayName ?? route.target;
             const label = `${sourceName}が${targetName}に投票`;
-            const gradientId = `vote-gradient-${rawId}-${route.key}`;
             const markerId = `vote-arrow-${rawId}-${route.key}`;
             const relation = relationForRoute(route, activeNode, activeVote);
             const animationStyle: VoteAnimationStyle = { "--edge-delay": `${index * 140}ms` };
@@ -219,7 +195,6 @@ export function VoteGraph({ record }: { readonly record: RecordDetailResponse })
                   data-part="line"
                   d={route.path}
                   pathLength={1}
-                  stroke={`url(#${gradientId})`}
                   markerEnd={`url(#${markerId})`}
                 />
                 <path className={styles.edgeFlow} data-part="flow" d={route.path} pathLength={1} />

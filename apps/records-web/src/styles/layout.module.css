@@ -949,10 +949,41 @@
 }
 
 /* 集計欄から余白まで同じ紙を敷き、明暗の切替時も文字と背景を同時に替える。 */
+.appShell[data-journal],
 .appShell[data-insights],
 .appShell[data-gallery] {
   --records-page-background: var(--records-sheet-paper);
   transition: none;
+}
+
+.appShell[data-journal] {
+  --records-focus: var(--records-link);
+  --records-panel-background: var(--records-reading-surface);
+  --records-surface-strong: var(--records-reading-surface);
+}
+
+.appShell[data-journal] .mainContent {
+  min-inline-size: 0;
+  padding-block-start: clamp(1.25rem, 2.3vw, 2.75rem);
+  padding-inline: clamp(24px, 3.6vw, 64px);
+}
+
+:global(html):has(.appShell[data-journal]) {
+  scroll-padding-block-end: 1rem;
+  &,
+  & :global(body) {
+    min-width: 0;
+    background: var(--records-sheet-paper);
+  }
+}
+
+@media (max-width: 767px) {
+  .appShell[data-journal] .mainContent {
+    padding-inline: var(--records-space-field);
+  }
+  :global(html):has(.appShell[data-journal]) {
+    scroll-padding-block-end: calc(6rem + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 .appShell[data-insights] .mainContent {

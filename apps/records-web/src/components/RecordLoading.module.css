@@ -1,0 +1,192 @@
+.loading {
+  margin: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--records-space-field);
+  min-height: max(12rem, 90svh - 28rem);
+  --spread-width: clamp(8.5rem, 8.25vw, 11rem);
+  --start: var(--records-loading-delay);
+  --turn-count: 2;
+  color: var(--records-ink-900);
+  text-align: center;
+  font-size: var(--records-type-reading);
+  line-height: 1.7;
+  letter-spacing: 0.04em;
+}
+
+/* Center in the space left by the index filters or the empty detail page. */
+.loading[data-detail] {
+  min-height: max(12rem, 90svh - 6rem);
+}
+@media (width < 44rem) {
+  .loading[data-detail] {
+    min-height: max(12rem, 90svh - 12rem);
+  }
+}
+.book {
+  display: block;
+  width: min(var(--spread-width, 8.5rem), 100%);
+  aspect-ratio: 144/104;
+  position: relative;
+  perspective: calc(var(--spread-width, 8.5rem) * 1.9);
+  perspective-origin: 50% 100%;
+  color: var(--records-sheet-link);
+  --paper: var(--records-sheet-paper);
+  --edge: color-mix(in srgb, currentColor 80%, var(--paper));
+  --front: color-mix(in srgb, currentColor 5%, var(--paper));
+}
+.book svg {
+  display: block;
+  width: 100%;
+  stroke-width: 1.35;
+}
+.cover {
+  fill: var(--records-book-cover);
+}
+.edge {
+  fill: var(--paper);
+  stroke: var(--edge);
+}
+.pages {
+  opacity: 0.55;
+  stroke-width: 0.75;
+}
+.paper {
+  fill: var(--paper);
+  stroke: var(--edge);
+}
+.heading {
+  stroke-width: 2;
+}
+.lines {
+  opacity: 0.55;
+  stroke-width: 1.4;
+}
+.leaf {
+  display: none;
+}
+
+/* Two sheets, each divided into four connected strips. The fixed spread
+   remains readable while the outer edge follows the binding. */
+@media (prefers-reduced-motion: no-preference) {
+  .loading {
+    animation: arrive var(--records-popup-enter-duration) var(--records-ease-out) var(--start)
+      backwards;
+  }
+  .leaf,
+  .leaf span {
+    position: absolute;
+    display: block;
+    transform-style: preserve-3d;
+    transform-origin: left center;
+    height: 100%;
+    width: 100%;
+    top: 0;
+    left: 100%;
+    animation: bend 1.8s ease-in-out var(--delay) var(--turn-count, infinite) both;
+  }
+  .leaf {
+    --delay: var(--start, 0ms);
+    width: 10.4167%;
+    height: 61.5385%;
+    top: 25%;
+    left: 50%;
+    animation-name: turn, register;
+  }
+  .leaf + .leaf {
+    --delay: calc(var(--start, 0ms) + 235ms);
+  }
+  .leaf::before,
+  .leaf span::before {
+    content: "";
+    position: absolute;
+    inset: 0 -0.75px 0 0;
+    background: var(--front);
+    border-block: 1px solid var(--edge);
+  }
+  .leaf span:empty::before {
+    border-inline-end: 1px solid var(--edge);
+  }
+  .leaf::after,
+  .leaf span::after {
+    content: "";
+    position: absolute;
+    inset: 31% -0.5px auto 0;
+    --leading: calc(var(--spread-width, 8.5rem) * 0.0486);
+    height: 0.1rem;
+    color: var(--edge);
+    background: currentColor;
+    /* Match the heading and the short final line on the open spread. */
+    box-shadow:
+      0 calc(-1.42 * var(--leading)) var(--title-ink, currentColor),
+      0 var(--leading),
+      0 calc(2 * var(--leading)),
+      0 calc(3 * var(--leading)) var(--last-ink, currentColor);
+    opacity: 0.75;
+  }
+  .leaf::after {
+    inset-inline-start: 52%;
+  }
+  .leaf span:empty::after {
+    inset-inline-end: 62%;
+    --title-ink: transparent;
+    --last-ink: transparent;
+  }
+}
+@media (forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .loading,
+  .leaf,
+  .leaf span {
+    animation: none;
+  }
+  .leaf {
+    display: none;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes turn {
+  0%,
+  6% {
+    transform: rotateY(0deg) skewY(-15deg);
+  }
+  70%,
+  100% {
+    transform: rotateY(-180deg) skewY(-15deg);
+  }
+}
+@keyframes bend {
+  0%,
+  6% {
+    transform: rotateY(0deg) skewY(5deg);
+  }
+  29% {
+    transform: rotateY(12deg) skewY(4deg);
+  }
+  49% {
+    transform: rotateY(8deg) skewY(5deg);
+  }
+  70%,
+  100% {
+    transform: rotateY(0deg) skewY(5deg);
+  }
+}
+
+@keyframes register {
+  0%,
+  73%,
+  100% {
+    opacity: 0;
+  }
+  4%,
+  69% {
+    opacity: 1;
+  }
+}

@@ -1,9 +1,9 @@
 import { Select } from "@base-ui/react/select";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode, type Ref } from "react";
 
 import type { AvatarRef } from "../api/types";
 import commonStyles from "../styles/common.module.css";
-import styles from "../styles/home.module.css";
+import styles from "./AvatarSelect.module.css";
 import { Avatar } from "./Avatar";
 
 export interface AvatarSelectOption<Value extends string> {
@@ -39,16 +39,13 @@ function OptionIcon({ avatar, icon }: Pick<AvatarSelectOption<string>, "avatar" 
     <span className={styles.filterAvatar} aria-hidden="true">
       <Avatar avatar={avatar} />
     </span>
-  ) : (
-    <span className={styles.filterAllIcon} aria-hidden="true">
-      ◇
-    </span>
-  );
+  ) : null;
 }
 
 export function AvatarSelect<Value extends string>({
   label,
   value,
+  ref,
   options,
   animatedChevron = false,
   inline = false,
@@ -60,6 +57,7 @@ export function AvatarSelect<Value extends string>({
 }: {
   readonly label: string;
   readonly value: Value;
+  readonly ref?: Ref<HTMLButtonElement>;
   readonly options: readonly AvatarSelectOption<Value>[];
   readonly animatedChevron?: boolean;
   readonly inline?: boolean;
@@ -91,6 +89,7 @@ export function AvatarSelect<Value extends string>({
         }}
       >
         <Select.Trigger
+          ref={ref}
           className={styles.avatarSelectButton}
           aria-labelledby={`${id}-label`}
           aria-describedby={inline || selected?.valueAriaLabel ? `${id}-value` : undefined}
@@ -100,7 +99,7 @@ export function AvatarSelect<Value extends string>({
               {label}
             </span>
           )}
-          {(!inline || selected?.avatar || selected?.icon) && (
+          {(selected?.avatar || selected?.icon) && (
             <OptionIcon avatar={selected?.avatar ?? null} icon={selected?.icon} />
           )}
           <Select.Value id={`${id}-value`} data-select-value="">
@@ -120,9 +119,14 @@ export function AvatarSelect<Value extends string>({
         <Select.Portal>
           <section aria-label={`${label}の選択肢`}>
             <Select.Positioner
-              className={[styles.avatarSelectPositioner, positionerClassName]
+              className={[
+                styles.avatarSelectPositioner,
+                !inline && styles.readingMenu,
+                positionerClassName,
+              ]
                 .filter(Boolean)
                 .join(" ")}
+              collisionPadding={inline ? undefined : 16}
               sideOffset={8}
               alignItemWithTrigger={false}
             >
@@ -140,7 +144,7 @@ export function AvatarSelect<Value extends string>({
                       value={option.value}
                       label={option.valueAriaLabel}
                     >
-                      {(!inline || option.avatar || option.icon) && (
+                      {(option.avatar || option.icon) && (
                         <OptionIcon avatar={option.avatar} icon={option.icon} />
                       )}
                       <Select.ItemText>

@@ -49,14 +49,16 @@
 /* 表紙から本文まで同じ墨色の紙を使う。ログインの補間には明暗両方の終点が必要。 */
 /* 未対応の透明度設定を否定しても真にはならない。無地の配色と装飾の条件を分ける。 */
 @media not ((forced-colors: active) or (prefers-contrast: more)) {
-  .volume {
+  .volume,
+  :global([data-records-palette]).volume {
     --records-book-paper-dark: var(--records-volume-paper-dark);
     --book-action: var(--records-book-action);
     --book-label: var(--records-book-on-action);
   }
 
   :global(:root[data-theme="dark"]) .volume,
-  :global([data-records-palette="dark"]) .volume {
+  :global([data-records-palette="dark"]) .volume,
+  :global([data-records-palette="dark"]).volume {
     --records-archive-background: var(--records-book-paper-dark);
     --records-reading-surface: var(--records-book-paper-dark);
     --records-archive-rail: #344963;
