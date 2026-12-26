@@ -148,12 +148,51 @@ def test_publish_once_with_url_and_shared_announcement_safety(api, runtime):
     assert payload["enforce_nonce"] is True
     assert payload["nonce"] == notice.announcement_nonce(f"momotalk-{WEEK.week_id}")
     assert "2026年12月6日公開分" in payload["content"]
-    assert "https://shittim.pitekusu.dev/momotalk" in payload["content"]
+    assert payload["content"].endswith("[モモトークを開く](https://shittim.pitekusu.dev/momotalk)")
     assert "\n\n" in payload["content"]
     assert store.load(WEEK.week_id).state == "sent"
-    # Discovery can recover an existing notice without issuing a second POST.
+    # Discord can add the automatic preview before a later history lookup.
+    payload["embeds"] = [{"type": "link", "url": "https://shittim.pitekusu.dev/momotalk"}]
     assert publish(Receipts(), client, runtime) == "already_posted"
     assert len([call for call in calls if call.method == "POST"]) == 1
+
+
+@pytest.mark.parametrize(
+    "embed",
+    [
+        {"type": "rich", "url": "https://shittim.pitekusu.dev/momotalk"},
+        {"type": "link", "url": "https://shittim.pitekusu.dev/gallery"},
+        {"type": "link", "url": "https://other.invalid/momotalk"},
+    ],
+)
+def test_unexpected_embed_cannot_confirm_a_timed_out_send(api, runtime, embed):
+    client, state, calls, _ = api
+    store = Receipts()
+    state["timeout"] = True
+    with pytest.raises(httpx.ReadTimeout):
+        publish(store, client, runtime)
+    state["posted"]["embeds"] = [embed]
+    with pytest.raises(AnnouncementError, match="post_verification_failed"):
+        publish(store, client, runtime)
+    assert store.load(WEEK.week_id).state == "attempted"
+    assert sum(call.method == "POST" for call in calls) == 1
+
+
+def test_previous_attempt_with_suppressed_link_recovers_without_reposting(api, runtime):
+    client, state, calls, resolve = api
+    store = Receipts()
+    state["timeout"] = True
+    with pytest.raises(httpx.ReadTimeout):
+        publish(store, client, runtime)
+    message = state["posted"]
+    url = "https://shittim.pitekusu.dev/momotalk"
+    message["content"] = message["content"].replace(url, f"<{url}>")
+    store.receipts[WEEK.week_id] = Receipt(
+        notice.announcement_fingerprint(resolve.return_value, message["content"]), "attempted"
+    )
+    assert publish(store, client, runtime) == "already_posted"
+    assert store.load(WEEK.week_id).state == "sent"
+    assert sum(call.method == "POST" for call in calls) == 1
 
 
 @pytest.mark.parametrize("ready,offset", [(True, -1), (False, 0), (False, 3600)])

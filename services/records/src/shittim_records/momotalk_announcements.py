@@ -10,6 +10,7 @@ import boto3
 import httpx
 from shittim_chest.adapters.discord.announcements import (
     AnnouncementError,
+    announcement_fingerprint,
     announcement_nonce,
     create_discord_client,
     resolve_target_channel,
@@ -79,12 +80,11 @@ def announcement_content(week_id: date, public_hostname: str) -> str:
     if public_hostname != "shittim.pitekusu.dev":
         raise AnnouncementError("unexpected_records_hostname")
     # Include the week so content-based duplicate discovery never matches another week.
-    # Angle brackets keep the URL clickable without an asynchronous link-preview embed.
     return (
         "**新しいモモトークが公開されました!**\n\n"
         f"{week_id.year}年{week_id.month}月{week_id.day}日公開分\n"
         "アロナ・プラナ・安倍晋三AIの新しい会話をお楽しみください。\n\n"
-        f"[モモトークを開く](<https://{public_hostname}/momotalk>)"
+        f"[モモトークを開く](https://{public_hostname}/momotalk)"
     )
 
 
@@ -104,6 +104,12 @@ def publish_announcement(
         return "not_ready"
     target = resolve_target_channel(discord, runtime, channel_id=runtime.farewell_channel_id)
     content = announcement_content(week_id, public_hostname)
+    if receipt is not None:
+        # A send reserved before previews were enabled must recover its exact original body.
+        url = f"https://{public_hostname}/momotalk"
+        legacy = content.replace(f"({url})", f"(<{url}>)")
+        if receipt.fingerprint == announcement_fingerprint(target, legacy):
+            content = legacy
     nonce = announcement_nonce(f"momotalk-{week_id}")
     return deliver_once(
         store, discord, target, key=week_id, receipt=receipt, content=content, nonce=nonce, now=now

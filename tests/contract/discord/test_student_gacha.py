@@ -528,7 +528,7 @@ async def test_gallery_notice_links_to_gallery_and_recovers_the_same_reply(
         nonce=None,
         content=content,
         components=[],
-        embeds=[],
+        embeds=[discord.Embed(type="link", url="https://shittim.pitekusu.dev/gallery")],
         reference=discord.MessageReference(message_id=120, channel_id=102),
         attachments=[],
     )
@@ -556,7 +556,8 @@ async def test_gallery_notice_links_to_gallery_and_recovers_the_same_reply(
     assert options["reference"].message_id == 120
     assert options["nonce"] == delivery._nonce(f"{OFFER_ID}:gallery")
     assert options["allowed_mentions"].to_dict() == discord.AllowedMentions.none().to_dict()
-    assert options["suppress_embeds"] is True
+    assert not options.get("suppress_embeds", False)
+    assert "embeds" not in options
 
 
 @pytest.mark.asyncio

@@ -89,6 +89,7 @@ class DiscordPyPublisher:
         outbox: DiscordOutboxRepository,
         clock: Clock,
         claim_owner: str,
+        records_memorial_url: str | None = None,
         image_store: DebateImageStore | None = None,
         history_limit: int = DEFAULT_HISTORY_LIMIT,
         retry_delay_seconds: float = DEFAULT_RETRY_DELAY_SECONDS,
@@ -128,6 +129,7 @@ class DiscordPyPublisher:
         self._outbox = outbox
         self._clock = clock
         self._claim_owner = claim_owner
+        self._records_memorial_url = records_memorial_url
         self._history_limit = history_limit
         self._retry_delay_seconds = retry_delay_seconds
         self._delivery_timeout_seconds = delivery_timeout_seconds
@@ -430,7 +432,7 @@ class DiscordPyPublisher:
                 operation.content,
                 nonce=operation.nonce,
                 allowed_mentions=discord.AllowedMentions.none(),
-                suppress_embeds=True,
+                suppress_embeds=not operation.allows_memorial_preview(self._records_memorial_url),
                 **send_kwargs,
             )
         finally:

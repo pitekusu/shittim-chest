@@ -539,9 +539,29 @@ async def test_publisher_claims_sends_with_safe_mentions_and_completes() -> None
 
 
 @pytest.mark.asyncio
-async def test_publisher_sends_v3_affection_result_to_the_bound_parent_channel() -> None:
+@pytest.mark.parametrize(
+    "content,suppress",
+    [
+        ("親愛度結果", True),
+        (
+            "親愛度結果\n> 🔗 [メモリアルロビーを開く](https://records.example.invalid/memorial)",
+            False,
+        ),
+        ("親愛度結果\n> 🔗 [メモリアルロビーを開く](https://other.invalid/memorial)", True),
+        (
+            "https://other.invalid/\n"
+            "> 🔗 [メモリアルロビーを開く](https://records.example.invalid/memorial)",
+            True,
+        ),
+    ],
+)
+async def test_publisher_sends_v3_affection_result_to_the_bound_parent_channel(
+    content: str, suppress: bool
+) -> None:
     expected = snapshot()
-    operation = prepared_channel_v3(expected)
+    operation = replace(
+        prepared_channel_v3(expected), content=content, content_hash=content_sha256(content)
+    )
     repository = FakeOutboxRepository(operation)
     clients, _, send_mock = clients_and_channel(operation)
     subject = DiscordPyPublisher(
@@ -549,6 +569,7 @@ async def test_publisher_sends_v3_affection_result_to_the_bound_parent_channel()
         outbox=repository,
         clock=FakeClock(),
         claim_owner=CLAIM_OWNER,
+        records_memorial_url="https://records.example.invalid/memorial",
     )
 
     sent = await subject.publish_persisted(
@@ -563,7 +584,7 @@ async def test_publisher_sends_v3_affection_result_to_the_bound_parent_channel()
     assert await_args is not None
     kwargs = await_args.kwargs
     assert kwargs["allowed_mentions"].to_dict() == {"parse": []}
-    assert kwargs["suppress_embeds"] is True
+    assert kwargs["suppress_embeds"] is suppress
 
 
 @pytest.mark.asyncio

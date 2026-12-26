@@ -3643,6 +3643,40 @@ test("reduced motion skips the long login and logoff transitions", async ({ page
   });
 });
 
+test.describe("link previews without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("non-record pages share the home Open Graph image @desktop", async ({ page }) => {
+    await page.goto("/");
+    const image = await page.locator('meta[property="og:image"]').getAttribute("content");
+    if (!image) throw new Error("og_image_metadata_missing");
+    for (const path of [
+      "/gallery",
+      `/gallery/${"g".repeat(80)}`,
+      "/momotalk",
+      "/memorial",
+      "/insights",
+      "/login",
+      "/admin",
+      "/admin/prompts",
+      "/design-system",
+      "/privacy-policy",
+      "/data-deletion",
+    ]) {
+      const response = await page.goto(path);
+      expect(response?.status(), path).toBe(200);
+      await expect(page.locator('meta[property="og:image"]'), path).toHaveAttribute(
+        "content",
+        image,
+      );
+      await expect(page.locator('meta[name="twitter:image"]'), path).toHaveAttribute(
+        "content",
+        image,
+      );
+    }
+  });
+});
+
 test("publishes complete Open Graph metadata and a 1200 by 630 preview image @desktop", async ({
   page,
 }) => {

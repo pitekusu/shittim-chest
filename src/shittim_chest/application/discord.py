@@ -348,6 +348,17 @@ class OutboxOperation:
             ):
                 raise ValueError("abandoned operation cannot retain delivery state")
 
+    def allows_memorial_preview(self, records_memorial_url: str | None) -> bool:
+        """Discord toggles previews for the whole message, including display names."""
+        if (
+            records_memorial_url is None
+            or self.delivery_target is not DiscordDeliveryTarget.CHANNEL
+            or self.bot_slot is not DiscordBotSlot.MODERATOR
+        ):
+            return False
+        body, _, last_line = self.content.rpartition("\n")
+        return last_line == _memorial_link(records_memorial_url) and "://" not in body
+
     @property
     def delivery_target_id(self) -> str:
         """Return the exact Discord destination without weakening its durable fence."""
@@ -1064,6 +1075,10 @@ def _prepare_affection_result_operations(
     )
 
 
+def _memorial_link(url: str) -> str:
+    return f"> 🔗 [メモリアルロビーを開く]({url})"
+
+
 def _affection_result_content(
     snapshot: DebateSnapshot,
     *,
@@ -1117,7 +1132,7 @@ def _affection_result_content(
             (
                 "## 🎉 メモリアルロビーが開放されました！",  # noqa: RUF001
                 f"> 💞 **{participant_name}**との特別なロビーが利用できます。",
-                f"> 🔗 [メモリアルロビーを開く]({records_memorial_url})",
+                _memorial_link(records_memorial_url),
             )
         )
     return "\n".join(sections)
