@@ -11,12 +11,15 @@ import {
   type GalleryCollectionEntry,
 } from "../lib/gallery";
 import { personaAvatars } from "../lib/personaAvatars";
+import book from "../styles/book.module.css";
 import common from "../styles/common.module.css";
 import styles from "../styles/galleryFilters.module.css";
 import { AvatarSelect, type AvatarSelectOption } from "./AvatarSelect";
 import { GallerySchoolIcon } from "./GalleryMetadata";
 
 const allOption = { value: "all", label: "すべて", avatar: null } as const;
+const unavailableOptions = [{ ...allOption, label: "—" }];
+const menuClassName = `${book.volume} ${styles.options}`;
 const sorts = Object.entries(gallerySorts).map(([value, label]) => ({
   value,
   label,
@@ -71,6 +74,7 @@ function GalleryCheckbox({
 
 export function GalleryFilters({
   entries,
+  ready,
   requesters,
   schoolLogos,
   filters,
@@ -79,6 +83,7 @@ export function GalleryFilters({
   resultCount,
 }: {
   readonly entries: readonly GalleryCollectionEntry[];
+  readonly ready: boolean;
   readonly requesters: readonly AvatarSelectOption<string>[];
   readonly schoolLogos: Readonly<Record<string, string>>;
   readonly filters: URLSearchParams;
@@ -123,7 +128,7 @@ export function GalleryFilters({
       <fieldset className={styles.filters} aria-label="生徒図鑑の表示条件">
         <div className={styles.fields}>
           <label className={styles.searchField}>
-            <span className={common.visuallyHidden}>生徒名</span>
+            <span className={common.visuallyHidden}>生徒名・衣装名を検索</span>
             <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20">
               <circle cx="10" cy="10" r="6.75" />
               <path d="m15 15 6 6" />
@@ -140,13 +145,15 @@ export function GalleryFilters({
                 composingName.current = false;
                 changeName(event.currentTarget.value);
               }}
-              placeholder="生徒名を検索"
+              placeholder="生徒名・衣装名を検索"
             />
           </label>
           {sections.map(({ key, label, options }) => {
+            const disabled = !ready && (key === "school" || key === "requester");
+            const choices = disabled ? unavailableOptions : options;
             const selected = filters.get(key);
             const value =
-              options.find((option) => option.value === selected)?.value ?? allOption.value;
+              choices.find((option) => option.value === selected)?.value ?? allOption.value;
             return (
               <div
                 key={key}
@@ -155,12 +162,13 @@ export function GalleryFilters({
               >
                 <AvatarSelect
                   label={label}
-                  options={options}
+                  disabled={disabled}
+                  options={choices}
                   value={value}
                   onChange={(next) => onChange(key, next === allOption.value ? "" : next)}
                   inline
                   animatedChevron
-                  positionerClassName={styles.options}
+                  positionerClassName={menuClassName}
                 />
               </div>
             );
@@ -178,12 +186,12 @@ export function GalleryFilters({
               label="2枚以上の生徒"
               onChange={(value) => onChange("duplicates", value)}
             />
-            <span className={styles.matches} aria-live="polite">
-              {onReset &&
-                resultCount !== undefined &&
-                `${resultCount.toLocaleString("ja-JP")}人が該当`}
-            </span>
           </div>
+          <span className={styles.matches} aria-live="polite">
+            {onReset &&
+              resultCount !== undefined &&
+              `${resultCount.toLocaleString("ja-JP")}人が該当`}
+          </span>
           <div className={styles.presentation}>
             <AvatarSelect
               label="並べ替え"
@@ -194,7 +202,7 @@ export function GalleryFilters({
               onChange={(next) => onChange("sort", next)}
               inline
               animatedChevron
-              positionerClassName={styles.options}
+              positionerClassName={menuClassName}
             />
             <fieldset className={styles.views} aria-label="表示形式">
               <button

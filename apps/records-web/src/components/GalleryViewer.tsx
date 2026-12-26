@@ -18,6 +18,7 @@ import {
   isGalleryAnimation,
   useGalleryReducedMotion,
 } from "../lib/gallery";
+import book from "../styles/book.module.css";
 import styles from "../styles/gallery.module.css";
 import { galleryDateText } from "./GalleryGrid";
 import { GalleryCollector, GalleryRarity, GallerySchool } from "./GalleryMetadata";
@@ -228,6 +229,7 @@ function GalleryViewerContent({
             render={{
               buttonPrev: () => null,
               buttonNext: () => null,
+              iconLoading: () => <output className={styles.viewerState}>{imagePending}</output>,
               slide: ({ slide }) =>
                 slide.type === "gallery-placeholder" ? (
                   <div className={styles.viewerState}>
@@ -343,8 +345,11 @@ export default function GalleryViewer({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className={styles.backdrop} data-instant={instant || undefined} />
-        <Dialog.Viewport className={styles.viewport}>
+        <Dialog.Backdrop
+          className={`${book.volume} ${styles.backdrop}`}
+          data-instant={instant || undefined}
+        />
+        <Dialog.Viewport className={`${book.volume} ${styles.viewport}`}>
           <Dialog.Popup
             className={styles.viewer}
             data-instant={instant || undefined}

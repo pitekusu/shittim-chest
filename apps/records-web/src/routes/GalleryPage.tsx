@@ -11,21 +11,19 @@ import {
 } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import {
-  getGalleryRoster,
-  getGallerySchoolLogos,
-  type GalleryCollectionCard,
-} from "../api/gallery";
+import { getGallerySchoolLogos, type GalleryCollectionCard } from "../api/gallery";
 import { RecordsApiError } from "../api/http";
 import type { AvatarSelectOption } from "../components/AvatarSelect";
 import { GalleryFilters, performers } from "../components/GalleryFilters";
 import { GalleryGrid, type GalleryGridReturn } from "../components/GalleryGrid";
+import { GalleryIndexBox } from "../components/GalleryIndexBox";
 import { useAuthenticationRecovery } from "../hooks/useAuthenticationRecovery";
 import {
   filterGallery,
   galleryCollection,
   galleryCollectionName,
   galleryListQuery,
+  galleryRosterQuery,
   type GalleryCollectionEntry,
 } from "../lib/gallery";
 import styles from "../styles/gallery.module.css";
@@ -33,6 +31,7 @@ import styles from "../styles/gallery.module.css";
 const GalleryViewer = lazy(() => import("../components/GalleryViewer"));
 const emptySchoolLogos: Readonly<Record<string, string>> = {};
 const emptyEntries: readonly GalleryCollectionEntry[] = [];
+const emptyCards: readonly GalleryCollectionCard[] = [];
 const filterKeys = [
   "q",
   "school",
@@ -54,6 +53,26 @@ function collectionParams(params: URLSearchParams) {
 
 function isPlainClick(event: MouseEvent<HTMLAnchorElement>) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
+function GalleryLoading({
+  cards,
+  complete,
+}: {
+  readonly cards: number;
+  readonly complete: boolean;
+}) {
+  return (
+    <div className={styles.loading} data-gallery-loading="">
+      <GalleryIndexBox />
+      <p>
+        {complete ? "生徒の名簿を確認中" : "獲得カードを確認中"}
+        <span>
+          {!complete && cards > 0 && `${cards.toLocaleString("ja-JP")}枚を読み込みました`}
+        </span>
+      </p>
+    </div>
+  );
 }
 
 export default function GalleryPage({ scope }: { readonly scope: number }) {
@@ -81,20 +100,25 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
   const query = useInfiniteQuery(listOptions);
   useAuthenticationRecovery(query.error);
   const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = query;
+  const nextCursor = query.data?.pages.at(-1)?.nextCursor;
+  const fullyLoaded = nextCursor === null;
+  const repeatedCursor = nextCursor != null && !hasNextPage;
   useEffect(() => {
-    if (hasNextPage && !isFetching && !isFetchNextPageError) void fetchNextPage();
-  }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError]);
+    // A fast response can skip the render with isFetching=true. Follow the cursor itself.
+    if (nextCursor != null && hasNextPage && !isFetching && !isFetchNextPageError) {
+      void fetchNextPage();
+    }
+  }, [nextCursor, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError]);
   const cards = useMemo(() => {
+    // Covers are the oldest acquisitions. Newest-first partial pages cannot identify them.
+    if (!fullyLoaded || !query.data) return emptyCards;
     const unique = new Map<string, GalleryCollectionCard>();
-    for (const page of query.data?.pages ?? []) {
+    for (const page of query.data.pages) {
       for (const card of page.items) unique.getOrInsert(card.cardId, card);
     }
     return [...unique.values()];
-  }, [query.data]);
-  const roster = useQuery({
-    queryKey: ["gallery", scope, "roster"],
-    queryFn: ({ signal }) => getGalleryRoster(signal),
-  });
+  }, [fullyLoaded, query.data]);
+  const roster = useQuery(galleryRosterQuery(scope));
   useAuthenticationRecovery(roster.error);
   const logoQuery = useQuery({
     queryKey: ["gallery", scope, "school-logos"],
@@ -104,7 +128,10 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
   });
   useAuthenticationRecovery(logoQuery.error);
   const schoolLogos = logoQuery.data?.logos ?? emptySchoolLogos;
-  const fullyLoaded = query.data?.pages.at(-1)?.nextCursor === null;
+  const failed = query.isError || repeatedCursor || roster.isError;
+  const received = fullyLoaded
+    ? 0
+    : (query.data?.pages.reduce((sum, page) => sum + page.items.length, 0) ?? 0);
   const collection = useMemo(
     () => (fullyLoaded && roster.data ? galleryCollection(roster.data.items, cards) : undefined),
     [fullyLoaded, roster.data, cards],
@@ -161,7 +188,10 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
   const acquired = collection?.filter((entry) => entry.cards.length > 0).length ?? 0;
   const list = filters.get("view") === "list";
   const retryCards = () => {
-    if (query.error instanceof RecordsApiError && query.error.code === "CURSOR_INVALID") {
+    if (
+      repeatedCursor ||
+      (query.error instanceof RecordsApiError && query.error.code === "CURSOR_INVALID")
+    ) {
       void queryClient.resetQueries({ queryKey: listOptions.queryKey, exact: true });
     } else if (isFetchNextPageError) void fetchNextPage();
     else void query.refetch();
@@ -189,25 +219,23 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
         <h1 ref={heading} tabIndex={-1}>
           生徒図鑑
         </h1>
-        {selected ? (
-          <div className={styles.progress}>
-            <span>
-              <span>獲得カード</span>{" "}
-              <span>
-                <strong>{selected.cards.length.toLocaleString("ja-JP")}</strong>枚
-              </span>
-            </span>
-          </div>
-        ) : (
-          <output className={styles.progress}>
-            {!collection ? (
-              query.isError || roster.isError ? (
-                "図鑑の読み込み中断"
+        <div className={styles.progress} data-loading={(!collection && !failed) || undefined}>
+          <output>
+            {selected ? (
+              <>
+                <span>獲得カード</span>{" "}
+                <span>
+                  <strong>{selected.cards.length.toLocaleString("ja-JP")}</strong>枚
+                </span>
+              </>
+            ) : !collection ? (
+              failed ? (
+                "読み込みを中断しました"
               ) : (
                 "図鑑を読み込み中…"
               )
             ) : showAllCards ? (
-              <span>
+              <>
                 <span>該当する生徒</span>{" "}
                 <span>
                   <strong>{entries.length.toLocaleString("ja-JP")}</strong>人
@@ -216,21 +244,24 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
                 <span>
                   <strong>{collectionCards.length.toLocaleString("ja-JP")}</strong>枚
                 </span>
-              </span>
+              </>
             ) : (
               <>
+                <span>獲得済み</span>{" "}
                 <span>
-                  <span>獲得済み</span>{" "}
-                  <span>
-                    <strong>{acquired.toLocaleString("ja-JP")}</strong> /{" "}
-                    {collection.length.toLocaleString("ja-JP")}体
-                  </span>
+                  <strong>{acquired.toLocaleString("ja-JP")}</strong> /{" "}
+                  {collection.length.toLocaleString("ja-JP")}体
                 </span>
-                <progress aria-hidden="true" value={acquired} max={collection.length || 1} />
               </>
             )}
           </output>
-        )}
+          {received > 0 && !failed && (
+            <span className={styles.compactCount}>{received.toLocaleString("ja-JP")}枚取得</span>
+          )}
+          {collection && !selected && !showAllCards && (
+            <progress aria-hidden="true" value={acquired} max={collection.length || 1} />
+          )}
+        </div>
       </header>
       {studentId !== null ? (
         <div className={styles.groupBar}>
@@ -260,6 +291,7 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
       ) : (
         <GalleryFilters
           entries={collection ?? emptyEntries}
+          ready={Boolean(collection)}
           requesters={requesters}
           schoolLogos={schoolLogos}
           filters={collectionSearch}
@@ -276,6 +308,7 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
           }
         />
       )}
+      {!collection && !failed && <GalleryLoading cards={received} complete={fullyLoaded} />}
       {roster.isError && (
         <div className={styles.empty} role="alert">
           <p>生徒の名簿を読み込めませんでした。</p>
@@ -325,7 +358,7 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
         ) : (
           <p className={styles.empty}>条件に一致する生徒はいません。</p>
         ))}
-      {query.isError && (
+      {(query.isError || repeatedCursor) && (
         <div className={styles.empty} role="alert">
           <p>カードの一覧を読み込めませんでした。</p>
           <button className={styles.secondary} type="button" onClick={retryCards}>

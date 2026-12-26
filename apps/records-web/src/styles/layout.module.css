@@ -392,6 +392,17 @@
 }
 
 @media (forced-colors: active) {
+  .sidebar,
+  .mobileHeader,
+  .mobileNav {
+    --records-book-cover: Canvas;
+    --records-book-title: CanvasText;
+    --records-book-text: CanvasText;
+    --records-book-muted: CanvasText;
+    --records-book-imprint: CanvasText;
+    --records-book-current: LinkText;
+    --records-book-foil: CanvasText;
+  }
   .sidebar {
     border-inline-end-color: CanvasText;
   }
@@ -933,11 +944,13 @@
   &,
   & :global(body) {
     min-width: 0;
+    background: var(--records-sheet-paper);
   }
 }
 
 /* 集計欄から余白まで同じ紙を敷き、明暗の切替時も文字と背景を同時に替える。 */
-.appShell[data-insights] {
+.appShell[data-insights],
+.appShell[data-gallery] {
   --records-page-background: var(--records-sheet-paper);
   transition: none;
 }

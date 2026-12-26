@@ -1,0 +1,79 @@
+.indexBox {
+  --index-paper: var(--records-book-paper-light);
+  --index-highlight: var(--records-book-current);
+  --index-bronze: color-mix(in srgb, var(--records-book-marker) 57%, var(--records-book-navy));
+  --index-thread: color-mix(in srgb, var(--records-book-imprint) 36%, var(--records-book-spine));
+  --index-stationery: color-mix(in srgb, var(--index-paper) 94%, var(--records-book-marker));
+  --index-rule: color-mix(in srgb, var(--index-paper) 65%, var(--records-book-navy));
+  inline-size: min(100%, 264px);
+  overflow: visible;
+  pointer-events: none;
+}
+
+:global(:root[data-theme="dark"]) .indexBox {
+  --index-highlight: var(--records-book-title);
+  --index-paper: color-mix(in srgb, var(--records-book-paper-light) 86%, var(--records-book-navy));
+}
+
+@container gallery (max-width: 48rem) {
+  .indexBox {
+    inline-size: min(100%, 228px);
+    /* Leave room for both the filters and the received count when text is enlarged. */
+    max-block-size: clamp(100px, 100svh - 42rem, 145px);
+  }
+}
+
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .indexBox {
+    display: none;
+  }
+}
+
+.indexCard {
+  --tab-outline: color-mix(in srgb, var(--tab-color) 52%, var(--records-book-navy));
+  transform-box: fill-box;
+  transform-origin: 50% 90%;
+}
+
+.schoolTab {
+  --tab-color: var(--records-persona-cyan);
+  --tab-tilt: -2deg;
+  --tab-delay: 0s;
+}
+
+.starTab {
+  --tab-color: var(--records-persona-pink);
+  --tab-tilt: 0deg;
+  --tab-delay: 0.75s;
+}
+
+.photosTab {
+  --tab-color: var(--records-persona-lavender);
+  --tab-tilt: 2deg;
+  --tab-delay: 1.5s;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .indexCard {
+    animation: lift 3s ease-in-out calc(var(--records-popup-enter-duration) + var(--tab-delay));
+  }
+}
+
+/* Two passes. Each card has 750ms to rise and settle before the next one moves. */
+@keyframes lift {
+  0%,
+  75% {
+    transform: translateY(0);
+    animation-timing-function: var(--records-ease-out);
+  }
+  10%,
+  15%,
+  85%,
+  90% {
+    transform: translateY(-48px) rotate(var(--tab-tilt));
+  }
+  25%,
+  100% {
+    transform: translateY(0);
+  }
+}
