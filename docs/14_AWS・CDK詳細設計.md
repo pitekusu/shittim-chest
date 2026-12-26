@@ -4,7 +4,7 @@ aliases:
 tags: [project, shittim-chest, aws, cdk, ecs, detailed-design]
 status: current
 created: 2026-07-16
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # AWS・CDK詳細設計
@@ -132,11 +132,14 @@ Firebase資格情報の値はruntimeだけで取得し、未登録でも通常�
 LambdaはVPC外で動かし、外部APIへの到達にNATを必要としない。
 EventBridge SchedulerがReconcilerを毎分起動する。
 HTTP関数のバージョン/エイリアス、SnapStart、各タイムアウトの実値はCDKの関数定義で管理する。
-Discord受付は384 MBでSnapStartを使う。メモリ量を公開バージョンの説明に含め、
+Discord受付は512 MBでSnapStartを使う。384 MBでは復元直後の依頼で、保存に成功しても
+API Gatewayの応答に3,017 msかかり、[Discordの初回応答期限](https://docs.discord.com/developers/interactions/receiving-and-responding#interaction-callback)を超えた。
+メモリ量を公開バージョンの説明に含め、
 配布ZIPが同じでも変更時にはスナップショットを作り直し、`live`を新しい版に向ける。
 メモリ変更前は同じ配布ZIPを使い、隔離したテーブルへの署名付き受付を復元直後と通常時に試す。
 処理が2秒以内、復元と呼び出しを含めて2.4秒以内に収まり、保存件数と受付結果が一致することを確認する。
-配信後は`live`のメモリ量、SnapStartの有効化、受付の失敗と応答時間を確認する。
+配信後は`live`のメモリ量とSnapStartの有効化を確認する。復元直後と通常時を分け、
+Lambdaの受付結果と[API Gatewayの応答時間](17_運用保守・監視・障害対応設計.md#6-症状別の確認先)を照合する。
 管理APIの同時実行数は並行した閲覧を受け付けつつ下流負荷を制限する値である。
 
 ## 5. IAMの責務分離
