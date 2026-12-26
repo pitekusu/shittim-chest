@@ -16,8 +16,10 @@ from shittim_chest.application.discord import (
     DiscordRuntimeConfig,
 )
 from shittim_chest.config.status_publisher import MODERATOR_TOKEN_PARAMETER
+from tests.discord_upload import uploaded_announcement
 from tests.test_momotalk import ROOM_ID, WEEK
 
+from shittim_records import discord_announcements
 from shittim_records import momotalk_announcements as notice
 from shittim_records import momotalk_handlers as handlers
 from shittim_records.discord_announcements import Receipt
@@ -99,7 +101,7 @@ def api(monkeypatch):
         calls.append(request)
         if request.method == "POST":
             message = {
-                **json.loads(request.content),
+                **uploaded_announcement(request),
                 "id": "9",
                 "channel_id": "2",
                 "author": {"id": "99"},
@@ -135,13 +137,13 @@ def publish(store, client, runtime, *, now=WEEK.publish_at):
 
 
 def test_publish_once_with_url_and_shared_announcement_safety(api, runtime):
-    client, _state, calls, resolve = api
+    client, state, calls, resolve = api
     store = Receipts()
     assert publish(store, client, runtime) == "posted_and_verified"
     assert publish(store, client, runtime) == "already_posted"
     assert [call.method for call in calls] == ["GET", "POST", "GET"]
     resolve.assert_called_once_with(client, runtime, channel_id=runtime.farewell_channel_id)
-    payload = json.loads(calls[1].content)
+    payload = state["posted"]
     assert payload["allowed_mentions"] == {"parse": []}
     assert payload["enforce_nonce"] is True
     assert payload["nonce"] == notice.announcement_nonce(f"momotalk-{WEEK.week_id}")
@@ -239,6 +241,30 @@ def test_unknown_post_result_is_reconciled_but_never_blindly_reposted(
         with pytest.raises(AnnouncementError, match="previous_send_attempt_exists"):
             publish(store, client, runtime)
     assert len([call for call in calls if call.method == "POST"]) == 1
+
+
+def test_banner_failure_before_reservation(api, runtime, monkeypatch):
+    client, _, calls, _ = api
+    store = Receipts()
+    missing = Mock(side_effect=AnnouncementError("announcement_banner_unavailable"))
+    monkeypatch.setattr(discord_announcements, "announcement_banner", missing)
+    with pytest.raises(AnnouncementError, match="announcement_banner_unavailable"):
+        publish(store, client, runtime)
+    assert not store.receipts
+    assert all(call.method == "GET" for call in calls)
+
+
+def test_timeout_with_missing_attachment_cannot_mark_sent_or_post_again(api, runtime):
+    client, state, calls, _ = api
+    store = Receipts()
+    state["timeout"] = True
+    with pytest.raises(httpx.ReadTimeout):
+        publish(store, client, runtime)
+    state["posted"]["attachments"] = []
+    with pytest.raises(AnnouncementError, match="post_verification_failed"):
+        publish(store, client, runtime)
+    assert store.load(WEEK.week_id).state == "attempted"
+    assert sum(call.method == "POST" for call in calls) == 1
 
 
 def test_exclusive_claim_and_failed_verification(api, runtime):

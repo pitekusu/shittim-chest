@@ -12,6 +12,7 @@ from shittim_chest.adapters.discord.announcements import (
     RECENT_MESSAGE_LIMIT,
     AnnouncementError,
     AnnouncementTarget,
+    announcement_banner,
     announcement_fingerprint,
     find_existing_announcement,
     post_announcement,
@@ -168,6 +169,7 @@ def deliver_once(
         # The POST may have succeeded before a timeout. Keep the receipt indefinitely;
         # recent Discord history and enforce_nonce both have bounded deduplication windows.
         raise AnnouncementError("previous_send_attempt_exists_check_discord_before_retry")
+    announcement_banner()
     if not store.reserve(key, fingerprint, now):
         return "in_progress"
     posted = post_announcement(discord, target, content=content, nonce=nonce)

@@ -1,15 +1,19 @@
 """Safety boundaries for the manual announcement CLI; no AWS or Discord network."""
 
+import io
 import json
 import logging
 from collections.abc import Iterator
 from dataclasses import replace
+from email import policy
+from email.parser import BytesParser
 from pathlib import Path
 from unittest.mock import Mock
 
 import boto3
 import httpx
 import pytest
+from PIL import Image
 from tools import announce_discord as notice
 
 from shittim_chest.application.discord import (
@@ -48,8 +52,7 @@ def api() -> Iterator[tuple[httpx.Client, dict[str, object], list[httpx.Request]
         calls.append(request)
         path = request.url.path.removeprefix("/api/v10")
         if request.method == "POST":
-            payload = json.loads(request.content)
-            posted = {**payload, "id": "9", "channel_id": "2", "author": {"id": "99"}, "embeds": []}
+            posted = history_message(attachments=[banner_attachment()])
             responses.setdefault("/channels/2/messages/9", posted)
             responses["/channels/2/messages"] = [posted]
             return httpx.Response(200, json=posted)
@@ -67,6 +70,14 @@ def api() -> Iterator[tuple[httpx.Client, dict[str, object], list[httpx.Request]
         yield client, responses, calls
     finally:
         client.close()
+
+
+def banner_attachment() -> dict[str, object]:
+    return {
+        "id": "42",
+        "filename": "shittim-notice.png",
+        "size": 12345,  # Discord can transform the upload and omit content_type.
+    }
 
 
 def history_message(**changes: object) -> dict[str, object]:
@@ -309,10 +320,55 @@ def test_dry_run_still_checks_history_without_posts(
     assert not (tmp_path / "state").exists()
 
 
+@pytest.mark.parametrize("send", [False, True])
+def test_missing_banner_does_not_reserve_or_post(api, runtime, monkeypatch, tmp_path, capsys, send):
+    client, _, calls = api
+    missing = Mock(side_effect=notice.AnnouncementError("announcement_banner_unavailable"))
+    monkeypatch.setattr(notice, "announcement_banner", missing)
+    assert run_cli(monkeypatch, tmp_path, runtime, client, send=send) == 1
+    assert json.loads(capsys.readouterr().err)["category"] == "announcement_banner_unavailable"
+    assert all(call.method == "GET" for call in calls)
+    assert not (tmp_path / "state").exists()
+
+
+def test_notice_upload_preserves_body_and_exact_artwork(
+    api, runtime, monkeypatch, tmp_path, capsys
+):
+    client, _, calls = api
+    assert run_cli(monkeypatch, tmp_path, runtime, client, send=True) == 0
+    assert json.loads(capsys.readouterr().out)["state"] == "posted_and_verified"
+    (post,) = [call for call in calls if call.method == "POST"]
+    header = f"Content-Type: {post.headers['content-type']}\r\n\r\n".encode()
+    form = BytesParser(policy=policy.default).parsebytes(header + post.content)
+    assert form.get_content_type() == "multipart/form-data"
+    metadata, image = form.iter_parts()
+    assert metadata.get_param("name", header="content-disposition") == "payload_json"
+    assert json.loads(metadata.get_content()) == {
+        "content": "告知",
+        "allowed_mentions": {"parse": []},
+        "nonce": notice.announcement_nonce("test-notice"),
+        "enforce_nonce": True,
+        "attachments": [
+            {
+                "id": 0,
+                "filename": "shittim-notice.png",
+                "description": "シッテムの箱からのお知らせ。アカシアの木のロゴと、"
+                "プラナ、安倍晋三、アロナが並ぶ画像。",
+            }
+        ],
+    }
+    assert image.get_param("name", header="content-disposition") == "files[0]"
+    assert image.get_filename() == "shittim-notice.png"
+    assert image.get_content_type() == "image/png"
+    assert image.get_content() == notice.announcement_banner()
+    with Image.open(io.BytesIO(image.get_content())) as banner:
+        assert banner.format == "PNG" and banner.size == (1774, 887)
+        banner.verify()
+
+
 @pytest.mark.parametrize(
     "changes",
     [
-        None,
         {"author": {"id": "77"}},
         {"author": None},
         {"content": "changed"},
@@ -320,29 +376,25 @@ def test_dry_run_still_checks_history_without_posts(
         {"embeds": None},
         {"channel_id": "3"},
         {"id": "8"},
+        {"attachments": None},
+        {"attachments": []},
+        {"attachments": [None]},
+        {"attachments": [banner_attachment(), banner_attachment()]},
+        {"attachments": [{**banner_attachment(), "filename": "other.png"}]},
+        {"attachments": [{**banner_attachment(), "size": 0}]},
+        {"attachments": [{**banner_attachment(), "size": True}]},
+        {"attachments": [{**banner_attachment(), "content_type": "text/plain"}]},
     ],
 )
-def test_post_payload_and_get_verification(
+def test_reject_incorrect_get_verification(
     api, runtime, monkeypatch, tmp_path, capsys, changes
 ) -> None:
     client, responses, calls = api
-    if changes is not None:
-        responses["/channels/2/messages/9"] = history_message(**changes)
-    assert run_cli(monkeypatch, tmp_path, runtime, client, send=True) == (
-        0 if changes is None else 1
-    )
-    output = capsys.readouterr()
-    if changes is None:
-        assert json.loads(output.out)["state"] == "posted_and_verified"
-    else:
-        assert json.loads(output.err)["category"] == "post_verification_failed"
-    payload = json.loads(next(call.content for call in calls if call.method == "POST"))
-    assert payload == {
-        "content": "告知",
-        "allowed_mentions": {"parse": []},
-        "nonce": notice.announcement_nonce("test-notice"),
-        "enforce_nonce": True,
-    }
+    expected = {"attachments": [banner_attachment()], **changes}
+    responses["/channels/2/messages/9"] = history_message(**expected)
+    assert run_cli(monkeypatch, tmp_path, runtime, client, send=True) == 1
+    assert json.loads(capsys.readouterr().err)["category"] == "post_verification_failed"
+    assert sum(call.method == "POST" for call in calls) == 1
     assert calls[-1].method == "GET"
     assert calls[-1].url.path.endswith("/messages/9")
     assert len(list((tmp_path / "state").iterdir())) == 1

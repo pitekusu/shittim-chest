@@ -23,6 +23,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from shittim_chest.adapters.discord.announcements import (
     AnnouncementError,
     AnnouncementTarget,
+    announcement_banner,
     announcement_fingerprint,
     announcement_nonce,
     create_discord_client,
@@ -213,6 +214,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if existing is not None:
                 emit_result("already_posted", target, existing)
                 return 0
+            announcement_banner()
             if not args.send:
                 emit_result("ready", target)
                 return 0
