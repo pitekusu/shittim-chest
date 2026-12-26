@@ -381,6 +381,9 @@ test("reflows the virtual collection across wide and narrow layouts @desktop", a
   await expectGalleryToFit(page, 320);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await expect.poll(firstRow).toBe(2);
+  await page.getByRole("button", { name: "カード表示" }).click();
+  await expect.poll(firstRow).toBe(2);
+  await expectGalleryToFit(page, 1920);
 });
 
 test("opens a student at the top and wraps long names with 200% text", async ({ page }) => {
@@ -418,6 +421,42 @@ test("opens a student at the top and wraps long names with 200% text", async ({ 
   await expect(dialog.getByRole("button", { name: "拡大表示を閉じる" })).toBeInViewport();
 });
 
+test("starts the list and roster after authentication while the gallery is still loading @desktop", async ({
+  page,
+}) => {
+  const session = Promise.withResolvers<void>();
+  const screen = Promise.withResolvers<void>();
+  const { requests } = await mockGallery(page, 1);
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith(endpoint)) calls.push(path);
+  });
+  await page.route("**/api/v1/session?*", async (route) => {
+    await session.promise;
+    await route.fallback();
+  });
+  await page.route("**/assets/GalleryPage-*.js", async (route) => {
+    await screen.promise;
+    await route.fallback();
+  });
+  try {
+    const authenticating = page.waitForRequest("**/api/v1/session?*");
+    await page.goto("/gallery", { waitUntil: "domcontentloaded" });
+    await authenticating;
+    expect(calls).toEqual([]);
+    session.resolve();
+    await expect.poll(() => calls.toSorted()).toEqual([endpoint, `${endpoint}/roster`]);
+    await expect(page.getByRole("searchbox")).toHaveCount(0);
+  } finally {
+    session.resolve();
+    screen.resolve();
+  }
+  await expect(page.getByRole("status")).toHaveText("獲得済み 1 / 1体");
+  expect(requests.pages).toEqual([0]);
+  expect(calls.filter((path) => path === `${endpoint}/roster`)).toHaveLength(1);
+});
+
 test("loads every card page before displaying a virtualized collection @desktop", async ({
   page,
 }) => {
@@ -425,10 +464,53 @@ test("loads every card page before displaying a virtualized collection @desktop"
   const { cards, requests } = await mockGallery(page, 1_000, {
     waitForSecondPage: remainingPages.promise,
   });
+  const loading = page.locator("[data-gallery-loading]");
+  const indexBox = loading.locator("svg");
   try {
     await page.goto("/gallery");
+    await expect(indexBox).toHaveAttribute("aria-hidden", "true");
+    const starts = await indexBox.evaluate((svg) =>
+      svg
+        .getAnimations({ subtree: true })
+        .map(({ effect }) => Math.round(effect?.getTiming().delay ?? 0)),
+    );
+    expect(starts).toEqual([180, 930, 1680]);
     await expect(page.getByRole("status")).toHaveText("図鑑を読み込み中…");
+    const progress = page.getByText("100枚を読み込みました");
+    await expect(progress).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "依頼者" })).toBeDisabled();
+    await expect(page.getByRole("searchbox")).toBeEditable();
     await expect(page.getByRole("list", { name: "生徒図鑑" })).toHaveCount(0);
+    const motion = () =>
+      page
+        .locator("main")
+        .evaluate((main) =>
+          main
+            .getAnimations({ subtree: true })
+            .map((animation) => Number(animation.effect?.getComputedTiming().endTime)),
+        );
+    await expect.poll(async () => (await motion()).length).toBeGreaterThan(0);
+    expect((await motion()).every((end) => end <= 5000)).toBe(true);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect.poll(motion).toEqual([]);
+    await expect(indexBox).toBeInViewport({ ratio: 1 });
+    await expect(progress).toBeVisible();
+    await page.emulateMedia({ forcedColors: "active" });
+    await expect(indexBox).toBeHidden();
+    await expect(progress).toBeInViewport({ ratio: 1 });
+    await page.emulateMedia({ forcedColors: "none", reducedMotion: "reduce" });
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await expect(page.getByText("100枚取得")).toBeInViewport({ ratio: 1 });
+      await expect(loading).toBeHidden();
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect(indexBox).toBeInViewport({ ratio: 1 });
+    await expect(progress).toBeInViewport();
+    expect(requests.thumbnails).toEqual([]);
     expect(requests.originals).toEqual([]);
     expect(requests.png).toEqual([]);
   } finally {
@@ -436,6 +518,9 @@ test("loads every card page before displaying a virtualized collection @desktop"
   }
 
   await expect(page.getByRole("status")).toHaveText("獲得済み 1,000 / 1,000体");
+  await expect(loading).toHaveCount(0);
+  await expect(page.getByText("100枚を読み込みました")).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "依頼者" })).toBeEnabled();
   expect(requests.pages).toEqual([0, 100, 200, 300, 400, 500, 600, 700, 800, 900]);
   const gallery = page.getByRole("list", { name: "生徒図鑑" });
   await expect(gallery.getByRole("listitem").first()).toHaveAttribute("aria-setsize", "1000");
@@ -693,7 +778,10 @@ test("lists every duplicate card and counts copies within the chosen requester @
   await expect(duplicates).toBeChecked();
   await expect(page.getByRole("status")).toHaveText("該当する生徒 3人・カード 8枚");
   const collection = page.getByRole("list", { name: "生徒図鑑", exact: true });
-  await expect(page.getByRole("heading", { name: /ひなた.*4枚/u })).toBeVisible();
+  await expect(
+    collection.getByRole("listitem").getByRole("heading", { name: /ひなた.*4枚/u }),
+  ).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
   const requester = page.getByRole("combobox", { name: "依頼者" });
   await requester.click();
@@ -1125,7 +1213,7 @@ test("supports dark reduced-motion mobile viewing and refreshes an expired PNG U
   const schoolLogoChip = page
     .getByRole("option", { name: "ゲヘナ学園" })
     .locator("span:has(> img)");
-  await expect(schoolLogoChip).toHaveCSS("background-color", "rgb(245, 251, 255)");
+  await expect(schoolLogoChip).toHaveCSS("background-color", "rgb(253, 251, 246)");
   await page.keyboard.press("Escape");
   const firstCard = page.getByRole("link", { name: "生徒1、星1つを拡大" });
   await firstCard.tap();
@@ -1412,6 +1500,96 @@ test("opens a legacy card deep link and returns to the filtered collection @desk
   const cardsInCollection = page.getByRole("list", { name: "生徒図鑑" }).getByRole("link");
   await expect(cardsInCollection).toHaveCount(1);
   await expect(cardsInCollection.first()).toHaveAccessibleName("生徒3、星4つを拡大");
+});
+
+test("uses the shared paper and ink in the gallery, menus and viewer @desktop", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await mockGallery(page, 5);
+  await page.goto("/gallery");
+  const gallery = page.locator("[data-gallery]");
+  const trigger = page.getByRole("combobox", { name: "依頼者" });
+  const first = page.getByRole("list", { name: "生徒図鑑" }).getByRole("link").first();
+  await expect(first).toBeVisible();
+  for (const [paper, ink, muted, link] of [
+    ["rgb(253, 251, 246)", "rgb(23, 50, 77)", "rgb(80, 107, 129)", "rgb(33, 110, 135)"],
+    ["rgb(30, 34, 40)", "rgb(243, 239, 231)", "rgb(191, 188, 179)", "rgb(169, 203, 229)"],
+  ] as const) {
+    await expect(gallery).toHaveCSS("background-color", paper);
+    await expect(first).toHaveCSS("color", ink);
+    await expect(first.locator("time")).toHaveCSS("color", muted);
+    await trigger.press("Enter");
+    await expect(page.locator("[data-select-popup]:visible")).toHaveCSS("background-color", paper);
+    await expect(page.getByRole("option").first()).toHaveCSS("color", ink);
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("checkbox", { name: "獲得済みのみ表示" })).toBeFocused();
+    await expect(page.getByRole("listbox")).toBeHidden();
+    await page.keyboard.press("Shift+Tab");
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveCSS("outline-color", link);
+    await first.press("Enter");
+    const viewer = page.getByRole("dialog");
+    await expect(viewer).toHaveCSS("background-color", paper);
+    await expect(viewer).toHaveCSS("color", ink);
+    await page.keyboard.press("Escape");
+    await expect(first).toBeFocused();
+    await page.getByRole("switch", { name: "ダークモード" }).click();
+  }
+});
+
+test("keeps search input while waiting for the roster and never shows false empty slots", async ({
+  page,
+}) => {
+  const roster = Promise.withResolvers<void>();
+  const { requests } = await mockGallery(page, 2);
+  await page.route(`**${endpoint}/roster`, async (route) => {
+    await roster.promise;
+    await route.fallback();
+  });
+  const search = page.getByRole("searchbox");
+  const requester = page.getByRole("combobox", { name: "依頼者" });
+  try {
+    await page.goto(`/gallery?requester=${collectors.second.id}`);
+    await expect(page.getByText("生徒の名簿を確認中")).toBeInViewport();
+    await expect(requester).toBeDisabled();
+    await expect(requester.locator("[data-select-value]")).toHaveText("—");
+    await expect(page.getByText(/枚を読み込みました/u)).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "学校" })).toBeDisabled();
+    await search.fill("生徒2");
+    await expect(page.getByText("未入手")).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "生徒図鑑" })).toHaveCount(0);
+  } finally {
+    roster.resolve();
+  }
+  const results = page.getByRole("list", { name: "生徒図鑑" });
+  await expect(results.getByRole("link")).toHaveCount(1);
+  await expect(results.getByRole("link")).toHaveAccessibleName(/生徒2/u);
+  await expect(requester).toBeEnabled();
+  await expect(requester.locator("[data-select-value]")).toHaveText(collectors.second.displayName);
+  await expect(search).toBeFocused();
+  expect(requests.pages).toEqual([0]);
+});
+
+test("offers a fresh retry instead of waiting forever on a repeated cursor @desktop", async ({
+  page,
+}) => {
+  const { requests } = await mockGallery(page, 101);
+  await page.route(
+    (url) => url.pathname === endpoint && url.searchParams.get("cursor") === "100",
+    (route) =>
+      route.fulfill({
+        headers: privateCache,
+        json: { schemaVersion: 1, contract: "gallery-collection-v1", items: [], nextCursor: "100" },
+      }),
+    { times: 1 },
+  );
+  await page.goto("/gallery");
+  await expect(page.getByRole("alert")).toHaveText(/カードの一覧を読み込めませんでした/u);
+  await expect(page.getByRole("list", { name: "生徒図鑑" })).toHaveCount(0);
+  await page.getByRole("button", { name: "もう一度試す" }).click();
+  await expect(page.getByRole("status")).toHaveText("獲得済み 101 / 101体");
+  expect(requests.pages).toEqual([0, 0, 100]);
 });
 
 test("retries the roster after a temporary error @desktop", async ({ page }) => {

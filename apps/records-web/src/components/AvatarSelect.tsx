@@ -52,6 +52,7 @@ export function AvatarSelect<Value extends string>({
   options,
   animatedChevron = false,
   inline = false,
+  disabled = false,
   positionerClassName,
   status,
   onOpen,
@@ -62,6 +63,7 @@ export function AvatarSelect<Value extends string>({
   readonly options: readonly AvatarSelectOption<Value>[];
   readonly animatedChevron?: boolean;
   readonly inline?: boolean;
+  readonly disabled?: boolean;
   readonly positionerClassName?: string;
   readonly status?: string;
   readonly onOpen?: () => void;
@@ -74,6 +76,7 @@ export function AvatarSelect<Value extends string>({
     <div className={inline ? styles.inlineField : styles.filterField}>
       {!inline && <span id={`${id}-label`}>{label}</span>}
       <Select.Root
+        disabled={disabled}
         onOpenChange={(open, { event }) => {
           setInstant(
             event.type.startsWith("key") ||

@@ -109,6 +109,24 @@ function AuthenticatedRoutes({
     void client.cancelQueries(filter);
     client.removeQueries(filter);
   }, [client, login.scope]);
+  const inGallery = useMatch("/gallery/:cardId?") !== null;
+  useEffect(() => {
+    if (!inGallery) return;
+    // Overlap the first two authenticated requests with the lazy route and its controls.
+    let active = true;
+    void import("./lib/gallery")
+      .then(({ galleryListQuery, galleryRosterQuery }) => {
+        if (!active) return;
+        const list = galleryListQuery(login.scope);
+        const roster = galleryRosterQuery(login.scope);
+        if (!client.getQueryState(list.queryKey)) void client.infiniteQuery(list).catch(noop);
+        if (!client.getQueryState(roster.queryKey)) void client.query(roster).catch(noop);
+      })
+      .catch(noop);
+    return () => {
+      active = false;
+    };
+  }, [client, inGallery, login.scope]);
   const prefetchedArchive = useRef(false);
   useEffect(() => {
     if (!startupArchive || prefetchedArchive.current) return;

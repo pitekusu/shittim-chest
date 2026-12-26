@@ -5,6 +5,7 @@ import {
   getGalleryDetail,
   getGalleryList,
   getGalleryOriginal,
+  getGalleryRoster,
   getGalleryThumbnails,
   type GalleryCard,
   type GalleryCollectionCard,
@@ -12,9 +13,17 @@ import {
   type GalleryRosterEntry,
 } from "../api/gallery";
 
+export const galleryRosterQuery = (scope: number) =>
+  queryOptions({
+    queryKey: ["gallery", scope, "roster"],
+    queryFn: ({ signal }) => getGalleryRoster(signal),
+    retryOnMount: false,
+  });
+
 export const galleryListQuery = (scope: number) =>
   infiniteQueryOptions({
     queryKey: ["gallery", scope, "list"],
+    retryOnMount: false,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) => getGalleryList(pageParam, signal),
     getNextPageParam: ({ nextCursor }, _pages, _currentCursor, cursors) =>

@@ -7,9 +7,15 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-26T02:45:34+09:00",
+    updatedAt: "2026-12-26T16:19:59+09:00",
+    summary:
+      "Web版の生徒図鑑を議事録と同じ紙面の色に揃え、図鑑を開くときの待ち時間を短くしました。読み込み中は索引箱から三色の札が順に上がり、取得したカードの枚数が分かります。",
+  },
+  {
+    updatedAt: "2026-12-26T03:08:02+09:00",
     summary:
       "議事録や集計を読み込むときに、サーバーが同時に処理できるリクエストを4件から8件に増やしました。",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/51825830591",
   },
   {
     updatedAt: "2026-12-26T02:32:24+09:00",

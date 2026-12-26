@@ -56,30 +56,35 @@ interface Thumbnail {
   readonly refresh: () => void;
 }
 
+const pendingThumbnail = <span className={styles.pendingImage} />;
+
 function GalleryThumbnail({ image }: { readonly image: Thumbnail }) {
   const retries = useRef(false);
   const [loadedUrl, setLoadedUrl] = useState<string>();
   const [failedUrl, setFailedUrl] = useState<string>();
   const url = loadedUrl ?? galleryImageUrl(image.ticket);
-  if (!url) return <span className={styles.imagePlaceholder}>画像を読み込み中</span>;
+  if (!url) return pendingThumbnail;
   return failedUrl === url ? (
     <span className={styles.imagePlaceholder}>サムネイルを表示できません</span>
   ) : (
-    <img
-      alt=""
-      decoding="async"
-      loading="lazy"
-      referrerPolicy="no-referrer"
-      src={url}
-      onLoad={() => setLoadedUrl(url)}
-      onError={() => {
-        setFailedUrl(url);
-        setLoadedUrl(undefined);
-        if (retries.current) return;
-        retries.current = true;
-        image.refresh();
-      }}
-    />
+    <>
+      {!loadedUrl && pendingThumbnail}
+      <img
+        alt=""
+        decoding="async"
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        src={url}
+        onLoad={() => setLoadedUrl(url)}
+        onError={() => {
+          setFailedUrl(url);
+          setLoadedUrl(undefined);
+          if (retries.current) return;
+          retries.current = true;
+          image.refresh();
+        }}
+      />
+    </>
   );
 }
 
@@ -132,7 +137,7 @@ function entryCard(entry: GalleryGridEntry) {
 export interface GalleryGridReturn {
   readonly id: string;
   readonly scrollY: number;
-  readonly layout: { readonly width: number; readonly top: number };
+  readonly layout: { readonly width: number; readonly top: number; readonly columns: number };
   readonly measurements: VirtualItem[];
 }
 
@@ -172,6 +177,7 @@ function GalleryGridCard({
   const card = entryCard(entry);
   const name =
     "cards" in entry ? (galleryCollectionName(entry) ?? hiddenStudentName) : galleryCardName(entry);
+  const variant = Math.max(name.lastIndexOf("（"), name.lastIndexOf("("));
   const school = collection ? galleryCollectionSchool(collection) : card?.schoolName;
   const rarity = entry.rarity;
   const copies = collection?.cards.length ?? 0;
@@ -196,13 +202,11 @@ function GalleryGridCard({
           <span className={styles.question}>？</span>
         ) : image ? (
           <GalleryThumbnail key={card.cardId} image={image} />
+        ) : card.thumbnailReady && !thumbnailSettled ? (
+          pendingThumbnail
         ) : (
           <span className={styles.imagePlaceholder}>
-            {card.thumbnailReady && !thumbnailSettled
-              ? "画像を読み込み中"
-              : opensGroup
-                ? "サムネイルを表示できません"
-                : "拡大して画像を見る"}
+            {opensGroup ? "サムネイルを表示できません" : "拡大して画像を見る"}
           </span>
         )}
         {card && previewEnabled && previewCard === card.cardId && (
@@ -211,7 +215,16 @@ function GalleryGridCard({
       </div>
       <div className={styles.cardBody} aria-hidden={!!card}>
         <div className={styles.cardTitle}>
-          <strong title={name}>{name}</strong>
+          <strong title={name}>
+            {variant > 0 ? (
+              <>
+                {name.slice(0, variant)}
+                <span>{name.slice(variant)}</span>
+              </>
+            ) : (
+              name
+            )}
+          </strong>
           <span className={styles.rarity}>
             <GalleryRarity rarity={rarity} />
           </span>
@@ -314,12 +327,14 @@ function GalleryGridCard({
   );
 }
 
-function gridColumns(width: number, list: boolean) {
+function gridColumns(width: number, list: boolean, rem: number) {
   if (list) return width >= 1000 ? 2 : 1;
-  if (width >= 1690) return 5;
-  if (width >= 1220) return 4;
-  if (width >= 870) return 3;
-  if (width >= 550) return 2;
+  // Preserve space for names and dates when the reader enlarges just the text.
+  const available = width * Math.min(1, 16 / rem);
+  if (available >= 1690) return 5;
+  if (available >= 1220) return 4;
+  if (available >= 870) return 3;
+  if (available >= 550) return 2;
   return 1;
 }
 
@@ -390,11 +405,10 @@ export function GalleryGrid({
   const grid = useRef<HTMLDivElement>(null);
   const pendingReturn = useRef(restoreFocus);
   const pendingTab = useRef<{ index: number } | undefined>(undefined);
-  const [layout, setLayout] = useState(restoreFocus?.layout ?? { width: 0, top: 0 });
+  const [layout, setLayout] = useState(restoreFocus?.layout ?? { width: 0, top: 0, columns: 1 });
   const [focusedCard, setFocusedCard] = useState(restoreFocus?.id);
   const reducedMotion = useGalleryReducedMotion();
-  const availableColumns = gridColumns(layout.width, list);
-  const columns = firstCardId || groups ? Math.min(availableColumns, 3) : availableColumns;
+  const columns = firstCardId || groups ? Math.min(layout.columns, 3) : layout.columns;
   const entries = useMemo(
     () => ungroupedEntries ?? groups?.flatMap((group) => group.cards) ?? [],
     [ungroupedEntries, groups],
@@ -415,9 +429,19 @@ export function GalleryGrid({
     if (!element) return;
     const measure = () => {
       const rect = element.getBoundingClientRect();
-      const next = { width: Math.round(rect.width), top: Math.round(rect.top + window.scrollY) };
+      const width = Math.round(rect.width);
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const next = {
+        width,
+        top: Math.round(rect.top + window.scrollY),
+        columns: gridColumns(width, list, rem),
+      };
       setLayout((previous) =>
-        previous.width === next.width && previous.top === next.top ? previous : next,
+        previous.width === next.width &&
+        previous.top === next.top &&
+        previous.columns === next.columns
+          ? previous
+          : next,
       );
     };
     measure();
@@ -429,7 +453,7 @@ export function GalleryGrid({
       observer.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, []);
+  }, [list]);
   // oxlint-disable-next-line react/incompatible-library -- The virtualizer stays inside this un-memoized component.
   const virtual = useWindowVirtualizer({
     count: layoutRows.length,
@@ -522,7 +546,15 @@ export function GalleryGrid({
     return result;
   }, [entries]);
   const activeBatches = new Set<number>();
+  const { range, options } = virtual;
   for (const row of rows) {
+    // Distant Tab stops need a link, but no image ticket until we approach them.
+    if (
+      range &&
+      (row.index < range.startIndex - options.overscan ||
+        row.index > range.endIndex + options.overscan)
+    )
+      continue;
     const cells = layoutRows[row.index];
     if (!cells) continue;
     activeBatches.add(Math.floor(cells.start / galleryThumbnailBatchSize));
@@ -589,14 +621,6 @@ export function GalleryGrid({
                 transform: `translateY(${row.start - layout.top}px)`,
               }}
             >
-              {group && (
-                <h2 className={styles.duplicateHeading}>
-                  {galleryCollectionName(group)}
-                  <span className={styles.groupCount}>
-                    {group.cards.length.toLocaleString("ja-JP")}枚
-                  </span>
-                </h2>
-              )}
               {entries.slice(start, end).map((entry, offset) => {
                 const card = entryCard(entry);
                 const id = entryId(entry);
@@ -613,34 +637,44 @@ export function GalleryGrid({
                     // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- A virtual row cannot directly contain native li elements.
                     role="listitem"
                   >
-                    <GalleryGridCard
-                      entry={entry}
-                      schoolLogos={schoolLogos}
-                      image={card ? thumbnails.get(card.cardId) : undefined}
-                      thumbnailSettled={card ? settled.has(card.cardId) : false}
-                      scope={scope}
-                      search={search}
-                      first={firstCardId !== undefined && firstCardId === card?.cardId}
-                      previewEnabled={!viewerOpen && !reducedMotion}
-                      onOpen={onOpen}
-                      onOpenGroup={
-                        onOpenGroup &&
-                        ((event, id) =>
-                          onOpenGroup(event, {
-                            id,
-                            scrollY: window.scrollY,
-                            layout,
-                            measurements: virtual.takeSnapshot(),
-                          }))
-                      }
-                      onFocus={() => setFocusedCard(id)}
-                      onBlur={() => {
-                        if (!pendingTab.current) return;
-                        pendingTab.current = undefined;
-                        virtual.cancelScroll();
-                      }}
-                      onTab={(event) => handleTab(event, start + offset)}
-                    />
+                    {group && offset === 0 && (
+                      <h2 className={styles.duplicateHeading}>
+                        {galleryCollectionName(group)}
+                        <span className={styles.groupCount}>
+                          {group.cards.length.toLocaleString("ja-JP")}枚
+                        </span>
+                      </h2>
+                    )}
+                    <div className={styles.entry}>
+                      <GalleryGridCard
+                        entry={entry}
+                        schoolLogos={schoolLogos}
+                        image={card ? thumbnails.get(card.cardId) : undefined}
+                        thumbnailSettled={card ? settled.has(card.cardId) : false}
+                        scope={scope}
+                        search={search}
+                        first={firstCardId !== undefined && firstCardId === card?.cardId}
+                        previewEnabled={!viewerOpen && !reducedMotion}
+                        onOpen={onOpen}
+                        onOpenGroup={
+                          onOpenGroup &&
+                          ((event, id) =>
+                            onOpenGroup(event, {
+                              id,
+                              scrollY: window.scrollY,
+                              layout,
+                              measurements: virtual.takeSnapshot(),
+                            }))
+                        }
+                        onFocus={() => setFocusedCard(id)}
+                        onBlur={() => {
+                          if (!pendingTab.current) return;
+                          pendingTab.current = undefined;
+                          virtual.cancelScroll();
+                        }}
+                        onTab={(event) => handleTab(event, start + offset)}
+                      />
+                    </div>
                   </div>
                 );
               })}

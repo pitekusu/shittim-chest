@@ -1,3 +1,9 @@
+.options,
+.filters {
+  --records-focus: var(--records-link);
+  --filter-wash: color-mix(in srgb, var(--records-link) 9%, var(--records-reading-surface));
+}
+
 .filters {
   min-inline-size: 0;
   margin: var(--records-space-4) 0 var(--records-space-6);
@@ -21,7 +27,7 @@
 .searchField,
 .selectField {
   min-inline-size: 0;
-  border-block-end: 1px solid color-mix(in srgb, var(--records-ink-600) 80%, transparent);
+  border-block-end: 1px solid var(--records-sheet-rule);
 }
 
 .searchField {
@@ -52,6 +58,16 @@
   padding: 0;
 }
 
+.searchField:focus-within,
+.filters button:focus-visible {
+  outline: 3px solid var(--records-focus);
+  outline-offset: 2px;
+}
+
+.searchField input:focus-visible {
+  outline: none;
+}
+
 .searchField input::placeholder {
   opacity: 1;
   color: var(--records-ink-600);
@@ -69,9 +85,10 @@
 }
 
 .options [data-select-popup] {
-  border-radius: 5px;
+  border-radius: 4px;
   background: var(--records-reading-surface);
-  border-color: var(--records-ink-600);
+  border-color: var(--records-sheet-rule);
+  color: var(--records-ink-900);
   box-shadow: none;
 }
 
@@ -85,6 +102,11 @@
 
 .options [role="option"] [data-selected] {
   margin-inline-start: auto;
+  color: var(--records-link);
+}
+
+.options [role="option"]:is([data-highlighted], [aria-selected="true"]) {
+  background: var(--filter-wash);
 }
 
 .options [role="option"][data-highlighted] {
@@ -107,11 +129,10 @@
   align-items: flex-start;
   gap: 0 var(--records-space-6);
   margin-block-start: var(--records-space-2);
-  font-size: var(--records-type-caption);
+  font-size: var(--records-type-control);
 }
 
 .filterChecks {
-  flex: 1;
   flex-wrap: wrap;
   column-gap: var(--records-space-6);
 }
@@ -153,6 +174,7 @@
 
 .matches {
   color: var(--records-ink-600);
+  font-size: var(--records-type-caption);
   min-height: 44px;
   font-variant-numeric: tabular-nums;
 }
@@ -182,6 +204,15 @@
   cursor: default;
 }
 
+.filters button:disabled {
+  cursor: default;
+}
+
+.filters button[role="combobox"]:disabled :is([data-select-value], svg) {
+  color: var(--records-ink-600);
+  font-weight: 400;
+}
+
 .views button {
   display: grid;
   place-items: center;
@@ -191,7 +222,7 @@
 
 .views button[aria-pressed="true"] {
   color: var(--records-link);
-  background: var(--records-cyan-100);
+  background: var(--filter-wash);
   box-shadow: inset 0 -3px currentColor;
 }
 
@@ -213,7 +244,14 @@
     justify-content: space-between;
   }
   .filterChecks {
-    column-gap: 12px;
+    column-gap: var(--records-space-3);
+  }
+  .matches,
+  .reset {
+    order: 1;
+  }
+  .reset {
+    margin-inline-start: auto;
   }
   .reset:disabled {
     display: none;
@@ -239,10 +277,13 @@
   }
 }
 
-@container gallery (max-width: 23rem) {
+@container gallery (max-width: 29rem) {
   .checkSuffix {
     display: none;
   }
+}
+
+@container gallery (max-width: 23rem) {
   .presentation [data-select-label] {
     position: absolute;
     inline-size: 1px;
@@ -275,7 +316,11 @@
 @media (hover: hover) and (pointer: fine) {
   .filters button:enabled:hover,
   .acquiredFilter:hover {
-    background-color: var(--records-cyan-100);
+    background-color: var(--filter-wash);
+  }
+  .searchField:hover,
+  .selectField:hover {
+    border-color: var(--records-link);
   }
 }
 
