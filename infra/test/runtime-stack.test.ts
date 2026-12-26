@@ -163,7 +163,7 @@ describe("RuntimeStack", () => {
     const expected = new Map([
       [
         "shittim_chest.lambda_handlers.discord_ingress.lambda_handler",
-        { memory: 384, concurrency: 5, timeout: 5 },
+        { memory: 512, concurrency: 5, timeout: 5 },
       ],
       [
         "shittim_chest.lambda_handlers.discord_status_publisher.lambda_handler",
@@ -236,7 +236,7 @@ describe("RuntimeStack", () => {
             },
             "/shittim-chest/production/discord/moderator/public-key",
             { Ref: "StudentGachaEnabled" },
-            "memory=384",
+            "memory=512",
           ],
         ],
       },
@@ -434,9 +434,16 @@ describe("RuntimeStack", () => {
       "DiscordInteractionsAccessLogGroup",
     );
     const accessLogFormat = stage?.Properties.AccessLogSettings.Format;
-    expect(accessLogFormat).not.toContain("body");
-    expect(accessLogFormat).not.toContain("header");
-    expect(accessLogFormat).not.toContain("identity");
+    // A late HTTP 200 can still miss Discord's deadline. Only log these fields.
+    expect(JSON.parse(accessLogFormat)).toEqual({
+      integrationLatencyMs: "$context.integration.latency",
+      integrationStatus: "$context.integration.status",
+      requestId: "$context.requestId",
+      responseLatencyMs: "$context.responseLatency",
+      responseLength: "$context.responseLength",
+      routeKey: "$context.routeKey",
+      status: "$context.status",
+    });
     expect(
       template.toJSON().Outputs.DiscordInteractionsEndpointUrl.Value["Fn::Join"],
     ).toBeDefined();

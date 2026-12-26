@@ -51,7 +51,8 @@ const RECONCILER_SCHEDULE_NAME = "shittim-chest-production-runtime-reconciler";
 const DISCORD_STATUS_PUBLISHER_FUNCTION_NAME =
   "shittim-chest-production-discord-status-publisher";
 const DISCORD_INGRESS_ALIAS_NAME = "live";
-const DISCORD_INGRESS_MEMORY_MB = 384;
+// At 384 MB a restored invocation exceeded Discord's 3 s deadline even with SnapStart.
+const DISCORD_INGRESS_MEMORY_MB = 512;
 const DISCORD_INGRESS_HANDLER =
   "shittim_chest.lambda_handlers.discord_ingress.lambda_handler";
 const DISCORD_STATUS_HANDLER =
@@ -737,8 +738,10 @@ export class RuntimeStack extends Stack {
     cfnStage.accessLogSettings = {
       destinationArn: accessLogDestinationArn,
       format: JSON.stringify({
+        integrationLatencyMs: "$context.integration.latency",
         integrationStatus: "$context.integration.status",
         requestId: "$context.requestId",
+        responseLatencyMs: "$context.responseLatency",
         responseLength: "$context.responseLength",
         routeKey: "$context.routeKey",
         status: "$context.status",
