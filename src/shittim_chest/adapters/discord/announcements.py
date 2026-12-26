@@ -6,17 +6,26 @@ HTTP failures are ambiguous: retry discovery/verification, never blindly POST ag
 """
 
 import hashlib
+import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import cache
+from importlib.resources import files
 from typing import cast
 
 import httpx
 
+from shittim_chest.adapters import assets
 from shittim_chest.adapters.discord.status import DISCORD_API_BASE_URL
 from shittim_chest.application.discord import DiscordBotSlot, DiscordRuntimeConfig
 
 RECENT_MESSAGE_LIMIT = 100
+NOTICE_FILENAME = "shittim-notice.png"
+NOTICE_SHA256 = "312ad72311008563f5e1b760d7fe38136029fac9cf2689fe97e98a9a349c9386"
+NOTICE_DESCRIPTION = (
+    "シッテムの箱からのお知らせ。アカシアの木のロゴと、プラナ、安倍晋三、アロナが並ぶ画像。"
+)
 
 
 class AnnouncementError(RuntimeError):
@@ -60,9 +69,9 @@ def request_json(
     path: str,
     *,
     params: Mapping[str, str] | None = None,
-    payload: Mapping[str, object] | None = None,
+    files: Mapping[str, tuple[str | None, bytes, str]] | None = None,
 ) -> object:
-    response = client.request(method, path, params=params, json=payload)
+    response = client.request(method, path, params=params, files=files)
     if not 200 <= response.status_code < 300:
         raise AnnouncementError(f"discord_http_{response.status_code}")
     try:
@@ -192,6 +201,18 @@ def announcement_fingerprint(target: AnnouncementTarget, content: str) -> str:
     return hashlib.sha256(f"{target.bot_id}\n{target.channel_id}\n{content}".encode()).hexdigest()
 
 
+@cache
+def announcement_banner() -> bytes:
+    """Check the bundled artwork before reserving a non-retryable send attempt."""
+    try:
+        image = files(assets).joinpath(NOTICE_FILENAME).read_bytes()
+    except OSError:
+        raise AnnouncementError("announcement_banner_unavailable") from None
+    if hashlib.sha256(image).hexdigest() != NOTICE_SHA256:
+        raise AnnouncementError("announcement_banner_invalid")
+    return image
+
+
 def post_announcement(
     client: httpx.Client,
     target: AnnouncementTarget,
@@ -200,20 +221,36 @@ def post_announcement(
     nonce: str,
 ) -> str:
     """POST once; the caller must already hold an exclusive durable attempt."""
+    payload = {
+        "content": content,
+        "allowed_mentions": {"parse": []},
+        "nonce": nonce,
+        "enforce_nonce": True,
+        "attachments": [{"id": 0, "filename": NOTICE_FILENAME, "description": NOTICE_DESCRIPTION}],
+    }
     posted = require_object(
         request_json(
             client,
             "POST",
             f"/channels/{target.channel_id}/messages",
-            payload={
-                "content": content,
-                "allowed_mentions": {"parse": []},
-                "nonce": nonce,
-                "enforce_nonce": True,
+            files={
+                "payload_json": (None, json.dumps(payload).encode(), "application/json"),
+                "files[0]": (NOTICE_FILENAME, announcement_banner(), "image/png"),
             },
         )
     )
     return require_snowflake(posted.get("id"))
+
+
+def _has_notice_banner(attachments: object) -> bool:
+    if not isinstance(attachments, list) or len(attachments) != 1:
+        return False
+    image = attachments[0]
+    if not isinstance(image, dict) or image.get("filename") != NOTICE_FILENAME:
+        return False
+    # Discord can re-encode images and omit the MIME type. Verify the original before POST.
+    size = image.get("size")
+    return type(size) is int and size > 0 and image.get("content_type", "image/png") == "image/png"
 
 
 def verify_posted_announcement(
@@ -233,5 +270,6 @@ def verify_posted_announcement(
         or author.get("id") != target.bot_id
         or message.get("content") != content
         or message.get("embeds") != []
+        or not _has_notice_banner(message.get("attachments"))
     ):
         raise AnnouncementError("post_verification_failed")

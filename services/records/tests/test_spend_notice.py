@@ -1,6 +1,5 @@
 """Use real conditional writes and simulated Costs, Lambda invocation and Discord."""
 
-import json
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import Mock
@@ -11,6 +10,7 @@ from shittim_chest.adapters.discord.announcements import AnnouncementTarget
 from shittim_chest.adapters.dynamodb.codec import marshal_item, unmarshal_item
 from shittim_chest.adapters.dynamodb.ingress import spend_limit_key
 from shittim_chest.application.openai_spend import recharge_notice
+from tests.discord_upload import uploaded_announcement
 from tests.test_dynamodb_integration import dynamodb_client as dynamodb_client
 from tests.test_dynamodb_integration import table_names as table_names
 
@@ -52,7 +52,7 @@ def services(monkeypatch, dynamodb_client, table_names):
     def respond(request):
         assert request.url.path.startswith("/channels/2/messages")
         if request.method == "POST":
-            body = json.loads(request.content)
+            body = uploaded_announcement(request)
             assert body["allowed_mentions"] == {"parse": []} and body["enforce_nonce"] is True
             message = {
                 **body,

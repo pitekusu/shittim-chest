@@ -4,7 +4,7 @@ aliases:
 tags: [project, shittim-chest, discord, detailed-design]
 status: current
 created: 2026-07-16
-updated: 2026-12-20
+updated: 2026-12-26
 ---
 
 # Discord詳細設計
@@ -27,6 +27,20 @@ Discordでの操作や表示、送信結果が不明な場合の扱いをこの�
 
 4つのBotは1プロセスで動くが、トークン、Application ID、表示名、人格をスロット間で混同しない。
 起動時と操作時に、許可されたサーバー（Guild）とチャンネルかを確認する。
+
+### お知らせの画像
+
+司会Botは[手動告知](17_運用保守・監視・障害対応設計.md#シッテムの箱botからの手動アナウンス)、
+[モモトークの公開](28_モモトーク設計.md#公開時のdiscord通知)、
+[生徒募集の名簿更新と充電切れ](21_GitHub・Discord通知運用設計.md#生徒募集の名簿)の案内に、
+[お知らせ画像](https://github.com/pitekusu/shittim-chest/blob/main/src/shittim_chest/adapters/assets/shittim-notice.png)を1枚添付する。
+「シッテムの箱」と[アカシアの蔵書印](30_共通デザインシステム.md#共通ロゴ)を配した共通のPNGに代替テキストを付け、
+お知らせの内容は同じ投稿の本文だけで読めるようにする。討論の進行、個人への応答、GitHubの運用通知には使わない。
+
+送信を予約する前に同梱画像のSHA-256を照合する。画像を更新するときは
+`adapters/discord/announcements.py` の `NOTICE_SHA256` も更新する。
+投稿後の再取得ではファイル名、添付数、正のサイズ、返された場合のMIMEを照合する。
+送信結果が不明なときや画像を確認できないときは、本文だけで再送しない。
 
 ## 2. 受付から表示まで
 
@@ -422,5 +436,6 @@ Outboxは「送る内容と順序」を永続化した送信待ち記録であ�
 | 2026-11-17 | File Upload | [フォームのファイル添付](https://docs.discord.com/developers/components/reference#file-upload) | 更問フォームの任意添付と選択IDの照合 |
 | 2026-10-14 | Image Pipeline | [画像形式・処理](https://discord.com/blog/modern-image-formats-at-discord-supporting-webp-and-avif) | 送信元の厳密な検証と、Discord処理後の添付サイズを分離 |
 | 2026-08-14 | Message Resource | [メッセージ](https://docs.discord.com/developers/resources/message) | 本文、nonce、メンション抑止 |
+| 2026-12-26 | Uploading Files | [ファイル送信](https://docs.discord.com/developers/reference#uploading-files)・[添付情報](https://docs.discord.com/developers/resources/message#attachment-object) | お知らせの本文とPNGの同時送信、代替テキストと再取得時の照合 |
 | 2026-08-14 | Rate Limits | [レート制限](https://docs.discord.com/developers/topics/rate-limits) | Retry-Afterと有限の再試行 |
 | 2026-08-14 | Threads | [スレッド](https://docs.discord.com/developers/topics/threads) | 公開スレッド、権限境界 |

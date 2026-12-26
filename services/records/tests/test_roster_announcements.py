@@ -12,6 +12,7 @@ import httpx
 import pytest
 from shittim_chest.adapters.discord.announcements import AnnouncementTarget
 from shittim_chest.adapters.dynamodb.codec import unmarshal_item
+from tests.discord_upload import uploaded_announcement
 
 from shittim_records import roster_announcements as notice
 
@@ -76,7 +77,7 @@ def services(monkeypatch):
         assert request.url.path.startswith("/channels/2/messages")
         if request.method == "POST":
             sent = {
-                **json.loads(request.content),
+                **uploaded_announcement(request),
                 "id": "4",
                 "channel_id": "2",
                 "author": {"id": "3"},

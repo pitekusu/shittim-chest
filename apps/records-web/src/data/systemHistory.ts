@@ -7,6 +7,11 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
+    updatedAt: "2026-12-26T23:24:16+09:00",
+    summary:
+      "Discordのお知らせに、アカシアの木のロゴとプラナ、安倍晋三、アロナが並ぶ「Notice」の画像が付くようになりました。",
+  },
+  {
     updatedAt: "2026-12-26T23:00:48+09:00",
     summary:
       "Web版の「議論の記録」を日付別の目録に刷新しました。長い質問と3人の意見を読みやすくし、ダークモードは墨色に揃えました。読み込み中はページが一枚ずつめくれます。",
