@@ -195,7 +195,9 @@ function AuthenticatedRoutes({
       <BrandedRouteStage>
         {(!memorial || closing) && (
           <RouteChunkBoundary key={routeScenePath(visible.pathname)}>
-            <Suspense fallback={<RouteLoadingFallback />}>{routes(visible)}</Suspense>
+            <Suspense fallback={<RouteLoadingFallback pathname={visible.pathname} />}>
+              {routes(visible)}
+            </Suspense>
           </RouteChunkBoundary>
         )}
       </BrandedRouteStage>

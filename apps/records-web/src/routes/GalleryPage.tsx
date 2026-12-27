@@ -18,6 +18,7 @@ import { GalleryFilters, performers } from "../components/GalleryFilters";
 import { GalleryGrid, type GalleryGridReturn } from "../components/GalleryGrid";
 import { GalleryIndexBox } from "../components/GalleryIndexBox";
 import { useAuthenticationRecovery } from "../hooks/useAuthenticationRecovery";
+import { useLoadingMotion } from "../hooks/useLoadingMotion";
 import {
   filterGallery,
   galleryCollection,
@@ -26,6 +27,7 @@ import {
   galleryRosterQuery,
   type GalleryCollectionEntry,
 } from "../lib/gallery";
+import { loadingMessages } from "../lib/routePresentation";
 import styles from "../styles/gallery.module.css";
 
 const GalleryViewer = lazy(() => import("../components/GalleryViewer"));
@@ -63,7 +65,7 @@ function GalleryLoading({
   readonly complete: boolean;
 }) {
   return (
-    <div className={styles.loading} data-gallery-loading="">
+    <div ref={useLoadingMotion()} className={styles.loading} data-gallery-loading="">
       <GalleryIndexBox />
       <p>
         {complete ? "生徒の名簿を確認中" : "獲得カードを確認中"}
@@ -232,7 +234,7 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
               failed ? (
                 "読み込みを中断しました"
               ) : (
-                "図鑑を読み込み中…"
+                loadingMessages.gallery
               )
             ) : showAllCards ? (
               <>

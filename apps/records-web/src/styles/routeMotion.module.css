@@ -39,15 +39,101 @@
   text-align: center;
 }
 
-/* A cached route should not flash a separate message before the records arrive. */
-@media (prefers-reduced-motion: no-preference) {
-  [data-journal] .routeLoading {
-    animation: routeWait 1ms step-end var(--records-loading-delay) backwards;
+.opening {
+  --start: var(--records-loading-delay);
+  --turn-count: 4;
+  --spread-width: clamp(8.5rem, 8.25vw, 11rem);
+  margin: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  min-block-size: max(12rem, 90svh - 6rem);
+  gap: var(--records-space-field);
+  color: var(--records-ink-900);
+  text-align: center;
+  font-size: var(--records-type-reading);
+  line-height: 1.7;
+  letter-spacing: 0.04em;
+}
+
+.opening[data-index-box] {
+  --start: var(--records-popup-enter-duration);
+}
+
+/* Center in the space left by the archive filters once they are available. */
+.opening[data-below-filters] {
+  min-block-size: max(12rem, 90svh - 28rem);
+}
+
+.illustration,
+.mark {
+  inline-size: min(var(--spread-width), 100%);
+  aspect-ratio: 144 / 104;
+  display: grid;
+  place-items: center;
+}
+
+.opening[data-index-box] :is(.illustration, .mark) {
+  inline-size: min(264px, 100%);
+  aspect-ratio: 264 / 168;
+}
+
+/* Leave the status above the mobile navigation even in landscape. */
+@media (max-width: 767px) {
+  .opening {
+    min-block-size: max(0px, 90svh - 12rem);
+  }
+  .opening[data-index-box] :is(.illustration, .mark) {
+    inline-size: min(228px, 55svh, 100%);
   }
 }
-@keyframes routeWait {
+
+/* Avoid flashing the temporary mark when the first Suspense reveal is quick. */
+.opening:has(.mark) {
+  --start: calc(var(--records-loading-delay) + var(--records-press-duration));
+}
+
+.mark {
+  display: flex;
+  justify-content: center;
+  gap: var(--records-space-2);
+}
+.mark span {
+  transform: skewX(-18deg);
+  inline-size: 0.45em;
+  block-size: 1.5em;
+  background: var(--accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .opening {
+    animation: arrive var(--records-popup-enter-duration) var(--records-ease-out) var(--start)
+      backwards;
+  }
+  .mark span {
+    animation: lift 1.5s ease-in-out calc(var(--start) + 150ms * var(--order)) 3;
+  }
+}
+
+@keyframes arrive {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes lift {
+  30% {
+    transform: translateY(-0.35em) skewX(-18deg);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .opening,
+  .mark span {
+    animation: none;
+  }
+  .opening[data-index-box] :is(.illustration, .mark) {
+    display: none;
   }
 }
 

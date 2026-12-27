@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useLocation } from "react-router-dom";
 
+import { RouteLoadingStart } from "./hooks/useLoadingMotion";
 import { useOptionalRecordsArchive } from "./hooks/useRecordsArchive";
 import { routeScenePath } from "./lib/routePresentation";
 import styles from "./styles/routeMotion.module.css";
@@ -40,6 +41,7 @@ function RouteScene({
   const sceneFinishedRef = useRef(!animate);
   const contentReadyRef = useRef(!animate);
   const contentFinishedRef = useRef(!animate);
+  const loadingStart = useRef<CSSNumberish | null>(null);
 
   useLayoutEffect(() => {
     if (!animate) return;
@@ -103,7 +105,9 @@ function RouteScene({
       data-route-scene={pathname}
       ref={sceneRef}
     >
-      <div className={styles.routeContent}>{children}</div>
+      <div className={styles.routeContent}>
+        <RouteLoadingStart value={loadingStart}>{children}</RouteLoadingStart>
+      </div>
     </div>
   );
 }

@@ -1,29 +1,3 @@
-.loading {
-  margin: 0;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: var(--records-space-field);
-  min-height: max(12rem, 90svh - 28rem);
-  --spread-width: clamp(8.5rem, 8.25vw, 11rem);
-  --start: var(--records-loading-delay);
-  --turn-count: 4;
-  color: var(--records-ink-900);
-  text-align: center;
-  font-size: var(--records-type-reading);
-  line-height: 1.7;
-  letter-spacing: 0.04em;
-}
-
-/* Center in the space left by the index filters or the empty detail page. */
-.loading[data-detail] {
-  min-height: max(12rem, 90svh - 6rem);
-}
-@media (width < 44rem) {
-  .loading[data-detail] {
-    min-height: max(12rem, 90svh - 12rem);
-  }
-}
 .book {
   display: block;
   width: min(var(--spread-width, 8.5rem), 100%);
@@ -67,10 +41,6 @@
 /* A single sheet. Both faces share the artwork of the resting spread.
    Return to the right only while the turn is hidden. */
 @media (prefers-reduced-motion: no-preference) {
-  .loading {
-    animation: arrive var(--records-popup-enter-duration) var(--records-ease-out) var(--start)
-      backwards;
-  }
   .turn {
     display: initial;
   }
@@ -108,21 +78,12 @@
   }
 }
 @media (forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
-  .loading,
   .turn .paper,
   .turn .print {
     animation: none;
   }
   .turn {
     display: none;
-  }
-}
-@keyframes arrive {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
   }
 }
 @keyframes pivot {

@@ -1420,6 +1420,51 @@ test("the end of the account menu is reachable inside a short viewport at 200% t
   expect(await exit.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
 });
 
+for (const { path, chunk, message } of [
+  { path: "/", chunk: "RecordsHome", message: "記録を読み込んでいます" },
+  { path: `/records/${RECORD_ID}`, chunk: "RecordDetail", message: "記録を開いています" },
+]) {
+  test(`${chunk} turns pages while the route itself is loading`, async ({ page }) => {
+    await mockAuthenticatedApi(page);
+    const screen = Promise.withResolvers<void>();
+    const data = Promise.withResolvers<void>();
+    await page.route(`**/assets/${chunk}-*.js`, async (route) => {
+      await screen.promise;
+      await route.fallback();
+    });
+    await page.route(path === "/" ? "**/api/v1/records?*" : `**/api/v1${path}?*`, async (route) => {
+      await data.promise;
+      await route.fallback();
+    });
+    try {
+      await page.goto(path, { waitUntil: "domcontentloaded" });
+      const main = page.getByRole("main");
+      const status = main.getByRole("status").filter({ hasText: message });
+      const book = status.locator("svg");
+      const turnStart = () =>
+        book.evaluate((svg) => svg.getAnimations({ subtree: true })[0]?.startTime);
+      await expect(status).toHaveCSS("opacity", "1");
+      await expect(book).toBeInViewport({ ratio: 1 });
+      await expect(main).not.toContainText("画面を読み込んでいます");
+      await expect(main.locator("[data-route-motion-ready]")).toHaveCount(0);
+      const start = await turnStart();
+      expect(typeof start).toBe("number");
+      screen.resolve();
+      await expect(main.getByRole("heading", { level: 1 })).toHaveCount(1);
+      expect(await turnStart()).toBe(start);
+    } finally {
+      screen.resolve();
+      data.resolve();
+    }
+    await expect(
+      page.getByRole("heading", {
+        name: path === "/" ? "議論の記録" : detail.question,
+        exact: true,
+      }),
+    ).toBeVisible();
+  });
+}
+
 test("the archive and its document turn pages only while waiting for the initial response", async ({
   page,
   isMobile,
