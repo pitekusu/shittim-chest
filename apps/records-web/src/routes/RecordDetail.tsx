@@ -14,12 +14,13 @@ import { ErrorPanel } from "../components/ErrorPanel";
 import { RecordFollowUps } from "../components/RecordFollowUps";
 import { RecordImages } from "../components/RecordImages";
 import { RecordMarkdown } from "../components/RecordMarkdown";
-import { PARTICIPANT_SLOTS, VoteGraph } from "../components/VoteGraph";
+import { VoteEnvelopes } from "../components/VoteEnvelopes";
 import { useAuthenticationRecovery } from "../hooks/useAuthenticationRecovery";
 import { revisionDateParts } from "../lib/dateTime";
-import { speakerName } from "../lib/memorialParticipants";
+import { PARTICIPANT_SLOTS, speakerName } from "../lib/memorialParticipants";
 import { setPageMetadata } from "../lib/pageMetadata";
 import { routeMotionDelay } from "../lib/routePresentation";
+import { voteOutcome } from "../lib/voteOutcome";
 import commonStyles from "../styles/common.module.css";
 import detailStyles from "../styles/detail.module.css";
 import "../styles/memorialFonts.generated.css";
@@ -194,18 +195,8 @@ export function RecordDocument({
     [record.participants],
   );
   const participant = (slot: ParticipantSlot) => participants.find((item) => item.slot === slot)!;
-  const winnerVotes =
-    record.result.voteCounts.find((item) => item.participant === record.result.winner)?.count ?? 0;
+  const { count: winnerVotes, method: decisionMethod } = voteOutcome(record);
   const winner = participant(record.result.winner);
-  const decisionMethod = record.voting
-    ? record.voting.decidedBy === "majority"
-      ? "多数決"
-      : record.voting.decidedBy === "composite_score"
-        ? "総合評価"
-        : "抽選"
-    : record.result.tieBreakApplied
-      ? "同票時の判定"
-      : "多数決";
 
   const when = revisionDateParts(record.completedAt);
   return (
@@ -395,83 +386,7 @@ export function RecordDocument({
           <h2 id="votes-title" className={JAPANESE_HEADING_CLASS} tabIndex={-1}>
             投票
           </h2>
-          <div className={detailStyles.ballots}>
-            <div className={detailStyles.plot}>
-              <VoteGraph record={{ ...record, participants }} />
-              {record.voting && (
-                <p className={JAPANESE_PROSE_CLASS}>
-                  {record.voting.decidedBy === "majority"
-                    ? "3人の多数決で決定しました。"
-                    : record.voting.decidedBy === "composite_score"
-                      ? "同票のため、5項目の総合評価で決定しました。"
-                      : "得票数・総合評価が同じため、抽選で決定しました。"}
-                </p>
-              )}
-              {!record.voting && record.result.tieBreakApplied && (
-                <p className={`${detailStyles.tieNotice} ${JAPANESE_PROSE_CLASS}`}>
-                  同票のため、シッテムの箱の既定ルールで勝者を決定しました。
-                </p>
-              )}
-            </div>
-            <div className={detailStyles.voteList}>
-              {record.votes.map((vote) => (
-                <article key={vote.voter} data-person={vote.voter} className={detailStyles.vote}>
-                  <Portrait slot={vote.voter} />
-                  <div>
-                    <h3>
-                      {participant(vote.voter).displayName} →{" "}
-                      {participant(vote.candidate).displayName}
-                    </h3>
-                    <p className={JAPANESE_PROSE_CLASS}>{vote.reason}</p>
-                    {vote.assessments && (
-                      <details className={detailStyles.assessments}>
-                        <summary>採点の内訳を見る</summary>
-                        {vote.assessments.map((assessment) => (
-                          <section
-                            key={assessment.candidate}
-                            aria-label={`${participant(vote.voter).displayName}による${participant(assessment.candidate).displayName}の採点`}
-                          >
-                            <h4>
-                              {participant(assessment.candidate).displayName}：
-                              {assessment.entertainment * 5 +
-                                assessment.character * 5 +
-                                assessment.originality * 4 +
-                                assessment.responsiveness * 4 +
-                                assessment.interaction * 2}{" "}
-                              / 100点
-                            </h4>
-                            <dl>
-                              <div>
-                                <dt>面白さ・魅力</dt>
-                                <dd>{assessment.entertainment} / 5</dd>
-                              </div>
-                              <div>
-                                <dt>キャラクター性</dt>
-                                <dd>{assessment.character} / 5</dd>
-                              </div>
-                              <div>
-                                <dt>独創性</dt>
-                                <dd>{assessment.originality} / 5</dd>
-                              </div>
-                              <div>
-                                <dt>質問への応答</dt>
-                                <dd>{assessment.responsiveness} / 5</dd>
-                              </div>
-                              <div>
-                                <dt>議論への貢献</dt>
-                                <dd>{assessment.interaction} / 5</dd>
-                              </div>
-                            </dl>
-                            <p className={JAPANESE_PROSE_CLASS}>{assessment.reason}</p>
-                          </section>
-                        ))}
-                      </details>
-                    )}
-                  </div>
-                </article>
-              ))}
-            </div>
-          </div>
+          <VoteEnvelopes key={record.recordId} participants={participants} record={record} />
         </section>
         <section
           className={`${detailStyles.detailSection} ${detailStyles.decisionSection} ${routeStyles.routeMotionItem}`}

@@ -132,14 +132,6 @@
   --records-decision-background:
     radial-gradient(circle at 94% 8%, #fde8f1, transparent 28%),
     linear-gradient(145deg, rgb(255 255 255 / 88%), rgb(223 248 251 / 68%));
-  --records-vote-line: #55b8ce;
-  --records-vote-line-strong: #2498b5;
-  --records-vote-arrow: #1687a7;
-  --records-vote-halo: rgb(223 248 251 / 94%);
-  --records-vote-flow: rgb(255 255 255 / 92%);
-  --records-vote-node: rgb(255 255 255 / 94%);
-  --records-vote-node-ring: rgb(255 255 255 / 58%);
-  --records-vote-tooltip: rgb(255 255 255 / 96%);
   --records-focus: var(--records-link);
   --records-theme-border: var(--records-line);
   --records-theme-row: rgb(255 255 255 / 44%);
@@ -235,14 +227,6 @@
   --records-decision-background:
     radial-gradient(circle at 94% 8%, rgb(60 39 57 / 80%), transparent 28%),
     linear-gradient(145deg, rgb(18 44 64 / 94%), rgb(18 59 73 / 72%));
-  --records-vote-line: #62dbea;
-  --records-vote-line-strong: #8ae8f3;
-  --records-vote-arrow: #a5f0f7;
-  --records-vote-halo: rgb(8 28 43 / 96%);
-  --records-vote-flow: rgb(226 251 255 / 92%);
-  --records-vote-node: rgb(18 44 64 / 96%);
-  --records-vote-node-ring: rgb(98 219 234 / 14%);
-  --records-vote-tooltip: rgb(12 33 49 / 98%);
   --records-theme-border: rgb(104 222 235 / 62%);
   --records-theme-row: rgb(18 44 64 / 72%);
   --records-theme-track: rgb(5 20 32 / 82%);
@@ -337,8 +321,6 @@ summary {
     --records-decision-background: var(--records-surface-strong);
     --records-final-proposal: var(--records-cyan-100);
     --records-theme-row: var(--records-surface-strong);
-    --records-vote-node: var(--records-surface-strong);
-    --records-vote-tooltip: var(--records-surface-strong);
     --records-ranking-label-surface: var(--records-surface-strong);
   }
 

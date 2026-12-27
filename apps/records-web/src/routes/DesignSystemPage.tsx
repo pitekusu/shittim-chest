@@ -59,7 +59,7 @@ const contents = {
   accessibility: KeyboardExample,
   platforms: Platforms,
   colophon: Colophon,
-} satisfies Record<ChapterId, () => React.JSX.Element>;
+} satisfies Record<ChapterId, (props: { readonly theme: Theme }) => React.JSX.Element>;
 
 function ChapterHeading({ index }: { readonly index: number }) {
   const { id, title, label } = chapters[index]!;
@@ -236,7 +236,7 @@ export default function DesignSystemPage({
                 return (
                   <section key={id} aria-labelledby={id} className={styles.chapter}>
                     {index > 0 && <ChapterHeading index={index} />}
-                    <Content />
+                    <Content theme={theme} />
                   </section>
                 );
               })}

@@ -136,8 +136,8 @@ function assertExclusiveAssets(contents, marker, permittedRoutes, kind) {
 }
 
 assertExclusiveAssets(styles, "--design-rule", ["DesignSystemPage"], "css");
-assertExclusiveAssets(javascript, "vote-graph", ["RecordDetail"], "javascript");
-assertExclusiveAssets(styles, "--vote-line", ["RecordDetail"], "css");
+assertExclusiveAssets(javascript, "vote-envelopes", ["RecordDetail"], "javascript");
+assertExclusiveAssets(styles, "--vote-stock", ["RecordDetail"], "css");
 assertExclusiveAssets(
   javascript,
   "/api/v1/admin/status",

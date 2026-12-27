@@ -303,13 +303,26 @@
   height: 17px;
   margin-inline: 1.5px;
 }
-.graph figcaption {
-  margin-bottom: var(--records-space-field);
+.webVotes {
+  margin-block-start: var(--records-space-field);
+}
+.webVotes fieldset {
+  margin-block-start: var(--records-space-6);
+}
+.webVotes legend {
+  padding: 0;
+  margin-block-end: var(--records-space-3);
+  line-height: 1.6;
 }
 .verdict {
-  display: block;
+  display: grid;
+  gap: var(--records-space-2);
+  margin-top: var(--records-space-6);
   padding-block: 1.2rem;
-  border-block-end: 1px solid var(--design-rule);
+  border-block: 1px solid var(--design-rule);
+}
+.verdict strong {
+  font-size: var(--records-type-section);
 }
 .triangle {
   display: grid;
