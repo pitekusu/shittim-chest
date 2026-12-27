@@ -110,4 +110,10 @@ API認証と署名は別に検証する。JSONは存在・権限・形式だけ�
   Core Releaseには同一SHAのRecords Release成功が必要。image変更時はdigest・SBOM・VEX・risk gateの整合を確認する。
 - 許可済みの本番作業はEnvironment承認から配信後の確認まで進める。
   Releaseのsmokeに未依頼の有料生成・Discord投稿・親愛度resetを追加しない。
-- CIとReleaseは1 watcherで原則60秒以上の間隔で終端まで確認する。変化のない状態報告を繰り返さない。
+- PRの検査・レビュー待ちは `gh event listen` を優先する。必要なイベントは1本の接続にまとめる。
+  CIの待機例は `gh event listen --resource "$PR_URL" --event com.github.pull_request.check_suite.status.changed.v1 --follow --timeout 10m`。
+  接続・再接続の直後、通知時、タイムアウト時に最新のheadと検査・レビュー状況を読み直す。
+  検査の完了は `gh pr checks` で必須CIとCodeQLの全件を照合して判断する。
+  終了時は今回作成し、他で使用していない購読だけを削除する。
+- `main`のCI、Release、イベントを利用できないPRは1 watcherで原則60秒以上の間隔で終端まで確認する。
+  変化のない状態報告を繰り返さない。
