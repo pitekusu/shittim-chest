@@ -7,12 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-27T10:56:17+09:00",
+    updatedAt: "2026-12-27T11:15:55+09:00",
     summary:
-      "「？？？」から、初代・2代目・3代目のアロナを同じ3Dビューアで見比べられます。ログインせずに開けます。3代目は高精細な立ち絵で、表情やヘイローも選べます。",
+      "「？？？」から、ログインせずに3世代のアロナを見比べられます。初代から始まり、3代目では高精細な立ち絵を動かしたり、表情やヘイローを選んだりできます。",
   },
   {
-    updatedAt: "2026-12-27T10:42:49+09:00",
+    updatedAt: "2026-12-27T11:14:37+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/52041953703",
     summary:
       "Web版で画面の準備に時間がかかるときも、「議論の記録」ではページがめくれ、生徒図鑑では索引箱の札が順に上がります。",
   },
