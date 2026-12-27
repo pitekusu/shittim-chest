@@ -48,6 +48,10 @@ test("the public viewer opens on the first model and renders all generations on 
   expect(assets).toEqual([expect.stringMatching(/\/original-.*\.bin$/)]);
   await expect(option(page, "モーション").locator("option")).toHaveCount(2);
   await expect(model(page, "再生")).toBeVisible();
+  await page.locator("canvas").press("2");
+  await expect(option(page, "モーション")).toHaveValue("Wave");
+  await page.locator("canvas").press("1");
+  await expect(option(page, "モーション")).toHaveValue("Idle");
   await expect(option(page, "背景")).toHaveValue("0");
   await page.locator("canvas").evaluate((element) => {
     element.dataset.initial = "yes";
@@ -75,7 +79,13 @@ test("the public viewer opens on the first model and renders all generations on 
   await expect(option(page, "3代目のモデル")).toHaveValue("hd");
   await expect(option(page, "描画品質")).toHaveValue("fine");
   await page.keyboard.press("Escape");
-  await model(page, "表情とヘイロー").click();
+  await page.locator("canvas").press("b");
+  await model(page, "カメラ").click();
+  await expect(model(page, "後ろ髪")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await page.locator("canvas").press("r");
+  await expect(model(page, "全身")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("canvas").press("e");
   await expect(option(page, "表情").locator("option")).toHaveCount(22);
   await expect(option(page, "ヘイロー").locator("option")).toHaveCount(9);
   await model(page, "目が星").click();
@@ -119,4 +129,7 @@ test("a late download cannot replace the selected generation, and failed loads c
     page.viewportSize()!.width,
   );
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.setViewportSize({ width: 568, height: 320 });
+  await expect(model(page, "再生")).toBeInViewport({ ratio: 1 });
+  await expect(model(page, "表示設定")).toBeInViewport({ ratio: 1 });
 });

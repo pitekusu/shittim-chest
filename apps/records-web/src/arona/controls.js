@@ -18,6 +18,9 @@ const standard = ["full", "waist", "head"];
 
 function preset(name) {
   if (standard.includes(name)) return { ...base, scale: views[name].scale };
+  if (name === "rear") {
+    return { ...base, inspect: true, yaw: -180, pitch: 0, scale: 0.521, x: 0.006, y: 0.007 };
+  }
   if (name === "inspect" || name === "temple")
     return {
       ...base,

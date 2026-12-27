@@ -563,7 +563,8 @@
   }
 }
 /* Keep the eyes and halo visible while picking an expression on a phone. */
-@media (max-width: 840px) and (orientation: portrait) {
+@media (max-width: 840px) and (orientation: portrait),
+  (max-height: 520px) and (orientation: landscape) {
   .expressionPanel:popover-open {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
@@ -613,6 +614,7 @@
   .viewer {
     --edge: 8px;
     --gap: 6px;
+    min-height: 17.5rem;
   }
   .bar {
     padding-inline: max(10px, env(safe-area-inset-left, 0px))
@@ -643,6 +645,26 @@
   .panel {
     inset-block-end: 6px;
     max-height: calc(100dvh - 64px);
+  }
+  .expressionPanel:popover-open {
+    inset: auto 8px 6px auto;
+    width: clamp(13.5rem, 39vw, 18rem);
+    grid-template-columns: minmax(0, 1fr);
+    max-height: calc(100dvh - 12px);
+    margin: 0;
+  }
+  .expressionPanel label {
+    flex-direction: row;
+    align-items: center;
+  }
+  .expressionPanel label select {
+    width: 68%;
+  }
+  .expressionPanel .faces {
+    grid-template-columns: repeat(4, minmax(44px, 1fr));
+  }
+  .expressionPanel .faces span:first-child {
+    width: min(100%, 10dvh);
   }
 }
 @media (forced-colors: active) {

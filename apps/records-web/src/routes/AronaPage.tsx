@@ -7,6 +7,16 @@ import { setPublicPageMetadata } from "../lib/pageMetadata";
 import styles from "../styles/arona.module.css";
 import book from "../styles/book.module.css";
 
+const closeups = {
+  KeyF: "inspect",
+  KeyB: "rear",
+  KeyG: "R-palm",
+  KeyU: "whole",
+  KeyS: "skirt",
+  KeyK: "knees",
+  KeyL: "shoes",
+} as const;
+
 const generations = [
   [1, "初代"],
   [2, "2代目"],
@@ -247,10 +257,20 @@ export default function AronaPage() {
             if (e.key === " ") {
               e.preventDefault();
               arona.play();
-            } else if (e.key === "Home") {
+            } else if (e.key === "Home" || e.code === "KeyR") {
               e.preventDefault();
               reset();
-            } else if (e.code === "KeyH" || (clean && e.key === "Escape")) toggleControls();
+            } else if (e.code === "KeyH" || (clean && e.key === "Escape")) {
+              toggleControls();
+            } else if (/^[1-7]$/.test(e.key)) {
+              const selected = arona.motions[Number(e.key) - 1];
+              if (selected) arona.motion(selected.id);
+            } else if (generation === 3 && e.code === "KeyE") {
+              document.getElementById("expression")?.togglePopover();
+            } else if (generation === 3 && Object.hasOwn(closeups, e.code)) {
+              const view = closeups[e.code as keyof typeof closeups];
+              arona.frame(arona.settings.view === view ? "full" : view);
+            }
           }}
         >
           3D表示にはWebGL 2対応のブラウザが必要です。

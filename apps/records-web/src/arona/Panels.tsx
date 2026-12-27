@@ -128,6 +128,24 @@ export function SettingsPanel({
         <dd>2本指・Shift＋ドラッグ</dd>
         <dt>再生・停止</dt>
         <dd>スペースキー</dd>
+        <dt>モーション</dt>
+        <dd>1〜{arona.motions.length || "…"}</dd>
+        <dt>全身に戻す</dt>
+        <dd>R・Home</dd>
+        {generation === 3 && (
+          <>
+            <dt>顔・後ろ髪</dt>
+            <dd>F・B</dd>
+            <dt>表情とヘイロー</dt>
+            <dd>E</dd>
+            <dt>手元・傘</dt>
+            <dd>G・U</dd>
+            <dt>スカート・膝・靴</dt>
+            <dd>S・K・L</dd>
+          </>
+        )}
+        <dt>パネル表示</dt>
+        <dd>H</dd>
       </dl>
       <p>モデルにフォーカスするとキー操作ができます。ダブルタップで全身に戻ります。</p>
       <p>ブルーアーカイブの非公式ファン作品です。</p>
@@ -208,6 +226,7 @@ const details = [
     [
       ["inspect", "顔の確認"],
       ["temple", "横髪"],
+      ["rear", "後ろ髪"],
     ],
   ],
   [

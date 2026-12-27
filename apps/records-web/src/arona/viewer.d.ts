@@ -6,6 +6,7 @@ export type View =
   | "waist"
   | "head"
   | "inspect"
+  | "rear"
   | "temple"
   | "skirt"
   | "knees"

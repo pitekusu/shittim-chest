@@ -49,7 +49,7 @@ export function createViewer(canvas, events) {
             : adaptive === 1
               ? 1.19
               : 1;
-    stage.uiInset = w < 620 && !canvas.closest("[data-clean]") ? 70 / h : 0;
+    stage.uiInset = w < 620 && w / h < 1.5 && !canvas.closest("[data-clean]") ? 70 / h : 0;
     stage.resize(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), aa);
     resizeNeeded = false;
   }
