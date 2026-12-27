@@ -7,6 +7,11 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
+    updatedAt: "2026-12-27T11:15:55+09:00",
+    summary:
+      "「？？？」から、ログインせずに3世代のアロナを見比べられます。初代から始まり、3代目では高精細な立ち絵を動かしたり、表情やヘイローを選んだりできます。",
+  },
+  {
     updatedAt: "2026-12-27T11:15:37+09:00",
     summary:
       "Web版の「投票」では3通の封筒を順に開き、最後に勝者の印が付きます。一票ずつ開き直したり、投票理由と採点の内訳を読み比べたりできます。",

@@ -1,0 +1,135 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+test.use({ reducedMotion: "reduce" });
+
+const model = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const option = (page: Page, name: string) => page.getByRole("combobox", { name, exact: true });
+
+async function drawn(page: Page, label: string) {
+  await expect(model(page, label)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel(label + "アロナの3Dモデル")).toBeVisible({ timeout: 20000 });
+  await expect(option(page, "モーション")).toBeEnabled();
+  await expect(page.getByRole("slider", { name: "再生位置" })).not.toHaveValue("0", {
+    timeout: 20000,
+  });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+}
+
+test("the public viewer opens on the first model and renders all generations on one canvas @desktop", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 960, height: 640 });
+  const assets: string[] = [];
+  const api: string[] = [];
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith(".bin")) assets.push(path);
+    if (path.startsWith("/api/")) api.push(path);
+  });
+  await page.route("**/api/**", (route) => route.abort());
+  await page.route("**/arona", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: {
+        ...response.headers(),
+        "content-security-policy":
+          "default-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; script-src 'self'; style-src 'self'",
+      },
+    });
+  });
+  await page.goto("/arona");
+  await drawn(page, "初代");
+  await expect(page).toHaveTitle("アロナ | シッテムの箱");
+  expect(assets).toEqual([expect.stringMatching(/\/original-.*\.bin$/)]);
+  await expect(option(page, "モーション").locator("option")).toHaveCount(2);
+  await expect(model(page, "再生")).toBeVisible();
+  await page.locator("canvas").press("2");
+  await expect(option(page, "モーション")).toHaveValue("Wave");
+  await page.locator("canvas").press("1");
+  await expect(option(page, "モーション")).toHaveValue("Idle");
+  await expect(option(page, "背景")).toHaveValue("0");
+  await page.locator("canvas").evaluate((element) => {
+    element.dataset.initial = "yes";
+  });
+  await option(page, "背景").selectOption("2");
+  await option(page, "再生速度").selectOption("0.5");
+  await model(page, "2代目").click();
+  await drawn(page, "2代目");
+  await expect(option(page, "モーション").locator("option")).toHaveCount(6);
+  await option(page, "モーション").selectOption("Nod");
+  await expect(option(page, "モーション")).toHaveValue("Nod");
+  await expect(model(page, "表情とヘイロー")).toHaveCount(0);
+
+  await model(page, "3代目").click();
+  await drawn(page, "3代目");
+  expect(assets.slice(1)).toEqual([
+    expect.stringMatching(/\/second-.*\.bin$/),
+    expect.stringMatching(/\/third-hd-.*\.bin$/),
+  ]);
+  await expect(page.locator("canvas")).toHaveAttribute("data-initial", "yes");
+  await expect(option(page, "モーション")).toHaveValue("Portrait");
+  await expect(option(page, "背景")).toHaveValue("2");
+  await expect(option(page, "再生速度")).toHaveValue("0.5");
+  await model(page, "表示設定").click();
+  await expect(option(page, "3代目のモデル")).toHaveValue("hd");
+  await expect(option(page, "描画品質")).toHaveValue("fine");
+  await page.keyboard.press("Escape");
+  await page.locator("canvas").press("b");
+  await model(page, "カメラ").click();
+  await expect(model(page, "後ろ髪")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await page.locator("canvas").press("r");
+  await expect(model(page, "全身")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("canvas").press("e");
+  await expect(option(page, "表情").locator("option")).toHaveCount(22);
+  await expect(option(page, "ヘイロー").locator("option")).toHaveCount(9);
+  await model(page, "目が星").click();
+  await expect(option(page, "表情")).toHaveValue("Love");
+  await option(page, "ヘイロー").selectOption("Drip");
+  await page.keyboard.press("Escape");
+  await model(page, "初代").click();
+  await drawn(page, "初代");
+  await expect(model(page, "表情とヘイロー")).toHaveCount(0);
+  await model(page, "2代目").click();
+  await drawn(page, "2代目");
+  await page.reload();
+  await drawn(page, "初代");
+  expect(api).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("a late download cannot replace the selected generation, and failed loads can be retried @mobile", async ({
+  page,
+}) => {
+  const finish = Promise.withResolvers<void>();
+  await page.route("**/third-hd-*.bin", async (route) => {
+    await finish.promise;
+    await route.abort();
+  });
+  await page.goto("/arona");
+  await drawn(page, "初代");
+  const pending = page.waitForRequest("**/third-hd-*.bin");
+  await model(page, "3代目").click();
+  await pending;
+  await expect(model(page, "軽量版に切り替える")).toBeVisible();
+  await model(page, "初代").click();
+  finish.resolve();
+  await drawn(page, "初代");
+  await page.route("**/second-*.bin", (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await model(page, "2代目").click();
+  await expect(page.getByRole("alert")).toContainText("モデルを読み込めませんでした");
+  await model(page, "再試行").click();
+  await drawn(page, "2代目");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  );
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.setViewportSize({ width: 568, height: 320 });
+  await expect(model(page, "再生")).toBeInViewport({ ratio: 1 });
+  await expect(model(page, "表示設定")).toBeInViewport({ ratio: 1 });
+});

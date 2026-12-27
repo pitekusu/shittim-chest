@@ -284,6 +284,9 @@ export function Layout({
               </button>
               <Link to="/privacy-policy">プライバシーポリシー</Link>
               <Link to="/data-deletion">データ削除の申請</Link>
+              <Link to="/arona" state={{ fromRecords: true }}>
+                ？？？
+              </Link>
             </nav>
             <ThemeSwitch theme={theme} onToggle={onThemeToggle} />
             <button
@@ -341,6 +344,9 @@ export function Layout({
         </nav>
 
         <div className={`${styles.sidebarFooter} ${styles.bookControls}`}>
+          <Link className={styles.viewerLink} to="/arona" state={{ fromRecords: true }}>
+            ？？？
+          </Link>
           <ThemeSwitch theme={theme} onToggle={onThemeToggle} />
           {!mobile && (
             <SidebarAccount

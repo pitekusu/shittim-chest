@@ -18,7 +18,13 @@ export default defineConfig({
     rolldownOptions: {
       // All HTML entries share a shell. Keep lazy routes out of the initial bundle.
       output: {
-        codeSplitting: { groups: [{ name: "shell", tags: ["$initial"] }] },
+        codeSplitting: {
+          groups: [
+            { name: "shell", tags: ["$initial"] },
+            // Keep the viewer's math and geometry cacheable across UI edits.
+            { name: "three-core", test: /\/three\/build\/three\.core\.js$/ },
+          ],
+        },
       },
       input: {
         main: resolve(import.meta.dirname, "index.html"),

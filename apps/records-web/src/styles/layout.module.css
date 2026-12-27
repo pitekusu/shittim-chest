@@ -215,6 +215,13 @@
   font-size: var(--records-type-control);
 }
 
+.viewerLink {
+  display: flex;
+  align-items: center;
+  min-height: var(--system-row);
+  color: var(--records-ink-600);
+}
+
 .sidebarFooter .themeSwitch {
   border-radius: 0;
   column-gap: var(--records-space-caption);
@@ -327,12 +334,14 @@
 
   /* 詳細を読んでいるときも、しおりの行から一覧へ戻れる。 */
   .sidebarNavigation :is(a:not([aria-current="page"]), button):hover,
+  .viewerLink:hover,
   .sidebarFooter button:enabled:hover,
   .brandLink:hover .product {
     text-decoration: underline;
     text-underline-offset: 0.28em;
   }
 
+  .viewerLink:hover,
   .sidebarFooter button:enabled:hover,
   .brandLink:hover .product {
     color: var(--records-link);

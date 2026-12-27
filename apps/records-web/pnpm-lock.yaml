@@ -50,6 +50,9 @@ importers:
       remark-gfm:
         specifier: 4.0.1
         version: 4.0.1
+      three:
+        specifier: 0.188.0
+        version: 0.188.0
       yet-another-react-lightbox:
         specifier: 3.33.2
         version: 3.33.2(patch_hash=60e93d7704e56fe234ea5f5373bfdda1ed99be4ddfdd4fde1ae9b92adafe7ef5)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1573,6 +1576,9 @@ packages:
 
   style-to-object@2.0.2:
     resolution: {integrity: sha512-QmbXPUylqU80HAgTOJeEOdbA40W9KtxmjMhQy+tq+b8F2aoh3aQLuy82hh2jm2qsC9hR9eI0+eQidTMydKcqRA==}
+
+  three@0.188.0:
+    resolution: {integrity: sha512-GaivmqgAanchd5Jcw3qV2BY6HwWjkJsYDIuG7MHFNAiVFqrJJjgUtZR+wfCNNIfoWb7pFGcI5nywzfeyvCamYg==}
 
   tinybench@6.2.3:
     resolution: {integrity: sha512-Al01C2JIBnO2CXCAPbpAl6sUiOZHeThGtHYNTa51JRw9PyWOCdr+9Ong05R4qg/Sk3+H645E8ov1h2c58ityNw==}
@@ -3153,6 +3159,8 @@ snapshots:
   style-to-object@2.0.2:
     dependencies:
       inline-style-parser: 0.2.9
+
+  three@0.188.0: {}
 
   tinybench@6.2.3: {}
 

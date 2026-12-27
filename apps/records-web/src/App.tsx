@@ -56,6 +56,7 @@ const RankingsPage = lazyRoute(() => import("./routes/RankingsPage"));
 const AdminPage = lazyRoute(() => import("./routes/AdminPage"));
 const AdminPromptsPage = lazyRoute(() => import("./routes/AdminPromptsPage"));
 const MemorialPage = lazyRoute(() => import("./routes/MemorialPage"));
+const AronaPage = lazyRoute(() => import("./routes/AronaPage"));
 const MomotalkPage = lazyRoute(() => import("./routes/MomotalkPage"));
 const GalleryPage = lazyRoute(() => import("./routes/GalleryPage"));
 const DesignSystemPage = lazy(() => import("./routes/DesignSystemPage"));
@@ -334,6 +335,16 @@ export function App(): React.JSX.Element {
       <RecordsArchiveProvider>
         <BrowserRouter>
           <Routes>
+            <Route
+              path="/arona"
+              element={
+                <RouteChunkBoundary>
+                  <Suspense fallback={<RouteLoadingFallback />}>
+                    <AronaPage />
+                  </Suspense>
+                </RouteChunkBoundary>
+              }
+            />
             <Route path="/design-system/index.html" element={<DesignSystemAlias />} />
             <Route
               path="/design-system"

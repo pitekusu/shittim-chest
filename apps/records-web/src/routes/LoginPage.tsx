@@ -96,6 +96,9 @@ export function LoginPage({
             <Link to="/privacy-policy">プライバシーポリシー</Link>
             <Link to="/data-deletion">データ削除の申請</Link>
             <Link to="/design-system">デザインシステム</Link>
+            <Link to="/arona" state={{ fromRecords: true }}>
+              ？？？
+            </Link>
           </nav>
         </div>
       </div>

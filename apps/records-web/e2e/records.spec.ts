@@ -1212,6 +1212,31 @@ test("light mode carries the login cover and paper through navigation and system
   await expect(navigation).toHaveCSS("box-shadow", "none");
 });
 
+test("the viewer link sits above the theme switch and leaves the archive lazy", async ({
+  page,
+  isMobile,
+}) => {
+  const assets: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.includes("/AronaPage-") || path.includes("/three-core-") || path.endsWith(".bin"))
+      assets.push(path);
+  });
+  await mockAuthenticatedApi(page);
+  await page.goto("/");
+  await expect(page.locator("[data-archive-ready]")).toBeVisible();
+  if (isMobile) await page.getByLabel("アカウントメニュー", { exact: true }).click();
+  const viewer = page.getByRole("link", { name: "？？？", exact: true });
+  const theme = page.getByRole("switch", { name: "ダークモード" });
+  await expect(viewer).toHaveAttribute("href", "/arona");
+  expect((await viewer.boundingBox())!.y).toBeLessThan((await theme.boundingBox())!.y);
+  expect(assets).toEqual([]);
+  await viewer.click();
+  await expect(page.getByRole("button", { name: "初代" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "前の画面に戻る" }).click();
+  await expect(page.locator("[data-archive-ready]")).toBeVisible();
+});
+
 test("the sidebar uses the theme's cover and keeps the account menu on paper @desktop", async ({
   page,
 }) => {
@@ -3005,6 +3030,7 @@ test("keyboard login preserves the requested record and theme", async ({ page })
     page.getByRole("link", { name: "プライバシーポリシー" }),
     page.getByRole("link", { name: "データ削除の申請" }),
     page.getByRole("link", { name: "デザインシステム" }),
+    page.getByRole("link", { name: "？？？" }),
   ]) {
     await page.keyboard.press("Tab");
     await expect(link).toBeFocused();
@@ -4368,6 +4394,8 @@ test("sidebar keeps long names readable and logout reachable at large text sizes
   await expect(name).toBeVisible();
   await page.setViewportSize({ width: 960, height: 540 });
   await sidebar.getByRole("button", { name: "システム構成" }).press("Tab");
+  await expect(sidebar.getByRole("link", { name: "？？？", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(sidebar.getByRole("switch")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(trigger).toBeFocused();

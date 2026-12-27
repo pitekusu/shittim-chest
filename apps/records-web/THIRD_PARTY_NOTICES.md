@@ -1,5 +1,13 @@
 # Third-party notices
 
+## Arona viewer
+
+The viewer uses [Three.js](https://github.com/mrdoob/three) and its GLTFLoader.
+The [MIT License and copyright notice](public/assets/licenses/three.txt) are included with the Web assets.
+
+The three Arona models are unofficial fan works based on Blue Archive.
+The character belongs to its respective rights holders.
+
 ## System information logos
 
 The Node.js, Python, React, TypeScript, Vite+, OpenAI, Discord and GitHub marks in
