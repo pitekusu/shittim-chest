@@ -79,20 +79,63 @@ export function SettingsPanel({
               <option value="studio">立体調</option>
             </select>
           </label>
+        </>
+      )}
+      {model === "abe" && (
+        <>
           <label>
-            布の織り目
+            照明
             <select
-              aria-label="布の織り目"
-              value={settings.weave}
-              onChange={(e) => patch({ weave: Number(e.currentTarget.value) })}
+              aria-label="照明"
+              value={settings.lighting}
+              onChange={(e) =>
+                patch({ lighting: e.currentTarget.value as typeof settings.lighting })
+              }
             >
-              <option value={0}>なし</option>
-              <option value={0.5}>控えめ</option>
-              <option value={1}>標準</option>
-              <option value={1.6}>強め</option>
+              <option value="studio">標準</option>
+              <option value="light">明るめ</option>
+              <option value="rim">斜光</option>
+            </select>
+          </label>
+          <label>
+            ネクタイ
+            <select
+              aria-label="ネクタイ"
+              value={settings.tie}
+              onChange={(e) => patch({ tie: Number(e.currentTarget.value) })}
+            >
+              <option value={0}>紺の縞</option>
+              <option value={1}>黄の縞</option>
+              <option value={2}>小紋</option>
+            </select>
+          </label>
+          <label>
+            襟章
+            <select
+              aria-label="襟章"
+              value={settings.pins ? "show" : "hide"}
+              onChange={(e) => patch({ pins: e.currentTarget.value === "show" })}
+            >
+              <option value="show">表示</option>
+              <option value="hide">非表示</option>
             </select>
           </label>
         </>
+      )}
+      {(advanced || model === "abe") && (
+        <label>
+          布の織り目
+          <select
+            aria-label="布の織り目"
+            value={settings.weave}
+            onChange={(e) => patch({ weave: Number(e.currentTarget.value) })}
+          >
+            <option value={0}>なし</option>
+            <option value={0.5}>控えめ</option>
+            <option value={1}>標準</option>
+            <option value={1.6}>強め</option>
+          </select>
+        </label>
       )}
       <div className={styles.mobileActions}>
         <IconButton
@@ -151,17 +194,86 @@ export function SettingsPanel({
             <dd>S・K・L</dd>
           </>
         )}
+        {model === "abe" && (
+          <>
+            <dt>表情</dt>
+            <dd>E</dd>
+            <dt>上着の裾</dt>
+            <dd>S</dd>
+          </>
+        )}
         <dt>パネル表示</dt>
         <dd>H</dd>
       </dl>
       <p>モデルにフォーカスするとキー操作ができます。ダブルタップで全身に戻ります。</p>
-      <p>ブルーアーカイブの非公式ファン作品です。</p>
+      {model === "abe" ? (
+        <p>安倍晋三氏の3Dモデルです。動きや表情は演出によるものです。</p>
+      ) : (
+        <p>ブルーアーカイブの非公式ファン作品です。</p>
+      )}
+    </section>
+  );
+}
+
+function PortraitExpressions({ arona }: { readonly arona: Arona }) {
+  const { settings, patch, shapes, expressions, presets } = arona;
+  const face =
+    settings.expression === "Custom" ? settings.face : (presets[settings.expression] ?? {});
+  return (
+    <section
+      className={`${styles.panel} ${styles.expressionPanel} ${styles.portraitExpressions}`}
+      id="expression"
+      aria-labelledby="expression-label"
+      popover="auto"
+    >
+      <PanelTitle id="expression" title="表情" />
+      <label>
+        表情
+        <select
+          aria-label="表情"
+          value={settings.expression}
+          onChange={(e) => patch({ expression: e.currentTarget.value })}
+        >
+          {expressions.map(({ id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+          {settings.expression === "Custom" && <option value="Custom">手動調整</option>}
+        </select>
+      </label>
+      <button
+        type="button"
+        className={styles.textButton}
+        onClick={() => patch({ expression: "Auto", face: {} })}
+      >
+        動きに連動
+      </button>
+      {shapes.map(({ id, name }) => (
+        <label key={id}>
+          {name}
+          <input
+            type="range"
+            className={styles.faceSlider}
+            min="0"
+            max="100"
+            value={Math.round((face[id] ?? 0) * 100)}
+            onChange={(e) =>
+              patch({
+                expression: "Custom",
+                face: { ...face, [id]: Number(e.currentTarget.value) / 100 },
+              })
+            }
+          />
+        </label>
+      ))}
     </section>
   );
 }
 
 export function ExpressionPanel({ arona }: { readonly arona: Arona }) {
   const { settings, patch, expressions, halos } = arona;
+  if (arona.model === "abe") return <PortraitExpressions arona={arona} />;
   // Both preview sheets show the final four rows of the model’s palette.
   const reactions = expressions.slice(-12);
   const choose = (expression: string) => patch({ expression, halo: "" });
@@ -311,6 +423,16 @@ export function CameraPanel({ arona }: { readonly arona: Arona }) {
           </button>
         ))}
       </div>
+      {arona.model === "abe" && (
+        <div>
+          <h3>衣装</h3>
+          <div className={styles.viewGrid}>
+            {viewButton(["collar", "襟元"])}
+            {viewButton(["hem", "上着の裾"])}
+            {viewButton(["oxfords", "革靴"])}
+          </div>
+        </div>
+      )}
       {arona.advanced &&
         details(arona.model === "plana").map(([title, buttons]) => (
           <div key={title}>

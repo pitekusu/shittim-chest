@@ -1,10 +1,13 @@
-export type ModelId = 1 | 2 | 3 | "plana";
+export type ModelId = 1 | 2 | 3 | "plana" | "abe";
 export type Motion = { readonly id: string; readonly name: string; readonly focus: number };
 export type View =
   | ""
   | "full"
   | "waist"
   | "head"
+  | "collar"
+  | "hem"
+  | "oxfords"
   | "inspect"
   | "rear"
   | "temple"
@@ -30,6 +33,10 @@ export interface Settings {
   readonly view: View;
   readonly expression: string;
   readonly halo: string;
+  readonly tie: number;
+  readonly pins: boolean;
+  readonly lighting: "studio" | "light" | "rim";
+  readonly face: Readonly<Record<string, number>>;
   readonly quality: "auto" | "fine" | "low";
   readonly finish: "cel" | "studio";
   readonly weave: number;
@@ -40,6 +47,8 @@ export interface Repertoire {
   readonly motions: readonly Motion[];
   readonly expressions: readonly Label[];
   readonly halos: readonly Label[];
+  readonly shapes?: readonly Label[];
+  readonly presets?: Readonly<Record<string, Readonly<Record<string, number>>>>;
 }
 
 export interface Viewer {

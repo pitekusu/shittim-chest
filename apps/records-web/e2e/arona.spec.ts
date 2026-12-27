@@ -10,7 +10,7 @@ const option = (page: Page, name: string) => page.getByRole("combobox", { name, 
 
 async function drawn(page: Page, label: string) {
   await expect(model(page, label)).toHaveAttribute("aria-pressed", "true");
-  const name = label === "プラナ" ? label : label + "アロナ";
+  const name = label === "プラナ" || label === "安倍晋三" ? label : label + "アロナ";
   await expect(page.getByLabel(name + "の3Dモデル")).toBeVisible({ timeout: 20000 });
   await expect(option(page, "モーション")).toBeEnabled();
   await expect(page.getByRole("slider", { name: "再生位置" })).not.toHaveValue("0", {
@@ -169,6 +169,62 @@ test("switching between Arona and Plana keeps shared settings and resets model-s
   expect(errors).toEqual([]);
 });
 
+test("the portrait uses the same public canvas, with two walks, clothing and expression controls @desktop", async ({
+  page,
+}) => {
+  const { assets, api, errors } = await openPublicViewer(page);
+  page.on("console", (message) => {
+    if (
+      message.type() === "error" &&
+      /WebGL|Shader Error|Content Security Policy/i.test(message.text())
+    )
+      errors.push(message.text());
+  });
+  const canvas = page.locator("canvas");
+  await option(page, "再生速度").selectOption("0.5");
+  await option(page, "背景").selectOption("2");
+  await model(page, "安倍晋三").click();
+  await drawn(page, "安倍晋三");
+  await expect(page).toHaveTitle("安倍晋三 | シッテムの箱");
+  expect(assets.slice(1)).toEqual([expect.stringMatching(/\/abe-.*\.bin$/)]);
+  await expect(canvas).toHaveAttribute("data-initial", "yes");
+  await expect(option(page, "モーション").locator("option")).toHaveCount(9);
+  await expect(option(page, "モーション")).toHaveValue("Portrait");
+  await expect(option(page, "再生速度")).toHaveValue("0.5");
+  await expect(option(page, "背景")).toHaveValue("2");
+  await canvas.press("8");
+  await expect(option(page, "モーション")).toHaveValue("Stride");
+  await canvas.press("s");
+  await model(page, "カメラ").click();
+  await expect(model(page, "上着の裾")).toHaveAttribute("aria-pressed", "true");
+  await model(page, "襟元").click();
+  await model(page, "表示設定").click();
+  await option(page, "ネクタイ").selectOption("1");
+  await option(page, "襟章").selectOption("hide");
+  await option(page, "照明").selectOption("rim");
+  await page.keyboard.press("Escape");
+  await model(page, "顔").click();
+  await canvas.press("e");
+  await expect(option(page, "表情").locator("option")).toHaveCount(6);
+  await expect(option(page, "ヘイロー")).toHaveCount(0);
+  await option(page, "表情").selectOption("Happy");
+  const smile = page.getByRole("slider", { name: "口角" });
+  await expect(smile).toHaveValue("77");
+  await smile.press("ArrowLeft");
+  await expect(option(page, "表情")).toHaveValue("Custom");
+  await page.keyboard.press("Escape");
+  await canvas.press("9");
+  await expect(option(page, "モーション")).toHaveValue("Walk");
+  await canvas.press("s");
+  await model(page, "初代").click();
+  await drawn(page, "初代");
+  await expect(model(page, "全身")).toHaveAttribute("aria-pressed", "true");
+  await expect(model(page, "表情")).toHaveCount(0);
+  await expect(canvas).toHaveAttribute("data-initial", "yes");
+  expect(api).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test("a late download cannot replace the selected generation, and failed loads can be retried @mobile", async ({
   page,
 }) => {
@@ -206,8 +262,18 @@ test("a late download cannot replace the selected generation, and failed loads c
   );
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.setViewportSize({ width: 320, height: 568 });
-  for (const label of ["初代", "2代目", "3代目", "プラナ", "画像を保存"]) {
+  for (const label of ["初代", "2代目", "3代目", "プラナ", "安倍晋三", "画像を保存"]) {
     await expect(model(page, label)).toBeInViewport({ ratio: 1 });
+  }
+  // A visible button may still be hidden under its neighbour.
+  const buttons = await page.locator("header a, header button").evaluateAll((items) =>
+    items
+      .map((item) => item.getBoundingClientRect())
+      .filter((box) => box.width > 0)
+      .map(({ left, right }) => ({ left, right })),
+  );
+  for (const [index, button] of buttons.entries()) {
+    if (index > 0) expect(button.left).toBeGreaterThanOrEqual(buttons[index - 1].right);
   }
   await page.setViewportSize({ width: 568, height: 320 });
   await expect(model(page, "再生")).toBeInViewport({ ratio: 1 });

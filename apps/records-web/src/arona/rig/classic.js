@@ -8,7 +8,7 @@ export class ClassicPlayer {
     if (generation === 1) {
       scene.scale.setScalar(0.62);
       scene.position.y = -0.01;
-    } else {
+    } else if (generation === 2) {
       const key = new DirectionalLight(0xfff8f5, 1.6);
       key.position.set(-2, 4, 3);
       scene.add(new HemisphereLight(0xfffcff, 0xdbe6ff, 2.15), key);

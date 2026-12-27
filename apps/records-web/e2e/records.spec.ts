@@ -1223,7 +1223,13 @@ test("the viewer link sits above the theme switch and leaves the archive lazy", 
   const assets: string[] = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
-    if (path.includes("/AronaPage-") || path.includes("/three-core-") || path.endsWith(".bin"))
+    if (
+      path.includes("/AronaPage-") ||
+      path.includes("/three-core-") ||
+      path.includes("/three-renderer-") ||
+      path.includes("/portrait-") ||
+      path.endsWith(".bin")
+    )
       assets.push(path);
   });
   await mockAuthenticatedApi(page);

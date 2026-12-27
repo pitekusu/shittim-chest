@@ -23,6 +23,7 @@ export default defineConfig({
             { name: "shell", tags: ["$initial"] },
             // Keep the viewer's math and geometry cacheable across UI edits.
             { name: "three-core", test: /\/three\/build\/three\.core\.js$/ },
+            { name: "three-renderer", test: /\/three\/build\/three\.module\.js$/ },
           ],
         },
       },
