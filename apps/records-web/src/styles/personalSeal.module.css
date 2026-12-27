@@ -1,6 +1,7 @@
-/* A die-cut paper edge catches light. The engraved seal leaves only ink. */
+/* 目録と署名には印影だけを残し、封筒では印を押した和紙で留める。 */
 .index,
-.letter {
+.letter,
+.envelope {
   display: grid;
   grid-template: 100% / 100%;
   pointer-events: none;
@@ -12,7 +13,8 @@
   width: var(--diameter);
 }
 .index > svg,
-.letter > svg {
+.letter > svg,
+.envelope > svg {
   grid-area: 1/1;
   display: block;
   inline-size: 100%;
@@ -55,7 +57,8 @@
   color: color-mix(in srgb, var(--records-book-navy) 58%, var(--records-persona-cyan));
   fill: var(--records-book-foil);
 }
-.letter.sticker {
+.letter.sticker,
+.envelope.sticker {
   --raised: drop-shadow(3px 6px 4px rgb(32 43 55 / 24%))
     drop-shadow(0 1px 0.7px rgb(32 43 55 / 10%));
   --rest: drop-shadow(0 1.5px 1.4px rgb(32 43 55 / 23%))
@@ -64,20 +67,46 @@
 .letter > .corner {
   display: none;
 }
-.hanko {
+.index.hanko {
   --diameter: 1.52em;
   --contact: var(--records-popup-enter-duration);
   rotate: -4deg;
   color: color-mix(in srgb, var(--persona) 70%, var(--ink));
   mask-image: linear-gradient(#0009, #0009), url("../assets/vote-ink.svg");
 }
+.letter.hanko,
+.envelope.hanko > svg {
+  color: #bf2924;
+  mix-blend-mode: multiply;
+  mask-image: linear-gradient(#0005, #0005), url("../assets/vote-ink.svg");
+}
 .letter.hanko {
   --contact: 320ms;
   --diameter: clamp(2.75rem, 5cqi, 4.625rem);
   rotate: -3deg;
-  color: #bf2924;
-  mix-blend-mode: multiply;
-  mask-image: linear-gradient(#0005, #0005), url("../assets/vote-ink.svg");
+}
+.envelope {
+  --diameter: clamp(2.6rem, 9.5cqi, 4.25rem);
+  transform-origin: center 80%;
+}
+.envelope.hanko {
+  --diameter: clamp(2.5rem, 8.8cqi, 3.875rem);
+  box-sizing: border-box;
+  isolation: isolate;
+  rotate: -3deg;
+  padding: calc(0.1 * var(--diameter));
+  border-radius: 1px 2px 1.5px 1px;
+  background-color: #fff9e9;
+  background-image: var(--grain);
+  box-shadow:
+    inset 0 0 0 1px #fffdf7,
+    inset 0 0 0 2px #b793525c,
+    0 1px 0 #c4af8d,
+    0 1.5px 1px #44312b40,
+    0 3px 4px #37271d29;
+}
+.envelope.hanko > svg {
+  rotate: 1deg;
 }
 @container record (width < 18rem) {
   /* Let the illustration give way to the handwritten name at high text zoom. */
@@ -182,9 +211,14 @@
   }
 }
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
-  .hanko {
+  .index.hanko,
+  .letter.hanko,
+  .envelope.hanko > svg {
     mask: none;
     mix-blend-mode: normal;
+  }
+  .envelope.hanko {
+    box-shadow: inset 0 0 0 1px #ac8847;
   }
   .sticker {
     filter: none;
@@ -192,7 +226,8 @@
 }
 @media (forced-colors: active) {
   .index,
-  .letter {
+  .letter,
+  .envelope {
     display: none;
   }
 }

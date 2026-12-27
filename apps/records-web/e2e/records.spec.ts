@@ -3731,12 +3731,23 @@ test("vote envelopes wait for the senders and imprint the winner after the last 
   await page.mouse.move(0, 0);
   // 最初のフレームを基準に、実際の自動開票と同じ順序で確かめる。
   await page.clock.runFor(16);
-  await expect(slips).toHaveText(["プラナ", "アロナ", "アロナ"]);
+  await expect(slips).toHaveText(["プラナちゃん", "アロナ先輩", "アロナ先輩"]);
   await expect(stage.locator("[data-voter]")).toHaveText([
-    "アロナからプラナに一票",
-    "プラナからアロナに一票",
-    "安倍晋三からアロナに一票",
+    "アロナからプラナちゃんに一票",
+    "プラナからアロナ先輩に一票",
+    "安倍晋三からアロナ先輩に一票",
   ]);
+  const seals = stage.locator("[data-seal]");
+  await expect(seals.nth(0)).toHaveAttribute("data-seal", "whale");
+  await expect(seals.nth(1)).toHaveAttribute("data-seal", "crane");
+  const paper = seals.nth(2);
+  await expect(paper).toHaveAttribute("data-seal", "square");
+  // 朱肉のかすれから封筒の折り目が透けないようにする。
+  await expect(paper).toHaveCSS("background-color", /^rgb\(/u);
+  await expect(paper).toHaveCSS("mask-image", "none");
+  await expect(paper).toHaveCSS("mix-blend-mode", "normal");
+  await expect(paper).toHaveCSS("opacity", "1");
+  const closedSeal = await paper.boundingBox();
   await expect(ink).toBeHidden();
   await expect(stage).toHaveScreenshot("vote-envelopes-closed.png", {
     animations: "allow",
@@ -3768,6 +3779,7 @@ test("vote envelopes wait for the senders and imprint the winner after the last 
   await expect(ink).toHaveText("勝者 アロナ");
   await expect(count).toHaveText("2票 多数決で決定");
   await expect(count).toHaveCSS("opacity", "1");
+  expect(await paper.boundingBox()).toEqual(closedSeal);
   await expect(stage.getByRole("button")).toHaveCount(3);
   await expect(stage.getByRole("group", { name: "開票の操作" })).toHaveCount(0);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));

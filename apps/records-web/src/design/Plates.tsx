@@ -323,14 +323,14 @@ export function Platforms({ theme }: { readonly theme: Theme }) {
               title="投票結果　Web版"
               src={theme === "dark" ? votingDark : voting}
               width={1120}
-              height={872}
-              alt="アロナからプラナに一票。プラナと安倍晋三からアロナに一票ずつ。2票を集めたアロナに勝者の印。"
+              height={904}
+              alt="クジラの封筒にはアロナが「プラナちゃん」、折鶴の封筒にはプラナが「アロナ先輩」、朱印の封筒には安倍晋三が「アロナ先輩」と書いた票。"
             />
             <figcaption>図 13　3通の開票後。アロナが2票を集めて勝者に。</figcaption>
           </figure>
           <div>
             <p>
-              封筒に投票した人の顔と名前を残し、便箋に選んだ相手の名前を書きます。最後の一票が開くと勝者の印が付きます。
+              投票用紙には、差出人がいつも相手を呼ぶときの名前を書きます。開封後も顔と名前の上に、クジラ、折鶴、朱の角印を押した和紙が残ります。
             </p>
             <fieldset className={guide.controls} aria-label="投票した人">
               <legend>投票した人を選んで理由を読む</legend>
@@ -495,7 +495,7 @@ export function Colophon() {
         </li>
         <li>
           <strong>2026年12月27日</strong>
-          Webの投票を、3人の封筒と手書きの宛名で読めるようにしました。3通目を開くと、勝者の印が付きます。
+          Webの投票に、3人それぞれの封と呼び名を取り入れました。3通目を開くと、勝者の印が付きます。
         </li>
       </ul>
     </>

@@ -324,7 +324,7 @@ test("swatches read real light and dark tokens and local examples keep their inp
   await webVote.click();
   const plate = page.getByRole("dialog").getByRole("img");
   await expect(plate).toHaveJSProperty("naturalWidth", 1120);
-  await expect(plate).toHaveJSProperty("naturalHeight", 872);
+  await expect(plate).toHaveJSProperty("naturalHeight", 904);
   const light = await plate.getAttribute("src");
   await page.keyboard.press("Escape");
   await page.getByRole("switch").click();
@@ -332,7 +332,7 @@ test("swatches read real light and dark tokens and local examples keep their inp
   await webVote.click();
   await expect(plate).not.toHaveAttribute("src", light!);
   await expect(plate).toHaveJSProperty("naturalWidth", 1120);
-  await expect(plate).toHaveJSProperty("naturalHeight", 872);
+  await expect(plate).toHaveJSProperty("naturalHeight", 904);
   await page.keyboard.press("Escape");
   await voters.getByRole("button", { name: "安倍晋三", exact: true }).click();
   await expect(page.locator('section[aria-labelledby="platforms"] output')).toContainText(

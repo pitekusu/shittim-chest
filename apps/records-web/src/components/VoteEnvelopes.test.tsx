@@ -12,6 +12,11 @@ const a = "participant-a";
 const b = "participant-b";
 const c = "participant-c";
 const name = (slot: ParticipantSlot) => memorialParticipants[slot].name;
+const addresses = {
+  [a]: { [a]: "", [b]: "プラナちゃん", [c]: "シンゾーちゃん" },
+  [b]: { [a]: "アロナ先輩", [b]: "", [c]: "安倍先生" },
+  [c]: { [a]: "アロナ先輩", [b]: "プラナ先輩", [c]: "" },
+};
 
 function show(
   candidates: readonly ParticipantSlot[],
@@ -63,8 +68,12 @@ describe("開票", () => {
       choices.forEach((choice, i) => {
         const sender = name(PARTICIPANT_SLOTS[i]);
         const recipient = name(choice);
-        expect(envelopes[i]).toHaveTextContent(sender + "から" + recipient + "に一票");
-        expect(within(envelopes[i]).getByText(recipient, { exact: true })).toBeVisible();
+        const address = addresses[PARTICIPANT_SLOTS[i]][choice];
+        expect(envelopes[i]).toHaveTextContent(sender + "から" + address + "に一票");
+        expect(envelopes[i]).toHaveAccessibleDescription(sender + " → " + recipient);
+        const slip = envelopes[i].querySelector("[data-address]");
+        expect(slip).toBeVisible();
+        expect(slip).toHaveTextContent(address);
         const title = screen.getByRole("heading", { name: sender + " → " + recipient });
         expect(title.closest("article")).toHaveTextContent(["理由A", "理由B", "理由C"][i]);
       });
@@ -107,6 +116,18 @@ describe("開票", () => {
     fireEvent.click(envelopes[0]);
     expect(ballots.queryByRole("button", { pressed: true })).toBeNull();
     expect(ballots.getByRole("status")).toHaveTextContent("勝者 プラナ");
+  });
+
+  it("keeps unfamiliar saved names on both sides of a ballot", () => {
+    const record = recordDetail();
+    const participants = record.participants.map((person) =>
+      person.slot === b ? { ...person, displayName: "書記" } : person,
+    );
+    renderRoute(<RecordDocument record={{ ...record, participants }} />);
+    const votes = within(screen.getByTestId("vote-envelopes")).getAllByRole("button");
+    expect(votes[0]).toHaveTextContent("アロナから書記に一票");
+    expect(votes[1]).toHaveTextContent("書記からアロナに一票");
+    expect(votes[2]).toHaveTextContent("安倍晋三からアロナ先輩に一票");
   });
 
   it("prints a long saved name in full even when it contains AI", () => {
