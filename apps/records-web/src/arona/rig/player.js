@@ -1,27 +1,26 @@
 import { AnimationMixer, LoopRepeat, MathUtils, Quaternion, Vector3 } from "three";
 import { footsteps } from "./footsteps.js";
 
-import { expressions, haloKeys, haloWeights, haloStyles } from "../expressions.js";
-export { expressions } from "../expressions.js";
+import { palette } from "../expressions.js";
 const curve = (x) => MathUtils.smoothstep(x, 0, 1);
 const mix = MathUtils.lerp,
   ease = MathUtils.smoothstep;
 const symbols = new Set(["Stars", "Twinkle", "Spun", "HideLash"]);
 const eyeParts = new Set(["Eyes", "Eyeliner", "ComicEyes"]);
-const haloParts = new Set(haloKeys);
+
+function transitionHalo(name, from, to, t, f) {
+  const ring = name === "HideRing";
+  const a = ring ? 1 - from : from,
+    b = ring ? 1 - to : to;
+  const scale =
+    a > 0 && b > 0 ? mix(a, b, f) : a > 0 ? a * (1 - ease(t, 0, 0.49)) : b * ease(t, 0.49, 1);
+  return ring ? 1 - scale : scale;
+}
 
 // Close the eyelid once when switching between comic signs and pupils.
 // Crossing two transparent symbols or letting a pupil float on a lash is
 // particularly visible on the temple side. The brow keeps its own timing.
 function transition(mesh, name, from, to, t, f) {
-  if (haloParts.has(name)) {
-    const ring = name === "HideRing";
-    const a = ring ? 1 - from : from,
-      b = ring ? 1 - to : to;
-    const scale =
-      a > 0 && b > 0 ? mix(a, b, f) : a > 0 ? a * (1 - ease(t, 0, 0.49)) : b * ease(t, 0.49, 1);
-    return ring ? 1 - scale : scale;
-  }
   if (t < 1 && eyeParts.has(mesh) && name !== "Knit" && name !== "Slant") {
     // Switch the whole mark on the closed frame. Shrinking it towards
     // the bridge would leave the face blank for several rendered frames.
@@ -32,13 +31,33 @@ function transition(mesh, name, from, to, t, f) {
   return mix(from, to, f);
 }
 
-// During a switch to or from the still pose, the arms must swing
-// around the skirt on their way to the parasol behind the waist.
-// Angles are in the model frame, so orbiting never changes the motion.
-function release(scene) {
+// The parasol retracts behind Arona's skirt. Plana holds hers across
+// the front, so keep both hands on it until the prop fades out.
+function release(scene, plana) {
   const staff = scene.getObjectByName("ParasolRig");
-  const pivot = staff.position.clone(),
-    hips = scene.getObjectByName("Hips");
+  const pivot = staff.position.clone();
+  const hips = scene.getObjectByName("Hips");
+  const prop = plana
+    ? ["Parasol", "ParasolContour"]
+        .map((k) => scene.getObjectByName(k))
+        .filter(Boolean)
+        .map((mesh) => mesh.material)
+    : [];
+  let opacity = plana ? 1 : 0;
+  const cover = (value) => {
+    if (!plana || value === opacity) return;
+    opacity = value;
+    for (const m of prop) {
+      m.visible = value > 0;
+      m.opacity = value;
+      const blend = value > 0 && value < 1;
+      if (m.transparent !== blend) {
+        m.transparent = blend;
+        m.forceSinglePass = true;
+        m.needsUpdate = true;
+      }
+    }
+  };
   const arms = [-1, 1].map((side) => {
     const bone = (name) => scene.getObjectByName(name + (side < 0 ? "R" : "L"));
     const arm = bone("UpperArm");
@@ -51,26 +70,66 @@ function release(scene) {
       ["RingTip", 0.022],
       ["LittleTip", 0.019],
     ].map(([key, r]) => [bone(key), r]);
-    return { arm, side, stops, rest: arm.quaternion.clone() };
+    const base = { arm, side, stops, rest: arm.quaternion.clone() };
+    if (!plana) return base;
+    const cuff = bone("Cuff"),
+      lapel = bone("Lapels"),
+      fold = bone("CuffFold");
+    return {
+      ...base,
+      cuff,
+      lapel,
+      fold,
+      thumb: bone("ThumbMid"),
+      wrist: bone("Hand"),
+      rear: fold.position.clone(),
+      sleeve: cuff.position.clone(),
+      flap: lapel.position.clone(),
+    };
   });
   const z = new Vector3(),
     axis = new Vector3(),
     parent = new Quaternion(),
     turn = new Quaternion();
   const shoulder = new Vector3(),
-    probe = new Vector3();
+    probe = new Vector3(),
+    forward = new Vector3();
+  // As the hands roll out of the two grips, the thumb describes an arc
+  // inside each cuff. Follow its radial displacement until the wrist
+  // untwists, without forcing the forearm into the same rotation.
+  function fit({ side, thumb, cuff, lapel, fold, wrist }, arc, swing) {
+    const lifted = ease(cuff.getWorldPosition(probe).y, 0.806, 1.08);
+    forward.set(0.41 * side, -0.912, 0.16).normalize();
+    cuff.worldToLocal(thumb.getWorldPosition(probe));
+    // Follow the radius swept by the thumb. A constant correction here
+    // would push the wrist through the rear seam on the way to Idle.
+    probe.addScaledVector(forward, -forward.dot(probe));
+    const room = (side > 0 ? 0.0092 : 0.0078) + 0.0327 * ease(probe.length(), 0.042, 0.063);
+    probe.normalize().multiplyScalar(room);
+    probe.addScaledVector(forward, -0.0073 - 0.0186 * lifted).applyQuaternion(cuff.quaternion);
+    cuff.position.addScaledVector(probe, arc);
+    // The thumb and wrist travel on opposite sides of the cylindrical
+    // opening. Widen only the gathered rear half during that overlap.
+    cuff.worldToLocal(wrist.getWorldPosition(probe)).sub(fold.position);
+    probe.addScaledVector(forward, -probe.dot(forward));
+    const pressure = probe.length() - 0.024;
+    if (pressure > 0)
+      fold.position.addScaledVector(probe.normalize(), pressure * ease(pressure, 0, 0.006) * arc);
+    lapel.position.y += 0.0112 * (arc + swing);
+    lapel.position.z += 0.0036 * (arc + swing);
+  }
   // A relaxed hand needs less clearance than a fist returning from the
   // chest. Solve the sideways angle at the shoulder in pelvis space.
   function travel({ arm, stops, side }, amount, carrying) {
     hips.worldToLocal(arm.getWorldPosition(shoulder));
-    let angle = 0.251 * carrying;
+    let angle = (plana ? 0.265 : 0.251) * carrying;
     for (const [joint, r] of stops) {
       hips.worldToLocal(joint.getWorldPosition(probe));
       if (probe.y > 0.167) continue;
       const drop = MathUtils.clamp((0.127 - probe.y) / 0.235, 0, 1);
-      const width = 0.116 + 0.136 * drop + r;
-      const depth = 0.098 + 0.117 * drop + r;
-      const z = (probe.z - 0.019 * drop) / depth;
+      const width = (plana ? 0.113 + 0.083 * drop : 0.116 + 0.136 * drop) + r;
+      const depth = (plana ? 0.092 + 0.061 * drop : 0.098 + 0.117 * drop) + r;
+      const z = (probe.z + (plana ? 0.006 : -0.019) * drop) / depth;
       if (Math.abs(z) > 1) continue;
       const reach = width * Math.sqrt(1 - z * z) - side * shoulder.x;
       const x = side * (probe.x - shoulder.x),
@@ -78,14 +137,24 @@ function release(scene) {
       const target = Math.asin(MathUtils.clamp(reach / Math.hypot(x, y), -1, 1)) - Math.atan2(x, y);
       if (target > angle) angle = target;
     }
-    return Math.min(angle, amount * 1.018);
+    return Math.min(angle, amount * (plana ? 0.272 : 1.018));
   }
   let changed = false;
   return {
+    cover,
+    get opacity() {
+      return opacity;
+    },
     clear() {
       if (!changed) return;
-      for (const { arm, rest } of arms) arm.quaternion.copy(rest);
-      staff.position.copy(pivot);
+      for (const { arm, rest, cuff, sleeve, lapel, flap, fold, rear } of arms) {
+        arm.quaternion.copy(rest);
+        if (!plana) continue;
+        cuff.position.copy(sleeve);
+        fold.position.copy(rear);
+        lapel.position.copy(flap);
+      }
+      if (!plana) staff.position.copy(pivot);
       changed = false;
     },
     apply(w, idle) {
@@ -98,15 +167,22 @@ function release(scene) {
       for (const limb of arms) {
         const { arm, side, rest } = limb;
         rest.copy(arm.quaternion);
+        if (plana) {
+          limb.sleeve.copy(limb.cuff.position);
+          limb.rear.copy(limb.fold.position);
+          limb.flap.copy(limb.lapel.position);
+          fit(limb, arc, swing);
+        }
         axis.copy(z).applyQuaternion(arm.parent.getWorldQuaternion(parent).invert());
         turn.setFromAxisAngle(axis, side * travel(limb, arc + swing, arc));
         arm.quaternion.premultiply(turn);
       }
-      // Retract the shrinking prop behind the body.
-      pivot.copy(staff.position);
-      if (arc > 0) {
-        staff.position.z -= (1 - w) * 0.267;
-        staff.position.y -= (1 - w) * 0.116;
+      if (!plana) {
+        pivot.copy(staff.position);
+        if (arc > 0) {
+          staff.position.z -= (1 - w) * 0.267;
+          staff.position.y -= (1 - w) * 0.116;
+        }
       }
       changed = true;
     },
@@ -114,11 +190,13 @@ function release(scene) {
 }
 
 export class Player {
-  constructor(gltf) {
+  constructor(gltf, shoes, plana) {
+    this.plana = plana;
+    this.palette = palette(gltf.scene);
     this.scene = gltf.scene;
     this.mixer = new AnimationMixer(this.scene);
-    this.release = release(this.scene);
-    this.ground = footsteps(this.scene);
+    this.release = release(this.scene, plana);
+    this.ground = footsteps(this.scene, shoes);
     this.clips = gltf.animations;
     this.idleIndex = this.clips.findIndex((c) => c.name === "Idle");
     this.actions = gltf.animations.map((c) =>
@@ -134,7 +212,7 @@ export class Player {
     );
     this.clean = this.faces.map((m) => [...m.morphTargetInfluences]);
     this.hasOverride = false;
-    this.expression = 0;
+    this.expression = this.palette.find("Auto");
     this.halo = null;
     this.haloMask = null;
     this.speed = 1;
@@ -174,18 +252,22 @@ export class Player {
     if (moving) {
       const portrait = index === 0 || this.index === 0;
       const idle = index === this.idleIndex || this.index === this.idleIndex;
-      this.fade = {
-        initial: this.actions.map((a) => (a.isScheduled() ? a.getEffectiveWeight() : 0)),
-        time: 0,
-        plan,
-        length: plan.tap
-          ? 0.76
-          : portrait
-            ? 0.64
-            : idle || plan.step > 0.35 || plan.reset > 0.35
-              ? 0.556
-              : 0.364,
-      };
+      const initial = this.actions.map((a) => (a.isScheduled() ? a.getEffectiveWeight() : 0));
+      const carried = this.release.opacity;
+      // Reserve a brief interval for the prop, without mixing the two
+      // scales on screen. A reversal can begin at any intermediate alpha.
+      const start = index !== 0 && carried > 0 ? 0.153 * carried : 0;
+      const end = this.plana && index === 0 && initial[0] < 1 ? 0.153 : 0;
+      const length = plan.tap
+        ? 0.76
+        : portrait
+          ? this.plana
+            ? 0.576
+            : 0.64
+          : idle || plan.step > 0.35 || plan.reset > 0.35
+            ? 0.556
+            : 0.364;
+      this.fade = { initial, time: 0, plan, start, end, carried, length };
     } else {
       this.fade = null;
       for (const a of this.actions) if (a !== action) a.stop();
@@ -208,13 +290,11 @@ export class Player {
     return !!(this.fade || this.override || this.haloFade);
   }
   get haloId() {
-    return this.halo || expressions[this.expression].halo;
+    return this.halo || this.expression.halo;
   }
-  express(index, instant = false, halo = null) {
-    const next = expressions[index];
-    if (!next) throw Error("Unknown expression");
-    if (halo !== null && !haloStyles.some((item) => item.id === halo)) throw Error("Unknown halo");
-    const changed = this.expression !== index;
+  express(id, instant = false, halo = null) {
+    const next = this.palette.find(id);
+    const changed = this.expression !== next;
     const blink =
       changed &&
       (this.faces.some((m, i) =>
@@ -232,23 +312,22 @@ export class Player {
           return [...m.morphTargetInfluences];
         }),
       };
-    this.expression = index;
+    this.expression = next;
     this.setHalo(halo, instant);
   }
   setHalo(halo, instant = false) {
-    if (halo !== null && !haloStyles.some((item) => item.id === halo)) throw Error("Unknown halo");
     this.halo = halo;
-    this.haloMask = halo ? haloWeights(halo) : null;
+    this.haloMask = halo ? this.palette.haloWeights(halo) : null;
     // Keep the halo clock independent: changing only the ring must not
     // interrupt a blink or restart a closing mouth.
     const initial = {};
     this.faces.forEach((m, i) => {
       for (const [key, j] of this.channels[i])
-        if (haloParts.has(key)) initial[key] = m.morphTargetInfluences[j];
+        if (this.palette.keys.has(key)) initial[key] = m.morphTargetInfluences[j];
     });
-    const target = haloWeights(this.haloId);
+    const target = this.palette.haloWeights(this.haloId);
     this.haloFade =
-      instant || haloKeys.every((k) => initial[k] === (target[k] || 0))
+      instant || [...this.palette.keys].every((k) => initial[k] === (target[k] || 0))
         ? null
         : { initial, time: 0 };
     this.update(0);
@@ -257,25 +336,32 @@ export class Player {
     const delta = this.playing ? dt * this.speed : 0;
     this.total += delta;
     this.restoreMix();
+    let progress = 1;
     if (this.fade) {
       const f = this.fade;
+      const end = f.length + f.start,
+        done = end + f.end;
       f.time += dt;
-      const a = curve(f.time / f.length);
+      progress = MathUtils.clamp((f.time - f.start) / f.length, 0, 1);
+      const a = curve(progress);
       this.actions.forEach((action, i) => {
         if (i === this.index || f.initial[i])
           action.setEffectiveWeight((1 - a) * f.initial[i] + (i === this.index ? a : 0));
-        if (a === 1 && action !== this.active) action.stop();
+        if (a === 1 && action !== this.active && action.isScheduled()) action.stop();
       });
-      if (a === 1) this.fade = null;
-    }
+      if (this.index === 0)
+        this.release.cover(mix(f.carried, 1, ease(f.time, f.end ? end : 0, done)));
+      else this.release.cover(f.start ? f.carried * (1 - ease(f.time, 0, f.start)) : 0);
+      if (f.time >= done) this.fade = null;
+    } else this.release.cover(this.index === 0 ? 1 : 0);
     this.mixer.update(delta);
     if (this.fade) {
       const weight = (i) =>
         this.actions[i]?.isScheduled() ? this.actions[i].getEffectiveWeight() : 0;
       this.release.apply(weight(0), weight(this.idleIndex));
-      this.ground.apply(this.fade.plan, this.time, this.fade.time / this.fade.length);
+      this.ground.apply(this.fade.plan, this.time, progress);
     }
-    const forced = expressions[this.expression].weights;
+    const forced = this.expression.weights;
     if (this.override) this.override.time += dt;
     const t = this.override ? Math.min(1, this.override.time / 0.239) : 1;
     const blend = curve(t);
@@ -287,12 +373,12 @@ export class Player {
         const copy = this.clean[i];
         for (const [name, j] of this.channels[i]) {
           copy[j] = m.morphTargetInfluences[j];
-          const mask = this.haloMask && haloParts.has(name) ? this.haloMask : forced;
+          const mask = this.haloMask && this.palette.keys.has(name) ? this.haloMask : forced;
           const target = mask ? mask[name] || 0 : copy[j];
           let weight = target;
-          if (haloParts.has(name)) {
+          if (this.palette.keys.has(name)) {
             if (this.haloFade)
-              weight = transition(m.name, name, this.haloFade.initial[name], target, ht, curve(ht));
+              weight = transitionHalo(name, this.haloFade.initial[name], target, ht, curve(ht));
           } else if (this.override) {
             const from = this.override.initial[i][j];
             weight = this.override.blink
@@ -315,6 +401,7 @@ export class Player {
   dispose() {
     this.restoreMix();
     for (const [mesh, opacity] of this.tints) mesh.material.opacity = opacity;
+    this.release.cover(1);
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.scene);
   }

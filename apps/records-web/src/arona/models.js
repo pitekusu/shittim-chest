@@ -4,6 +4,10 @@ import standard from "../assets/arona/third.bin?url";
 import detailed from "../assets/arona/third-hd.bin?url";
 import studio from "../assets/arona/Arona-Lite-Studio.png?url";
 import studioHD from "../assets/arona/Arona-Studio.png?url";
+import plana from "../assets/plana/plana.bin?url";
+import planaHD from "../assets/plana/plana-hd.bin?url";
+import planaStudio from "../assets/plana/Plana-Lite-Studio.png?url";
+import planaStudioHD from "../assets/plana/Plana-Studio.png?url";
 import { loadModel, releaseScene } from "./rig/stage.js";
 
 const names = {
@@ -24,12 +28,20 @@ export function motionsOf(gltf) {
   });
 }
 
-export function studioTexture(hd) {
-  return hd ? studioHD : studio;
+// Only the selected model is fetched. The studio atlas is optional.
+const sources = {
+  1: { standard: original },
+  2: { standard: second },
+  3: { standard, detailed, studio, studioHD },
+  plana: { standard: plana, detailed: planaHD, studio: planaStudio, studioHD: planaStudioHD },
+};
+
+export function studioTexture(model, hd) {
+  return hd ? sources[model].studioHD : sources[model].studio;
 }
 
-export async function readModel(generation, hd, signal, progress) {
-  const url = generation === 1 ? original : generation === 2 ? second : hd ? detailed : standard;
+export async function readModel(model, hd, signal, progress) {
+  const url = hd ? sources[model].detailed : sources[model].standard;
   const response = await fetch(url, { signal });
   if (!response.ok || !response.body) throw Error("Model unavailable");
   const size = Number(response.headers.get("content-length"));
@@ -45,7 +57,7 @@ export async function readModel(generation, hd, signal, progress) {
   const bytes = await new Response(stream).arrayBuffer();
   signal.throwIfAborted();
   const gltf = await loadModel(bytes);
-  // Three.js may already be decoding images when another generation is
+  // Three.js may already be decoding images when another model is
   // chosen. Never attach that late result or retain its image bitmaps.
   if (signal.aborted) {
     releaseScene(gltf.scene, gltf.fabric);

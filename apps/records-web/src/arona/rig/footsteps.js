@@ -1,6 +1,5 @@
 import { MathUtils, Quaternion, Vector3 } from "three";
 import { kneecap, twoLinks } from "../kinematics.js";
-import { supportHeight } from "../tread.js";
 
 const { smoothstep, lerp } = MathUtils;
 // Ease both ends without driving the shoe too quickly across mid-step.
@@ -17,7 +16,7 @@ const world = (offset, q) => offset.clone().applyQuaternion(q).multiplyScalar(10
 
 // Read the destination ankles directly from the clip. The visible rig
 // stays in its mixed pose. All distances below are in model-local cm.
-function sampleFeet(hips, legs, clip) {
+function sampleFeet(hips, legs, clip, contact) {
   const read = (bone, key) => {
     const track = clip.tracks.find((t) => t.name === bone.name + "." + key);
     const channel = track?.createInterpolant();
@@ -39,17 +38,6 @@ function sampleFeet(hips, legs, clip) {
       }
       return contact(p, q.normalize(), leg.side);
     });
-}
-
-function contact(p, q, side) {
-  const lift = p.y - supportHeight(q, side);
-  return { p, q, lift: lift > 0.002 ? lift : 0, side };
-}
-function stride(a, b, t, lift = 0) {
-  const q = a.q.clone().slerp(b.q, t);
-  const p = a.p.clone().lerp(b.p, t);
-  p.y = supportHeight(q, a.side) + lerp(a.lift, b.lift, t) + lift;
-  return { p, q };
 }
 
 function solve(leg, hips, origin, { p, q }) {
@@ -79,7 +67,18 @@ function solve(leg, hips, origin, { p, q }) {
 // Ordinary gestures share two footprints. When changing stance, first
 // put the free shoe down, transfer weight and only then lift the other.
 // Capture actual contacts on interruption, including an unfinished step.
-export function footsteps(scene) {
+export function footsteps(scene, { supportHeight }) {
+  function contact(p, q, side) {
+    const lift = p.y - supportHeight(q, side);
+    return { p, q, lift: lift > 0.002 ? lift : 0, side };
+  }
+  function stride(a, b, t, lift = 0) {
+    const q = a.q.clone().slerp(b.q, t);
+    const p = a.p.clone().lerp(b.p, t);
+    p.y = supportHeight(q, a.side) + lerp(a.lift, b.lift, t) + lift;
+    return { p, q };
+  }
+
   const root = scene.getObjectByName("Root"),
     hips = scene.getObjectByName("Hips");
   const rest = root.position.clone(),
@@ -116,7 +115,7 @@ export function footsteps(scene) {
       changed = false;
     },
     plan(clip, time) {
-      if (!samples.has(clip)) samples.set(clip, sampleFeet(hips, legs, clip));
+      if (!samples.has(clip)) samples.set(clip, sampleFeet(hips, legs, clip, contact));
       const target = samples.get(clip);
       const shift = root.position.clone().sub(rest).multiplyScalar(100);
       const [left, right] = legs.map(({ thigh, shin, foot, side }) => {

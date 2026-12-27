@@ -400,6 +400,9 @@
   background: url("../assets/arona/reactions.webp") 0% 0% / 300% 400%;
   border-radius: 5px;
 }
+.faces[data-plana] span:first-child {
+  background-image: url("../assets/plana/reactions.webp");
+}
 .faces :nth-child(3n + 2) span:first-child {
   background-position-x: 50%;
 }
@@ -526,6 +529,9 @@
 @media (max-width: 540px) {
   .bar {
     grid-template-columns: 1fr auto 1fr;
+  }
+  .generations button {
+    padding-inline: clamp(4px, calc(10vw - 28px), 12px);
   }
   .actions .hide {
     display: none;

@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-27T15:53:56+09:00",
+    updatedAt: "2026-12-27T22:11:06+09:00",
+    summary:
+      "「？？？」の3Dビューアにプラナが加わりました。3世代のアロナと切り替えて、表情やヘイローの変化を見比べられます。",
+  },
+  {
+    updatedAt: "2026-12-27T16:51:03+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/52076372852",
     summary:
       "Web版の投票では、封筒の印で差出人を見分けられるようにしました。最終決定の便箋は、勝者の署名と印で結びます。",
   },

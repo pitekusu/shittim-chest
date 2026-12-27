@@ -1,6 +1,8 @@
+import { leather, tights, soleRubber, fibrePoint, grainFunctions } from "./finish.js";
 import {
   DoubleSide,
   Matrix4,
+  MeshBasicMaterial,
   MeshDepthMaterial,
   NearestFilter,
   NoBlending,
@@ -13,7 +15,16 @@ import {
   UnsignedIntType,
 } from "three";
 
-const woven = { Marine: 0.68, Sailor: 0.36, SkirtCloth: 0.46 };
+const planaWeave = {
+  Coat: 0.897,
+  CoatLining: 0.394,
+  Mantle: 0.824,
+  Marine: 0.719,
+  Sailor: 0.46,
+  SkirtCloth: 0.693,
+  Hosiery: 0.162,
+};
+const aronaWeave = { Marine: 0.68, Sailor: 0.36, SkirtCloth: 0.46 };
 
 // A small shadow camera follows the head. Draw only the two casting
 // surfaces. They use the live skin matrices without duplicating any mesh
@@ -109,20 +120,24 @@ float belowJaw(){
   float soft=(1.-smoothstep(.0,13.348,height))*.513;
   return (.598*seam+.621*soft)*neck;
 }
-float strandShadow(float bias){
+float strandShadow(float bias, vec2 slope){
   if(strength<=.0||shadeEnabled<.5||any(greaterThan(abs(hairSpace-vec3(.5)),vec3(.498))))return 0.;
   float gap=hairSpace.z-texture2D(strandMap,hairSpace.xy).x;
   float width=.00112+.00231*smoothstep(.002,.044,gap);
   float amount=0.;
+  vec2 resolution=vec2(textureSize(strandMap,0));
   for(int j=-1;j<=1;++j){
     for(int i=-1;i<=1;++i){
       vec2 offset=vec2(float(i),float(j))*width;
-      float delta=hairSpace.z-texture2D(strandMap,hairSpace.xy+offset).x;
+      vec2 at=hairSpace.xy+offset;
+      vec2 centre=(floor(at*resolution)+.5)/resolution;
+      float delta=hairSpace.z+dot(slope,centre-hairSpace.xy)-texture2D(strandMap,at).x;
       amount+=smoothstep(bias,bias+.0041,delta);
     }
   }
   return amount/9.;
 }
+float strandShadow(float bias){return strandShadow(bias,vec2(0.));}
 `;
 
 const strands = `
@@ -132,7 +147,19 @@ const strands = `
   float falloff=dot(n,vec3(.0,.0,1.));
   float edge=1.-smoothstep(.03,.46,falloff);
   float turn=1.-smoothstep(.086,.319,incidence);
+  #ifdef PLANA
+  // At grazing angles adjacent shadow texels can lie several millimetres
+  // higher on the same smooth tress. Compare at the receiver plane of
+  // each tap, before testing for a second lock above it.
+  vec3 plane=cross(dFdx(hairSpace),dFdy(hairSpace));
+  vec2 slope=-plane.xy*(sign(plane.z)/max(abs(plane.z),1.e-10));
+  float size=max(length(slope),.0001);
+  slope*=min(1.,3.8/size);
+  float skim=smoothstep(3.21,8.,size);
+  float self=effectiveShade*strandShadow(.0041+.017*skim,slope)*(1.-.831*skim);
+  #else
   float self=effectiveShade*strandShadow(.0046);
+  #endif
   float core=1.-smoothstep(-.41,.929,skyLight);
   float roll=1.-smoothstep(-.29,.887,incidence);
   float lower=1.-smoothstep(120.1,140.7,headPoint.y);
@@ -172,8 +199,13 @@ const visage = `
   // triangulation or shading the moving eye covers as separate objects.
   vec2 p=headPoint.xy;
   vec2 cheekAt=vec2(p.x-sign(p.x)*4.86,p.y-126.754);
+  #ifdef PLANA
+  vec2 buttonAt=vec2(p.x,p.y-126.784);
+  vec2 orbitAt=cheekAt-vec2(.0,3.173);
+  #else
   vec2 buttonAt=vec2(p.x,p.y-127.134);
   vec2 orbitAt=cheekAt-vec2(.0,3.651);
+  #endif
   vec2 noseAxes=buttonAt*vec2(1.091,1.276);
   float cheek=exp(-dot(cheekAt*vec2(.114,.196),cheekAt));
   float nose=exp(-dot(noseAxes,noseAxes));
@@ -233,8 +265,14 @@ const vitreous = `
 #ifdef USE_MAP
   // The limbus uses the full eye chart. The lashes and covers use
   // the single white corner texel, so only the cornea reflects the sky.
+  #ifdef PLANA
+  // Plana's left and right irises occupy separate halves of one atlas.
+  if(vMapUv.y>.053){
+    vec2 iris=(vec2(fract(2.*vMapUv.x),vMapUv.y)-.5)/.42;
+  #else
   if(vMapUv.x>.053){
     vec2 iris=(vMapUv-.5)/.42;
+  #endif
     iris.x*=sign(headPoint.x);
     float radius=length(iris);
     float wetEdge=exp(-166.*(radius-.891)*(radius-.891));
@@ -258,7 +296,47 @@ const threadFrame = `
 varying vec2 threadUV;
 varying vec4 threadDirection;
 `;
-const threadLight = `
+const woolLight = `
+  vec3 yarn=texture2D(threadMap,threadUV).xyz*2.-1.;
+  vec3 T=normalize(threadDirection.xyz-n*dot(n,threadDirection.xyz));
+  vec3 B=cross(n,T)*threadDirection.w;
+  float sideLight=smoothstep(.055,.423,n.z);
+  float str=weavePower*threadDepth;
+  // Keep the painted cel boundary intact. Diffuse fill and the soft nap
+  // see the individual threads in their actual deformed tangent frame.
+  float lightness=dot(C,vec3(.25,.6,.15));
+  float ivory=smoothstep(.157,.57,lightness);
+  vec3 bump=(yarn.x*T+yarn.y*B)/max(.48,yarn.z);
+  float power=str*sideLight*mix(.827,.348,ivory);
+  vec3 yarnNormal=normalize(n+bump*power);
+  vec3 fillDir=normalize(keyView-.11*n);
+  float relief=dot(yarnNormal-n,fillDir);
+  // A second, much weaker fill brings out the weave on a fold that is
+  // parallel to the key. The mip chain suppresses both at a distance.
+  float crossFill=dot(yarn.xy,vec2(.223,-.29))*power;
+  float recess=(1.-yarn.z)*power;
+  float tint=clamp(relief*.956+crossFill-.287*recess,-.43,.503);
+  // Low-amplitude colour differences between fibres. Four-pick repeats
+  // average out before they turn into moving stripes at full-body scale.
+  float foot=length(fwidth(threadUV));
+  float contrast=power*(1.-smoothstep(.022,.086,foot));
+  vec2 along=threadUV*6.283185;
+  float fleck=cos(dot(along,vec2(9.,-2.))+1.24*sin(5.*along.x+2.*along.y));
+  float pulp=sin(13.*along.x+4.*along.y)+cos(16.*along.y-3.*along.x);
+  tint+=contrast*(fleck*.061+.027*pulp);
+  // Soft, cool stray fibres lift dark wool against the light. Blend it
+  // with the hand-painted planes without making the lapels look polished.
+  float fuzz=pow(max(0.,1.-abs(n.z)),2.)*smoothstep(-.56,.42,dot(n,keyView));
+  float rollOff=pow(max(0.,1.-abs(dot(n,normalize(keyView+vec3(0.,0.,1.))))),2.);
+  float nap=str*(.146+.476*fuzz+.181*rollOff);
+  vec3 mid=normalize(vec3(.21,.83,.38)+vec3(0.,0.,1.));
+  float lobe=clamp(1.-abs(dot(mid,T)),0.,1.);
+  float fly=pow(lobe,2.5)*smoothstep(-.317,.89,dot(n,keyView));
+  C*=1.+tint;
+  C+=vec3(.009,.01,.015)*(nap+str*.387*fly)*(1.+tint);
+`;
+
+const cottonLight = `
   vec3 yarn=texture2D(threadMap,threadUV).xyz*2.-1.;
   vec3 T=normalize(threadDirection.xyz-n*dot(n,threadDirection.xyz));
   vec3 B=cross(n,T)*threadDirection.w;
@@ -319,7 +397,11 @@ function gloom(id) {
     // of the eye and the iris keep their original contrast.
     float exposed=1.-smoothstep(.036,.105,diffuseColor.r-diffuseColor.g);
     #ifdef USE_MAP
-      if(vMapUv.x>.053)exposed=1.;
+      #ifdef PLANA
+        if(vMapUv.y>.053)exposed=1.;
+      #else
+        if(vMapUv.x>.053)exposed=1.;
+      #endif
     #endif
     float cornea=smoothstep(.06,.27,diffuseColor.b-diffuseColor.r);
     veil=mix(veil,mix(vec3(.786,.416,.426),vec3(.539,.464,.615),cornea),exposed);
@@ -357,7 +439,19 @@ const lining = `
 `;
 
 // Material values for cotton, satin and rubber are deliberately distinct.
-const garments = {
+const planaGarments = {
+  Satin: [[0.629, 0.671, 0.821], 0.213, 0.064],
+  Scarf: [[0.651, 0.712, 0.836], 0.139, 0.023],
+  PorcelainCloth: [[0.651, 0.712, 0.836], 0.139, 0.023],
+  Sailor: [[0.675, 0.723, 0.893], 0.018, 0.004],
+  Marine: [[0.562, 0.681, 0.898], 0.013, 0.002],
+  Coat: [[0.595, 0.636, 0.813], 0.009, 0.001],
+  CoatLining: [[0.669, 0.701, 0.858], 0.009, 0.001],
+  Mantle: [[0.576, 0.613, 0.784], 0.012, 0.002],
+  Parasol: [[0.672, 0.687, 0.855], 0.019, 0.002],
+  SkirtCloth: [[0.656, 0.69, 0.867], 0.014, 0.002],
+};
+const aronaGarments = {
   Satin: [[0.629, 0.671, 0.821], 0.213, 0.064],
   Scarf: [[0.651, 0.712, 0.836], 0.139, 0.023],
   PorcelainCloth: [[0.651, 0.712, 0.836], 0.139, 0.023],
@@ -367,7 +461,29 @@ const garments = {
   Parasol: [[0.786, 0.811, 0.927], 0.194, 0.071],
   SkirtCloth: [[0.812, 0.832, 0.926], 0.102, 0.022],
 };
-export function portraitLight(scene, renderer, texture) {
+const skin = {
+  HairContour: ink,
+  SatinContour: ink,
+  JawContour: faceInk,
+  LipContour: faceInk,
+  Hair: strands,
+  Mouth: visage + lining,
+  Eyes: visage + vitreous,
+  Complexion: visage,
+  Porcelain: porcelain,
+  Auricles: porcelain,
+  Hands: porcelain,
+};
+const shoeSurfaces = { Footwear: leather, Hosiery: tights, Outsole: soleRubber };
+function gloss(id, weave, plana) {
+  if (plana) return id === "Marine" || weave ? "0.015" : id === "Parasol" ? "0.038" : "1.0";
+  return id === "Marine" ? "0.038" : weave ? "0.129" : "1.0";
+}
+export function portraitLight(scene, renderer, texture, plana) {
+  const garments = plana ? planaGarments : aronaGarments;
+  const woven = plana ? planaWeave : aronaWeave;
+  const threadLight = plana ? woolLight : cottonLight;
+  const surfaces = [];
   const pivot = scene.getObjectByName("Head");
   if (!renderer || !pivot) return null;
   const sun = castShadows(scene, renderer, 1024);
@@ -393,26 +509,27 @@ export function portraitLight(scene, renderer, texture) {
     if (!object.isSkinnedMesh) continue;
     const id = object.name;
     const garment = garments[id];
-    const body = garment
-      ? cloth
-      : id === "HairContour" || id === "SatinContour"
-        ? ink
-        : id === "JawContour" || id === "LipContour"
-          ? faceInk
-          : id === "Hair"
-            ? strands
-            : id === "Mouth"
-              ? visage + lining
-              : id === "Eyes"
-                ? visage + vitreous
-                : id === "Complexion"
-                  ? visage
-                  : id === "Porcelain" || id === "Auricles" || id === "Hands"
-                    ? porcelain
-                    : null;
+    const surface = plana ? shoeSurfaces[id] : null;
+    const grain = plana && id === "Footwear";
+    const fibre = grain || (plana && id === "Hosiery");
+    const body = surface ?? (garment ? cloth : skin[id]);
     const cast = wash ? gloom(id) : "";
     if (!body && !cast) continue;
+    // Plana's GLB stores physical cloth and leather. The cel shader
+    // supplies its own light. Restore the originals for scene disposal.
+    if ((surface || woven[id]) && object.material.isMeshStandardMaterial) {
+      const original = object.material;
+      const toon = new MeshBasicMaterial({
+        name: id,
+        map: original.map,
+        vertexColors: original.vertexColors,
+        side: original.side,
+      });
+      surfaces.push({ object, original, toon });
+      object.material = toon;
+    }
     const material = object.material;
+    if (plana) material.defines = { ...material.defines, PLANA: "" };
     const weave =
       woven[id] && object.geometry.hasAttribute("uv1") && object.geometry.hasAttribute("tangent");
     if (weave) material.defines = { ...material.defines, USE_TANGENT: "", USE_UV1: "" };
@@ -427,17 +544,19 @@ export function portraitLight(scene, renderer, texture) {
     const constants = garment
       ? `
     const vec3 shadeColour=vec3(${garment[0].join(",")});
-    const float gloss=${id === "Marine" ? "0.038" : weave ? "0.129" : "1.0"};
+    const float gloss=${gloss(id, weave, plana)};
     const float lightEdge=${garment[1]};
     const float reflectBlue=${garment[2]};
     `
       : "";
-    material.customProgramCacheKey = () => id + (weave ? "-twill" : "-portrait");
+    material.customProgramCacheKey = () =>
+      (plana ? "plana-" : "") + id + (weave ? "-twill" : "-portrait");
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, props);
       shader.vertexShader =
         vertexData +
         (weave ? threadFrame : "") +
+        (fibre ? fibrePoint : "") +
         shader.vertexShader
           .replace(
             "#include <defaultnormal_vertex>",
@@ -448,6 +567,7 @@ export function portraitLight(scene, renderer, texture) {
             `
           #include <project_vertex>
           ${weave ? "threadUV=uv1; threadDirection=vec4(normalize(transformedTangent),tangent.w);" : ""}
+          ${fibre ? "restMM=position*1000.;" : ""}
           vec4 place=modelMatrix*vec4(transformed,1.);
           hairSpace=(portraitSun*place).xyz*.5+.5;
           headPoint=(inHead*place).xyz*100.+vec3(.0,123.7,-.5);
@@ -457,6 +577,7 @@ export function portraitLight(scene, renderer, texture) {
         common +
         constants +
         thread +
+        (grain ? grainFunctions : fibre ? fibrePoint : "") +
         (cast ? "uniform float gloomMix;\n" : "") +
         shader.fragmentShader.replace(
           "#include <color_fragment>",
@@ -464,7 +585,7 @@ export function portraitLight(scene, renderer, texture) {
           #include <color_fragment>
           // Cel uses the baked shadow planes and restrained fabric light.
           // Leave the original eye, skin and hair paints entirely intact.
-          float amount=${garment ? "mix(.556,1.,strength)" : "strength"};
+          float amount=${surface ? "mix(.834,1.,strength)" : garment ? "mix(.556,1.,strength)" : "strength"};
           if(amount>0.){
             vec3 n=normalize(surfaceNormal);
             if(n.z<0.)n=-n;
@@ -508,6 +629,10 @@ export function portraitLight(scene, renderer, texture) {
     render,
     dispose() {
       if (wash) wash.material.visible = showWash;
+      for (const { object, original, toon } of surfaces) {
+        object.material = original;
+        toon.dispose();
+      }
       sun.dispose();
     },
     strength: props.strength,

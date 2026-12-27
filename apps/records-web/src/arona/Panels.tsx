@@ -1,5 +1,5 @@
 import { IconButton } from "./Icon";
-import { expressions, haloStyles, reactions, type View } from "./viewer";
+import type { View } from "./viewer";
 import type { Arona } from "./useArona";
 import styles from "../styles/arona.module.css";
 
@@ -20,11 +20,12 @@ function PanelTitle({ id, title }: { readonly id: string; readonly title: string
 }
 
 function ModelSwitch({ arona }: { readonly arona: Arona }) {
+  const label = arona.model === "plana" ? "プラナのモデル" : "3代目のモデル";
   return (
     <label>
-      3代目のモデル
+      {label}
       <select
-        aria-label="3代目のモデル"
+        aria-label={label}
         value={arona.detailed ? "hd" : "lite"}
         onChange={(e) => arona.showHd(e.currentTarget.value === "hd")}
       >
@@ -46,11 +47,11 @@ export function SettingsPanel({
   readonly hide: () => void;
   readonly toggle: () => void;
 }) {
-  const { generation, settings, patch } = arona;
+  const { advanced, model, settings, patch } = arona;
   return (
     <section className={styles.panel} id="display" aria-labelledby="display-label" popover="auto">
       <PanelTitle id="display" title="表示設定" />
-      {generation === 3 && <ModelSwitch arona={arona} />}
+      {advanced && <ModelSwitch arona={arona} />}
       <label>
         描画品質
         <select
@@ -63,7 +64,7 @@ export function SettingsPanel({
           <option value="low">軽量</option>
         </select>
       </label>
-      {generation === 3 && (
+      {advanced && (
         <>
           <label>
             質感
@@ -132,10 +133,16 @@ export function SettingsPanel({
         <dd>1〜{arona.motions.length || "…"}</dd>
         <dt>全身に戻す</dt>
         <dd>R・Home</dd>
-        {generation === 3 && (
+        {advanced && (
           <>
             <dt>顔・後ろ髪</dt>
             <dd>F・B</dd>
+            {model === "plana" && (
+              <>
+                <dt>目元・リボン</dt>
+                <dd>I・J</dd>
+              </>
+            )}
             <dt>表情とヘイロー</dt>
             <dd>E</dd>
             <dt>手元・傘</dt>
@@ -154,7 +161,9 @@ export function SettingsPanel({
 }
 
 export function ExpressionPanel({ arona }: { readonly arona: Arona }) {
-  const { settings, patch } = arona;
+  const { settings, patch, expressions, halos } = arona;
+  // Both preview sheets show the final four rows of the model’s palette.
+  const reactions = expressions.slice(-12);
   const choose = (expression: string) => patch({ expression, halo: "" });
   return (
     <section
@@ -186,14 +195,14 @@ export function ExpressionPanel({ arona }: { readonly arona: Arona }) {
           onChange={(e) => patch({ halo: e.currentTarget.value })}
         >
           <option value="">表情に合わせる</option>
-          {haloStyles.map((item) => (
+          {halos.map((item) => (
             <option key={item.id} value={item.id}>
               {item.name}
             </option>
           ))}
         </select>
       </label>
-      <div className={styles.faces}>
+      <div className={styles.faces} data-plana={arona.model === "plana" || undefined}>
         {reactions.map((item) => (
           <button
             type="button"
@@ -220,51 +229,58 @@ const distances = [
   ["waist", "上半身"],
   ["head", "顔"],
 ] as const;
-const details = [
+const details = (plana: boolean) =>
   [
-    "顔と髪",
     [
-      ["inspect", "顔の確認"],
-      ["temple", "横髪"],
-      ["rear", "後ろ髪"],
+      "顔と髪",
+      [
+        ["inspect", "顔の確認"],
+        ...(plana
+          ? ([
+              ["eyes", "目元"],
+              ["band", "リボン"],
+            ] as const)
+          : []),
+        ["temple", "横髪"],
+        ["rear", "後ろ髪"],
+      ],
     ],
-  ],
-  [
-    "右手",
     [
-      ["R-palm", "手のひら"],
-      ["R-back", "手の甲"],
-      ["R-tips", "指先"],
+      "右手",
+      [
+        ["R-palm", "手のひら"],
+        ["R-back", "手の甲"],
+        ["R-tips", "指先"],
+      ],
     ],
-  ],
-  [
-    "左手",
     [
-      ["L-palm", "手のひら"],
-      ["L-back", "手の甲"],
-      ["L-tips", "指先"],
+      "左手",
+      [
+        ["L-palm", "手のひら"],
+        ["L-back", "手の甲"],
+        ["L-tips", "指先"],
+      ],
     ],
-  ],
-  [
-    "衣装と足元",
     [
-      ["skirt", "スカート"],
-      ["knees", "膝"],
-      ["shoes", "靴"],
+      "衣装と足元",
+      [
+        ["skirt", "スカート"],
+        ["knees", "膝"],
+        ["shoes", "靴"],
+      ],
     ],
-  ],
-  [
-    "傘・立ち絵",
     [
-      ["whole", "傘全体"],
-      ["hold", "両手"],
-      ["stock", "柄"],
-      ["canopy", "裏地"],
-      ["tip", "先端"],
-      ["whale", "クジラ"],
+      "傘・立ち絵",
+      [
+        ["whole", "傘全体"],
+        ["hold", "両手"],
+        ["stock", "柄"],
+        ["canopy", "裏地"],
+        ["tip", "先端"],
+        plana ? (["mark", "刻印"] as const) : (["whale", "クジラ"] as const),
+      ],
     ],
-  ],
-] as const;
+  ] as const;
 
 export function CameraPanel({ arona }: { readonly arona: Arona }) {
   const { viewer, frame, settings } = arona;
@@ -295,8 +311,8 @@ export function CameraPanel({ arona }: { readonly arona: Arona }) {
           </button>
         ))}
       </div>
-      {arona.generation === 3 &&
-        details.map(([title, buttons]) => (
+      {arona.advanced &&
+        details(arona.model === "plana").map(([title, buttons]) => (
           <div key={title}>
             <h3>{title}</h3>
             <div className={styles.viewGrid}>{buttons.map(viewButton)}</div>

@@ -1,3 +1,4 @@
+import { sole as loafer, heel } from "./loafers.js";
 import { abs, bell, cos, lerp, min, pow, section, sides, sin, smooth, tau } from "./atelier.js";
 
 // Rounded cup sole. The outside wall, tread and animation contact samples
@@ -37,23 +38,35 @@ export function sole(s, t, v) {
   );
 }
 
-const bearing = new Map(
-  sides.map((s) => [
-    s,
-    [0, 0.009, 0.018, 0.035, 0.052, 0.074, 0.108, 0.182, 0.32].flatMap((v) =>
-      Array.from({ length: 72 }, (_, j) => {
-        const [x, y, z] = sole(s, (tau * j) / 72, v);
-        return [x - 5.8 * s, y - 8.1, z + 0.55];
-      }),
-    ),
-  ]),
-);
-export function supportHeight(q, s) {
-  const { x, y, z, w } = q;
-  const a = 2 * (x * y + w * z),
-    b = 1 - 2 * (x * x + z * z),
-    c = 2 * (y * z - w * x);
-  let minY = 0;
-  for (const point of bearing.get(s)) minY = min(minY, a * point[0] + b * point[1] + c * point[2]);
-  return 0.067 - minY;
+// The loafer rests on a separate heel and forefoot. Project the same
+// surfaces for the pose solver and for their shadows at the waterline.
+export function tread(plana) {
+  const surfaces = plana ? [loafer, heel] : [sole];
+  const levels = plana
+    ? [0, 0.033, 0.082, 0.158, 0.234]
+    : [0, 0.009, 0.018, 0.035, 0.052, 0.074, 0.108, 0.182, 0.32];
+  const tolerance = plana ? 0.077 : 0.067;
+  const sample = (s, n, heights) =>
+    surfaces.flatMap((surface) =>
+      heights.flatMap((v) =>
+        Array.from({ length: n }, (_, j) => {
+          const [x, y, z] = surface(s, (tau * j) / n, v);
+          return [x - 5.8 * s, y - 8.1, z + 0.55];
+        }),
+      ),
+    );
+  const bearing = new Map(sides.map((s) => [s, sample(s, plana ? 92 : 72, levels)]));
+  return {
+    contacts: (s) => sample(s, 48, [0, 0.031, 0.092]),
+    supportHeight(q, s) {
+      const { x, y, z, w } = q;
+      const a = 2 * (x * y + w * z),
+        b = 1 - 2 * (x * x + z * z),
+        c = 2 * (y * z - w * x);
+      let minY = 0;
+      for (const point of bearing.get(s))
+        minY = min(minY, a * point[0] + b * point[1] + c * point[2]);
+      return tolerance - minY;
+    },
+  };
 }

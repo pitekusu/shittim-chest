@@ -8,7 +8,8 @@ const option = (page: Page, name: string) => page.getByRole("combobox", { name, 
 
 async function drawn(page: Page, label: string) {
   await expect(model(page, label)).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByLabel(label + "アロナの3Dモデル")).toBeVisible({ timeout: 20000 });
+  const name = label === "プラナ" ? label : label + "アロナ";
+  await expect(page.getByLabel(name + "の3Dモデル")).toBeVisible({ timeout: 20000 });
   await expect(option(page, "モーション")).toBeEnabled();
   await expect(page.getByRole("slider", { name: "再生位置" })).not.toHaveValue("0", {
     timeout: 20000,
@@ -16,7 +17,7 @@ async function drawn(page: Page, label: string) {
   await expect(page.getByRole("alert")).toHaveCount(0);
 }
 
-test("the public viewer opens on the first model and renders all generations on one canvas @desktop", async ({
+test("the public viewer switches between all three Aronas and Plana on one canvas @desktop", async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -92,6 +93,45 @@ test("the public viewer opens on the first model and renders all generations on 
   await expect(option(page, "表情")).toHaveValue("Love");
   await option(page, "ヘイロー").selectOption("Drip");
   await page.keyboard.press("Escape");
+  // The two GLBs list their shared expressions in different positions.
+  await model(page, "プラナ").click();
+  await drawn(page, "プラナ");
+  expect(assets.at(-1)).toMatch(/\/plana-hd-.*\.bin$/);
+  await expect(page.locator("canvas")).toHaveAttribute("data-initial", "yes");
+  await expect(page).toHaveTitle("プラナ | シッテムの箱");
+  await expect(option(page, "モーション").locator("option")).toHaveCount(7);
+  await expect(option(page, "モーション")).toHaveValue("Portrait");
+  await expect(option(page, "背景")).toHaveValue("2");
+  await expect(option(page, "再生速度")).toHaveValue("0.5");
+  await page.locator("canvas").press("e");
+  await expect(option(page, "表情").locator("option")).toHaveCount(25);
+  await expect(model(page, "目が星")).toHaveAttribute("aria-pressed", "true");
+  await expect(option(page, "ヘイロー")).toHaveValue("Drip");
+  await expect(option(page, "ヘイロー").locator("option")).toContainText(["紅い輪", "金色の光"]);
+  await option(page, "表情").selectOption({ label: "照れ笑い" });
+  await expect(option(page, "ヘイロー")).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await page.locator("canvas").press("i");
+  await model(page, "カメラ").click();
+  await expect(model(page, "目元")).toHaveAttribute("aria-pressed", "true");
+  await expect(model(page, "クジラ")).toHaveCount(0);
+  await model(page, "刻印").click();
+  await model(page, "表示設定").click();
+  await expect(option(page, "プラナのモデル")).toHaveValue("hd");
+  await option(page, "プラナのモデル").selectOption("lite");
+  await page.keyboard.press("Escape");
+  await drawn(page, "プラナ");
+  expect(assets.at(-1)).toMatch(/\/plana-(?!hd-).*\.bin$/);
+  await page.locator("canvas").press("e");
+  await expect(option(page, "表情")).toHaveValue("Shy");
+  await page.keyboard.press("Escape");
+  await model(page, "3代目").click();
+  await drawn(page, "3代目");
+  await expect(model(page, "全身")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("canvas").press("e");
+  await expect(option(page, "表情")).toHaveValue("Auto");
+  await page.keyboard.press("Escape");
+
   await model(page, "初代").click();
   await drawn(page, "初代");
   await expect(model(page, "表情とヘイロー")).toHaveCount(0);
@@ -117,8 +157,18 @@ test("a late download cannot replace the selected generation, and failed loads c
   await model(page, "3代目").click();
   await pending;
   await expect(model(page, "軽量版に切り替える")).toBeVisible();
-  await model(page, "初代").click();
+  const plana = Promise.withResolvers<void>();
+  await page.route("**/plana-hd-*.bin", async (route) => {
+    await plana.promise;
+    await route.abort();
+  });
+  const next = page.waitForRequest("**/plana-hd-*.bin");
+  await model(page, "プラナ").click();
+  await next;
   finish.resolve();
+  await expect(model(page, "軽量版に切り替える")).toBeVisible();
+  await model(page, "初代").click();
+  plana.resolve();
   await drawn(page, "初代");
   await page.route("**/second-*.bin", (route) => route.fulfill({ status: 503 }), { times: 1 });
   await model(page, "2代目").click();
@@ -129,6 +179,10 @@ test("a late download cannot replace the selected generation, and failed loads c
     page.viewportSize()!.width,
   );
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const label of ["初代", "2代目", "3代目", "プラナ", "画像を保存"]) {
+    await expect(model(page, label)).toBeInViewport({ ratio: 1 });
+  }
   await page.setViewportSize({ width: 568, height: 320 });
   await expect(model(page, "再生")).toBeInViewport({ ratio: 1 });
   await expect(model(page, "表示設定")).toBeInViewport({ ratio: 1 });

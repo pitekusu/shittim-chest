@@ -3,9 +3,16 @@ import { shoreProjection } from "./ground.js";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { backdrop } from "./sky.js";
+import { tread } from "../tread.js";
 import { Player } from "./player.js";
 import { ClassicPlayer, classicShore } from "./classic.js";
-import { handCamera, isolateArm, parasolCamera, parasolViews } from "./hand-inspection.js";
+import {
+  handCamera,
+  isolateArm,
+  parasolCamera,
+  parasolViews,
+  planaParasolViews,
+} from "./hand-inspection.js";
 
 const D = T.MathUtils.DEG2RAD;
 const clamp = T.MathUtils.clamp;
@@ -15,17 +22,33 @@ const vec = (...args) => new T.Vector3(...args);
 // reaching the waist preset. Zooming back in no longer mounts the camera
 // on the animated head.
 export const studyLimit = 0.891;
-export const angles = { yaw: -16, pitch: 2.11 };
-export const views = {
-  full: { scale: 1.819, label: "全身" },
-  waist: { scale: 0.946, label: "上半身" },
-  head: { scale: 0.653, label: "顔" },
-  inspect: { scale: 0.546, label: "顔の確認" },
-  parasol: { scale: parasolViews.whole.scale, label: "傘" },
-  hands: { scale: 0.183, label: "手元" },
-  skirt: { scale: 0.482, label: "スカート" },
-  knees: { scale: 0.367, label: "膝" },
-  shoes: { scale: 0.384, label: "靴" },
+const aronaAngles = { yaw: -16, pitch: 2.11 };
+const planaAngles = { yaw: 1.45, pitch: 1.53 };
+const aronaScales = {
+  full: 1.819,
+  waist: 0.946,
+  head: 0.653,
+  inspect: 0.546,
+  temple: 0.178,
+  rear: 0.521,
+  hands: 0.183,
+  skirt: 0.482,
+  knees: 0.367,
+  shoes: 0.384,
+};
+const planaScales = {
+  full: 1.833,
+  waist: 1.075,
+  head: 0.759,
+  inspect: 0.637,
+  temple: 0.244,
+  eyes: 0.157,
+  band: 0.401,
+  rear: 1.571,
+  hands: 0.183,
+  skirt: 0.577,
+  knees: 0.318,
+  shoes: 0.216,
 };
 
 // Read embedded images directly from their buffer views. The site CSP
@@ -63,7 +86,9 @@ export async function loadModel(buffer) {
   // The toon shader uses the very same image referenced by the material.
   const normal = gltf.parser.json.materials.find((m) => m.name === "Marine")?.normalTexture;
   if (normal) {
-    gltf.fabric = await gltf.parser.getDependency("texture", normal.index);
+    gltf.fabric =
+      gltf.scene.getObjectByName("Marine")?.material.normalMap ??
+      (await gltf.parser.getDependency("texture", normal.index));
     gltf.fabric.anisotropy = 4;
   }
   gltf.scene.traverse((o) => {
@@ -116,36 +141,56 @@ export class Stage {
       generateMipmaps: false,
     });
     this.arms = new Map();
+    this.angles = aronaAngles;
+    this.scales = aronaScales;
     this.state = {
-      ...angles,
-      scale: views.full.scale,
+      ...this.angles,
+      scale: this.scales.full,
       x: 0,
       y: 0,
       theme: 0,
       auto: false,
-      inspect: false,
-      temple: false,
+      inspect: "",
       parasol: "",
       hand: "",
       tips: false,
       skirt: false,
     };
   }
-  attach(gltf, generation) {
+  attach(gltf, model) {
     this.release();
-    this.generation = generation;
+    this.model = model;
+    const plana = model === "plana";
+    this.plana = plana;
+    this.back.setDusk(plana);
+    this.parasolViews = plana ? planaParasolViews : parasolViews;
+    // Reframe an untouched preset for the new silhouette. Keep a manual
+    // orbit or zoom in place when comparing the two characters.
+    const home = plana ? planaAngles : aronaAngles;
+    const scales = plana ? planaScales : aronaScales;
+    const state = this.state;
+    if (Math.abs(state.yaw - this.angles.yaw) < 1e-6 && state.pitch === this.angles.pitch)
+      Object.assign(state, home);
+    const preset = ["full", "waist", "head"].find((name) => state.scale === this.scales[name]);
+    if (preset) state.scale = scales[preset];
+    this.scales = scales;
+    this.angles = home;
     this.scene = gltf.scene;
-    this.player = generation === 3 ? new Player(gltf) : new ClassicPlayer(gltf, generation);
-    this.projectShore = generation === 3 ? shoreProjection(this.scene) : classicShore(generation);
     this.bones = {};
     this.scene.traverse((b) => {
       if (b.isBone) this.bones[b.name] = b;
     });
-    if (generation === 3) {
+    if (model === 3 || plana) {
+      const shoes = tread(plana);
+      this.player = new Player(gltf, shoes, plana);
+      this.projectShore = shoreProjection(this.scene, shoes, plana);
       this.fabric = gltf.fabric;
-      this.correct = viewRig(this.scene, this.renderer, this.fabric);
+      this.correct = viewRig(this.scene, this.renderer, this.fabric, plana);
       this.hair = this.scene.getObjectByName("Hair").material;
       this.celMap = this.hair.map;
+    } else {
+      this.player = new ClassicPlayer(gltf, model);
+      this.projectShore = classicShore(model);
     }
   }
   async setFinish(finish, png, signal) {
@@ -192,50 +237,61 @@ export class Stage {
     return frame;
   }
   viewPose() {
+    const { plana, scales } = this;
     const s = this.state,
       aspect = this.width / this.height,
       camera = this.camera;
     // Zooming out of a leg study should uncover the torso and stop
     // tracking the shoes by the time the full figure is visible.
-    const legs = s.skirt && s.scale < views.full.scale;
-    const view = legs ? views.full.scale : s.scale;
-    const legMix = legs ? 1 - smooth(s.scale, 0.49, views.full.scale) : 0;
-    const focus = legs ? legMix : 1 - smooth(view, views.head.scale, views.full.scale);
-    const align = s.inspect ? 1 - smooth(view, 0.605, studyLimit) : 0;
+    const nearLeg = plana ? 0.582 : 0.49;
+    const legs = s.skirt && s.scale < scales.full;
+    const view = legs ? scales.full : s.scale;
+    const legMix = legs ? 1 - smooth(s.scale, nearLeg, scales.full) : 0;
+    const focus = legs ? legMix : 1 - smooth(view, scales.head, scales.full);
+    const fall = plana && s.inspect === "rear";
+    const align = s.inspect && !fall ? 1 - smooth(view, 0.605, studyLimit) : 0;
     // Leave room for the forward sweep of the ribbon in a side-on bow,
     // with a single projection across all clip changes, including Portrait.
     const bodySpan = T.MathUtils.lerp(
-      0.538 * Math.min(1, view / 0.653) + 0.148 * smooth(view, 0.653, 0.92),
-      1.163,
-      smooth(view, 0.776, views.full.scale),
+      plana
+        ? 0.627 * Math.min(1, view / scales.head)
+        : 0.538 * Math.min(1, view / scales.head) + 0.148 * smooth(view, scales.head, 0.92),
+      plana ? 1.016 : 1.163,
+      smooth(view, 0.776, scales.full),
     );
     const span = s.parasol
-      ? view * parasolViews[s.parasol].ratio
+      ? view * this.parasolViews[s.parasol].ratio
       : s.hand
         ? view * 0.64
-        : T.MathUtils.lerp(bodySpan, view * 0.868, align);
-    const chibi = this.generation === 1;
+        : fall
+          ? view * 0.598
+          : s.inspect === "band"
+            ? view * 1.018
+            : T.MathUtils.lerp(bodySpan, view * 0.868, align);
+    const chibi = this.model === 1;
     const height = chibi ? view * (1 + 0.56 * focus) : view;
-    const width = chibi ? Math.max(span, 0.789 * Math.min(1, view / views.head.scale)) : span;
+    const width = chibi ? Math.max(span, 0.789 * Math.min(1, view / scales.head)) : span;
     const normalFit = Math.max(height, width / aspect);
     const margin = T.MathUtils.lerp(0.043, 0.067, align);
     const room = 0.5 - ((0.5 - margin) * height) / normalFit;
     const clearance = clamp(((this.uiInset || 0) - room) / (1 - room), 0, 0.251);
     const inset =
-      s.temple || s.hand || s.parasol
+      s.inspect === "temple" || s.inspect === "eyes" || s.hand || s.parasol
         ? 0
         : clearance *
           T.MathUtils.lerp(smooth(view, 0.494, 0.629), smooth(view, 0.417, 0.536), align);
     let fit = normalFit / (1 - inset);
     // All normal framing is relative to the floor. These are camera
     // compositions, independent of the clip, the playhead and the skull.
-    const aim = vec(0.01, 1.334 - 0.052 * smooth(view, 0.696, 1.042), 0.075);
-    const target = vec(0, 0.812, 0).lerp(aim, legs ? 0 : focus);
+    const aim = plana
+      ? vec(-0.032, 1.358 - 0.122 * smooth(view, 0.708, 1.097), 0.057)
+      : vec(0.01, 1.334 - 0.052 * smooth(view, 0.696, 1.042), 0.075);
+    const target = (plana ? vec(-0.006, 0.827, 0) : vec(0, 0.812, 0)).lerp(aim, legs ? 0 : focus);
     if (view < 0.601) target.lerp(vec(0.008, 1.286, 0.068), 1 - smooth(view, 0.344, 0.601));
     if (chibi) {
       target.copy(vec(0, 0.789, 0)).lerp(vec(0, 1.125, 0.065), focus);
       if (view < 0.601) target.lerp(vec(0, 1.056, 0.205), 1 - smooth(view, 0.344, 0.601));
-    } else if (this.generation === 2) {
+    } else if (this.model === 2) {
       target.copy(vec(0, 0.789, 0)).lerp(vec(0, 1.332, 0.014), focus);
       if (view < 0.601) target.lerp(vec(0, 1.27, 0.07), 1 - smooth(view, 0.344, 0.601));
     }
@@ -244,39 +300,57 @@ export class Stage {
     const yaw = (s.yaw - 360 * Math.floor((s.yaw + 180) / 360)) * D,
       pitch = s.pitch * D;
     const orbit = new T.Quaternion().setFromEuler(new T.Euler(-pitch, yaw, 0, "YXZ"));
-    if (s.parasol) parasolCamera(this.bones, s.parasol, target);
+    // The long hair extends to the feet. Hold the centre relative to the
+    // ground so it stays in view as the head moves during a bow.
+    let centreOffset = 0.5 * fit * inset * (1 - legMix);
+    if (fall || (plana && ["eyes", "temple", "band"].includes(s.inspect))) {
+      const top = this.uiInset || 0;
+      fit = Math.max(normalFit, view / Math.max(0.44, 1 - top));
+      centreOffset = 0.5 * fit * top;
+    }
+    if (fall) target.set(-0.024, 0.918, -0.146);
+    if (s.parasol) parasolCamera(this.bones, s.parasol, target, this.parasolViews);
     else if (legs) {
       const close = vec();
-      const scale = Math.min(0.49, s.scale);
+      const scale = Math.min(nearLeg, s.scale);
       let detail = scale * Math.max(1, 1.159 / aspect);
       if (s.skirt === "knees") {
         this.bones.ShinR.getWorldPosition(close);
         close.lerp(this.bones.ShinL.getWorldPosition(vec()), 0.5);
       } else if (s.skirt === "shoes") {
-        const a = this.bones.FootR.localToWorld(vec(0, 0, 0.041));
-        const b = this.bones.FootL.localToWorld(vec(0, 0, 0.041));
+        const a = this.bones.FootR.localToWorld(vec(0, 0, plana ? 0.052 : 0.041));
+        const b = this.bones.FootL.localToWorld(vec(0, 0, plana ? 0.052 : 0.041));
         const step = Math.abs(a.y - b.y);
         close.copy(a).lerp(b, 0.5);
-        close.y -= 0.012;
-        detail = scale * Math.max(1 + 3.37 * step, (1.275 + 1.86 * step) / aspect);
+        close.y -= plana ? 0.032 : 0.012;
+        detail =
+          scale *
+          Math.max(
+            1 + 3.37 * step,
+            plana ? 0.801 + 0.73 * Math.abs(Math.sin(pitch)) : 1,
+            ((plana ? 1.473 : 1.275) + 1.86 * step) / aspect,
+          );
       } else {
         this.bones.Hips.getWorldPosition(close);
-        close.y += 0.012;
+        close.y += plana ? -0.089 : 0.012;
       }
       // A fixed near endpoint keeps the zoom monotonic on narrow screens.
-      const pull = clamp((s.scale - 0.49) / (views.full.scale - 0.49), 0, 1);
+      const pull = clamp((s.scale - nearLeg) / (scales.full - nearLeg), 0, 1);
       fit = T.MathUtils.lerp(detail, fit, pull);
       target.lerp(close, legMix);
     } else if (s.hand) handCamera(this.bones, s.hand, s.tips, orbit, target);
     else if (align > 0) {
       const frame = this.studyFrame || this.frameInspection();
       orbit.premultiply(new T.Quaternion().slerp(frame.quaternion, align));
-      const close = vec(0.0116, 0.133, 0.013);
+      const close = plana ? vec(-0.029, 0.134, 0.013) : vec(0.0116, 0.133, 0.013);
       if (view < 0.419) close.lerp(vec(0, 0.0514, 0.083), 1 - smooth(view, 0.24, 0.419));
-      if (s.temple) close.set(-0.11, 0.026, -0.031);
+      if (s.inspect === "temple")
+        close.set(...(plana ? [-0.095, -0.012, 0.063] : [-0.11, 0.026, -0.031]));
+      if (s.inspect === "eyes") close.set(0.0438, 0.0609, 0.076);
+      if (s.inspect === "band") close.set(-0.055, 0.228, 0.048);
       target.lerp(close.applyMatrix4(frame.matrixWorld), align);
     }
-    const shift = vec(s.x, s.y + 0.5 * fit * inset * (1 - legMix), 0).applyQuaternion(orbit);
+    const shift = vec(s.x, s.y + centreOffset, 0).applyQuaternion(orbit);
     target.add(shift);
     const half = fit * 0.5;
     camera.left = -half * aspect;
@@ -368,9 +442,7 @@ export class Stage {
   dispose() {
     this.release();
     this.target.dispose();
-    this.back.sky.dispose();
-    this.back.pass.mat.dispose();
-    this.back.pass.scene.children[0].geometry.dispose();
+    this.back.dispose();
     this.renderer.dispose();
   }
 }
