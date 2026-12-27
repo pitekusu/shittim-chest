@@ -421,11 +421,14 @@ test("opens a student at the top and wraps long names with 200% text", async ({ 
   await expect(dialog.getByRole("button", { name: "拡大表示を閉じる" })).toBeInViewport();
 });
 
-test("starts the list and roster after authentication while the gallery is still loading @desktop", async ({
+test("starts the list and roster after authentication while the gallery is still loading", async ({
   page,
+  isMobile,
 }) => {
+  if (isMobile) await page.setViewportSize({ width: 568, height: 320 });
   const session = Promise.withResolvers<void>();
   const screen = Promise.withResolvers<void>();
+  const roster = Promise.withResolvers<void>();
   const { requests } = await mockGallery(page, 1);
   const calls: string[] = [];
   page.on("request", (request) => {
@@ -440,6 +443,10 @@ test("starts the list and roster after authentication while the gallery is still
     await screen.promise;
     await route.fallback();
   });
+  await page.route("**/api/v1/gallery/roster", async (route) => {
+    await roster.promise;
+    await route.fallback();
+  });
   try {
     const authenticating = page.waitForRequest("**/api/v1/session?*");
     await page.goto("/gallery", { waitUntil: "domcontentloaded" });
@@ -448,9 +455,33 @@ test("starts the list and roster after authentication while the gallery is still
     session.resolve();
     await expect.poll(() => calls.toSorted()).toEqual([endpoint, `${endpoint}/roster`]);
     await expect(page.getByRole("searchbox")).toHaveCount(0);
+    const pending = page.getByRole("main").getByRole("status");
+    await expect(pending).toHaveText("図鑑を読み込み中…");
+    await expect(pending).toHaveCSS("opacity", "1");
+    await expect(pending.locator("svg")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("main")).not.toContainText("画面を読み込んでいます");
+    if (isMobile) {
+      const bar = page.locator("nav[data-mobile-bar]");
+      expect(await pending.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
+        await bar.evaluate((el) => el.getBoundingClientRect().top),
+      );
+      await page.setViewportSize({ width: 390, height: 844 });
+    }
+    const tabStarts = () =>
+      page
+        .locator("main output svg, [data-gallery-loading] svg")
+        .evaluate((svg) =>
+          svg.getAnimations({ subtree: true }).map((animation) => animation.startTime),
+        );
+    const starts = await tabStarts();
+    expect(starts).toHaveLength(3);
+    screen.resolve();
+    await expect(page.getByText("生徒の名簿を確認中")).toBeVisible();
+    expect(await tabStarts()).toEqual(starts);
   } finally {
     session.resolve();
     screen.resolve();
+    roster.resolve();
   }
   await expect(page.getByRole("status")).toHaveText("獲得済み 1 / 1体");
   expect(requests.pages).toEqual([0]);

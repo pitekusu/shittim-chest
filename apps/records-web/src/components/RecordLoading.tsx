@@ -1,3 +1,6 @@
+import { useLoadingMotion } from "../hooks/useLoadingMotion";
+import { loadingMessages } from "../lib/routePresentation";
+import routeStyles from "../styles/routeMotion.module.css";
 import styles from "./RecordLoading.module.css";
 
 function Page({ left = false }: { readonly left?: boolean }) {
@@ -67,9 +70,13 @@ export function PageTurn() {
 
 export function RecordLoading({ detail = false }: { readonly detail?: boolean }) {
   return (
-    <output className={styles.loading} data-detail={detail || undefined}>
+    <output
+      ref={useLoadingMotion()}
+      className={routeStyles.opening}
+      data-below-filters={!detail || undefined}
+    >
       <PageTurn />
-      {detail ? "記録を開いています" : "記録を読み込んでいます"}
+      {detail ? loadingMessages.detail : loadingMessages.archive}
     </output>
   );
 }

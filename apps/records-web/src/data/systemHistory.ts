@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-27T02:40:12+09:00",
+    updatedAt: "2026-12-27T10:42:49+09:00",
+    summary:
+      "Web版で画面の準備に時間がかかるときも、「議論の記録」ではページがめくれ、生徒図鑑では索引箱の札が順に上がります。",
+  },
+  {
+    updatedAt: "2026-12-27T03:08:24+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/51986354050",
     summary:
       "Discordの生徒図鑑、モモトーク、メモリアルロビーのリンクに議事録の表紙が表示されます。",
   },
