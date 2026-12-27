@@ -169,9 +169,7 @@ test("switching between Arona and Plana keeps shared settings and resets model-s
   expect(errors).toEqual([]);
 });
 
-test("the portrait uses the same public canvas, with two walks, clothing and expression controls @desktop", async ({
-  page,
-}) => {
+async function openPortrait(page: Page) {
   const { assets, api, errors } = await openPublicViewer(page);
   page.on("console", (message) => {
     if (
@@ -192,6 +190,13 @@ test("the portrait uses the same public canvas, with two walks, clothing and exp
   await expect(option(page, "モーション")).toHaveValue("Portrait");
   await expect(option(page, "再生速度")).toHaveValue("0.5");
   await expect(option(page, "背景")).toHaveValue("2");
+  return { canvas, api, errors };
+}
+
+test("the walking portrait keeps the jacket in frame and accepts clothing changes @desktop", async ({
+  page,
+}) => {
+  const { canvas, api, errors } = await openPortrait(page);
   await canvas.press("8");
   await expect(option(page, "モーション")).toHaveValue("Stride");
   await canvas.press("s");
@@ -202,7 +207,20 @@ test("the portrait uses the same public canvas, with two walks, clothing and exp
   await option(page, "ネクタイ").selectOption("1");
   await option(page, "襟章").selectOption("hide");
   await option(page, "照明").selectOption("rim");
+  await expect(option(page, "ネクタイ")).toHaveValue("1");
+  await expect(option(page, "襟章")).toHaveValue("hide");
+  await expect(option(page, "照明")).toHaveValue("rim");
   await page.keyboard.press("Escape");
+  await expect(option(page, "モーション")).toHaveValue("Stride");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(api).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("the portrait supports manual expressions, the original walk and switching back @desktop", async ({
+  page,
+}) => {
+  const { canvas, api, errors } = await openPortrait(page);
   await model(page, "顔").click();
   await canvas.press("e");
   await expect(option(page, "表情").locator("option")).toHaveCount(6);
@@ -216,6 +234,9 @@ test("the portrait uses the same public canvas, with two walks, clothing and exp
   await canvas.press("9");
   await expect(option(page, "モーション")).toHaveValue("Walk");
   await canvas.press("s");
+  await model(page, "カメラ").click();
+  await expect(model(page, "上着の裾")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
   await model(page, "初代").click();
   await drawn(page, "初代");
   await expect(model(page, "全身")).toHaveAttribute("aria-pressed", "true");
