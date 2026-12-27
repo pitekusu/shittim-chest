@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-27T11:49:23+09:00",
+    updatedAt: "2026-12-27T13:10:18+09:00",
+    summary:
+      "議論の一覧に時刻で変わる空を、一覧と便箋に勝者の署名と印を添えました。読み込みが終わるまでページをめくり続けます。",
+  },
+  {
+    updatedAt: "2026-12-27T12:14:31+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/52048294128",
     summary:
       "Web版の投票から再生バーを外しました。3通の封筒が自動で開き、勝者の印が付きます。途中で封筒を選ぶとすぐに結果が分かり、対応する投票理由に下線が付きます。",
   },

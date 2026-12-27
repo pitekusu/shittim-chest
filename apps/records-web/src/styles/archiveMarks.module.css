@@ -1,0 +1,289 @@
+/* Separate face names keep the large stationery bodies out of the index, even after a visit to a letter. */
+@font-face {
+  font-family: "Archive Hachi Maru Pop";
+  src: url("../assets/fonts/memorial/HachiMaruPop-signature.woff2?no-inline") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archive New Tegomin";
+  src: url("../assets/fonts/memorial/NewTegomin-signature.woff2?no-inline") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archive Zhi Mang Xing";
+  src: url("../assets/fonts/memorial/ZhiMangXing-signature.woff2?no-inline") format("woff2");
+  font-display: swap;
+}
+
+.signature {
+  --hand: "Archive New Tegomin";
+  --weight: 0.02em;
+  position: relative;
+  display: inline-block;
+  max-inline-size: calc(100% - 2.22em);
+  margin-inline-end: 2.22em;
+  font:
+    400 clamp(1.28rem, 1.56cqi, 1.62rem)/1.25 var(--hand),
+    "LINE Seed JP",
+    sans-serif;
+  color: var(--ink);
+  letter-spacing: 0.025em;
+  -webkit-text-stroke: var(--weight) currentColor;
+  paint-order: stroke fill;
+}
+.signature[data-autograph] {
+  flex: none;
+  max-inline-size: none;
+  white-space: nowrap;
+}
+.signature[data-person="participant-a"] {
+  --hand: "Archive Hachi Maru Pop";
+  --weight: 0.026em;
+  font-size: clamp(1.15rem, 1.4cqi, 1.45rem);
+}
+.signature[data-person="participant-c"] {
+  --hand: "Archive Zhi Mang Xing";
+  --weight: 0.012em;
+  letter-spacing: 0.02em;
+  font-size: clamp(1.35rem, 1.58cqi, 1.68rem);
+}
+.ink {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  mask-image: linear-gradient(#000b, #000b), url("../assets/vote-ink.svg");
+  top: 100%;
+  left: -4%;
+  width: 110%;
+  height: 0.52em;
+  color: var(--persona);
+  overflow: visible;
+}
+.ink path {
+  stroke-dasharray: 1 1.25;
+  stroke-dashoffset: 1.04;
+}
+[data-reading-row] .ink path {
+  stroke-dashoffset: 0;
+}
+
+.hour {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--sub);
+  fill: none;
+}
+[data-reading-row] .hour {
+  color: color-mix(in srgb, var(--cast) 72%, var(--ink));
+  fill: currentColor;
+}
+
+/* The date keeps the same view across both reading surfaces. Only the light changes. */
+.scene {
+  --sky-high: #539bca;
+  --sky-low: #99def0;
+  --horizon: #fff1c2;
+  --far: #5498b2;
+  --town: #50829d;
+  --near: #204d6a;
+  --front: #0c3655;
+  --window: #b6e5fa;
+  display: block;
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  margin-block-start: 0.7rem;
+  aspect-ratio: 320/202;
+  user-select: none;
+  pointer-events: none;
+}
+[data-sky="dawn"] .scene {
+  --sky-high: #89a5ca;
+  --sky-low: #f9cead;
+  --horizon: #ffecbd;
+  --far: #87619c;
+  --town: #8c7793;
+  --near: #475677;
+  --front: #25395b;
+  --window: #ffdb8c;
+}
+[data-sky="dusk"] .scene {
+  --sky-high: #855b92;
+  --sky-low: #ef8c86;
+  --horizon: #ffd596;
+  --far: #874760;
+  --town: #804666;
+  --near: #543e64;
+  --front: #2d2448;
+  --window: #ffdf92;
+}
+[data-sky="night"] .scene {
+  --sky-high: #192e61;
+  --sky-low: #355592;
+  --horizon: #93bddf;
+  --far: #4272ab;
+  --town: #34528a;
+  --near: #1a3364;
+  --front: #0c1e42;
+  --window: #ffc274;
+}
+.scene svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.scene::before {
+  content: "";
+  position: absolute;
+  bottom: 15%;
+  left: 4%;
+  width: 43%;
+  aspect-ratio: 660/470;
+  background-color: var(--front);
+  mask: url("../assets/acacia.svg") center/contain no-repeat;
+}
+.scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: soft-light;
+  clip-path: polygon(
+    1% 38%,
+    17% 24%,
+    31% 10%,
+    57% 7%,
+    70% 11%,
+    93% 35%,
+    99% 37%,
+    99% 88%,
+    89% 93%,
+    68% 91%,
+    31% 96%,
+    1% 89%
+  );
+  background: var(--records-book-paper-light);
+  mask: url("../assets/vote-ink.svg");
+  opacity: 0.28;
+}
+.clouds {
+  opacity: 0.65;
+}
+[data-sky="dusk"] .clouds {
+  opacity: 0.32;
+}
+.stars,
+[data-sky="night"] :is(.clouds, .birds),
+[data-sky="noon"] .windows {
+  opacity: 0;
+}
+[data-sky="night"] .stars {
+  opacity: 1;
+}
+.sun {
+  transform: translate(126px, 49px);
+}
+[data-sky="dawn"] .sun {
+  transform: translate(143px, 108px);
+}
+[data-sky="dusk"] .sun {
+  transform: translate(183px, 118px);
+}
+[data-sky="night"] .sun {
+  transform: translate(182px, 138px);
+  opacity: 0;
+}
+[data-shift] .clouds {
+  transform: translateX(14px);
+}
+[data-shift] .birds {
+  transform: translate(16px, 5px);
+}
+[data-shift] .stars {
+  transform: translate(-15px, 4px);
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) and (prefers-contrast: no-preference) {
+  .ink path {
+    transition: stroke-dashoffset var(--records-press-duration) ease-in;
+  }
+  [data-reading-row] .ink path {
+    transition: stroke-dashoffset var(--draw) cubic-bezier(0.4, 0.1, 0.25, 1);
+  }
+  .scene :is(path, use, stop),
+  .scene::before {
+    transition:
+      fill var(--draw),
+      stroke var(--draw),
+      stop-color var(--draw),
+      background-color var(--draw),
+      opacity var(--records-popup-enter-duration),
+      transform var(--draw) var(--records-ease-out);
+  }
+}
+@container archive (width >= 47rem) {
+  [data-sky]:not(:has(article + article)) .scene {
+    margin-block-start: 0;
+    width: min(100%, 9rem);
+  }
+}
+@container archive (width < 47rem) {
+  .scene {
+    grid-area: 1/2/3/3;
+    width: min(38cqi, 7.875rem);
+    margin: 0;
+  }
+  .scene::before {
+    min-width: 54px;
+  }
+  .hour {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+  .signature,
+  .signature[data-person="participant-c"] {
+    font-size: 1.2rem;
+  }
+  .signature[data-person="participant-a"] {
+    font-size: 1.05rem;
+  }
+}
+@container archive (width < 23rem) {
+  .signature,
+  .signature[data-person="participant-c"] {
+    font-size: 1.1rem;
+  }
+  .signature[data-person="participant-a"] {
+    font-size: 1rem;
+  }
+}
+@container archive (width < 17rem) {
+  .scene {
+    display: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .scene :is(path, use, stop),
+  .scene::before,
+  .ink path,
+  [data-reading-row] .ink path {
+    transition: none;
+  }
+  .scene::after {
+    display: none;
+  }
+  .ink {
+    mask: none;
+  }
+}
+@media (forced-colors: active) {
+  .scene,
+  .hour,
+  .ink {
+    display: none;
+  }
+  .signature {
+    margin-inline-end: 0;
+    max-inline-size: 100%;
+    -webkit-text-stroke: 0;
+  }
+}

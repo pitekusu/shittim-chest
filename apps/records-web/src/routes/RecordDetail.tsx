@@ -7,6 +7,7 @@ import { getRecord } from "../api/recordDetail";
 import type { ParticipantSlot, RecordDetailResponse } from "../api/types";
 import { AffectionHearts } from "../components/AffectionHearts";
 import { OpinionRelay } from "../components/OpinionRelay";
+import { PersonalSeal } from "../components/PersonalSeal";
 import { RecordLoading } from "../components/RecordLoading";
 import { Portrait, RecordArrow } from "../components/RecordMarks";
 import { Avatar } from "../components/Avatar";
@@ -424,6 +425,7 @@ export function RecordDocument({
               <div className={note.signature}>
                 <h3 id="decision-signature">
                   <span>勝者</span> <bdi>{winner.displayName}</bdi>
+                  <PersonalSeal key={record.recordId} slot={winner.slot} placement="letter" />
                 </h3>
                 <Portrait slot={winner.slot} />
               </div>

@@ -2,6 +2,7 @@ import { useEffect, useRef, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 
 import type { RecordListItem } from "../api/types";
+import { archiveLight } from "../hooks/useArchiveReading";
 import type { ArchiveAction } from "../hooks/useRecordsArchive";
 import { speakerName } from "../lib/memorialParticipants";
 import { questionLead, questionTitleLimit } from "../lib/questionLead";
@@ -9,6 +10,7 @@ import { routeMotionDelay } from "../lib/routePresentation";
 import commonStyles from "../styles/common.module.css";
 import styles from "../styles/home.module.css";
 import routeStyles from "../styles/routeMotion.module.css";
+import { ArchiveSignature, HourMark } from "./ArchiveMarks";
 import { Avatar } from "./Avatar";
 import { QuestionWords } from "./QuestionWords";
 import { Portrait, RecordArrow } from "./RecordMarks";
@@ -34,6 +36,7 @@ export function RecordRow({
 }) {
   const linkRef = useRef<HTMLAnchorElement>(null);
   const { parentRecordId, questionPreview } = record;
+  const { period, shift } = archiveLight(time);
   const lead = questionPreview.length > questionTitleLimit && questionLead(questionPreview);
   const winner = record.participants.find(
     (participant) => participant.slot === record.result.winner,
@@ -72,7 +75,7 @@ export function RecordRow({
     }
   };
   return (
-    <article className={styles.row}>
+    <article className={styles.row} data-period={period} data-shift={shift}>
       <Link
         className={`${styles.jump} ${routeStyles.routeMotionItem} ${appended ? routeStyles.routeMotionAppend : ""}`}
         to={`/records/${record.recordId}`}
@@ -82,10 +85,13 @@ export function RecordRow({
         ref={linkRef}
         style={routeMotionDelay(motionDelay)}
       >
-        <time className={styles.clock} dateTime={record.completedAt}>
-          <span className={commonStyles.visuallyHidden}>{date} </span>
-          {time}
-        </time>
+        <span className={styles.clock}>
+          <HourMark period={period} />
+          <time dateTime={record.completedAt}>
+            <span className={commonStyles.visuallyHidden}>{date} </span>
+            {time}
+          </time>
+        </span>
         <div className={styles.subject}>
           <div className={`${styles.preview} ${commonStyles.japaneseText}`}>
             <h3>
@@ -131,7 +137,10 @@ export function RecordRow({
             <Portrait slot={winner.slot} />
             <span>
               <small>勝者</small>
-              <b>{speakerName(winner.slot, winner.displayName)}</b>
+              <ArchiveSignature
+                slot={winner.slot}
+                name={speakerName(winner.slot, winner.displayName)}
+              />
             </span>
           </span>
         )}

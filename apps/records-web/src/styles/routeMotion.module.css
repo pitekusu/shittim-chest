@@ -41,7 +41,6 @@
 
 .opening {
   --start: var(--records-loading-delay);
-  --turn-count: 4;
   --spread-width: clamp(8.5rem, 8.25vw, 11rem);
   margin: 0;
   display: grid;
@@ -60,9 +59,18 @@
   --start: var(--records-popup-enter-duration);
 }
 
-/* Center in the space left by the archive filters once they are available. */
+/* Anchor the book by its lower edge. The incoming filters fill the space
+   above it, even when they wrap onto three lines on a phone. */
+.routeStage[data-route-kind="archive"] {
+  --archive-opening-end: min(max(28rem, 45svh + 2rem), 100svh - 2rem);
+}
+.routeStage[data-route-kind="archive"] .opening:not([data-below-filters]) {
+  min-block-size: var(--archive-opening-end);
+  align-content: end;
+}
 .opening[data-below-filters] {
-  min-block-size: max(12rem, 90svh - 28rem);
+  min-block-size: auto;
+  margin-block-start: auto;
 }
 
 .illustration,
@@ -80,11 +88,40 @@
 
 /* Leave the status above the mobile navigation even in landscape. */
 @media (max-width: 767px) {
+  .routeStage[data-route-kind="archive"] {
+    --archive-opening-end: min(max(28rem, 50svh + 4rem), 100svh - 10rem);
+  }
   .opening {
     min-block-size: max(0px, 90svh - 12rem);
   }
   .opening[data-index-box] :is(.illustration, .mark) {
     inline-size: min(228px, 55svh, 100%);
+  }
+}
+
+@media (max-width: 767px) and (max-height: 38rem) {
+  .routeStage[data-route-kind="archive"] .opening {
+    --spread-width: 6rem;
+    gap: var(--records-space-2);
+  }
+}
+/* On short screens the book fits beside the heading instead of below the filters. */
+@media (max-height: 29rem), (max-width: 767px) and (max-height: 33rem) {
+  .routeStage[data-route-kind="archive"] {
+    --archive-opening-end: auto;
+  }
+  .routeStage[data-route-kind="archive"] .opening {
+    --spread-width: 3.625rem;
+    order: -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    max-inline-size: 100%;
+    width: fit-content;
+    margin: 0 0 1rem auto;
+  }
+  .routeStage[data-route-kind="archive"] .opening > span {
+    inline-size: var(--spread-width);
   }
 }
 
