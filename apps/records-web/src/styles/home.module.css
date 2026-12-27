@@ -3,6 +3,25 @@
   container: archive / inline-size;
   font-size: var(--control);
 }
+.archivePage:has(> [data-below-filters]) {
+  display: flex;
+  flex-direction: column;
+  min-block-size: var(--archive-opening-end);
+}
+@media (max-height: 29rem), (max-width: 767px) and (max-height: 33rem) {
+  .archivePage:has(> [data-below-filters]) {
+    flex-flow: row wrap;
+    align-content: flex-start;
+    column-gap: var(--records-space-field);
+
+    .heading {
+      order: -2;
+    }
+    .filters {
+      width: 100%;
+    }
+  }
+}
 .heading {
   display: flex;
   align-items: baseline;
@@ -165,10 +184,11 @@
 /* A shared column definition keeps the time, requester and winner in place across days. */
 .index {
   --gap: clamp(16px, 1.7cqi, 28px);
-  --date: clamp(8rem, 11cqi, 10.5rem);
-  --clock: 3.4rem;
+  --date: clamp(11rem, 15cqi, 14rem);
+  --clock: 5rem;
+  --draw: 255ms;
   --arrow: 1.65rem;
-  --row: var(--clock) minmax(0, 1fr) minmax(9.4rem, 13.8cqi) minmax(10rem, 13.5cqi) var(--arrow);
+  --row: var(--clock) minmax(0, 1fr) minmax(9.4rem, 13.8cqi) minmax(12.3rem, 14cqi) var(--arrow);
 }
 .columns,
 .dayGroup,
@@ -202,6 +222,7 @@
   display: grid;
   gap: 2px;
   padding-block-start: 1.45rem;
+  padding-inline-end: clamp(0.5rem, 1.6cqi, 1.75rem);
   color: var(--sub);
   font-size: var(--caption);
   font-weight: 400;
@@ -241,8 +262,47 @@
   z-index: 1;
 }
 .clock {
+  --cast: var(--records-persona-cyan);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   color: var(--sub);
   line-height: 1.5;
+}
+.row[data-period="night"] .clock {
+  --cast: var(--records-persona-lavender);
+}
+.row[data-period="dawn"] .clock {
+  --cast: var(--records-persona-pink);
+}
+.row[data-period="dusk"] .clock {
+  --cast: color-mix(in srgb, var(--records-persona-pink) 56%, var(--records-sheet-gold));
+}
+.row[data-reading-row] .clock {
+  color: var(--ink);
+}
+.row[data-reading-row] .clock > time {
+  box-shadow: 0 2px 0 var(--cast);
+}
+.clock::before {
+  content: "";
+  width: clamp(12px, 1.64cqi, 24px);
+  height: 1px;
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 0.5rem);
+  background: var(--cast);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.row[data-reading-row] .clock::before {
+  transform: scaleX(1);
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) and (prefers-contrast: no-preference) {
+  .clock::before {
+    transition: transform var(--records-popup-enter-duration) var(--records-ease-out);
+  }
 }
 .subject {
   display: flex;
@@ -300,7 +360,7 @@
   box-shadow: none;
   border: 0;
 }
-.requester > span,
+.requester > span:last-child,
 .winner > span:last-child {
   display: flex;
   align-items: baseline;
@@ -315,6 +375,8 @@
 }
 .winner {
   grid-column: 4;
+  --size: 52px;
+  gap: 14px;
 }
 .action {
   justify-self: end;
@@ -352,6 +414,9 @@
 }
 
 @container archive (width>=69rem) {
+  .dayGroup:not(:has(.row + .row)) .day {
+    padding-bottom: 0.75rem;
+  }
   .requester small,
   .winner small {
     position: absolute;
@@ -366,11 +431,12 @@
     display: none;
   }
   .dayGroup {
-    grid-template-columns: 8rem minmax(0, 1fr);
+    grid-template-columns: 9rem minmax(0, 1fr);
     border-block-start: 1px solid var(--rule);
   }
   .day {
     top: 0;
+    padding-inline-end: 0.25rem;
   }
   .row .jump {
     grid-template-columns: var(--clock) minmax(0, 1fr) minmax(0, max-content) var(--arrow);
@@ -389,7 +455,14 @@
   }
   .winner {
     grid-area: 2/3;
-    --size: 38px;
+    --size: 42px;
+    gap: 8px;
+    width: min(100%, 11.5rem);
+  }
+  .winner > span:last-child {
+    display: grid;
+    gap: 1px;
+    justify-items: start;
   }
   .action {
     grid-area: 1/4/3/5;
@@ -400,16 +473,24 @@
     display: block;
   }
   .day {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 6px;
-    padding-block: 13px 4px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 12px;
+    align-items: center;
+    padding: 0.5rem 0;
     z-index: 2;
     background: var(--paper);
   }
+  .day > span:first-child {
+    align-self: end;
+  }
   .day b {
+    grid-area: 2/1;
+    align-self: start;
     font-size: 1.25rem;
+  }
+  .row .jump,
+  .relations a {
+    scroll-margin-block-start: 7rem;
   }
   .row .jump {
     grid-template-columns: minmax(0, 1fr) minmax(0, max-content) var(--arrow);
@@ -418,8 +499,12 @@
   }
   .clock {
     grid-area: 1/1/2/3;
+    gap: 0.375rem;
     padding: 0;
     font-size: var(--caption);
+  }
+  .clock::before {
+    display: none;
   }
   .subject {
     grid-area: 2/1/3/3;
@@ -432,9 +517,14 @@
   }
   .winner {
     grid-area: 3/2;
+    --size: 36px;
+    width: min(100%, 10rem);
   }
   .action {
     grid-area: 2/3;
+  }
+  .row:has(.relations) .jump {
+    padding-block-end: 15px;
   }
   .relations {
     margin-inline-start: 0;
@@ -460,7 +550,26 @@
   }
   .winner {
     grid-area: 3/2/4/4;
-    --size: 32px;
+    --size: 31px;
+    gap: 6px;
+  }
+}
+@container archive (width < 18rem) {
+  .row .jump {
+    grid-template-columns: minmax(0, 1fr) var(--arrow);
+  }
+  .clock,
+  .requester {
+    grid-column: 1/-1;
+  }
+  .subject {
+    grid-column: 1;
+  }
+  .action {
+    grid-column: 2;
+  }
+  .winner {
+    grid-area: 4/1/5/-1;
   }
 }
 @media (max-height: 580px) {
@@ -513,6 +622,9 @@
   }
 }
 @media (forced-colors: active) {
+  .row[data-reading-row] .clock {
+    text-decoration: underline;
+  }
   .sortOption:has(input:checked),
   .jump h3 {
     text-decoration: underline;

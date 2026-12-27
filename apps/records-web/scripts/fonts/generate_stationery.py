@@ -49,6 +49,20 @@ def groups(family: str, supported: set[int]) -> dict[str, set[int]]:
     return result
 
 
+def archive_signatures() -> dict[str, bytes]:
+    # Reuse the verified body shards. The archive only needs these two names
+    # and the existing four-character Zhi Mang Xing signature.
+    result = {}
+    for stem, name in (("HachiMaruPop", "アロナ"), ("NewTegomin", "プラナ")):
+        font = TTFont(OUTPUT / f"{stem}-body.woff2", recalcTimestamp=False)
+        points = set(map(ord, name))
+        data = subset_woff2(font, points)
+        if unicode_points(TTFont(io.BytesIO(data))) != points:
+            raise ValueError(f"Unexpected archive signature glyphs: {stem}")
+        result[f"{stem}-signature.woff2"] = data
+    return result
+
+
 def generate(ofl: Path, *, check: bool) -> None:
     def emit(path: Path, data: bytes) -> None:
         if check:
@@ -88,6 +102,8 @@ def generate(ofl: Path, *, check: bool) -> None:
         if covered != (SIGNATURE if family == "Zhi Mang Xing" else supported):
             raise ValueError(f"Missing glyphs: {family}")
         print(f"{family}: {len(covered)} characters verified")
+    for filename, data in archive_signatures().items():
+        emit(OUTPUT / filename, data)
     emit(CSS, ("\n\n".join(rules) + "\n").encode())
 
 

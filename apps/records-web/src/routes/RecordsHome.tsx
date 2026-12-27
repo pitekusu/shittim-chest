@@ -5,10 +5,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { RecordsApiError } from "../api/http";
 import { getRecordRequesters } from "../api/recordList";
 import type { ParticipantSlot, RequesterSummary } from "../api/types";
+import { ArchiveSky } from "../components/ArchiveMarks";
 import { AvatarSelect, type AvatarSelectOption } from "../components/AvatarSelect";
 import { RecordLoading } from "../components/RecordLoading";
 import { RecordRow } from "../components/RecordRow";
 import { ErrorPanel } from "../components/ErrorPanel";
+import { archiveLight, useArchiveReading } from "../hooks/useArchiveReading";
 import { useAuthenticationRecovery } from "../hooks/useAuthenticationRecovery";
 import { useRecordsArchive } from "../hooks/useRecordsArchive";
 import { archiveListQuery } from "../lib/archiveListQuery";
@@ -219,6 +221,7 @@ export default function RecordsHome({
     () => (criteriaReady ? loadedRecords.slice(0, requestedCount) : []),
     [criteriaReady, loadedRecords, requestedCount],
   );
+  const indexRef = useArchiveReading(visibleRecords);
   const days = useMemo(
     () =>
       Map.groupBy(
@@ -434,6 +437,7 @@ export default function RecordsHome({
         </section>
       )}
       <section
+        ref={indexRef}
         className={styles.index}
         aria-label="完了した議論"
         data-archive-ready={!searching && !records.isFetching ? "" : undefined}
@@ -449,14 +453,16 @@ export default function RecordsHome({
         )}
         {Array.from(days, ([date, group]) => {
           const first = group[0]!;
+          const { period, shift } = archiveLight(first.when.time);
           return (
-            <div key={date} className={styles.dayGroup}>
+            <div key={date} className={styles.dayGroup} data-sky={period} data-shift={shift}>
               <h2 className={styles.day}>
                 <span>{first.when.month}</span>
                 <b>
                   {first.when.day}
                   <span>（{weekday.format(new Date(first.record.completedAt))}）</span>
                 </b>
+                <ArchiveSky />
               </h2>
               <div className={styles.entries}>
                 {group.map(({ record, index, when }) => (

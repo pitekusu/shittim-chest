@@ -51,13 +51,16 @@ function matchingChunkAssets(requestedAssets: ReadonlySet<string>, chunkName: st
   );
 }
 
-async function revealEnvelopesBeforeFullPageCapture(page: Page): Promise<void> {
+async function revealDecisionBeforeFullPageCapture(page: Page): Promise<void> {
   const envelopes = page.getByTestId("vote-envelopes");
   await envelopes.scrollIntoViewIfNeeded();
   const first = envelopes.locator("[data-voter]").first();
   await first.focus();
   await first.blur();
   await expect(envelopes).toHaveAttribute("data-phase", /^(finished|static)$/u);
+  const seal = page.locator("#decision-signature [data-seal]");
+  await seal.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  await expect(seal).not.toHaveAttribute("data-stamp", /waiting|press/u);
   await page.evaluate(() => document.fonts.ready);
   const opinions = page
     .getByRole("navigation", { name: "議論内ナビゲーション" })
@@ -1478,9 +1481,21 @@ for (const { path, chunk, message } of [
       await expect(main.locator("[data-route-motion-ready]")).toHaveCount(0);
       const start = await turnStart();
       expect(typeof start).toBe("number");
+      const bookTop = () => book.evaluate((el) => el.getBoundingClientRect().top);
+      const top = await bookTop();
       screen.resolve();
       await expect(main.getByRole("heading", { level: 1 })).toHaveCount(1);
       expect(await turnStart()).toBe(start);
+      expect(Math.abs((await bookTop()) - top)).toBeLessThanOrEqual(1);
+      if (path === "/") {
+        await page.setViewportSize({ width: 667, height: 375 });
+        await expect(book).toBeInViewport({ ratio: 1 });
+        const filters = page.getByRole("region", { name: "記録の絞り込み" });
+        const statusBox = (await status.boundingBox())!;
+        expect(statusBox.y + statusBox.height).toBeLessThanOrEqual(
+          (await filters.boundingBox())!.y,
+        );
+      }
     } finally {
       screen.resolve();
       data.resolve();
@@ -1532,7 +1547,7 @@ test("the archive and its document turn pages only while waiting for the initial
     const pageTurns = await turns();
     expect(pageTurns.length).toBeGreaterThan(1);
     expect(
-      pageTurns.every((t) => t.delay === 240 && t.duration === 900 && t.iterations === 4),
+      pageTurns.every((t) => t.delay === 240 && t.duration === 900 && t.iterations === Infinity),
     ).toBe(true);
     // One sheet crosses the gutter. Sample both sides of the fold and the
     // pause before the next turn, even when the browser has a slow clock.
@@ -1542,7 +1557,7 @@ test("the archive and its document turn pages only while waiting for the initial
       const surfaces = turns
         .map((turn) => (turn.effect as KeyframeEffect).target)
         .filter((target): target is SVGPathElement => target instanceof SVGPathElement);
-      return [0.24, 0.42, 0.48, 0.7, 0.95, 1.24, 4].map((offset) => {
+      return [0.24, 0.42, 0.48, 0.7, 0.95, 1.24, 4, 4.24, 9.42, 18.7].map((offset) => {
         for (const turn of turns) {
           turn.pause();
           turn.currentTime = 240 + offset * 900;
@@ -1557,7 +1572,18 @@ test("the archive and its document turn pages only while waiting for the initial
         return visible[0].getBBox().x < svg.viewBox.baseVal.width / 2 ? "left" : "right";
       });
     });
-    expect(poses).toEqual(["right", "joined", "joined", "left", "rest", "right", "rest"]);
+    expect(poses).toEqual([
+      "right",
+      "joined",
+      "joined",
+      "left",
+      "rest",
+      "right",
+      "rest",
+      "right",
+      "joined",
+      "left",
+    ]);
     const search = page.getByRole("searchbox");
     await search.focus();
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1574,7 +1600,9 @@ test("the archive and its document turn pages only while waiting for the initial
     await expect(status).toHaveText("記録を開いています");
     await expect(page.getByRole("heading", { level: 1, name: "議論の詳細" })).toHaveCount(1);
     await expect(status.locator("svg")).toBeInViewport({ ratio: 1 });
-    expect((await turns()).length).toBeGreaterThan(0);
+    const detailTurns = await turns();
+    expect(detailTurns.length).toBe(pageTurns.length);
+    expect(detailTurns.every((t) => t.iterations === Infinity)).toBe(true);
     await page.emulateMedia({ forcedColors: "active" });
     expect(await turns()).toHaveLength(0);
     await expect(status.locator("svg")).toBeVisible();
@@ -1669,6 +1697,7 @@ test("authenticated member can browse the completed archive", async ({ page }) =
   await page.keyboard.press("ArrowLeft");
   await expect(newestSort).toBeChecked();
   await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+  await page.evaluate(() => document.fonts.ready);
   await expect(page).toHaveScreenshot("records-home.png", {
     animations: "disabled",
     fullPage: true,
@@ -1694,7 +1723,7 @@ test("authenticated member can browse the completed archive", async ({ page }) =
   );
   await expect(page.getByText(/所要時間|Evidence|外部根拠/)).toHaveCount(0);
 
-  await revealEnvelopesBeforeFullPageCapture(page);
+  await revealDecisionBeforeFullPageCapture(page);
   await expect(page).toHaveScreenshot("records-detail.png", {
     animations: "disabled",
     fullPage: true,
@@ -1867,6 +1896,79 @@ test("internal navigation keeps focus and distinguishes the archive from a recor
   await expect(archive).toHaveAttribute("aria-current", "page");
 });
 
+test("the archive sky and personal mark follow the same record", async ({ page, isMobile }) => {
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1920, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockAuthenticatedApi(page);
+  const items = [19, 18, 16, 15, 13, 9, 8, 5, 4, 2, 1, 0].map((hour, index) => {
+    const winner = participants[index % 3]!.slot;
+    const other = participants[(index + 1) % 3]!.slot;
+    return {
+      schemaVersion: 1,
+      recordId: String.fromCharCode(65 + index).repeat(43),
+      completedAt: new Date(Date.UTC(2026, 7, 15, hour - 9)).toISOString().replace(".000Z", "Z"),
+      questionPreview: `観察記録　${index + 1}回目`,
+      requester: detail.requester,
+      participants: detail.participants,
+      result: {
+        ...detail.result,
+        winner,
+        voteCounts: detail.result.voteCounts.map(({ participant }) => ({
+          participant,
+          count: participant === winner ? 2 : participant === other ? 1 : 0,
+        })),
+      },
+    };
+  });
+  await page.route("**/api/v1/records?*", (route) =>
+    route.fulfill({ json: { schemaVersion: 1, items, nextCursor: null } }),
+  );
+  await page.goto("/");
+  const sky = page.locator("[data-sky]");
+  const rows = sky.getByRole("article");
+  await expect(rows).toHaveCount(items.length);
+  expect(await rows.evaluateAll((nodes) => nodes.map((node) => node.dataset.period))).toEqual([
+    "night",
+    "dusk",
+    "dusk",
+    "noon",
+    "noon",
+    "noon",
+    "dawn",
+    "dawn",
+    "night",
+    "night",
+    "night",
+    "night",
+  ]);
+  const checkRow = async (index: number, period: string, seal: string) => {
+    const current = page.locator("[data-reading-row]");
+    await expect(current).toContainText(items[index]!.questionPreview);
+    await expect(sky).toHaveAttribute("data-sky", period);
+    const mark = current.locator("[data-seal]");
+    await expect(mark).toHaveAttribute("data-seal", seal);
+    await expect(mark).toHaveCSS("opacity", "1");
+    expect(await mark.evaluate((node) => node.getAnimations({ subtree: true }).length)).toBe(0);
+  };
+  await checkRow(0, "night", "whale");
+  if (!isMobile) {
+    await rows.nth(1).hover();
+    await checkRow(1, "dusk", "crane");
+  }
+  const link = rows.nth(2).getByRole("link");
+  await link.focus();
+  await checkRow(2, "dusk", "square");
+  await page.keyboard.press("Tab");
+  await checkRow(3, "noon", "whale");
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }),
+  );
+  await checkRow(11, "night", "square");
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(rows.last().getByText("安倍晋三", { exact: true })).toBeVisible();
+  await expect(rows.last().locator("[data-seal]")).toBeHidden();
+});
+
 test("archive controls remain usable across responsive breakpoints @desktop", async ({ page }) => {
   await mockAuthenticatedApi(page);
   await page.goto("/");
@@ -1952,7 +2054,7 @@ test("dark theme covers login, archive, detail, and rankings @desktop", async ({
   await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toBeVisible();
   await expect(page.locator("[data-route-scene]")).toHaveAttribute("data-route-motion", "settled");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await revealEnvelopesBeforeFullPageCapture(page);
+  await revealDecisionBeforeFullPageCapture(page);
   await expect(journal).toHaveCSS("background-color", "rgb(30, 34, 40)");
   await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toHaveCSS(
     "color",
@@ -3277,10 +3379,10 @@ test("loads the next archive page automatically near the end of the loaded cards
   await expect(page.getByRole("button", { name: "さらに読み込む" })).toHaveCount(0);
 });
 
-for (const [winner, hand, signature, width, height] of [
-  ["participant-a", "Hachi Maru Pop", "Hachi Maru Pop", 1536, 1024],
-  ["participant-b", "New Tegomin", "New Tegomin", 1536, 1024],
-  ["participant-c", "Yuji Syuku", "Zhi Mang Xing", 1024, 1536],
+for (const [winner, hand, signature, mark, width, height] of [
+  ["participant-a", "Hachi Maru Pop", "Hachi Maru Pop", "whale", 1536, 1024],
+  ["participant-b", "New Tegomin", "New Tegomin", "crane", 1536, 1024],
+  ["participant-c", "Yuji Syuku", "Zhi Mang Xing", "square", 1024, 1536],
 ] as const) {
   test(`the final decision uses ${winner}'s handwriting and the whole illustration @desktop`, async ({
     page,
@@ -3339,6 +3441,17 @@ for (const [winner, hand, signature, width, height] of [
         ? "安倍晋三"
         : participants.find((person) => person.slot === winner)!.displayName;
     await expect(name).toHaveText(signedName);
+    const seal = note.locator("#decision-signature [data-seal]");
+    await expect(seal).toHaveAttribute("data-seal", mark);
+    await expect(seal).toHaveAttribute("aria-hidden", "true");
+    await expect(seal).toHaveAttribute("data-stamp", "waiting");
+    await seal.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+    await expect(seal).not.toHaveAttribute("data-stamp", /waiting|press/u);
+    await expect(seal).toHaveCSS("opacity", "1");
+    await expect(seal.locator("use").first()).toHaveAttribute(
+      "href",
+      new RegExp("#" + mark + "$", "u"),
+    );
     await expect(image).toHaveAttribute("alt", new RegExp("^" + signedName + "が", "u"));
     await expect(name).toHaveCSS("font-family", new RegExp(signature));
     await expect(note.getByRole("blockquote")).toHaveCSS("font-family", new RegExp(hand));
@@ -3387,11 +3500,15 @@ for (const [winner, hand, signature, width, height] of [
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });
-    const lines = await name.evaluate(
-      (node) => node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight),
-    );
-    expect(lines).toBeCloseTo(1, 1);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    for (const narrowWidth of [390, 320]) {
+      await page.setViewportSize({ width: narrowWidth, height: 844 });
+      const lines = await name.evaluate(
+        (node) =>
+          node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight),
+      );
+      expect(lines).toBeCloseTo(1, 1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(narrowWidth);
+    }
   });
 }
 
@@ -6559,6 +6676,7 @@ test("archive restores its in-memory filters, focus and reading position", async
   await page.getByRole("link", { name: "記録一覧へ", exact: true }).click();
   await expect(search).toHaveValue("休日");
   await expect(target).toBeFocused();
+  await expect(page.locator("[data-reading-row] a").first()).toBeFocused();
   expect(Math.abs((await page.evaluate(() => window.scrollY)) - top)).toBeLessThanOrEqual(2);
   expect(
     await page.evaluate(() => ({

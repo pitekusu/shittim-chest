@@ -72,17 +72,21 @@
 .signature h3 {
   display: grid;
   justify-items: end;
-  gap: 0.2rem;
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, auto) auto;
+  gap: 0.2rem clamp(0.5rem, 1.1cqi, 1.125rem);
   color: inherit;
   text-align: end;
 }
-.signature h3 > span {
+.signature h3 > span:first-child {
+  align-self: end;
   font:
     400 var(--caption) / 1.5 "LINE Seed JP",
     sans-serif;
   letter-spacing: 0.07em;
 }
 .signature bdi {
+  align-self: start;
   font:
     400 clamp(1.625rem, 3.2cqi, 2.5rem) / 1.3 var(--signature, var(--face)),
     "LINE Seed JP",
@@ -166,18 +170,12 @@
   }
   .illustration[data-portrait] + .letter {
     grid-template-columns: minmax(0, 1fr);
+    row-gap: min(9cqi, 9rem);
     padding: 0;
   }
   .illustration[data-portrait] + .letter .signature {
     flex-direction: column-reverse;
     align-items: flex-end;
-  }
-  .illustration[data-portrait] + .letter h3 {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: flex-end;
-    gap: 0 1rem;
   }
 }
 @container record (width < 42rem) {
@@ -203,11 +201,7 @@
     align-items: end;
   }
   .signature h3 {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    align-items: baseline;
-    gap: 0.2rem 0.5rem;
+    column-gap: min(0.5rem, 3cqi);
   }
   .sheet[data-stationery="participant-c"] bdi {
     font-size: 1.55rem;

@@ -47,7 +47,7 @@
   .turn .paper,
   .turn .print {
     transform-origin: 72px 26px;
-    animation: liftInk 900ms linear var(--start, 0ms) var(--turn-count, infinite) both;
+    animation: liftInk 900ms linear var(--start, 0ms) infinite both;
   }
   .recto .paper {
     fill: color-mix(in srgb, currentColor 5%, var(--paper));

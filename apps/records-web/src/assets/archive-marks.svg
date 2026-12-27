@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!-- 24 × 24. The disc fills only for the record being read. -->
+  <g id="night">
+    <path d="M12.5 3.5a8.5 8.5 0 1 0 8 11A8 8 0 0 1 12.5 3.5Z"/>
+    <path d="M18.5 3v5M16 5.5h5"/>
+  </g>
+  <g id="noon">
+    <circle cx="12" cy="12" r="4.75"/>
+    <path d="M12 1.5V4m0 16v2.5M2 12h2m16 0h2M4.5 4.5l2 2m11 11 2 2m0-15-2 2m-11 11-2 2"/>
+  </g>
+  <g id="dawn">
+    <path d="M2 16h20M6 19h12M9 22h6M5.5 16a6.5 6.5 0 0 1 13 0M2.5 8.5l2 2m17-2-2 2"/>
+    <path d="M9 5l3-3 3 3M12 2v5" fill="none"/>
+  </g>
+  <g id="dusk">
+    <path d="M2 16h20M6 19h12M9 22h6M5.5 16a6.5 6.5 0 0 1 13 0M2.5 8.5l2 2m17-2-2 2"/>
+    <path d="m9 3 3 3 3-3m-3-2v5" fill="none"/>
+  </g>
+</svg>
