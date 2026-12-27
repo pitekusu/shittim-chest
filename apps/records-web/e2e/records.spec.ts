@@ -3441,6 +3441,8 @@ for (const [winner, hand, signature, mark, width, height] of [
         ? "安倍晋三"
         : participants.find((person) => person.slot === winner)!.displayName;
     await expect(name).toHaveText(signedName);
+    await expect(note.locator("img")).toHaveCount(1);
+    await expect(note.locator("[data-person]")).toHaveCount(0);
     const seal = note.locator("#decision-signature [data-seal]");
     await expect(seal).toHaveAttribute("data-seal", mark);
     await expect(seal).toHaveAttribute("aria-hidden", "true");
@@ -3701,7 +3703,7 @@ test("a record whose question is an ASCII art block still has a page heading @de
   expect(await page.locator("pre code").textContent()).toBe(`${art}\n`);
 });
 
-test("vote envelopes wait for the senders and imprint the winner after the last slip @desktop", async ({
+test("vote envelopes show each sender's seal and imprint the winner after the last slip @desktop", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
@@ -3732,11 +3734,16 @@ test("vote envelopes wait for the senders and imprint the winner after the last 
   // 最初のフレームを基準に、実際の自動開票と同じ順序で確かめる。
   await page.clock.runFor(16);
   await expect(slips).toHaveText(["プラナちゃん", "アロナ先輩", "アロナ先輩"]);
-  await expect(stage.locator("[data-voter]")).toHaveText([
+  const labels = [
     "アロナからプラナちゃんに一票",
     "プラナからアロナ先輩に一票",
     "安倍晋三からアロナ先輩に一票",
-  ]);
+  ];
+  const envelopes = stage.getByRole("button");
+  await expect(stage.locator("img, [data-voter] [data-person]")).toHaveCount(0);
+  for (const [i, label] of labels.entries()) {
+    await expect(envelopes.nth(i)).toHaveAccessibleName(label);
+  }
   const seals = stage.locator("[data-seal]");
   await expect(seals.nth(0)).toHaveAttribute("data-seal", "whale");
   await expect(seals.nth(1)).toHaveAttribute("data-seal", "crane");
@@ -3835,6 +3842,9 @@ test("vote envelopes wait for the senders and imprint the winner after the last 
   await expect(stage.getByRole("button", { pressed: true })).toHaveCount(0);
   await page.emulateMedia({ forcedColors: "active" });
   await expect(stage.locator("[data-fold]").first()).toHaveCSS("display", "none");
+  await expect(seals.first()).toBeHidden();
+  await expect(slips.first()).toBeHidden();
+  await expect(envelopes).toHaveText(labels, { useInnerText: true });
   await expect(stage.getByRole("status")).toContainText("勝者 アロナ");
 });
 

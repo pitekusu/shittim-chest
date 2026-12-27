@@ -57,28 +57,17 @@
   -webkit-text-stroke: 0;
 }
 .signature {
-  --size: clamp(4.25rem, 11cqi, 8.25rem);
-  display: flex;
-  gap: 0.625rem 1.125rem;
-  justify-content: flex-end;
-  align-items: center;
-  justify-self: end;
-  max-inline-size: 100%;
-  min-inline-size: 0;
-}
-.signature > [data-person]::before {
-  background: color-mix(in srgb, var(--persona) 15%, transparent);
-}
-.signature h3 {
   display: grid;
+  justify-self: end;
   justify-items: end;
+  max-inline-size: 100%;
   min-inline-size: 0;
   grid-template-columns: minmax(0, auto) auto;
   gap: 0.2rem clamp(0.5rem, 1.1cqi, 1.125rem);
   color: inherit;
   text-align: end;
 }
-.signature h3 > span:first-child {
+.signature > span:first-child {
   align-self: end;
   font:
     400 var(--caption) / 1.5 "LINE Seed JP",
@@ -170,12 +159,8 @@
   }
   .illustration[data-portrait] + .letter {
     grid-template-columns: minmax(0, 1fr);
-    row-gap: min(9cqi, 9rem);
+    row-gap: clamp(2rem, 4cqi, 4rem);
     padding: 0;
-  }
-  .illustration[data-portrait] + .letter .signature {
-    flex-direction: column-reverse;
-    align-items: flex-end;
   }
 }
 @container record (width < 42rem) {
@@ -196,11 +181,6 @@
     inline-size: 100%;
   }
   .signature {
-    --size: min(3.25rem, 22cqi);
-    flex-direction: column-reverse;
-    align-items: end;
-  }
-  .signature h3 {
     column-gap: min(0.5rem, 3cqi);
   }
   .sheet[data-stationery="participant-c"] bdi {

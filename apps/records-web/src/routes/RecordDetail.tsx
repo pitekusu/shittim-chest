@@ -422,13 +422,10 @@ export function RecordDocument({
                   {record.finalDecision.decision}
                 </RecordMarkdown>
               </div>
-              <div className={note.signature}>
-                <h3 id="decision-signature">
-                  <span>勝者</span> <bdi>{winner.displayName}</bdi>
-                  <PersonalSeal key={record.recordId} slot={winner.slot} placement="letter" />
-                </h3>
-                <Portrait slot={winner.slot} />
-              </div>
+              <h3 className={note.signature} id="decision-signature">
+                <span>勝者</span> <bdi>{winner.displayName}</bdi>
+                <PersonalSeal key={record.recordId} slot={winner.slot} placement="letter" />
+              </h3>
             </div>
           </article>
           <div className={detailStyles.decisionColumns}>

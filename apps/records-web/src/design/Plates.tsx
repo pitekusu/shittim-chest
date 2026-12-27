@@ -323,14 +323,14 @@ export function Platforms({ theme }: { readonly theme: Theme }) {
               title="投票結果　Web版"
               src={theme === "dark" ? votingDark : voting}
               width={1120}
-              height={904}
+              height={746}
               alt="クジラの封筒にはアロナが「プラナちゃん」、折鶴の封筒にはプラナが「アロナ先輩」、朱印の封筒には安倍晋三が「アロナ先輩」と書いた票。"
             />
             <figcaption>図 13　3通の開票後。アロナが2票を集めて勝者に。</figcaption>
           </figure>
           <div>
             <p>
-              投票用紙には、差出人がいつも相手を呼ぶときの名前を書きます。開封後も顔と名前の上に、クジラ、折鶴、朱の角印を押した和紙が残ります。
+              アロナはクジラ、プラナは折鶴、安倍晋三は朱印を押した和紙で封をします。中の票には、それぞれがいつも相手を呼ぶときの名前が書かれています。
             </p>
             <fieldset className={guide.controls} aria-label="投票した人">
               <legend>投票した人を選んで理由を読む</legend>

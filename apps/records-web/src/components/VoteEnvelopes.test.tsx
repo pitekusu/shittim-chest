@@ -69,7 +69,8 @@ describe("開票", () => {
         const sender = name(PARTICIPANT_SLOTS[i]);
         const recipient = name(choice);
         const address = addresses[PARTICIPANT_SLOTS[i]][choice];
-        expect(envelopes[i]).toHaveTextContent(sender + "から" + address + "に一票");
+        expect(envelopes[i]).toHaveAccessibleName(sender + "から" + address + "に一票");
+        expect(envelopes[i].querySelector("img")).toBeNull();
         expect(envelopes[i]).toHaveAccessibleDescription(sender + " → " + recipient);
         const slip = envelopes[i].querySelector("[data-address]");
         expect(slip).toBeVisible();
@@ -125,9 +126,9 @@ describe("開票", () => {
     );
     renderRoute(<RecordDocument record={{ ...record, participants }} />);
     const votes = within(screen.getByTestId("vote-envelopes")).getAllByRole("button");
-    expect(votes[0]).toHaveTextContent("アロナから書記に一票");
-    expect(votes[1]).toHaveTextContent("書記からアロナに一票");
-    expect(votes[2]).toHaveTextContent("安倍晋三からアロナ先輩に一票");
+    expect(votes[0]).toHaveAccessibleName("アロナから書記に一票");
+    expect(votes[1]).toHaveAccessibleName("書記からアロナに一票");
+    expect(votes[2]).toHaveAccessibleName("安倍晋三からアロナ先輩に一票");
   });
 
   it("prints a long saved name in full even when it contains AI", () => {

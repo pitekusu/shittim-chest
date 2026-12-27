@@ -106,16 +106,9 @@ function Envelope({ vote, name }: { readonly vote: Ballot; readonly name: Name }
       <span className={styles.pocket}>
         <span className={styles.sides} />
         <span className={styles.base} />
-        <span className={styles.sender}>
-          <Portrait slot={voter} />
-          <span>
-            <bdi>{name(voter)}</bdi>
-            <span>から</span>
-          </span>
-        </span>
       </span>
       <PersonalSeal slot={voter} placement="envelope" />
-      <span className={styles.track}>
+      <span className={styles.track} aria-hidden="true">
         <span className={styles.slip} data-stationery={voter} data-slip="">
           <span className={styles.address}>
             <bdi data-address="" data-length={Array.from(recipient + honorific).length}>
@@ -125,7 +118,14 @@ function Envelope({ vote, name }: { readonly vote: Ballot; readonly name: Name }
           </span>
         </span>
       </span>
-      <span className={common.visuallyHidden}>に一票</span>
+      <span className={styles.voteLabel}>
+        {name(voter)}から
+        <wbr />
+        {recipient}
+        {honorific}
+        <wbr />
+        に一票
+      </span>
     </>
   );
 }
@@ -224,12 +224,9 @@ export function VoteEnvelopes({
               onClick={(e) => select(i, e)}
             >
               {textOnly ? (
-                <>
-                  <Portrait slot={vote.voter} />
-                  <span>
-                    <bdi>{name(vote.voter)}</bdi> → <bdi>{name(vote.candidate)}</bdi>
-                  </span>
-                </>
+                <span>
+                  <bdi>{name(vote.voter)}</bdi> → <bdi>{name(vote.candidate)}</bdi>
+                </span>
               ) : (
                 <Envelope vote={vote} name={name} />
               )}
