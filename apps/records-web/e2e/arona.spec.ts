@@ -2,6 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 test.use({ reducedMotion: "reduce" });
+// Avoid running two high-resolution WebGL scenes at once on software-rendered CI.
+test.describe.configure({ mode: "default" });
 
 const model = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const option = (page: Page, name: string) => page.getByRole("combobox", { name, exact: true });
@@ -17,9 +19,7 @@ async function drawn(page: Page, label: string) {
   await expect(page.getByRole("alert")).toHaveCount(0);
 }
 
-test("the public viewer switches between all three Aronas and Plana on one canvas @desktop", async ({
-  page,
-}) => {
+async function openPublicViewer(page: Page) {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 960, height: 640 });
   const assets: string[] = [];
@@ -47,6 +47,16 @@ test("the public viewer switches between all three Aronas and Plana on one canva
   await drawn(page, "初代");
   await expect(page).toHaveTitle("アロナ | シッテムの箱");
   expect(assets).toEqual([expect.stringMatching(/\/original-.*\.bin$/)]);
+  await page.locator("canvas").evaluate((element) => {
+    element.dataset.initial = "yes";
+  });
+  return { assets, api, errors };
+}
+
+test("the public viewer opens on the first model and renders all generations on one canvas @desktop", async ({
+  page,
+}) => {
+  const { assets, api, errors } = await openPublicViewer(page);
   await expect(option(page, "モーション").locator("option")).toHaveCount(2);
   await expect(model(page, "再生")).toBeVisible();
   await page.locator("canvas").press("2");
@@ -54,9 +64,6 @@ test("the public viewer switches between all three Aronas and Plana on one canva
   await page.locator("canvas").press("1");
   await expect(option(page, "モーション")).toHaveValue("Idle");
   await expect(option(page, "背景")).toHaveValue("0");
-  await page.locator("canvas").evaluate((element) => {
-    element.dataset.initial = "yes";
-  });
   await option(page, "背景").selectOption("2");
   await option(page, "再生速度").selectOption("0.5");
   await model(page, "2代目").click();
@@ -91,6 +98,29 @@ test("the public viewer switches between all three Aronas and Plana on one canva
   await expect(option(page, "ヘイロー").locator("option")).toHaveCount(9);
   await model(page, "目が星").click();
   await expect(option(page, "表情")).toHaveValue("Love");
+  await option(page, "ヘイロー").selectOption("Drip");
+  await page.keyboard.press("Escape");
+  await model(page, "初代").click();
+  await drawn(page, "初代");
+  await expect(model(page, "表情とヘイロー")).toHaveCount(0);
+  await model(page, "2代目").click();
+  await drawn(page, "2代目");
+  await page.reload();
+  await drawn(page, "初代");
+  expect(api).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("switching between Arona and Plana keeps shared settings and resets model-specific ones @desktop", async ({
+  page,
+}) => {
+  const { assets, api, errors } = await openPublicViewer(page);
+  await option(page, "背景").selectOption("2");
+  await option(page, "再生速度").selectOption("0.5");
+  await model(page, "3代目").click();
+  await drawn(page, "3代目");
+  await page.locator("canvas").press("e");
+  await model(page, "目が星").click();
   await option(page, "ヘイロー").selectOption("Drip");
   await page.keyboard.press("Escape");
   // The two GLBs list their shared expressions in different positions.
@@ -132,13 +162,9 @@ test("the public viewer switches between all three Aronas and Plana on one canva
   await expect(option(page, "表情")).toHaveValue("Auto");
   await page.keyboard.press("Escape");
 
-  await model(page, "初代").click();
-  await drawn(page, "初代");
-  await expect(model(page, "表情とヘイロー")).toHaveCount(0);
   await model(page, "2代目").click();
   await drawn(page, "2代目");
-  await page.reload();
-  await drawn(page, "初代");
+  await expect(page.locator("canvas")).toHaveAttribute("data-initial", "yes");
   expect(api).toEqual([]);
   expect(errors).toEqual([]);
 });
