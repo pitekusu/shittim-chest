@@ -403,10 +403,29 @@ DependabotのActions更新は`uses:`を扱い、`with.version`、`driver-opts`�
   公開チェックサムを誤検出した場合は、公式配布物のSHA-256を照合したうえで、
   対象ファイル・項目名・既知の値が全て一致する行だけを除外する。ECR Credential Helperの
   ARM64版0.12.0と0.13.0もこの範囲で扱い、別の値や他のファイルへの除外へ広げない。
-- 結果は実行サマリーと通知Botが管理する単一Issueへ集約する。変化がなければ再投稿しない。
+- 固定ツールの更新候補は実行サマリーと通知Botが管理する単一Issueへ集約する。変化がなければ再投稿しない。
   全項目が確認済みで最新の場合だけIssueを閉じ、一部取得失敗を「最新」にしない。
 - 終了値は最新`0`、更新候補あり`1`、取得/設定不正`2`。
   `main`限定で`contents: read`と`issues: write`を使い、書換え・自動マージ・AWS操作・配信開始はしない。
+
+### GitHub Event Streamsの対応確認
+
+`Release Tool Versions`の週次・手動実行で、[追跡Issue #1034](https://github.com/pitekusu/shittim-chest/issues/1034)が開いている間だけ、
+[GitHub Event Streamsのイベント表](https://docs.github.com/en/integrations/how-tos/using-github-event-streams#event-types)と
+[`gh event listen`の公式マニュアル](https://cli.github.com/manual/gh_event_listen)を照合する。
+両方に掲載されたイベントの種類と発生条件から、次の3項目を個別に判定する。
+
+- `main`のCI・Records CI・CodeQLの完了。PRの先端コミットに限った検査は除く。
+- Records Release・Production Releaseの環境承認待ち。ランナーの空き待ちは含めない。
+- 手動で開始した配信の実行完了。個別ジョブの完了だけでは判定しない。
+
+新たに確認した項目を1件のコメントにまとめ、公式資料と確認時のCLI安定版を添える。
+過去の`github-actions[bot]`のコメントを全ページ調べ、通知済みの項目は再投稿しない。
+固定ツールの更新候補があっても照合を続ける。資料間の差は実行サマリーに残し、
+取得失敗や一覧を読み取れない場合は未確認として実行を失敗させる。#1034の本文と状態は変更しない。
+
+この通知は公式仕様の確認に限る。購読権限や対象SHA・実行ID・再実行回の照合は通常のCI・配信時に確認する。
+確認のために本番配信を開始しない。配信前の`tools/check_release_ci.py`による同一SHAの検査と承認手順は維持する。
 
 ### 固定ツールの更新調査
 
@@ -746,7 +765,7 @@ ReleaseIdentity更新、失敗したワークフローの再実行、手動Cloud
 |---|---|---|
 | Infrastructure Drift | 毎週火曜 | Core 5/Records 3スタックの構成差分を検出。自動修復なし |
 | Dependency Graph | 毎週火曜・Android変更時 | Core・Records・Webフォント生成のPython依存一覧を照合し、Androidの解決済み依存をGitHubへ送信 |
-| Release Tool Versions | 毎週水曜 | 固定ツールの更新候補を通知 |
+| Release Tool Versions | 毎週水曜 | 固定ツールの更新候補を通知し、Event Streamsの対応状況を確認 |
 | Discord Security Digest | 毎日 | セキュリティ情報を補助通知 |
 | Discord通知 | 対象イベント発生時 | PR/対象ワークフローの状態を補助通知 |
 

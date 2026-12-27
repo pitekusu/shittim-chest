@@ -181,3 +181,25 @@ jobs:
           AUDIT_STATUS: ${{ steps.audit.outputs.status }}
           TYPESCRIPT_STATUS: ${{ steps.audit.outputs.typescript_status }}
         run: test "${AUDIT_STATUS}" = 0 && test "${TYPESCRIPT_STATUS}" = 0
+      - name: Report new GitHub Event Streams support on the tracking issue
+        # A pending tool update fails the previous step but must not hide new event types.
+        if: ${{ !cancelled() && steps.audit.outcome == 'success' && github.repository == 'pitekusu/shittim-chest' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          issue="repos/${GITHUB_REPOSITORY}/issues/1034"
+          state=$(gh api "${issue}" --jq 'select(.number == 1034 and .pull_request == null) | .state')
+          if [ "${state}" = closed ]; then
+            echo '追跡Issue #1034 は終了済みです。' >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+          test "${state}" = open
+          gh api --paginate "${issue}/comments?per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and .user.type == "Bot") | .body' \
+            > "${RUNNER_TEMP}/gh-event-history.txt"
+          comment="${RUNNER_TEMP}/gh-event-comment.md"
+          python3 -m tools.check_gh_event_support --comment-file "${comment}" \
+            < "${RUNNER_TEMP}/gh-event-history.txt" >> "${GITHUB_STEP_SUMMARY}"
+          if [ -s "${comment}" ]; then
+            gh issue comment 1034 --repo "${GITHUB_REPOSITORY}" --body-file "${comment}"
+          fi
