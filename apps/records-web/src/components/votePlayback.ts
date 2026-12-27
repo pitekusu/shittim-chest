@@ -162,7 +162,7 @@ export function useVotePlayback(textOnly: boolean) {
       if (last.phase === "playing") finish();
     }
 
-    // 差出人の下の判定欄まで見えた時だけ開始し、離脱・票の選択・設定変更で開票を確定する。
+    // 封筒の下の判定欄まで見えた時だけ開始し、離脱・票の選択・設定変更で開票を確定する。
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {

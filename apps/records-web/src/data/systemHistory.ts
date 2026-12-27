@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-27T14:51:46+09:00",
+    updatedAt: "2026-12-27T15:53:56+09:00",
+    summary:
+      "Web版の投票では、封筒の印で差出人を見分けられるようにしました。最終決定の便箋は、勝者の署名と印で結びます。",
+  },
+  {
+    updatedAt: "2026-12-27T15:34:18+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/52068307550",
     summary:
       "Web版の投票で、3人が普段の呼び方で宛名を書くようになりました。封筒はクジラ、折鶴、朱の角印を押した和紙で留めています。",
   },
