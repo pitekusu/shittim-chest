@@ -51,10 +51,13 @@ function matchingChunkAssets(requestedAssets: ReadonlySet<string>, chunkName: st
   );
 }
 
-async function revealVoteGraphBeforeFullPageCapture(page: Page): Promise<void> {
-  const graph = page.getByTestId("vote-graph");
-  await graph.scrollIntoViewIfNeeded();
-  await expect(graph).toHaveAttribute("data-revealed", "true");
+async function revealEnvelopesBeforeFullPageCapture(page: Page): Promise<void> {
+  const envelopes = page.getByTestId("vote-envelopes");
+  await envelopes.scrollIntoViewIfNeeded();
+  const skip = envelopes.getByRole("button", { name: "結果を見る" });
+  if (await skip.isVisible()) await skip.click();
+  await expect(envelopes).toHaveAttribute("data-phase", /^(finished|static)$/u);
+  await page.evaluate(() => document.fonts.ready);
   const opinions = page
     .getByRole("navigation", { name: "議論内ナビゲーション" })
     .getByRole("link", { name: "3人の意見" });
@@ -1665,7 +1668,7 @@ test("authenticated member can browse the completed archive", async ({ page }) =
   );
   await expect(page.getByText(/所要時間|Evidence|外部根拠/)).toHaveCount(0);
 
-  await revealVoteGraphBeforeFullPageCapture(page);
+  await revealEnvelopesBeforeFullPageCapture(page);
   await expect(page).toHaveScreenshot("records-detail.png", {
     animations: "disabled",
     fullPage: true,
@@ -1923,7 +1926,7 @@ test("dark theme covers login, archive, detail, and rankings @desktop", async ({
   await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toBeVisible();
   await expect(page.locator("[data-route-scene]")).toHaveAttribute("data-route-motion", "settled");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await revealVoteGraphBeforeFullPageCapture(page);
+  await revealEnvelopesBeforeFullPageCapture(page);
   await expect(journal).toHaveCSS("background-color", "rgb(30, 34, 40)");
   await expect(page.getByRole("heading", { name: detail.question, level: 1 })).toHaveCSS(
     "color",
@@ -3554,106 +3557,165 @@ test("a record whose question is an ASCII art block still has a page heading @de
   expect(await page.locator("pre code").textContent()).toBe(`${art}\n`);
 });
 
-test("vote graph keeps distinct routes, interactions, and responsive layouts @desktop", async ({
+test("vote envelopes wait for the senders and imprint the winner after the last slip @desktop", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await mockAuthenticatedApi(page);
   await page.goto(`/records/${RECORD_ID}`);
+  const stage = page.getByTestId("vote-envelopes");
+  const slider = stage.getByRole("slider", { name: "開票の再生位置" });
+  const slips = stage.locator("[data-address]");
+  const ink = stage.locator("[data-imprint]");
+  const count = stage.locator("[data-count]");
+  await expect(stage).toHaveAttribute("data-phase", "ready");
   await page.evaluate(() => document.fonts.ready);
-
-  const graph = page.getByTestId("vote-graph");
-  await graph.scrollIntoViewIfNeeded();
-  await expect(graph).toHaveAttribute("data-layout", "wide");
-  await expect(graph).toHaveAttribute("data-revealed", "true");
-  await expect(graph.getByLabel("アロナがプラナに投票")).toBeVisible();
-  await expect(graph.getByLabel("プラナがアロナに投票")).toBeVisible();
-  await expect(graph.getByLabel("安倍晋三がアロナに投票")).toBeVisible();
-
-  await expect(graph).toHaveScreenshot("vote-graph-desktop.png", {
-    animations: "disabled",
-    maxDiffPixels: 20,
-  });
-
-  const aronaNode = graph.getByRole("button", { name: "アロナに関係する投票を強調" });
-  await aronaNode.hover();
-  await expect(graph.locator('[data-vote-key="participant-a-participant-b"]')).toHaveAttribute(
-    "data-relation",
-    "outgoing",
+  // The empty space above the flaps is deliberately not a trigger.
+  await stage.evaluate((el) =>
+    window.scrollBy({
+      top: el.getBoundingClientRect().top - innerHeight + 285,
+      behavior: "instant",
+    }),
   );
-  await expect(graph).toHaveScreenshot("vote-graph-desktop-hover.png", {
-    animations: "disabled",
+  await expect(stage.locator("[data-voter]").first()).toBeInViewport({ ratio: 0.55 });
+  await expect(stage).toHaveAttribute("data-phase", "ready");
+  await page.getByRole("link", { name: "投票", exact: true }).click();
+  await expect(stage).toHaveAttribute("data-phase", "playing");
+  await stage.getByRole("button", { name: "一時停止" }).click();
+  await expect(stage).toHaveAttribute("data-phase", "paused");
+  const slow = stage.getByRole("button", { name: /ゆっくり/ });
+  await slow.click();
+  await expect(slow).toHaveAttribute("aria-pressed", "true");
+  await page.mouse.move(0, 0);
+  await slider.fill("0");
+  await expect(slips).toHaveText(["プラナ", "アロナ", "アロナ"]);
+  await expect(stage.locator("[data-voter]")).toHaveText([
+    "アロナからプラナに一票",
+    "プラナからアロナに一票",
+    "安倍晋三からアロナに一票",
+  ]);
+  await expect(ink).toBeHidden();
+  await expect(stage).toHaveScreenshot("vote-envelopes-closed.png", {
+    animations: "allow",
     maxDiffPixels: 20,
   });
-
-  // The graph shares the page with reasons on large screens. Its own width
-  // determines the layout, even when a wider viewport gives it less room.
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await expect(graph).toHaveAttribute("data-layout", "compact");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
-
-  await page.setViewportSize({ width: 1024, height: 900 });
-  await expect(graph).toHaveAttribute("data-layout", "wide");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1024);
-
-  await page.setViewportSize({ width: 768, height: 900 });
-  await expect(graph).toHaveAttribute("data-layout", "compact");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(768);
-
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(graph).toHaveAttribute("data-layout", "compact");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await expect(graph).toHaveScreenshot("vote-graph-mobile-390.png", {
-    animations: "disabled",
+  await slider.fill("480");
+  await expect(slips.first()).toHaveCSS("opacity", "0");
+  await slider.fill("1110");
+  await expect(slips.first()).toHaveCSS("opacity", "1");
+  await expect(slips.nth(1)).toHaveCSS("opacity", "0");
+  await expect(slider).toHaveAttribute("aria-valuetext", "アロナがプラナに投票");
+  await slider.press("PageUp");
+  await expect(slider).toHaveAttribute("aria-valuetext", "プラナがアロナに投票");
+  await expect(slips.nth(1)).toHaveCSS("opacity", "1");
+  await expect(slips.nth(2)).toHaveCSS("opacity", "0");
+  await slider.press("PageDown");
+  await expect(slips.nth(1)).toHaveCSS("opacity", "0");
+  await slider.fill("2420");
+  await expect(stage).toHaveScreenshot("vote-envelopes-opening.png", {
+    animations: "allow",
     maxDiffPixels: 20,
   });
+  await slider.fill("4240");
+  await expect(slips.last()).toHaveCSS("opacity", "1");
+  await expect(ink).toBeHidden();
+  await slider.fill("4410");
+  await expect(ink).toHaveCSS("opacity", "1");
+  await expect(count).toHaveCSS("opacity", "0");
+  await slider.press("End");
+  await expect(stage).toHaveAttribute("data-phase", "finished");
+  await expect(ink).toHaveText("勝者 アロナ");
+  await expect(count).toHaveText("2票 多数決で決定");
+  await expect(count).toHaveCSS("opacity", "1");
+  await stage.getByRole("button", { name: "もう一度" }).click();
+  await expect(stage).toHaveAttribute("data-phase", "playing");
+  await stage.getByRole("button", { name: "結果を見る" }).click();
+  await expect(stage).toHaveAttribute("data-phase", "finished");
+  await page.mouse.move(0, 0);
+  await expect(stage).toHaveScreenshot("vote-envelopes-desktop.png", { maxDiffPixels: 20 });
 
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.reload();
-  await graph.scrollIntoViewIfNeeded();
-  await expect(graph.locator('[data-part="line"]').first()).toHaveCSS("animation-name", "none");
-  await expect(graph.locator('[data-part="flow"]').first()).toHaveCSS("display", "none");
-  await expect(graph.locator('[data-part="arrow"]').first()).toHaveCSS("opacity", "1");
-  await expect(graph).toHaveScreenshot("vote-graph-reduced-motion.png", {
-    animations: "disabled",
-    maxDiffPixels: 20,
-  });
+  const first = stage.getByRole("button", { name: /アロナ.*から.*プラナ/u });
+  const reason = page.getByRole("button", { name: "アロナ → プラナ" });
+  await first.hover();
+  await expect(page.getByRole("article").filter({ has: reason }).last()).toHaveAttribute(
+    "data-current",
+    "true",
+  );
+  await first.press("Enter");
+  await expect(reason).toHaveAttribute("aria-pressed", "true");
+  await expect(stage).toHaveAttribute("data-phase", "finished");
+  await first.press("Space");
+  await expect(reason).toHaveAttribute("aria-pressed", "false");
+  await page.mouse.move(0, 0);
+  await first.blur();
+
+  for (const width of [2560, 1440, 1024, 768, 320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await stage.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    const boxes = await stage.locator("[data-voter]").evaluateAll((items) =>
+      items.map((el) => {
+        const { left, right } = el.getBoundingClientRect();
+        return { left, right };
+      }),
+    );
+    for (let i = 1; i < boxes.length; i++)
+      expect(boxes[i].left).toBeGreaterThan(boxes[i - 1].right);
+    await expect(stage).toHaveAttribute("data-phase", "finished");
+  }
+  await expect(stage).toHaveScreenshot("vote-envelopes-mobile-390.png", { maxDiffPixels: 20 });
+  await stage.getByRole("button", { name: "もう一度" }).click();
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
+  await expect(stage).toHaveAttribute("data-phase", "static");
+  await expect(slider).toBeHidden();
+  await expect(ink).toHaveCSS("opacity", "1");
+  await expect(stage).toHaveScreenshot("vote-envelopes-reduced-motion.png", { maxDiffPixels: 20 });
+  await stage.getByRole("button", { name: "次の票" }).click();
+  await expect(reason).toHaveAttribute("aria-pressed", "true");
+  await stage.getByRole("button", { name: "前の票" }).click();
+  await expect(stage.getByRole("status")).toContainText("安倍晋三がアロナに投票");
+  await stage.getByRole("button", { name: "全票を見る" }).click();
+  await expect(stage.getByRole("button", { pressed: true })).toHaveCount(0);
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(stage.locator("[data-fold]").first()).toHaveCSS("display", "none");
+  await expect(stage.getByRole("status")).toContainText("勝者 アロナ");
 });
 
-test("touch activation keeps a vote selection until the same target is tapped again @mobile", async ({
+test("vote envelopes ignore touch scrolling, replay one vote and return to its reason @mobile", async ({
   page,
 }) => {
   await mockAuthenticatedApi(page);
   await page.goto(`/records/${RECORD_ID}`);
-
-  const graph = page.getByTestId("vote-graph");
-  await graph.scrollIntoViewIfNeeded();
-  const node = graph.getByRole("button", { name: "アロナに関係する投票を強調" });
-  const route = graph.getByLabel("アロナがプラナに投票");
-
-  await node.dispatchEvent("touchstart");
-  await node.dispatchEvent("touchmove");
-  await node.dispatchEvent("touchend");
-  await expect(node).toHaveAttribute("aria-pressed", "false");
-  await expect(route.locator("..")).toHaveAttribute("data-relation", "default");
-
-  await node.tap();
-  await expect(node).toHaveAttribute("aria-pressed", "true");
-  await expect(route.locator("..")).toHaveAttribute("data-relation", "outgoing");
-
-  await node.tap();
-  await expect(node).toHaveAttribute("aria-pressed", "false");
-  await expect(route.locator("..")).toHaveAttribute("data-relation", "default");
-
-  await route.tap();
-  await expect(route).toHaveAttribute("aria-pressed", "true");
-  await expect(graph.getByRole("tooltip")).toHaveText("アロナがプラナに投票");
-  await expect(route.locator("..")).toHaveAttribute("data-relation", "active");
-
-  await route.tap();
-  await expect(route).toHaveAttribute("aria-pressed", "false");
-  await expect(graph.getByRole("tooltip")).toHaveCount(0);
-  await expect(route.locator("..")).toHaveAttribute("data-relation", "default");
+  const stage = page.getByTestId("vote-envelopes");
+  await page.getByRole("link", { name: "投票", exact: true }).tap();
+  await stage.getByRole("button", { name: "結果を見る" }).tap();
+  const from = stage.getByRole("button", { name: /アロナ.*から.*プラナ/u });
+  await from.dispatchEvent("touchstart");
+  await from.dispatchEvent("touchmove");
+  await from.dispatchEvent("touchend");
+  await expect(from).toHaveAttribute("aria-pressed", "false");
+  await from.tap();
+  await expect(from).toHaveAttribute("aria-pressed", "true");
+  await expect(stage).toHaveAttribute("data-phase", "playing");
+  await expect(stage.locator("[data-address]").last()).toHaveCSS("opacity", "1");
+  await from.tap();
+  await expect(from).toHaveAttribute("aria-pressed", "false");
+  await expect(stage).toHaveAttribute("data-phase", "finished");
+  const last = page.getByRole("button", { name: "安倍晋三 → アロナ" });
+  await last.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  const before = await last.boundingBox();
+  await last.tap();
+  const back = stage.getByRole("button", { name: "安倍晋三の投票理由に戻る" });
+  await expect(back).toBeInViewport();
+  await expect(stage.getByRole("button", { name: /安倍晋三.*から.*アロナ/u })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await back.tap();
+  await expect(last).toBeFocused();
+  expect(Math.abs((await last.boundingBox())!.y - before!.y)).toBeLessThan(2);
 });
 
 test("reduced motion skips the long login and logoff transitions", async ({ page }) => {
@@ -6434,7 +6496,7 @@ for (const directRoute of [
         [],
       );
     }
-    await expect(page.getByTestId("vote-graph")).toHaveCount(
+    await expect(page.getByTestId("vote-envelopes")).toHaveCount(
       directRoute.chunkName === "RecordDetail" ? 1 : 0,
     );
   });

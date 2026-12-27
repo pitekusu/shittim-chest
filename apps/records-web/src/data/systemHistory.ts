@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-27T10:42:49+09:00",
+    updatedAt: "2026-12-27T11:15:37+09:00",
+    summary:
+      "Web版の「投票」では3通の封筒を順に開き、最後に勝者の印が付きます。一票ずつ開き直したり、投票理由と採点の内訳を読み比べたりできます。",
+  },
+  {
+    updatedAt: "2026-12-27T11:14:37+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/52041953703",
     summary:
       "Web版で画面の準備に時間がかかるときも、「議論の記録」ではページがめくれ、生徒図鑑では索引箱の札が順に上がります。",
   },

@@ -56,7 +56,7 @@ const ROUTES = {
     facade: "/src/routes/RecordDetail.tsx",
     ownedModules: [
       "/src/generated/record-detail-response-validator.mjs",
-      "/src/components/VoteGraph.tsx",
+      "/src/components/VoteEnvelopes.tsx",
     ],
   },
   RankingsPage: {

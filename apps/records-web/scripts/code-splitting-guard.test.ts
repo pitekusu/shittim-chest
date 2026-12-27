@@ -17,7 +17,10 @@ function canonicalChunks(): GuardChunk[] {
       "generated/record-list-response-validator.mjs",
       "generated/record-requesters-response-validator.mjs",
     ],
-    RecordDetail: ["generated/record-detail-response-validator.mjs", "components/VoteGraph.tsx"],
+    RecordDetail: [
+      "generated/record-detail-response-validator.mjs",
+      "components/VoteEnvelopes.tsx",
+    ],
     RankingsPage: [
       "generated/rankings-response-validator.mjs",
       "generated/costs-response-validator.mjs",
@@ -87,7 +90,7 @@ function canonicalChunks(): GuardChunk[] {
 }
 
 describe("code splitting module ownership", () => {
-  test("accepts route-private validators and VoteGraph", () => {
+  test("accepts route-private validators and VoteEnvelopes", () => {
     expect(() => assertCodeSplittingModuleOwnership(canonicalChunks())).not.toThrow();
   });
 
@@ -138,20 +141,20 @@ describe("code splitting module ownership", () => {
     );
   });
 
-  test("rejects VoteGraph shared with an unrelated route", () => {
+  test("rejects VoteEnvelopes shared with an unrelated route", () => {
     const chunks = canonicalChunks();
     chunks.push({
       facadeModuleId: null,
-      fileName: "assets/shared-vote-graph.js",
+      fileName: "assets/shared-vote-envelopes.js",
       imports: [],
       isEntry: false,
-      moduleIds: [`${root}/src/components/VoteGraph.tsx`],
+      moduleIds: [`${root}/src/components/VoteEnvelopes.tsx`],
     });
     const detail = chunks.find((chunk) => chunk.fileName === "assets/RecordDetail.js")!;
     const unrelated = chunks.find((chunk) => chunk.fileName === "assets/RecordsHome.js")!;
     detail.moduleIds.pop();
-    unrelated.imports.push("assets/shared-vote-graph.js");
-    detail.imports.push("assets/shared-vote-graph.js");
+    unrelated.imports.push("assets/shared-vote-envelopes.js");
+    detail.imports.push("assets/shared-vote-envelopes.js");
 
     expect(() => assertCodeSplittingModuleOwnership(chunks)).toThrow(
       "code_splitting_module_graph_shared_route_module",
