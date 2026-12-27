@@ -13,6 +13,7 @@ const expectedRoutes = [
   "AdminPage",
   "AdminPromptsPage",
   "MemorialPage",
+  "AronaPage",
   "MomotalkPage",
   "GalleryPage",
 ];

@@ -37,6 +37,10 @@ const ROUTES = {
       "/src/generated/gallery-original-response-validator.mjs",
     ],
   },
+  AronaPage: {
+    facade: "/src/routes/AronaPage.tsx",
+    ownedModules: ["/src/arona/viewer.js", "/src/arona/rig/stage.js"],
+  },
   MomotalkPage: {
     facade: "/src/routes/MomotalkPage.tsx",
     ownedModules: [

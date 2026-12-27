@@ -41,6 +41,7 @@ function canonicalChunks(): GuardChunk[] {
       "generated/gallery-thumbnails-response-validator.mjs",
       "generated/gallery-original-response-validator.mjs",
     ],
+    AronaPage: ["arona/viewer.js", "arona/rig/stage.js"],
     MomotalkPage: [
       "generated/momotalk-weeks-response-validator.mjs",
       "generated/momotalk-rooms-response-validator.mjs",
@@ -127,6 +128,7 @@ describe("code splitting module ownership", () => {
     "RecordsHome",
     "AdminPromptsPage",
     "MemorialPage",
+    "AronaPage",
     "MomotalkPage",
   ])("rejects a module owned by %s hoisted into the initial entry", (route) => {
     const chunks = canonicalChunks();
