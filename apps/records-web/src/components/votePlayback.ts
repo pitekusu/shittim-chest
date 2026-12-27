@@ -52,14 +52,16 @@ function envelope(element: HTMLElement, index: number) {
       { opacity: 1, offset: 0.39 },
       { opacity: 1 },
     ]),
-    track("wax", [
-      { transform: "scale(1)" },
-      { transform: "scale(.945)", offset: 0.066 },
-      { transform: "scale(1)", offset: 0.15 },
+    // 封の下端を貼ったまま、ふたに触れる上端だけを起こして離す。
+    track("seal", [
+      { transform: "none", easing: turn },
+      { transform: "perspective(360px) rotateX(-28deg)", offset: 0.135, easing: settle },
+      { transform: "none", offset: 0.29 },
+      { transform: "none" },
     ]),
     track("slip", [
-      { transform: lift(72, 0) },
-      { transform: lift(72, 0), offset: 0.285, easing: turn },
+      { transform: lift(73.8, 0) },
+      { transform: lift(73.8, 0), offset: 0.285, easing: turn },
       { transform: lift(-2.4, tilt * 1.2), offset: 0.69, easing: settle },
       { transform: lift(0, tilt), offset: 0.84 },
       { transform: lift(0, tilt) },

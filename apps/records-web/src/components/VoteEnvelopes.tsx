@@ -1,10 +1,10 @@
-import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 
 import type { ParticipantSlot, ParticipantSummary, RecordDetailResponse } from "../api/types";
-import wax from "../assets/memorial-wax.webp";
-import { PARTICIPANT_SLOTS } from "../lib/memorialParticipants";
+import { memorialParticipants, PARTICIPANT_SLOTS } from "../lib/memorialParticipants";
 import { voteOutcome } from "../lib/voteOutcome";
 import common from "../styles/common.module.css";
+import { PersonalSeal } from "./PersonalSeal";
 import { Portrait } from "./RecordMarks";
 import { useVotePlayback } from "./votePlayback";
 import styles from "./VoteEnvelopes.module.css";
@@ -12,6 +12,22 @@ import styles from "./VoteEnvelopes.module.css";
 type Ballot = RecordDetailResponse["votes"][number];
 type Scores = NonNullable<Ballot["assessments"]>;
 type Name = (slot: ParticipantSlot) => string;
+
+// 宛名だけに使う呼び方。敬称はひと回り小さく書く。
+const addresses: Record<ParticipantSlot, Partial<Record<ParticipantSlot, [string, string]>>> = {
+  "participant-a": {
+    "participant-b": ["プラナ", "ちゃん"],
+    "participant-c": ["シンゾー", "ちゃん"],
+  },
+  "participant-b": {
+    "participant-a": ["アロナ", "先輩"],
+    "participant-c": ["安倍", "先生"],
+  },
+  "participant-c": {
+    "participant-a": ["アロナ", "先輩"],
+    "participant-b": ["プラナ", "先輩"],
+  },
+};
 
 const criteria = [
   ["entertainment", "面白さ・魅力", 5],
@@ -73,28 +89,40 @@ function Assessments({
 }
 
 function Envelope({ vote, name }: { readonly vote: Ballot; readonly name: Name }) {
+  const { voter, candidate } = vote;
+  const address =
+    name(voter) === memorialParticipants[voter].name &&
+    name(candidate) === memorialParticipants[candidate].name
+      ? addresses[voter][candidate]
+      : undefined;
+  const [recipient, honorific] = address ?? [name(candidate), ""];
   return (
     <>
       <span className={styles.back} />
       <span className={styles.fold} data-fold="">
         <span className={styles.face} />
         <span className={styles.lining} />
-        <img alt="" src={wax} width="288" height="288" data-wax="" />
       </span>
       <span className={styles.pocket}>
         <span className={styles.sides} />
         <span className={styles.base} />
         <span className={styles.sender}>
-          <Portrait slot={vote.voter} />
+          <Portrait slot={voter} />
           <span>
-            <bdi>{name(vote.voter)}</bdi>
+            <bdi>{name(voter)}</bdi>
             <span>から</span>
           </span>
         </span>
       </span>
-      <span className={styles.slip} data-stationery={vote.voter} data-slip="">
-        <span className={styles.address}>
-          <bdi data-address="">{name(vote.candidate)}</bdi>
+      <PersonalSeal slot={voter} placement="envelope" />
+      <span className={styles.track}>
+        <span className={styles.slip} data-stationery={voter} data-slip="">
+          <span className={styles.address}>
+            <bdi data-address="" data-length={Array.from(recipient + honorific).length}>
+              {recipient}
+              {honorific && <span>{honorific}</span>}
+            </bdi>
+          </span>
         </span>
       </span>
       <span className={common.visuallyHidden}>に一票</span>
@@ -112,6 +140,7 @@ export function VoteEnvelopes({
   // 保存名が縦書きの便箋に収まらない場合も、名前を省略せずに横組みで見せる。
   const textOnly = participants.some((p) => Array.from(p.displayName).length > 4);
   const { stage, finish, cue } = useVotePlayback(textOnly);
+  const reasonId = useId();
   const [picked, pick] = useState<number | null>(null);
   const [pointed, point] = useState<number | null>(null);
   const [origin, setOrigin] = useState<{
@@ -187,6 +216,7 @@ export function VoteEnvelopes({
               key={vote.voter}
               type="button"
               className={styles.envelope}
+              aria-describedby={textOnly ? undefined : reasonId + vote.voter}
               data-voter={vote.voter}
               data-person={vote.voter}
               {...interaction(i)}
@@ -254,7 +284,7 @@ export function VoteEnvelopes({
             <h3>
               <button type="button" {...interaction(i)} onClick={(e) => select(i, e, true)}>
                 <Portrait slot={vote.voter} />
-                <span>
+                <span id={reasonId + vote.voter}>
                   <bdi>{name(vote.voter)}</bdi> → <bdi>{name(vote.candidate)}</bdi>
                 </span>
               </button>
