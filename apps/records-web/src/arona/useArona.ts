@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
   createViewer,
-  type Generation,
-  type Motion,
+  type ModelId,
+  type Repertoire,
   type Settings,
   type Viewer,
   type View,
@@ -26,13 +26,16 @@ const unsupported = "3D表示を開始できません。WebGL 2に対応した�
 const interrupted = "描画が中断されました。画質を下げて、もう一度お試しください。";
 const offline = "モデルを読み込めませんでした。通信状態をご確認ください。";
 const isParasol = (view: View) =>
-  ["whole", "hold", "stock", "canopy", "tip", "whale"].includes(view);
+  ["whole", "hold", "stock", "canopy", "tip", "whale", "mark"].includes(view);
+
+const advancedModel = (id: ModelId) => id === 3 || id === "plana";
 
 export function useArona() {
-  const [generation, setGeneration] = useState<Generation>(1);
+  const [model, setModel] = useState<ModelId>(1);
+  const advanced = advancedModel(model);
   const [hd, setHd] = useState(true);
   const [settings, setSettings] = useState(initial);
-  const [motions, setMotions] = useState<readonly Motion[]>([]);
+  const [catalog, setCatalog] = useState<Repertoire | null>(null);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -41,8 +44,8 @@ export function useArona() {
   const clock = useRef<HTMLSpanElement>(null);
   const loading = useRef<HTMLProgressElement>(null);
   const viewer = useRef<Viewer | null>(null);
-  const ready = motions.length > 0 && !error;
-  const detailed = generation === 3 && hd;
+  const ready = !!catalog?.motions.length && !error;
+  const detailed = advanced && hd;
 
   useEffect(() => {
     if (!canvas.current) return;
@@ -95,16 +98,24 @@ export function useArona() {
     const request = new AbortController();
     if (loading.current) loading.current.value = 0;
     if (seek.current) seek.current.value = "0";
-    void current.open(generation, detailed, request.signal).then(
+    void current.open(model, detailed, request.signal).then(
       (items) => {
-        if (!request.signal.aborted) setMotions(items);
+        if (request.signal.aborted) return;
+        setCatalog(items);
+        if (items.expressions.length) {
+          setSettings((s) =>
+            items.expressions.some((item) => item.id === s.expression)
+              ? s
+              : { ...s, expression: "Auto" },
+          );
+        }
       },
       () => {
         if (!request.signal.aborted) setError(offline);
       },
     );
     return () => request.abort();
-  }, [attempt, generation, detailed]);
+  }, [attempt, model, detailed]);
 
   useEffect(() => {
     viewer.current?.configure(settings);
@@ -120,20 +131,23 @@ export function useArona() {
     setSettings((s) => ({ ...s, ...change }));
   }
   function prepare() {
-    setMotions([]);
+    setCatalog(null);
     setError("");
     setWarning("");
     if (error) setAttempt((n) => n + 1);
   }
-  function choose(next: Generation) {
-    if (next === generation) return;
+  function choose(next: ModelId) {
+    if (next === model) return;
     prepare();
-    setGeneration(next);
+    setModel(next);
     setSettings((s) => ({
       ...s,
-      motion: s.motion === "Wave" || s.motion === "Idle" ? s.motion : "",
+      motion:
+        (advanced && advancedModel(next)) || s.motion === "Wave" || s.motion === "Idle"
+          ? s.motion
+          : "",
       view: ["full", "head", "waist", ""].includes(s.view) ? s.view : "full",
-      quality: next === 3 ? (hd ? "fine" : "low") : "auto",
+      quality: advancedModel(next) ? (advanced ? s.quality : hd ? "fine" : "low") : "auto",
     }));
   }
   function showHd(value: boolean) {
@@ -169,7 +183,7 @@ export function useArona() {
       const url = URL.createObjectURL(data);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "Arona-" + generation + ".png";
+      a.download = model === "plana" ? "Plana.png" : "Arona-" + model + ".png";
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
@@ -178,13 +192,16 @@ export function useArona() {
   }
 
   return {
-    generation,
+    model,
+    advanced,
     choose,
     detailed,
     showHd,
     settings,
     patch,
-    motions,
+    motions: catalog?.motions ?? [],
+    expressions: catalog?.expressions ?? [],
+    halos: catalog?.halos ?? [],
     motion,
     frame,
     canvas,

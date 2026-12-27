@@ -17,10 +17,11 @@ const closeups = {
   KeyL: "shoes",
 } as const;
 
-const generations = [
+const models = [
   [1, "初代"],
   [2, "2代目"],
   [3, "3代目"],
+  ["plana", "プラナ"],
 ] as const;
 
 function Playback({ arona }: { readonly arona: Arona }) {
@@ -113,7 +114,7 @@ function Playback({ arona }: { readonly arona: Arona }) {
 
 function Loading({ arona }: { readonly arona: Arona }) {
   if (arona.ready) return null;
-  const name = generations[arona.generation - 1]?.[1];
+  const name = models.find(([id]) => id === arona.model)?.[1];
   return (
     <div className={styles.loading}>
       {arona.error ? (
@@ -157,7 +158,8 @@ function ExitViewer() {
 
 export default function AronaPage() {
   const arona = useArona();
-  const { generation, choose, ready, canvas, viewer, reset } = arona;
+  const { model, advanced, choose, ready, canvas, viewer, reset } = arona;
+  const character = model === "plana" ? "プラナ" : "アロナ";
   const page = useRef<HTMLElement>(null);
   const [hidden, setHidden] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -165,10 +167,13 @@ export default function AronaPage() {
 
   useEffect(() => {
     setPublicPageMetadata(
-      "アロナ",
+      character,
       "/arona",
-      "初代・2代目・3代目のアロナを動かして見比べられる3Dビューア。",
+      "3世代のアロナとプラナを切り替えて、表情や動きを見比べられる3Dビューア。",
     );
+  }, [character]);
+
+  useEffect(() => {
     window.scrollTo(0, 0);
     const change = () => setFullscreen(document.fullscreenElement === page.current);
     document.addEventListener("fullscreenchange", change);
@@ -189,29 +194,25 @@ export default function AronaPage() {
     }
   }
   const clean = hidden && ready;
-  const generationLabel = generations[generation - 1]?.[1];
+  const modelLabel = model === "plana" ? character : models[model - 1][1] + character;
   return (
     <main
       className={`${book.binding} ${book.volume} ${styles.viewer}`}
       ref={page}
-      aria-label="アロナ 3Dビューア"
+      aria-label="アロナとプラナの3Dビューア"
       data-clean={clean || undefined}
     >
       <header className={styles.bar} hidden={clean}>
         <div className={styles.title}>
           <ExitViewer />
           <h1>
-            アロナ<span>3Dビューア</span>
+            {character}
+            <span>3Dビューア</span>
           </h1>
         </div>
-        <fieldset className={styles.generations} aria-label="アロナの世代">
-          {generations.map(([id, name]) => (
-            <button
-              type="button"
-              key={id}
-              aria-pressed={id === generation}
-              onClick={() => choose(id)}
-            >
+        <fieldset className={styles.generations} aria-label="3Dモデルの切り替え">
+          {models.map(([id, name]) => (
+            <button type="button" key={id} aria-pressed={id === model} onClick={() => choose(id)}>
               {name}
             </button>
           ))}
@@ -248,7 +249,7 @@ export default function AronaPage() {
           key={arona.attempt}
           ref={canvas}
           className={styles.canvas}
-          aria-label={generationLabel + "アロナの3Dモデル"}
+          aria-label={modelLabel + "の3Dモデル"}
           aria-describedby="arona-gesture"
           tabIndex={0}
           onDoubleClick={reset}
@@ -265,9 +266,12 @@ export default function AronaPage() {
             } else if (/^[1-7]$/.test(e.key)) {
               const selected = arona.motions[Number(e.key) - 1];
               if (selected) arona.motion(selected.id);
-            } else if (generation === 3 && e.code === "KeyE") {
+            } else if (advanced && e.code === "KeyE") {
               document.getElementById("expression")?.togglePopover();
-            } else if (generation === 3 && Object.hasOwn(closeups, e.code)) {
+            } else if (model === "plana" && (e.code === "KeyI" || e.code === "KeyJ")) {
+              const view = e.code === "KeyI" ? "eyes" : "band";
+              arona.frame(arona.settings.view === view ? "inspect" : view);
+            } else if (advanced && Object.hasOwn(closeups, e.code)) {
               const view = closeups[e.code as keyof typeof closeups];
               arona.frame(arona.settings.view === view ? "full" : view);
             }
@@ -299,7 +303,7 @@ export default function AronaPage() {
                 </button>
               ))}
             </fieldset>
-            {generation === 3 && (
+            {advanced && (
               <IconButton
                 className={styles.expression}
                 icon="smile"
@@ -341,7 +345,7 @@ export default function AronaPage() {
         hide={toggleControls}
         toggle={() => void toggleFullscreen()}
       />
-      {generation === 3 && <ExpressionPanel arona={arona} />}
+      {advanced && ready && <ExpressionPanel arona={arona} />}
     </main>
   );
 }

@@ -1,4 +1,4 @@
-export type Generation = 1 | 2 | 3;
+export type ModelId = 1 | 2 | 3 | "plana";
 export type Motion = { readonly id: string; readonly name: string; readonly focus: number };
 export type View =
   | ""
@@ -8,6 +8,8 @@ export type View =
   | "inspect"
   | "rear"
   | "temple"
+  | "eyes"
+  | "band"
   | "skirt"
   | "knees"
   | "shoes"
@@ -17,7 +19,8 @@ export type View =
   | "stock"
   | "canopy"
   | "tip"
-  | "whale";
+  | "whale"
+  | "mark";
 export interface Settings {
   readonly playing: boolean;
   readonly speed: number;
@@ -33,12 +36,14 @@ export interface Settings {
 }
 
 type Label = { readonly id: string; readonly name: string };
-export const expressions: readonly (Label & { readonly halo: string })[];
-export const haloStyles: readonly Label[];
-export const reactions: readonly (Label & { readonly halo: string })[];
+export interface Repertoire {
+  readonly motions: readonly Motion[];
+  readonly expressions: readonly Label[];
+  readonly halos: readonly Label[];
+}
 
 export interface Viewer {
-  open(generation: Generation, detailed: boolean, signal: AbortSignal): Promise<readonly Motion[]>;
+  open(model: ModelId, detailed: boolean, signal: AbortSignal): Promise<Repertoire>;
   configure(settings: Settings): void;
   seek(fraction: number): void;
   zoom(factor: number): void;

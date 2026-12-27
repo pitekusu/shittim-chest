@@ -1,9 +1,6 @@
 import { controls } from "./controls.js";
 import { motionsOf, readModel, studioTexture } from "./models.js";
 import { Stage } from "./rig/stage.js";
-import { parasolViews } from "./rig/hand-inspection.js";
-import { expressions } from "./expressions.js";
-export { expressions, haloStyles, reactions } from "./expressions.js";
 
 // One WebGL context for the lifetime of this page. No model or animation
 // state is kept in module scope or persisted across visits.
@@ -122,29 +119,28 @@ export function createViewer(canvas, events) {
         0,
         motions.findIndex((item) => item.id === next.motion),
       );
-      const still = instant || !next.playing || Object.hasOwn(parasolViews, next.view);
+      const still = instant || !next.playing || Object.hasOwn(stage.parasolViews, next.view);
       player.go(index, still, still ? motions[index].focus : undefined);
     }
     if (next.view && next.view !== applied?.view) {
       // Keep a manually adjusted common camera when comparing generations.
-      // Switch anchors only for the third model's close-up presets.
+      // Detail views are attached to the previous model's bones.
       const s = stage.state;
       const detail = s.inspect || s.hand || s.parasol || s.skirt;
       if (applied || detail || !["head", "waist", "full"].includes(next.view))
         orbit.view(next.view, instant);
     }
-    if (stage.generation === 3) {
+    if (stage.correct) {
       stage.correct.lighting.weave.value = next.weave;
       if (next.expression !== applied?.expression || next.halo !== applied?.halo) {
-        const index = expressions.findIndex((item) => item.id === next.expression);
-        player.express(index, instant || !next.playing, next.halo || null);
+        player.express(next.expression, instant || !next.playing, next.halo || null);
       }
       if (next.finish !== applied?.finish) {
         finishRequest?.abort();
         const request = new AbortController();
         finishRequest = request;
         stage
-          .setFinish(next.finish, studioTexture(hd), request.signal)
+          .setFinish(next.finish, studioTexture(stage.model, hd), request.signal)
           .then(cue)
           .catch(() => {
             if (!request.signal.aborted) events.textureFailed();
@@ -164,16 +160,17 @@ export function createViewer(canvas, events) {
     applied = null;
   }
   return {
-    async open(generation, detailed, requestSignal) {
+    async open(model, detailed, requestSignal) {
       unload();
       hd = detailed;
-      const gltf = await readModel(generation, hd, requestSignal, events.download);
+      const gltf = await readModel(model, hd, requestSignal, events.download);
       requestSignal.throwIfAborted();
       motions = motionsOf(gltf);
-      stage.attach(gltf, generation);
+      stage.attach(gltf, model);
       running = true;
       configure(options);
-      return motions;
+      const { expressions = [], halos = [] } = gltf.scene.userData;
+      return { motions, expressions, halos };
     },
     configure,
     seek(fraction) {

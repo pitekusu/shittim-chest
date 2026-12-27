@@ -1,13 +1,11 @@
 import { MathUtils } from "three";
-import { angles, views, studyLimit } from "./rig/stage.js";
-import { parasolViews } from "./rig/hand-inspection.js";
+import { studyLimit } from "./rig/stage.js";
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const base = {
   x: 0,
   y: 0,
-  inspect: false,
-  temple: false,
+  inspect: "",
   skirt: false,
   hand: "",
   tips: false,
@@ -16,28 +14,27 @@ const base = {
 const onDetail = (s) => s.inspect || s.skirt || s.hand || s.parasol;
 const standard = ["full", "waist", "head"];
 
-function preset(name) {
-  if (standard.includes(name)) return { ...base, scale: views[name].scale };
+function preset(name, stage) {
+  const { scales, plana, parasolViews } = stage;
+  const scale = scales[name];
+  if (standard.includes(name)) return { ...base, scale };
   if (name === "rear") {
-    return { ...base, inspect: true, yaw: -180, pitch: 0, scale: 0.521, x: 0.006, y: 0.007 };
+    const offset = plana ? {} : { x: 0.006, y: 0.007 };
+    return { ...base, ...offset, inspect: name, yaw: -180, pitch: 0, scale };
   }
-  if (name === "inspect" || name === "temple")
-    return {
-      ...base,
-      inspect: true,
-      temple: name === "temple",
-      yaw: 0,
-      pitch: 0,
-      scale: name === "temple" ? 0.178 : views.inspect.scale,
-    };
+  if (["inspect", "temple", "eyes", "band"].includes(name)) {
+    const band = name === "band";
+    return { ...base, inspect: name, yaw: band ? -21 : 0, pitch: band ? 15 : 0, scale };
+  }
   if (["skirt", "knees", "shoes"].includes(name)) {
-    const yaw = name === "knees" ? 80 : name === "shoes" ? -27 : -10;
+    if (name === "shoes")
+      return { ...base, skirt: name, scale, yaw: plana ? -26 : -27, pitch: plana ? 15.5 : 10 };
     return {
       ...base,
       skirt: name,
-      scale: views[name].scale,
-      yaw,
-      pitch: name === "shoes" ? 10 : 2.11,
+      scale,
+      yaw: name === "knees" ? (plana ? -17 : 80) : -10,
+      pitch: 2.11,
     };
   }
   if (Object.hasOwn(parasolViews, name)) {
@@ -51,7 +48,7 @@ function preset(name) {
     hand,
     tips,
     y: tips ? -0.006 : 0.005,
-    scale: tips ? 0.089 : views.hands.scale,
+    scale: tips ? 0.089 : scales.hands,
     yaw: tips ? (hand === "R" ? 173 : -173) : detail === "back" ? 180 : 0,
     pitch: tips ? 13 : 6,
   };
@@ -72,18 +69,21 @@ export function controls(canvas, stage, signal, cue, manual, resetView) {
       manual();
     }
   };
+  const limits = { eyes: [0.063, 0.407], band: [0.082, 0.601], temple: [0.084, 0.452] };
   function zoom(factor) {
     animation = null;
     const [min, max] = s.parasol
       ? [0.042, 1.34]
       : s.hand
         ? [0.041, 0.25]
-        : s.temple
-          ? [0.084, 0.452]
-          : [0.178, 2.482];
+        : (limits[s.inspect] ?? [stage.plana && s.skirt === "shoes" ? 0.085 : 0.178, 2.482]);
     s.scale = clamp(s.scale * factor, min, max);
-    if ((s.inspect && s.scale >= studyLimit) || (s.skirt && s.scale >= views.full.scale)) {
-      s.inspect = s.skirt = false;
+    if (
+      (s.inspect && !(stage.plana && s.inspect === "rear") && s.scale >= studyLimit) ||
+      (s.skirt && s.scale >= stage.scales.full)
+    ) {
+      s.inspect = "";
+      s.skirt = false;
     }
     if (!onDetail(s)) resetView();
     cue();
@@ -155,11 +155,12 @@ export function controls(canvas, stage, signal, cue, manual, resetView) {
 
   function glide(next, instant) {
     animation = null;
+    if (next.inspect) stage.studyFrame = null;
     if (next.yaw !== undefined)
       next.yaw = s.yaw + (((((next.yaw - s.yaw) % 360) + 540) % 360) - 180);
     if (
       instant ||
-      ["hand", "tips", "skirt", "parasol", "inspect", "temple"].some(
+      ["hand", "tips", "skirt", "parasol", "inspect"].some(
         (key) => key in next && next[key] !== s[key],
       )
     ) {
@@ -176,11 +177,11 @@ export function controls(canvas, stage, signal, cue, manual, resetView) {
     },
     reset(instant) {
       stop();
-      glide({ ...preset("full"), ...angles }, instant);
+      glide({ ...preset("full", stage), ...stage.angles }, instant);
     },
     view(name, instant) {
-      const dest = preset(name);
-      if (onDetail(s) && standard.includes(name)) Object.assign(dest, angles);
+      const dest = preset(name, stage);
+      if (onDetail(s) && standard.includes(name)) Object.assign(dest, stage.angles);
       glide(dest, instant);
     },
     angle(yaw, instant) {

@@ -27,6 +27,7 @@ function screen(fragmentShader, uniforms = {}) {
 // A panoramic watercolour cloud bank is painted once into a local lookup
 // texture. Its lower half is reflected and rippled by the water pass.
 const atmosphere = `
+uniform bool dusk;
 varying vec2 vUv;
 float hash(vec2 p){
   vec3 p3=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
@@ -72,10 +73,10 @@ float profile(vec2 p){
 void main(){
   vec2 p=vec2((vUv.x-.5)*3.55,vUv.y*1.36);
   float height=clamp(p.y,0.,1.);
-  vec3 sky=mix(vec3(.845,.956,1.),vec3(.273,.741,.994),smoothstep(0.,.723,height));
-  sky=mix(sky,vec3(.219,.57,.953),smoothstep(.48,1.21,p.y));
+  vec3 sky=mix((dusk?vec3(.997,.911,.924):vec3(.845,.956,1.)),(dusk?vec3(.451,.679,.937):vec3(.273,.741,.994)),smoothstep(0.,.723,height));
+  sky=mix(sky,(dusk?vec3(.348,.414,.817):vec3(.219,.57,.953)),smoothstep(.48,1.21,p.y));
   float sun=length(p-vec2(-.558,.795));
-  sky+=vec3(.298,.23,.127)*exp(-2.64*sun*sun);
+  sky+=(dusk?vec3(.291,.162,.074):vec3(.298,.23,.127))*exp(-2.64*sun*sun);
   float high=fbm(vec2(2.4*p.x,21.*p.y-6.73*p.x));
   sky=mix(sky,vec3(.934,.988,1.),.315*smoothstep(.51,.736,high)*smoothstep(.163,.65,height));
   float n=fbm(17.7*p+4.24);
@@ -97,13 +98,14 @@ void main(){
   sky+=vec3(.091,.064,.032)*exp(-41.*abs(d));
   // Two high, wind-stretched wisps.
   float s=p.y-.629-.292*p.x-.033*sin(p.x*3.);
-  sky=mix(sky,vec3(.977,.996,1.),(1.-smoothstep(.0008,.007,abs(s)))*.369*(.5+.38*cos(7.*p.x)));
+  sky=mix(sky,(dusk?vec3(.995,.944,.973):vec3(.977,.996,1.)),(1.-smoothstep(.0008,.007,abs(s)))*.369*(.5+.38*cos(7.*p.x)));
   sky=mix(sky,vec3(.936,.994,1.),(1.-smoothstep(.0,.005,abs(s+.014)))*.239*(.5+.38*cos(7.*p.x)));
   sky=mix(sky,vec3(.97,.998,1.),.872*(1.-smoothstep(.002,.073,p.y)));
   gl_FragColor=vec4(sky,1.);
 }`;
 
 const shore = `
+uniform bool dusk;
 varying vec2 vUv;
 uniform sampler2D figure;
 uniform sampler2D panorama;
@@ -195,8 +197,8 @@ vec3 water(vec2 uv,vec2 skyPos){
   float caustic=currents(q*.689,t);
   float glint=pow(max(0.,ripple2),13.)*pow(max(0.,ripple),3.);
   vec3 reflection=atmosphere(vec2(skyPos.x+.035*ripple,abs(skyPos.y)*1.12+.024*ripple));
-  vec3 sea=mix(vec3(.203,.709,.955),vec3(.485,.896,.968),smoothstep(.0,.74,f));
-  sea=mix(sea,vec3(.714,.939,.983),.607*smoothstep(.62,.979,f));
+  vec3 sea=mix((dusk?vec3(.351,.585,.879):vec3(.203,.709,.955)),(dusk?vec3(.638,.792,.944):vec3(.485,.896,.968)),smoothstep(.0,.74,f));
+  sea=mix(sea,(dusk?vec3(.824,.856,.983):vec3(.714,.939,.983)),.607*smoothstep(.62,.979,f));
   sea=mix(sea,reflection,.369+.126*ripple);
   sea+=vec3(.036,.025,.021)*ripple2;
   sea=mix(sea,vec3(.948,.998,1.),.389*(1.-smoothstep(.0,.217,caustic))*smoothstep(.19,.87,f));
@@ -241,14 +243,14 @@ void main(){
     bg=mix(vec3(.824,.899,.952),vec3(.995,.997,1.),.38+.62*smoothstep(.05,.84,uv.y));
     bg+=vec3(.024,.014,.0)*smoothstep(.41,.97,uv.x);
   }else{
-    bg=mix(vec3(.11,.157,.294),vec3(.237,.419,.619),exp(-3.37*dot((uv-.52)*aspect,(uv-.52)*aspect)));
+    bg=mix((dusk?vec3(.121,.117,.223):vec3(.11,.157,.294)),(dusk?vec3(.35,.381,.582):vec3(.237,.419,.619)),exp(-3.37*dot((uv-.52)*aspect,(uv-.52)*aspect)));
   }
   float s=shadow(uv,footL,energyL)+shadow(uv,footR,energyR);
   vec2 ground=(uv-floorOrigin)*aspect/units;
   s+=.151*exp(-sq(ground.x/.263)-sq(ground.y/.048));
-  bg=mix(bg,bg*vec3(.267,.511,.729),clamp(s,0.,1.));
+  bg=mix(bg,bg*(dusk?vec3(.401,.362,.576):vec3(.267,.511,.729)),clamp(s,0.,1.));
   float a=aura(uv)*light;
-  bg+=vec3(.041,.367,.466)*a;
+  bg+=(dusk?vec3(.499,.106,.192):vec3(.041,.367,.466))*a;
   bg+=(grain(gl_FragCoord.xy)-.5)/275.;
   vec3 finalColor=mix(bg,base,alpha);
   gl_FragColor=vec4(finalColor,1.);
@@ -256,13 +258,18 @@ void main(){
 
 export function backdrop(renderer) {
   const sky = new T.WebGLRenderTarget(2520, 962, { depthBuffer: false });
-  const painter = screen(atmosphere);
-  renderer.setRenderTarget(sky);
-  renderer.render(painter.scene, painter.camera);
-  renderer.setRenderTarget(null);
-  painter.scene.children[0].geometry.dispose();
-  painter.mat.dispose();
-  const uniforms = {};
+  // Repaint the panorama only when the sky palette changes. The scene
+  // keeps one render target even after repeated model switches.
+  const dusk = { value: null };
+  const painter = screen(atmosphere, { dusk });
+  function setDusk(value) {
+    if (dusk.value === value) return;
+    dusk.value = value;
+    renderer.setRenderTarget(sky);
+    renderer.render(painter.scene, painter.camera);
+    renderer.setRenderTarget(null);
+  }
+  const uniforms = { dusk };
   for (const key of [
     "aspect",
     "pixel",
@@ -290,5 +297,12 @@ export function backdrop(renderer) {
   uniforms.figure = { value: null };
   uniforms.panorama = { value: sky.texture };
   const pass = screen(shore, uniforms);
-  return { sky, pass, uniforms };
+  function dispose() {
+    sky.dispose();
+    for (const layer of [painter, pass]) {
+      layer.mat.dispose();
+      layer.scene.children[0].geometry.dispose();
+    }
+  }
+  return { pass, uniforms, setDusk, dispose };
 }

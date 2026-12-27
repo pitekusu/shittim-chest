@@ -79,8 +79,17 @@ export const parasolViews = {
   tip: { at: [60.08, 0.052, 0], ratio: 1.28, yaw: 141, pitch: 12, scale: 0.126 },
   whale: { at: [0, -5.28, 0], ratio: 1, yaw: 0, pitch: 2, scale: 0.185 },
 };
-export function parasolCamera(bones, id, target) {
+export const planaParasolViews = {
+  whole: { at: [-3.26, -0.27, 0], ratio: 2.163, yaw: 0, pitch: 3.5, scale: 0.447 },
+  hold: { at: [-0.04, 0.17, 1.28], ratio: 1.523, yaw: -14, pitch: -6, scale: 0.324 },
+  stock: { at: [30.356, -0.847, 0], ratio: 1.615, yaw: 4, pitch: 5, scale: 0.176 },
+  canopy: { at: [16.836, -0.14, 0], ratio: 1.013, yaw: 48, pitch: 7, scale: 0.244 },
+  tip: { at: [-41.389, 0.112, 0], ratio: 1.28, yaw: -36, pitch: 14, scale: 0.121 },
+  mark: { at: [36.113, 0.827, 1.02], ratio: 1.65, yaw: 4, pitch: 0, scale: 0.077 },
+};
+
+export function parasolCamera(bones, id, target, presets) {
   const pivot = id === "whale" ? bones.Whale : bones.ParasolRig;
-  target.fromArray(parasolViews[id].at).multiplyScalar(0.01);
+  target.fromArray(presets[id].at).multiplyScalar(0.01);
   pivot.localToWorld(target);
 }
