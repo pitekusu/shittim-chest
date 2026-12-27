@@ -91,20 +91,20 @@ describe("開票", () => {
     );
   });
 
-  it("keeps all results available without motion and steps through the matching reasons", () => {
+  it("links the envelopes and reasons without playback controls or motion", () => {
     const ballots = show([b, a, b], b, "majority");
     expect(ballots.queryByRole("slider")).toBeNull();
-    const prev = ballots.getByRole("button", { name: "前の票" });
-    const next = ballots.getByRole("button", { name: "次の票" });
-    fireEvent.click(prev);
+    const envelopes = ballots.getAllByRole("button");
+    expect(envelopes).toHaveLength(3);
+    fireEvent.click(envelopes[2]);
     expect(ballots.getByRole("status")).toHaveTextContent("安倍晋三がプラナに投票");
     expect(screen.getByRole("button", { name: "安倍晋三 → プラナ" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    fireEvent.click(next);
+    fireEvent.click(envelopes[0]);
     expect(ballots.getByRole("status")).toHaveTextContent("アロナがプラナに投票");
-    fireEvent.click(ballots.getByRole("button", { name: "全票を見る" }));
+    fireEvent.click(envelopes[0]);
     expect(ballots.queryByRole("button", { pressed: true })).toBeNull();
     expect(ballots.getByRole("status")).toHaveTextContent("勝者 プラナ");
   });

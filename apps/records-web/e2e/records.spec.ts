@@ -54,8 +54,9 @@ function matchingChunkAssets(requestedAssets: ReadonlySet<string>, chunkName: st
 async function revealEnvelopesBeforeFullPageCapture(page: Page): Promise<void> {
   const envelopes = page.getByTestId("vote-envelopes");
   await envelopes.scrollIntoViewIfNeeded();
-  const skip = envelopes.getByRole("button", { name: "結果を見る" });
-  if (await skip.isVisible()) await skip.click();
+  const first = envelopes.locator("[data-voter]").first();
+  await first.focus();
+  await first.blur();
   await expect(envelopes).toHaveAttribute("data-phase", /^(finished|static)$/u);
   await page.evaluate(() => document.fonts.ready);
   const opinions = page
@@ -3590,7 +3591,8 @@ test("vote envelopes wait for the senders and imprint the winner after the last 
   await mockAuthenticatedApi(page);
   await page.goto(`/records/${RECORD_ID}`);
   const stage = page.getByTestId("vote-envelopes");
-  const slider = stage.getByRole("slider", { name: "開票の再生位置" });
+  await expect(stage.getByRole("slider")).toHaveCount(0);
+  await expect(stage.getByRole("button")).toHaveCount(3);
   const slips = stage.locator("[data-address]");
   const ink = stage.locator("[data-imprint]");
   const count = stage.locator("[data-count]");
@@ -3605,15 +3607,13 @@ test("vote envelopes wait for the senders and imprint the winner after the last 
   );
   await expect(stage.locator("[data-voter]").first()).toBeInViewport({ ratio: 0.55 });
   await expect(stage).toHaveAttribute("data-phase", "ready");
-  await page.getByRole("link", { name: "投票", exact: true }).click();
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+  await stage.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
   await expect(stage).toHaveAttribute("data-phase", "playing");
-  await stage.getByRole("button", { name: "一時停止" }).click();
-  await expect(stage).toHaveAttribute("data-phase", "paused");
-  const slow = stage.getByRole("button", { name: /ゆっくり/ });
-  await slow.click();
-  await expect(slow).toHaveAttribute("aria-pressed", "true");
   await page.mouse.move(0, 0);
-  await slider.fill("0");
+  // 最初のフレームを基準に、実際の自動開票と同じ順序で確かめる。
+  await page.clock.runFor(16);
   await expect(slips).toHaveText(["プラナ", "アロナ", "アロナ"]);
   await expect(stage.locator("[data-voter]")).toHaveText([
     "アロナからプラナに一票",
@@ -3625,37 +3625,37 @@ test("vote envelopes wait for the senders and imprint the winner after the last 
     animations: "allow",
     maxDiffPixels: 20,
   });
-  await slider.fill("480");
+  await page.clock.fastForward(480);
   await expect(slips.first()).toHaveCSS("opacity", "0");
-  await slider.fill("1110");
+  await page.clock.fastForward(630);
   await expect(slips.first()).toHaveCSS("opacity", "1");
   await expect(slips.nth(1)).toHaveCSS("opacity", "0");
-  await expect(slider).toHaveAttribute("aria-valuetext", "アロナがプラナに投票");
-  await slider.press("PageUp");
-  await expect(slider).toHaveAttribute("aria-valuetext", "プラナがアロナに投票");
+  await expect(stage.getByRole("status")).toContainText("アロナ → プラナ");
+  await page.clock.fastForward(1310);
+  await expect(stage.getByRole("status")).toContainText("プラナ → アロナ");
   await expect(slips.nth(1)).toHaveCSS("opacity", "1");
   await expect(slips.nth(2)).toHaveCSS("opacity", "0");
-  await slider.press("PageDown");
-  await expect(slips.nth(1)).toHaveCSS("opacity", "0");
-  await slider.fill("2420");
   await expect(stage).toHaveScreenshot("vote-envelopes-opening.png", {
     animations: "allow",
     maxDiffPixels: 20,
   });
-  await slider.fill("4240");
+  await page.clock.fastForward(1820);
   await expect(slips.last()).toHaveCSS("opacity", "1");
   await expect(ink).toBeHidden();
-  await slider.fill("4410");
+  await page.clock.fastForward(170);
   await expect(ink).toHaveCSS("opacity", "1");
   await expect(count).toHaveCSS("opacity", "0");
-  await slider.press("End");
+  await page.clock.fastForward(230);
+  await page.clock.resume();
   await expect(stage).toHaveAttribute("data-phase", "finished");
   await expect(ink).toHaveText("勝者 アロナ");
   await expect(count).toHaveText("2票 多数決で決定");
   await expect(count).toHaveCSS("opacity", "1");
-  await stage.getByRole("button", { name: "もう一度" }).click();
-  await expect(stage).toHaveAttribute("data-phase", "playing");
-  await stage.getByRole("button", { name: "結果を見る" }).click();
+  await expect(stage.getByRole("button")).toHaveCount(3);
+  await expect(stage.getByRole("group", { name: "開票の操作" })).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(stage).not.toBeInViewport();
+  await stage.scrollIntoViewIfNeeded();
   await expect(stage).toHaveAttribute("data-phase", "finished");
   await page.mouse.move(0, 0);
   await expect(stage).toHaveScreenshot("vote-envelopes-desktop.png", { maxDiffPixels: 20 });
@@ -3692,31 +3692,31 @@ test("vote envelopes wait for the senders and imprint the winner after the last 
     await expect(stage).toHaveAttribute("data-phase", "finished");
   }
   await expect(stage).toHaveScreenshot("vote-envelopes-mobile-390.png", { maxDiffPixels: 20 });
-  await stage.getByRole("button", { name: "もう一度" }).click();
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
   await expect(stage).toHaveAttribute("data-phase", "static");
-  await expect(slider).toBeHidden();
+  await expect(stage.getByRole("button")).toHaveCount(3);
   await expect(ink).toHaveCSS("opacity", "1");
   await expect(stage).toHaveScreenshot("vote-envelopes-reduced-motion.png", { maxDiffPixels: 20 });
-  await stage.getByRole("button", { name: "次の票" }).click();
+  await first.click();
   await expect(reason).toHaveAttribute("aria-pressed", "true");
-  await stage.getByRole("button", { name: "前の票" }).click();
+  const last = stage.locator("[data-voter]").last();
+  await last.click();
   await expect(stage.getByRole("status")).toContainText("安倍晋三がアロナに投票");
-  await stage.getByRole("button", { name: "全票を見る" }).click();
+  await last.click();
   await expect(stage.getByRole("button", { pressed: true })).toHaveCount(0);
   await page.emulateMedia({ forcedColors: "active" });
   await expect(stage.locator("[data-fold]").first()).toHaveCSS("display", "none");
   await expect(stage.getByRole("status")).toContainText("勝者 アロナ");
 });
 
-test("vote envelopes ignore touch scrolling, replay one vote and return to its reason @mobile", async ({
+test("vote envelopes ignore touch scrolling, reveal once and return to the selected reason @mobile", async ({
   page,
 }) => {
   await mockAuthenticatedApi(page);
   await page.goto(`/records/${RECORD_ID}`);
   const stage = page.getByTestId("vote-envelopes");
   await page.getByRole("link", { name: "投票", exact: true }).tap();
-  await stage.getByRole("button", { name: "結果を見る" }).tap();
+  await expect(stage).toHaveAttribute("data-phase", "playing");
   const from = stage.getByRole("button", { name: /アロナ.*から.*プラナ/u });
   await from.dispatchEvent("touchstart");
   await from.dispatchEvent("touchmove");
@@ -3724,7 +3724,7 @@ test("vote envelopes ignore touch scrolling, replay one vote and return to its r
   await expect(from).toHaveAttribute("aria-pressed", "false");
   await from.tap();
   await expect(from).toHaveAttribute("aria-pressed", "true");
-  await expect(stage).toHaveAttribute("data-phase", "playing");
+  await expect(stage).toHaveAttribute("data-phase", "finished");
   await expect(stage.locator("[data-address]").last()).toHaveCSS("opacity", "1");
   await from.tap();
   await expect(from).toHaveAttribute("aria-pressed", "false");

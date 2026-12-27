@@ -6,7 +6,7 @@ import { PARTICIPANT_SLOTS } from "../lib/memorialParticipants";
 import { voteOutcome } from "../lib/voteOutcome";
 import common from "../styles/common.module.css";
 import { Portrait } from "./RecordMarks";
-import { END_MS, VOTE_MS, useVotePlayback } from "./votePlayback";
+import { useVotePlayback } from "./votePlayback";
 import styles from "./VoteEnvelopes.module.css";
 
 type Ballot = RecordDetailResponse["votes"][number];
@@ -111,7 +111,7 @@ export function VoteEnvelopes({
 }) {
   // 保存名が縦書きの便箋に収まらない場合も、名前を省略せずに横組みで見せる。
   const textOnly = participants.some((p) => Array.from(p.displayName).length > 4);
-  const { stage, slider, player, cue } = useVotePlayback(textOnly);
+  const { stage, finish, cue } = useVotePlayback(textOnly);
   const [picked, pick] = useState<number | null>(null);
   const [pointed, point] = useState<number | null>(null);
   const [origin, setOrigin] = useState<{
@@ -119,7 +119,6 @@ export function VoteEnvelopes({
     top: number;
     index: number;
   } | null>(null);
-  const firstControl = useRef<HTMLButtonElement>(null);
   const returning = useRef<typeof origin>(null);
   useLayoutEffect(() => {
     if (!returning.current) return;
@@ -134,27 +133,11 @@ export function VoteEnvelopes({
   const { winner, count, reason, decision } = voteOutcome(record);
   const voting = cue.voter === null ? null : votes[cue.voter];
   const playing = cue.phase === "playing";
-  const still = cue.phase === "static";
   const hot = cue.voter ?? pointed ?? picked;
   const description = (vote: Ballot) => name(vote.voter) + "が" + name(vote.candidate) + "に投票";
-  const result = "勝者は" + name(winner) + "、" + count + "票。" + reason + decision + "。";
-  const caption = voting
-    ? cue.revealed
-      ? description(voting)
-      : name(voting.voter) + "の一票"
-    : result;
-  const replayLabel = playing
-    ? "一時停止"
-    : cue.phase === "paused"
-      ? "続きから"
-      : cue.phase === "ready"
-        ? "開票する"
-        : "もう一度";
   function select(index: number, event: MouseEvent<HTMLButtonElement>, fromReason = false) {
-    if (picked === index && !fromReason) {
-      finish();
-      return;
-    }
+    finish();
+    pick(picked === index && !fromReason ? null : index);
     const area = stage.current!;
     if (fromReason) {
       const rect = area.getBoundingClientRect();
@@ -162,16 +145,14 @@ export function VoteEnvelopes({
         const button = event.currentTarget;
         setOrigin({ button, top: button.getBoundingClientRect().top, index });
         area.scrollIntoView({ block: "start", behavior: "instant" });
-        firstControl.current?.focus({ preventScroll: true });
+        area
+          .querySelector<HTMLButtonElement>(`[data-voter="${votes[index].voter}"]`)
+          ?.focus({ preventScroll: true });
       }
     }
-    pick(index);
-    if (still || event.detail === 0) player.current?.seek();
-    else player.current?.start(index);
   }
   function back() {
     if (!origin) return;
-    player.current?.seek();
     returning.current = origin;
     setOrigin(null);
   }
@@ -183,14 +164,13 @@ export function VoteEnvelopes({
       },
       onPointerLeave: () => point(null),
       onFocus: (e: React.FocusEvent<HTMLButtonElement>) => {
-        if (e.currentTarget.matches(":focus-visible")) point(i);
+        if (e.currentTarget.matches(":focus-visible")) {
+          finish();
+          point(i);
+        }
       },
       onBlur: () => point(null),
     };
-  }
-  function finish() {
-    pick(null);
-    player.current?.seek();
   }
   return (
     <div className={styles.ballots} data-long={textOnly || undefined}>
@@ -256,106 +236,6 @@ export function VoteEnvelopes({
               </span>
             )}
           </output>
-          <fieldset className={styles.controls} aria-label="開票の操作">
-            {still ? (
-              <>
-                <button
-                  ref={firstControl}
-                  type="button"
-                  onClick={() => pick(picked === null ? 2 : (picked + 2) % 3)}
-                >
-                  前の票
-                </button>
-                <button type="button" onClick={finish}>
-                  全票を見る
-                </button>
-                <button type="button" onClick={() => pick(((picked ?? -1) + 1) % 3)}>
-                  次の票
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  ref={firstControl}
-                  type="button"
-                  onClick={() => {
-                    if (cue.phase !== "paused" && !playing) pick(null);
-                    player.current?.toggle();
-                  }}
-                >
-                  <svg
-                    width="19"
-                    height="19"
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                    fill="currentColor"
-                  >
-                    <path d={playing ? "M5 4h5v16H5zM14 4h5v16h-5z" : "M5 3v18l15-9Z"} />
-                  </svg>
-                  {replayLabel}
-                </button>
-                <button
-                  type="button"
-                  className={styles.skip}
-                  aria-label="結果を見る"
-                  onClick={finish}
-                >
-                  <svg
-                    width="19"
-                    height="19"
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.9"
-                  >
-                    <path d="M5 5v14l10-7ZM18 4v16" />
-                  </svg>
-                </button>
-              </>
-            )}
-            <input
-              ref={slider}
-              type="range"
-              min={0}
-              max={END_MS}
-              step={10}
-              defaultValue={END_MS}
-              hidden={still}
-              aria-label="開票の再生位置"
-              aria-valuetext={caption}
-              onPointerDown={() => player.current?.pause()}
-              onInput={(e) => {
-                pick(null);
-                player.current?.seek(e.currentTarget.valueAsNumber);
-              }}
-              onKeyDown={(e) => {
-                const steps: Record<string, number> = {
-                  ArrowRight: 120,
-                  ArrowUp: 120,
-                  ArrowLeft: -120,
-                  ArrowDown: -120,
-                  PageUp: VOTE_MS,
-                  PageDown: -VOTE_MS,
-                };
-                if (Object.hasOwn(steps, e.key)) {
-                  e.preventDefault();
-                  pick(null);
-                  player.current?.seek(e.currentTarget.valueAsNumber + steps[e.key]);
-                }
-              }}
-            />
-            {!still && (
-              <button
-                type="button"
-                aria-pressed={cue.slow}
-                aria-label="ゆっくり、4分の1の速さ"
-                onClick={() => player.current?.speed()}
-              >
-                ゆっくり
-              </button>
-            )}
-          </fieldset>
           {origin && (
             <button className={styles.backLink} type="button" onClick={back}>
               {name(votes[origin.index].voter)}の投票理由に戻る
@@ -377,19 +257,6 @@ export function VoteEnvelopes({
                 <span>
                   <bdi>{name(vote.voter)}</bdi> → <bdi>{name(vote.candidate)}</bdi>
                 </span>
-                <svg
-                  aria-hidden="true"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M4 4v6h6M4.8 9a8 8 0 1 1-.3 5.5" />
-                </svg>
               </button>
             </h3>
             <p className={prose}>{vote.reason}</p>
