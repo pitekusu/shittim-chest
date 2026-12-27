@@ -1553,6 +1553,7 @@ test("uses the shared paper and ink in the gallery, menus and viewer @desktop", 
     await trigger.press("Enter");
     await expect(page.locator("[data-select-popup]:visible")).toHaveCSS("background-color", paper);
     await expect(page.getByRole("option").first()).toHaveCSS("color", ink);
+    await expect(page.getByRole("option").first()).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.getByRole("checkbox", { name: "獲得済みのみ表示" })).toBeFocused();
     await expect(page.getByRole("listbox")).toBeHidden();
