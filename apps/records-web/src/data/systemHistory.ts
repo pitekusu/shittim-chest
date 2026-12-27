@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-27T22:52:02+09:00",
+    updatedAt: "2026-12-28T01:34:29+09:00",
+    summary:
+      "「？？？」の3Dビューアで安倍晋三を選べます。歩く、おじぎなど9種類の動きに合わせて、表情やネクタイ、照明も変えられます。",
+  },
+  {
+    updatedAt: "2026-12-28T00:04:17+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/52125763697",
     summary:
       "Web版の「親愛度の変化」では、3人の切手に絵入りの消印で点数の増減を示します。スマホでは切手を選ぶと、その人の感想を読めます。",
   },

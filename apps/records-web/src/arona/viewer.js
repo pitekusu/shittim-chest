@@ -130,6 +130,7 @@ export function createViewer(canvas, events) {
       if (applied || detail || !["head", "waist", "full"].includes(next.view))
         orbit.view(next.view, instant);
     }
+    stage.portrait?.configure(next);
     if (stage.correct) {
       stage.correct.lighting.weave.value = next.weave;
       if (next.expression !== applied?.expression || next.halo !== applied?.halo) {
@@ -170,6 +171,17 @@ export function createViewer(canvas, events) {
       running = true;
       configure(options);
       const { expressions = [], halos = [] } = gltf.scene.userData;
+      if (stage.portrait) {
+        const data = gltf.scene.userData;
+        const labels = (items) => Object.entries(items).map(([id, name]) => ({ id, name }));
+        return {
+          motions,
+          expressions: labels(data.expressionLabels),
+          halos,
+          shapes: labels(data.shapeLabels),
+          presets: data.expressionPresets,
+        };
+      }
       return { motions, expressions, halos };
     },
     configure,

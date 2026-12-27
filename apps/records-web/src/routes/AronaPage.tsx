@@ -22,6 +22,7 @@ const models = [
   [2, "2代目"],
   [3, "3代目"],
   ["plana", "プラナ"],
+  ["abe", "安倍晋三"],
 ] as const;
 
 function Playback({ arona }: { readonly arona: Arona }) {
@@ -159,7 +160,8 @@ function ExitViewer() {
 export default function AronaPage() {
   const arona = useArona();
   const { model, advanced, choose, ready, canvas, viewer, reset } = arona;
-  const character = model === "plana" ? "プラナ" : "アロナ";
+  const portrait = model === "abe";
+  const character = portrait ? "安倍晋三" : model === "plana" ? "プラナ" : "アロナ";
   const page = useRef<HTMLElement>(null);
   const [hidden, setHidden] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -169,7 +171,7 @@ export default function AronaPage() {
     setPublicPageMetadata(
       character,
       "/arona",
-      "3世代のアロナとプラナを切り替えて、表情や動きを見比べられる3Dビューア。",
+      "3世代のアロナ、プラナ、安倍晋三を切り替えて、表情や動きを見比べられる3Dビューア。",
     );
   }, [character]);
 
@@ -194,12 +196,12 @@ export default function AronaPage() {
     }
   }
   const clean = hidden && ready;
-  const modelLabel = model === "plana" ? character : models[model - 1][1] + character;
+  const modelLabel = typeof model === "number" ? models[model - 1][1] + character : character;
   return (
     <main
       className={`${book.binding} ${book.volume} ${styles.viewer}`}
       ref={page}
-      aria-label="アロナとプラナの3Dビューア"
+      aria-label="アロナ、プラナ、安倍晋三の3Dビューア"
       data-clean={clean || undefined}
     >
       <header className={styles.bar} hidden={clean}>
@@ -263,11 +265,13 @@ export default function AronaPage() {
               reset();
             } else if (e.code === "KeyH" || (clean && e.key === "Escape")) {
               toggleControls();
-            } else if (/^[1-7]$/.test(e.key)) {
+            } else if (/^[1-9]$/.test(e.key)) {
               const selected = arona.motions[Number(e.key) - 1];
               if (selected) arona.motion(selected.id);
-            } else if (advanced && e.code === "KeyE") {
+            } else if ((advanced || portrait) && e.code === "KeyE") {
               document.getElementById("expression")?.togglePopover();
+            } else if (portrait && e.code === "KeyS") {
+              arona.frame(arona.settings.view === "hem" ? "full" : "hem");
             } else if (model === "plana" && (e.code === "KeyI" || e.code === "KeyJ")) {
               const view = e.code === "KeyI" ? "eyes" : "band";
               arona.frame(arona.settings.view === view ? "inspect" : view);
@@ -303,11 +307,11 @@ export default function AronaPage() {
                 </button>
               ))}
             </fieldset>
-            {advanced && (
+            {(advanced || portrait) && (
               <IconButton
                 className={styles.expression}
                 icon="smile"
-                label="表情とヘイロー"
+                label={portrait ? "表情" : "表情とヘイロー"}
                 popoverTarget="expression"
               >
                 <span>表情</span>
@@ -345,7 +349,7 @@ export default function AronaPage() {
         hide={toggleControls}
         toggle={() => void toggleFullscreen()}
       />
-      {advanced && ready && <ExpressionPanel arona={arona} />}
+      {(advanced || portrait) && ready && <ExpressionPanel arona={arona} />}
     </main>
   );
 }

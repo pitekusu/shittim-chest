@@ -80,7 +80,7 @@ function embeddedImages(parser) {
   };
 }
 
-export async function loadModel(buffer) {
+export async function loadModel(buffer, model) {
   const gltf = await new GLTFLoader().register(embeddedImages).parseAsync(buffer, "");
   // GLTFLoader intentionally skips normal maps for KHR_materials_unlit.
   // The toon shader uses the very same image referenced by the material.
@@ -96,6 +96,15 @@ export async function loadModel(buffer) {
     o.frustumCulled = false;
     if (o.material.map) o.material.map.anisotropy = 4;
   });
+  if (model === "abe") {
+    try {
+      gltf.portraitRig = await import("./portrait.js");
+      gltf.ties = await gltf.portraitRig.tieMaterials(gltf);
+    } catch (error) {
+      releaseScene(gltf.scene, gltf.fabric);
+      throw error;
+    }
+  }
   return gltf;
 }
 
@@ -104,8 +113,8 @@ function releaseTexture(texture) {
   texture?.dispose();
 }
 
-export function releaseScene(scene, fabric) {
-  const materials = new Set();
+export function releaseScene(scene, fabric, ties) {
+  const materials = new Set(ties);
   const textures = new Set([fabric]);
   scene.traverse((o) => {
     o.geometry?.dispose();
@@ -166,8 +175,9 @@ export class Stage {
     this.parasolViews = plana ? planaParasolViews : parasolViews;
     // Reframe an untouched preset for the new silhouette. Keep a manual
     // orbit or zoom in place when comparing the two characters.
-    const home = plana ? planaAngles : aronaAngles;
-    const scales = plana ? planaScales : aronaScales;
+    const { portraitRig } = gltf;
+    const home = portraitRig?.portraitAngles ?? (plana ? planaAngles : aronaAngles);
+    const scales = portraitRig?.portraitScales ?? (plana ? planaScales : aronaScales);
     const state = this.state;
     if (Math.abs(state.yaw - this.angles.yaw) < 1e-6 && state.pitch === this.angles.pitch)
       Object.assign(state, home);
@@ -180,7 +190,15 @@ export class Stage {
     this.scene.traverse((b) => {
       if (b.isBone) this.bones[b.name] = b;
     });
-    if (model === 3 || plana) {
+    if (portraitRig) {
+      // An environment map belongs on a Scene, not the GLTFLoader root group.
+      this.scene = new T.Scene();
+      this.scene.add(gltf.scene);
+      this.ties = gltf.ties;
+      this.portrait = portraitRig.portrait(this.renderer, this.scene, gltf);
+      this.player = new ClassicPlayer(gltf, model);
+      this.projectShore = this.portrait.project;
+    } else if (model === 3 || plana) {
       const shoes = tread(plana);
       this.player = new Player(gltf, shoes, plana);
       this.projectShore = shoreProjection(this.scene, shoes, plana);
@@ -239,8 +257,17 @@ export class Stage {
   viewPose() {
     const { plana, scales } = this;
     const s = this.state,
-      aspect = this.width / this.height,
-      camera = this.camera;
+      aspect = this.width / this.height;
+    // Dragging can accumulate turns. Use the same orientation at -180°,
+    // +180° and after any number of turns, including the sky shader.
+    const yaw = (s.yaw - 360 * Math.floor((s.yaw + 180) / 360)) * D,
+      pitch = s.pitch * D;
+    const orbit = new T.Quaternion().setFromEuler(new T.Euler(-pitch, yaw, 0, "YXZ"));
+    if (this.portrait) {
+      const { target, fit, focus, centreOffset } = this.portrait.frame(this);
+      this.composeView(target, fit, focus, centreOffset, orbit, yaw, pitch);
+      return;
+    }
     // Zooming out of a leg study should uncover the torso and stop
     // tracking the shoes by the time the full figure is visible.
     const nearLeg = plana ? 0.582 : 0.49;
@@ -295,11 +322,6 @@ export class Stage {
       target.copy(vec(0, 0.789, 0)).lerp(vec(0, 1.332, 0.014), focus);
       if (view < 0.601) target.lerp(vec(0, 1.27, 0.07), 1 - smooth(view, 0.344, 0.601));
     }
-    // Dragging can accumulate turns. Use the same orientation at -180°,
-    // +180° and after any number of turns, including the sky shader.
-    const yaw = (s.yaw - 360 * Math.floor((s.yaw + 180) / 360)) * D,
-      pitch = s.pitch * D;
-    const orbit = new T.Quaternion().setFromEuler(new T.Euler(-pitch, yaw, 0, "YXZ"));
     // The long hair extends to the feet. Hold the centre relative to the
     // ground so it stays in view as the head moves during a bow.
     let centreOffset = 0.5 * fit * inset * (1 - legMix);
@@ -350,6 +372,12 @@ export class Stage {
       if (s.inspect === "band") close.set(-0.055, 0.228, 0.048);
       target.lerp(close.applyMatrix4(frame.matrixWorld), align);
     }
+    this.composeView(target, fit, focus, centreOffset, orbit, yaw, pitch);
+  }
+  composeView(target, fit, focus, centreOffset, orbit, yaw, pitch) {
+    const s = this.state,
+      camera = this.camera,
+      aspect = this.width / this.height;
     const shift = vec(s.x, s.y + centreOffset, 0).applyQuaternion(orbit);
     target.add(shift);
     const half = fit * 0.5;
@@ -377,7 +405,7 @@ export class Stage {
       return;
     }
     this.projectShore(camera, u);
-    if (s.skirt === "shoes") {
+    if (s.skirt === "shoes" || s.inspect === "oxfords") {
       u.horizon.value = clamp(
         Math.max(0.566 + pitch * 0.66, u.floorOrigin.value.y + 0.196),
         0.001,
@@ -389,6 +417,7 @@ export class Stage {
   }
   render(dt = 0) {
     this.player.update(dt);
+    this.portrait?.update(this.player);
     if (this.state.auto && this.player.playing) this.state.yaw += dt * 15 * this.player.speed;
     this.viewPose();
     this.correct?.(this.camera);
@@ -398,6 +427,7 @@ export class Stage {
     const id = this.state.parasol && this.state.parasol !== "hold" ? "parasol" : this.state.hand;
     if (id && !this.arms.has(id)) this.arms.set(id, isolateArm(this.scene, id));
     r.render(id ? this.arms.get(id) : this.scene, this.camera);
+    this.portrait?.afterDraw();
     r.setRenderTarget(null);
     r.render(this.back.pass.scene, this.back.pass.camera);
   }
@@ -434,7 +464,9 @@ export class Stage {
     this.player?.dispose();
     for (const arm of this.arms.values()) for (const mesh of arm.children) mesh.geometry.dispose();
     this.arms.clear();
-    releaseScene(this.scene, this.fabric);
+    this.portrait?.dispose();
+    releaseScene(this.scene, this.fabric, this.ties);
+    this.portrait = this.ties = null;
     this.player = this.scene = this.projectShore = this.bones = this.studyFrame = null;
     this.fabric = this.correct = this.hair = this.celMap = this.studioMap = null;
     this.renderer.renderLists.dispose();

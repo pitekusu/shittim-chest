@@ -18,6 +18,10 @@ function preset(name, stage) {
   const { scales, plana, parasolViews } = stage;
   const scale = scales[name];
   if (standard.includes(name)) return { ...base, scale };
+  if (stage.portrait) {
+    const [yaw, pitch] = name === "collar" ? [12, 2.8] : name === "hem" ? [9, 0] : [-24, 14];
+    return { ...base, inspect: name, scale, yaw, pitch };
+  }
   if (name === "rear") {
     const offset = plana ? {} : { x: 0.006, y: 0.007 };
     return { ...base, ...offset, inspect: name, yaw: -180, pitch: 0, scale };
@@ -79,7 +83,9 @@ export function controls(canvas, stage, signal, cue, manual, resetView) {
         : (limits[s.inspect] ?? [stage.plana && s.skirt === "shoes" ? 0.085 : 0.178, 2.482]);
     s.scale = clamp(s.scale * factor, min, max);
     if (
-      (s.inspect && !(stage.plana && s.inspect === "rear") && s.scale >= studyLimit) ||
+      (s.inspect &&
+        !(stage.plana && s.inspect === "rear") &&
+        s.scale >= (stage.portrait ? stage.scales.full : studyLimit)) ||
       (s.skirt && s.scale >= stage.scales.full)
     ) {
       s.inspect = "";

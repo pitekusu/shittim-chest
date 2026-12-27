@@ -17,6 +17,10 @@ const initial = (): Settings => ({
   motion: "",
   expression: "Auto",
   halo: "",
+  tie: 0,
+  pins: true,
+  lighting: "studio",
+  face: {},
   quality: "auto",
   finish: "cel",
   weave: 1,
@@ -143,9 +147,11 @@ export function useArona() {
     setSettings((s) => ({
       ...s,
       motion:
-        (advanced && advancedModel(next)) || s.motion === "Wave" || s.motion === "Idle"
+        (advanced && advancedModel(next)) ||
+        (next !== "abe" && (s.motion === "Wave" || s.motion === "Idle"))
           ? s.motion
           : "",
+      ...((model === "abe" || next === "abe") && { expression: "Auto", halo: "", face: {} }),
       view: ["full", "head", "waist", ""].includes(s.view) ? s.view : "full",
       quality: advancedModel(next) ? (advanced ? s.quality : hd ? "fine" : "low") : "auto",
     }));
@@ -183,7 +189,8 @@ export function useArona() {
       const url = URL.createObjectURL(data);
       const a = document.createElement("a");
       a.href = url;
-      a.download = model === "plana" ? "Plana.png" : "Arona-" + model + ".png";
+      a.download =
+        model === "abe" ? "Abe.png" : model === "plana" ? "Plana.png" : "Arona-" + model + ".png";
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
@@ -201,6 +208,8 @@ export function useArona() {
     patch,
     motions: catalog?.motions ?? [],
     expressions: catalog?.expressions ?? [],
+    shapes: catalog?.shapes ?? [],
+    presets: catalog?.presets ?? {},
     halos: catalog?.halos ?? [],
     motion,
     frame,
