@@ -320,9 +320,24 @@ test("swatches read real light and dark tokens and local examples keep their inp
   await expect(page.locator('section[aria-labelledby="platforms"] output')).toContainText(
     "校庭で使えるから。",
   );
-  await page.getByRole("button", { name: /投票結果.*Web版.*拡大/u }).click();
-  await expect(page.getByRole("dialog").getByRole("img")).toHaveJSProperty("naturalWidth", 1120);
+  const webVote = page.getByRole("button", { name: /投票結果.*Web版.*拡大/u });
+  await webVote.click();
+  const plate = page.getByRole("dialog").getByRole("img");
+  await expect(plate).toHaveJSProperty("naturalWidth", 1120);
+  await expect(plate).toHaveJSProperty("naturalHeight", 872);
+  const light = await plate.getAttribute("src");
   await page.keyboard.press("Escape");
+  await page.getByRole("switch").click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await webVote.click();
+  await expect(plate).not.toHaveAttribute("src", light!);
+  await expect(plate).toHaveJSProperty("naturalWidth", 1120);
+  await expect(plate).toHaveJSProperty("naturalHeight", 872);
+  await page.keyboard.press("Escape");
+  await voters.getByRole("button", { name: "安倍晋三", exact: true }).click();
+  await expect(page.locator('section[aria-labelledby="platforms"] output')).toContainText(
+    "安倍晋三 → アロナ",
+  );
   expect(network).toEqual([]);
 });
 

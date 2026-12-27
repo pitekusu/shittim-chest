@@ -56,12 +56,7 @@ export default defineConfig({
         rules: { "react/refs": "off" },
       },
       {
-        files: [
-          "src/RouteMotion.tsx",
-          "src/components/VoteGraph.tsx",
-          "src/routes/RecordsHome.tsx",
-          "src/routes/MemorialPage.tsx",
-        ],
+        files: ["src/RouteMotion.tsx", "src/routes/RecordsHome.tsx", "src/routes/MemorialPage.tsx"],
         rules: { "react/set-state-in-effect": "off" },
       },
     ],

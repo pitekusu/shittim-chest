@@ -1,5 +1,11 @@
 import type { ParticipantSlot } from "../api/types";
 
+export const PARTICIPANT_SLOTS: readonly ParticipantSlot[] = [
+  "participant-a",
+  "participant-b",
+  "participant-c",
+];
+
 export const memorialParticipants = {
   "participant-a": { name: "アロナ", color: "cyan" },
   "participant-b": { name: "プラナ", color: "pink" },

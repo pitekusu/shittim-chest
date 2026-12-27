@@ -63,9 +63,7 @@
 .recordHeader,
 .topic,
 .chapters,
-.detailSection,
-.vote > div,
-.voteList {
+.detailSection {
   min-width: 0;
 }
 .recordMeta,
@@ -402,89 +400,6 @@
   color: var(--sub);
   font-size: var(--caption);
 }
-/* Vote routes and their text equivalent */
-.ballots {
-  display: grid;
-  align-items: start;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 36px var(--column);
-  margin-block-end: 28px;
-}
-@container record (width>=83rem) {
-  .ballots {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-  }
-}
-.voteList {
-  display: grid;
-  gap: 24px;
-}
-.vote {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 18px;
-  --size: 52px;
-}
-.vote + .vote {
-  border-block-start: 1px solid var(--faint);
-  padding-block-start: 24px;
-}
-.assessments {
-  font-size: var(--control);
-}
-.assessments summary {
-  cursor: pointer;
-  color: var(--link);
-  display: list-item;
-  min-height: 44px;
-  padding-block: 8px;
-  line-height: 1.65;
-  list-style-position: inside;
-  font-weight: 700;
-}
-.assessments section {
-  border-inline-start: 2px solid var(--rule);
-  padding-inline-start: 18px;
-  margin-block: 12px 24px;
-}
-.assessments dl {
-  margin-block: 12px;
-  color: var(--sub);
-}
-.assessments dl > div {
-  display: flex;
-  gap: 8px;
-  justify-content: space-between;
-  max-width: 24rem;
-}
-.assessments dd {
-  white-space: nowrap;
-  color: var(--ink);
-}
-.assessments p {
-  font-size: var(--text);
-}
-.plot {
-  min-inline-size: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
-  text-align: center;
-  gap: 22px;
-}
-.plot > p {
-  max-width: 35ic;
-}
-@container record (width>=54rem) and (width<83rem) {
-  .ballots {
-    grid-template-columns: minmax(0, 0.73fr) minmax(0, 1fr);
-  }
-}
-.tieNotice {
-  color: var(--sub);
-}
-
 /* Decision */
 .decisionSection {
   display: grid;
@@ -623,10 +538,6 @@
   .decisionColumns {
     grid-template-columns: minmax(0, 1fr);
   }
-  .vote {
-    gap: 12px;
-    --size: 44px;
-  }
   .resultSummary {
     gap: 2px 12px;
   }
@@ -666,8 +577,7 @@
 @media (hover: hover) and (pointer: fine) {
   .endNavigation a:hover,
   .recordDocument .backLink:hover,
-  .detailNavigation a:hover,
-  .assessments summary:hover {
+  .detailNavigation a:hover {
     text-decoration: underline;
     text-underline-offset: 0.25em;
   }

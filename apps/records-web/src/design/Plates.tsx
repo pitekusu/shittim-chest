@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import voting from "../assets/design/voting.webp";
+import votingDark from "../assets/design/voting-dark.webp";
+import type { Theme } from "../theme";
 import ivoryMark from "../assets/shittim-s/ivory.svg?no-inline";
 import navyMark from "../assets/shittim-s/navy.svg?no-inline";
 import ivorySeal from "../assets/shittim-s/seal-ivory.svg?no-inline";
@@ -296,49 +298,67 @@ export function Icons() {
   );
 }
 
-export function Platforms() {
+const voters = speakers.map((person) => ({
+  ...person,
+  name: speakerName(person.slot, person.name),
+}));
+
+export function Platforms({ theme }: { readonly theme: Theme }) {
   const [index, setIndex] = useState(1);
-  const person = speakers[index];
+  const person = voters[index];
+  const choice = voters.find((candidate) => candidate.name === person.vote)!;
   return (
     <>
       <p>
         図書室の本を選んだ3人がそれぞれ一票ずつ入れます。誰から誰への一票か。どうしてその本を選んだか。画面が違ってもこの二つは追えるようにしています。
       </p>
-      <figure className={`${guide.block} ${styles.graph}`}>
-        <h3>Webは矢印をたどる</h3>
-        <Photograph
-          title="投票結果　Web版"
-          src={voting}
-          width={1120}
-          height={401}
-          alt="アロナがプラナに一票。プラナと安倍晋三AIがアロナに一票ずつ。"
-        />
-        <figcaption>
-          図
-          13　Webの投票図。点から矢印へ読むと投票先がわかります。下の見本で投票した人を選んでください。
-        </figcaption>
-      </figure>
-      <fieldset className={guide.controls} aria-label="投票した人">
-        {speakers.map(({ name }, i) => (
-          <button
-            type="button"
-            key={name}
-            className={guide.button}
-            aria-pressed={index === i}
-            onClick={() => setIndex(i)}
-          >
-            {name}
-          </button>
-        ))}
-      </fieldset>
-      <output className={styles.verdict}>
-        {person.name} → {person.vote}　{person.reason}
-      </output>
+      <div className={guide.block}>
+        <h3>Webは3通の封筒を開く</h3>
+        <div className={`${guide.split} ${styles.webVotes}`}>
+          <figure>
+            <Photograph
+              title="投票結果　Web版"
+              src={theme === "dark" ? votingDark : voting}
+              width={1120}
+              height={872}
+              alt="アロナからプラナに一票。プラナと安倍晋三からアロナに一票ずつ。2票を集めたアロナに勝者の印。"
+            />
+            <figcaption>図 13　3通の開票後。アロナが2票を集めて勝者に。</figcaption>
+          </figure>
+          <div>
+            <p>
+              封筒に投票した人の顔と名前を残し、便箋に選んだ相手の名前を書きます。最後の一票が開くと勝者の印が付きます。
+            </p>
+            <fieldset className={guide.controls} aria-label="投票した人">
+              <legend>投票した人を選んで理由を読む</legend>
+              {voters.map(({ name }, i) => (
+                <button
+                  type="button"
+                  key={name}
+                  className={guide.button}
+                  aria-pressed={index === i}
+                  onClick={() => setIndex(i)}
+                >
+                  {name}
+                </button>
+              ))}
+            </fieldset>
+            <output className={styles.verdict}>
+              <strong>
+                {person.name} → {person.vote}
+              </strong>
+              <span>
+                {choice.final}を選んだ理由は、{person.reason}
+              </span>
+            </output>
+          </div>
+        </div>
+      </div>
       <div className={guide.split}>
         <div>
           <h3>Androidは名前をタップ</h3>
           <fieldset className={styles.triangle} aria-label="Androidの投票者">
-            {speakers.map(({ name }, i) => (
+            {voters.map(({ name }, i) => (
               <button
                 type="button"
                 key={name}
@@ -387,7 +407,7 @@ export function Colophon() {
     <>
       <p>シッテムの箱の装丁　初版</p>
       <p>
-        最終更新　<time dateTime="2026-12-25">2026年12月25日</time>
+        最終更新　<time dateTime="2026-12-27">2026年12月27日</time>
       </p>
       <dl className={styles.credits}>
         <div>
@@ -469,6 +489,10 @@ export function Colophon() {
         <li>
           <strong>2026年12月25日</strong>
           アカシアの蔵書印を描き直し、白藍と濃紺の刷り上がりを並べました。
+        </li>
+        <li>
+          <strong>2026年12月27日</strong>
+          Webの投票を、3人の封筒と手書きの宛名で読めるようにしました。3通目を開くと、勝者の印が付きます。
         </li>
       </ul>
     </>
