@@ -1,22 +1,5 @@
-/* Separate face names keep the large stationery bodies out of the index, even after a visit to a letter. */
-@font-face {
-  font-family: "Archive Hachi Maru Pop";
-  src: url("../assets/fonts/memorial/HachiMaruPop-signature.woff2?no-inline") format("woff2");
-  font-display: swap;
-}
-@font-face {
-  font-family: "Archive New Tegomin";
-  src: url("../assets/fonts/memorial/NewTegomin-signature.woff2?no-inline") format("woff2");
-  font-display: swap;
-}
-@font-face {
-  font-family: "Archive Zhi Mang Xing";
-  src: url("../assets/fonts/memorial/ZhiMangXing-signature.woff2?no-inline") format("woff2");
-  font-display: swap;
-}
-
 .signature {
-  --hand: "Archive New Tegomin";
+  composes: hand from "./archiveHand.module.css";
   --weight: 0.02em;
   position: relative;
   display: inline-block;
@@ -37,12 +20,10 @@
   white-space: nowrap;
 }
 .signature[data-person="participant-a"] {
-  --hand: "Archive Hachi Maru Pop";
   --weight: 0.026em;
   font-size: clamp(1.15rem, 1.4cqi, 1.45rem);
 }
 .signature[data-person="participant-c"] {
-  --hand: "Archive Zhi Mang Xing";
   --weight: 0.012em;
   letter-spacing: 0.02em;
   font-size: clamp(1.35rem, 1.58cqi, 1.68rem);

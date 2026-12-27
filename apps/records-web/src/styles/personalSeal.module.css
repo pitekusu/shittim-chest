@@ -1,6 +1,7 @@
-/* 目録と署名には印影だけを残し、封筒では印を押した和紙で留める。 */
+/* 目録・消印・署名には印影だけを残し、封筒では印を押した和紙で留める。 */
 .index,
 .letter,
+.postmark,
 .envelope {
   display: grid;
   grid-template: 100% / 100%;
@@ -14,6 +15,7 @@
 }
 .index > svg,
 .letter > svg,
+.postmark > svg,
 .envelope > svg {
   grid-area: 1/1;
   display: block;
@@ -84,6 +86,24 @@
   --contact: 320ms;
   --diameter: clamp(2.75rem, 5cqi, 4.625rem);
   rotate: -3deg;
+}
+.postmark {
+  --diameter: 36%;
+  position: absolute;
+  inset: 7% 32% auto;
+  rotate: none;
+  filter: none;
+}
+.postmark[data-seal="crane"] {
+  --diameter: 40%;
+  inset: 5% 30% auto;
+  rotate: none;
+}
+.postmark.hanko {
+  --diameter: 28%;
+  inset: 11% 36% auto;
+  color: light-dark(#b32e29, #ff8675);
+  rotate: 3deg;
 }
 .envelope {
   --diameter: clamp(2.6rem, 9.5cqi, 4.25rem);
@@ -227,6 +247,7 @@
 @media (forced-colors: active) {
   .index,
   .letter,
+  .postmark,
   .envelope {
     display: none;
   }

@@ -43,7 +43,7 @@ export function PersonalSeal({
   placement,
 }: {
   readonly slot: ParticipantSlot;
-  readonly placement: "index" | "letter" | "envelope";
+  readonly placement: "index" | "letter" | "envelope" | "postmark";
 }) {
   const plate = plates[slot];
   const sticker = plate !== "square";

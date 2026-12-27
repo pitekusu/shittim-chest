@@ -1,0 +1,666 @@
+/* 切手の紙と印刷は両テーマ共通。消印は議事録の紙色と対になるインクを使う。 */
+.stage [data-person="participant-a"] {
+  --deep: #115d79;
+  --pastel: #ade8ef;
+  --dye: light-dark(#096781, #82d9eb);
+  --slant: -4deg;
+  --tilt: -12deg;
+  --delay: 0ms;
+}
+.stage [data-person="participant-b"] {
+  --deep: #893557;
+  --pastel: #f8cbdb;
+  --dye: light-dark(#a13458, #ffacce);
+  --slant: 3deg;
+  --tilt: 7deg;
+  --delay: 403ms;
+}
+.stage [data-person="participant-c"] {
+  --deep: #4c3f87;
+  --pastel: #d7cef3;
+  --dye: light-dark(#594290, #cabcf8);
+  --slant: -3deg;
+  --tilt: -7deg;
+  --delay: 806ms;
+}
+
+.columns,
+.unrated {
+  --gap: clamp(22px, 3.55cqi, 64px);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: var(--gap);
+  row-gap: 0;
+}
+.entry {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  align-items: start;
+  row-gap: 0;
+  position: relative;
+}
+.entry + .entry::after {
+  content: "";
+  position: absolute;
+  inset-block: 0.25em 0;
+  left: calc(var(--gap) * -0.5);
+  width: 1px;
+  background: repeating-linear-gradient(var(--rule) 0 3px, transparent 3px 8px);
+}
+.entry h3 {
+  display: flex;
+  flex-direction: column;
+}
+.entry h3,
+.choice {
+  text-align: center;
+}
+.stamp {
+  display: block;
+  position: relative;
+  width: 10.26em;
+  height: 8.43em;
+  margin: 0.35em auto 0.68em;
+  font-size: clamp(1.045rem, 2.47cqi, 1.5rem);
+  line-height: 1;
+  user-select: none;
+}
+.edging {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(0 0.05em 0.085em #14283e73);
+}
+.perforations {
+  --cut: 0.166em;
+  position: absolute;
+  left: 0.26em;
+  top: 0.13em;
+  rotate: var(--slant);
+  height: 7.85em;
+  width: 6.55em;
+  background: #fffdf6;
+  padding: 0.31em;
+  /* 回転した目打ちの端数で印刷の中央に継ぎ目ができないよう、内側は一枚で覆う。 */
+  mask:
+    linear-gradient(#000, #000) center / calc(100% - 0.5em) calc(100% - 0.5em) no-repeat,
+    radial-gradient(circle at 0 50%, transparent var(--cut), #000 calc(var(--cut) + 0.04em)) left
+      top / 100% 0.605em round,
+    radial-gradient(circle at 100% 50%, transparent var(--cut), #000 calc(var(--cut) + 0.04em))
+      right top / 100% 0.605em round,
+    radial-gradient(circle at 50% 0, transparent var(--cut), #000 calc(var(--cut) + 0.04em)) left
+      top / 0.595em 100% round,
+    radial-gradient(circle at 50% 100%, transparent var(--cut), #000 calc(var(--cut) + 0.04em)) left
+      bottom / 0.595em 100% round;
+  mask-composite: add, intersect, intersect, intersect, intersect;
+}
+.print {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  height: 100%;
+  background-color: var(--pastel);
+  color: var(--deep);
+  border: 1px solid;
+  box-shadow:
+    0 0 0 0.06em #fffcf2,
+    0 0 0 0.085em var(--deep);
+}
+.print svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  fill: color-mix(in srgb, var(--pastel) 55%, #fffdf1);
+}
+.stamp:not(:has(.plate)) .print svg {
+  height: 100%;
+  top: 5%;
+}
+.stamp:not(:has(.plate)) .print img {
+  top: auto;
+  bottom: 0;
+  height: 90%;
+}
+.print img {
+  position: absolute;
+  inset: 0.5% 8% auto;
+  width: 84%;
+  height: 77.5%;
+  object-fit: contain;
+  object-position: center bottom;
+}
+.plate {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  color: var(--deep);
+  left: 0.63em;
+  top: 5.95em;
+  width: 5.8em;
+  height: 1.55em;
+  rotate: var(--slant);
+  transform: translateX(calc(-2.6em * sin(var(--slant))));
+  background: #fffaf0;
+  border-block: 1px solid;
+  box-shadow:
+    0 -0.13em 0 -0.07em #fffaf0,
+    0 -0.22em 0 -0.12em currentColor;
+}
+.hand {
+  composes: hand from "../styles/archiveHand.module.css";
+  font:
+    400 1.1em/1 var(--hand),
+    "LINE Seed JP",
+    sans-serif;
+  letter-spacing: 0.05em;
+}
+.plate .hand {
+  white-space: nowrap;
+}
+.plate .hand:where([data-person="participant-b"]) {
+  font-size: 1.18em;
+}
+.plate .hand:where([data-person="participant-c"]) {
+  font-size: 1.24em;
+}
+.otherName {
+  display: block;
+  order: 1;
+  text-wrap: balance;
+  margin-block: 0.4em;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* 上段に封筒と同じ印、中央に実際の増減、下段に数字の意味を置く。 */
+.postmark {
+  position: absolute;
+  width: 5.45em;
+  height: 5.45em;
+  top: 0.64em;
+  left: 5.12em;
+  rotate: var(--tilt);
+  color: var(--dye);
+}
+.ring,
+.rim,
+.ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ring {
+  border-radius: 50%;
+  background: var(--paper);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.ink {
+  opacity: 0;
+  pointer-events: none;
+}
+.waves {
+  position: absolute;
+  width: 50%;
+  right: 9%;
+  top: 100%;
+  opacity: 0.83;
+  rotate: -8deg;
+}
+.waves,
+.rim {
+  mask-image: linear-gradient(#0002, #0002), url("../assets/vote-ink.svg");
+}
+.delta,
+.label {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  white-space: nowrap;
+}
+.delta {
+  top: 44.5%;
+  height: 24%;
+  font-size: 1.12em;
+}
+.label {
+  top: 72.8%;
+  height: 13.5%;
+  font-size: max(0.65em, 0.75rem);
+}
+
+.stats {
+  display: grid;
+  justify-items: center;
+  gap: 0.45em;
+}
+.numbers {
+  display: flex;
+  align-items: baseline;
+  gap: clamp(7px, 1.7cqi, 22px);
+  color: var(--sub);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.15rem;
+  white-space: nowrap;
+}
+.numbers svg {
+  width: 1.2em;
+  margin-top: 0.25em;
+  align-self: center;
+}
+.numbers strong {
+  display: inline-block;
+}
+.numbers > :last-child strong {
+  font-size: clamp(1.6rem, 3.75cqi, 2rem);
+  color: var(--heading);
+}
+.entry .legend {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.hearts {
+  display: flex;
+  width: min(100%, 15.6rem);
+  gap: 1.2%;
+}
+.hearts svg {
+  min-width: 0;
+  flex: 1;
+  fill: none;
+  stroke: var(--sub);
+  stroke-width: 1.4;
+  overflow: visible;
+  color: var(--dye, var(--sub));
+}
+.hearts [data-filled="true"] {
+  fill: var(--persona);
+  stroke: currentColor;
+}
+.reaction {
+  max-width: 34ic;
+  margin: clamp(16px, 3cqi, 32px) auto 0;
+}
+.body {
+  white-space: pre-wrap;
+  letter-spacing: 0.006em;
+  user-select: text;
+}
+/* 3列にゆとりがある場合だけ、短い感想の末尾に数文字が残るのを防ぐ。 */
+@container record (width >= 64rem) {
+  .entry .body:only-child {
+    text-wrap: balance;
+  }
+}
+.limit,
+.missing {
+  color: var(--sub);
+  font-size: var(--control);
+  line-height: 1.7;
+}
+.unrated {
+  margin-top: 1.25em;
+  text-align: center;
+}
+.unrated article > span {
+  display: block;
+  margin-block: 0.4em;
+  font-size: var(--control);
+  color: var(--sub);
+}
+
+/* 感想を一人ずつ読む幅では、三人の切手がそのままタブになる。 */
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3.4cqi;
+  max-width: 47.25rem;
+  margin-inline: auto;
+}
+.choice {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  position: relative;
+  padding: 0 0 0.75em;
+  border: none;
+  background: none;
+  color: var(--heading);
+  border-bottom: 1px solid var(--rule);
+  font: inherit;
+  cursor: pointer;
+}
+.choice[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 3px;
+  background: var(--dye);
+}
+.choice:focus-visible,
+.panel:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 3px;
+}
+.panel {
+  max-width: 38rem;
+  margin: clamp(22px, 5.25cqi, 29px) auto 0;
+}
+/* タブ切り替え直後も、前の本文が残って読んでいる行を押し下げない。 */
+.panel[inert] {
+  display: none;
+}
+.panel h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  flex-wrap: wrap;
+  font-size: var(--control);
+  color: var(--sub);
+  font-weight: 400;
+}
+.panel h3 bdi {
+  color: var(--heading);
+  font-size: 1.65rem;
+  line-height: 1.875rem;
+}
+.panel .stats,
+.unrated .stats {
+  justify-items: start;
+  margin-top: 0.6em;
+}
+.panel .numbers,
+.unrated .numbers {
+  font-size: 1rem;
+  gap: 0.5em;
+  flex-wrap: wrap;
+}
+.panel .numbers strong,
+.unrated .numbers strong {
+  font-size: 1.25rem;
+}
+.panel .numbers > :last-child strong,
+.unrated .numbers > :last-child strong {
+  font-size: 1.5rem;
+}
+.legend {
+  font-size: var(--control);
+}
+.panel .hearts {
+  width: min(100%, 19.5rem);
+}
+.panel .reaction {
+  max-width: none;
+  margin-block-start: 1.15em;
+}
+.unrated .stats {
+  justify-items: center;
+}
+@container record (width < 56rem) {
+  .stage[data-long] {
+    --affection-tabs: horizontal;
+  }
+}
+@container record (width < 40.125rem) {
+  .stage {
+    --affection-tabs: horizontal;
+  }
+  .choices {
+    gap: clamp(6px, 2.4cqi, 22px);
+    max-width: 33rem;
+  }
+  .choice .stamp {
+    font-size: clamp(0.75rem, 3.8cqi, 1.125rem);
+    width: 7.1em;
+    height: 14.66em;
+    margin: 0.35em auto 0;
+  }
+  .choice .postmark {
+    top: 8.15em;
+    left: 0.3em;
+    width: 6.65em;
+    height: 6.65em;
+  }
+  .choice .waves {
+    display: none;
+  }
+  .choice .label {
+    font-size: max(0.77em, 0.75rem);
+  }
+  .choice .delta {
+    font-size: max(1.33em, 1rem);
+  }
+  .choice .hand {
+    font-size: max(1.2em, 0.9375rem);
+  }
+  .unrated {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 1.3em;
+    text-align: start;
+  }
+  .unrated .stats {
+    justify-items: start;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .choice:hover .plate {
+    background-color: var(--pastel);
+  }
+}
+
+/* 拡大時は切手に小さく収めず、縦に三人の名前と増減を並べる。 */
+@container record (width < 17.7rem) {
+  .stage,
+  .stage[data-long] {
+    --affection-tabs: vertical;
+  }
+  .choices {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.15em;
+  }
+  .choice {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding: 0.28em 0.2em 0.28em 0.6em;
+    font-size: 1rem;
+    text-align: start;
+    line-height: 1.5;
+  }
+  .choice strong {
+    color: var(--dye);
+    font-variant-numeric: tabular-nums;
+  }
+  .choice[aria-selected="true"]::after {
+    inset: 0 auto 0 0;
+    height: auto;
+    width: 4px;
+  }
+  .panel .numbers {
+    white-space: normal;
+  }
+  .panel .numbers svg,
+  .unrated .numbers svg {
+    display: none;
+  }
+  .panel .legend,
+  .unrated .legend {
+    display: block;
+  }
+}
+@media print {
+  .panel[hidden],
+  .panel[inert] {
+    display: block;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .edging {
+    filter: none;
+  }
+  .rim,
+  .waves {
+    mask: none;
+    opacity: 1;
+  }
+}
+@media (forced-colors: active) {
+  .choice[aria-selected="true"] {
+    border-color: Highlight;
+  }
+  .choice[aria-selected="true"]::after {
+    forced-color-adjust: none;
+    background-color: Highlight;
+  }
+  .hearts [data-filled="true"] {
+    forced-color-adjust: none;
+    fill: CanvasText;
+    stroke: CanvasText;
+  }
+  .hearts svg {
+    stroke: CanvasText;
+  }
+  .ring,
+  .plate {
+    background-color: Canvas;
+    color: CanvasText;
+  }
+  .rim,
+  .waves {
+    mask: none;
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) and (prefers-contrast: no-preference) {
+  .stage[data-press="waiting"] :is(.ring, .waves) {
+    opacity: 0;
+  }
+  .stage[data-press="waiting"] [data-changed] {
+    fill: transparent;
+  }
+  .stage[data-press="waiting"] [data-changed][data-filled="false"] {
+    fill: var(--persona);
+  }
+  .stage[data-press="first"] .ring {
+    animation: press 305ms linear var(--delay) backwards;
+  }
+  .stage[data-press="first"] .waves {
+    animation: cancel 185ms ease-out calc(var(--delay) + 153ms) backwards;
+  }
+  .stage[data-press="first"] .ink {
+    animation: flecks 295ms ease-out calc(var(--delay) + 155ms);
+  }
+  .stage[data-press="first"] .stats:not([data-change="0"]) .numbers svg {
+    animation: trace 220ms ease-out calc(var(--delay) + 200ms);
+  }
+  .stage[data-press="first"] .stats:not([data-change="0"]) .numbers > :last-child strong {
+    animation: land 315ms ease-out calc(var(--delay) + 220ms);
+  }
+  .stats[data-change="-1"] {
+    --travel: 0.08em;
+  }
+  .stage[data-press="first"] .hearts [data-changed] {
+    animation: fill 370ms ease-out calc(var(--delay) + 235ms) backwards;
+  }
+  .stage[data-press="first"] .hearts [data-changed][data-filled="false"] {
+    animation-name: empty;
+  }
+  .stage[data-press="first"] .hearts g {
+    animation: glint 390ms ease-out calc(var(--delay) + 235ms);
+  }
+}
+@keyframes press {
+  0% {
+    opacity: 0;
+    transform: translateY(-9%) scale(1.28) rotate(5deg);
+  }
+  36% {
+    opacity: 0.7;
+    transform: translateY(-4%) scale(1.13) rotate(2deg);
+  }
+  53% {
+    opacity: 1;
+    transform: scale(0.951);
+  }
+  74% {
+    transform: scale(1.035);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes cancel {
+  from {
+    opacity: 0;
+    transform: translateY(-12%);
+  }
+}
+@keyframes flecks {
+  0% {
+    opacity: 0;
+    transform: scale(0.83);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.2);
+  }
+}
+@keyframes trace {
+  from {
+    transform: translateX(-4px);
+  }
+}
+@keyframes land {
+  40% {
+    transform: translateY(var(--travel, -0.11em));
+  }
+}
+@keyframes fill {
+  0% {
+    fill: transparent;
+  }
+  24% {
+    transform: scale(0.76);
+  }
+  61% {
+    transform: scale(1.23);
+  }
+  86% {
+    transform: scale(0.97);
+  }
+}
+@keyframes empty {
+  from {
+    fill: var(--persona);
+  }
+  48% {
+    transform: scale(0.84);
+  }
+  to {
+    fill: transparent;
+  }
+}
+@keyframes glint {
+  0% {
+    opacity: 0;
+    transform: translateY(24%);
+  }
+  42% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-20%);
+  }
+}
