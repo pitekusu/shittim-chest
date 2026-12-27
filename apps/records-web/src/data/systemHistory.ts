@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-27T22:11:06+09:00",
+    updatedAt: "2026-12-27T22:52:02+09:00",
+    summary:
+      "Web版の「親愛度の変化」では、3人の切手に絵入りの消印で点数の増減を示します。スマホでは切手を選ぶと、その人の感想を読めます。",
+  },
+  {
+    updatedAt: "2026-12-27T22:50:27+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/52117234463",
     summary:
       "「？？？」の3Dビューアにプラナが加わりました。3世代のアロナと切り替えて、表情やヘイローの変化を見比べられます。",
   },

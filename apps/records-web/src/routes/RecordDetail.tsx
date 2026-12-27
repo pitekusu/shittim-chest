@@ -5,11 +5,11 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import { RecordsApiError } from "../api/http";
 import { getRecord } from "../api/recordDetail";
 import type { ParticipantSlot, RecordDetailResponse } from "../api/types";
-import { AffectionHearts } from "../components/AffectionHearts";
+import { AffectionStamps } from "../components/AffectionStamps";
 import { OpinionRelay } from "../components/OpinionRelay";
 import { PersonalSeal } from "../components/PersonalSeal";
 import { RecordLoading } from "../components/RecordLoading";
-import { Portrait, RecordArrow } from "../components/RecordMarks";
+import { RecordArrow } from "../components/RecordMarks";
 import { Avatar } from "../components/Avatar";
 import { ErrorPanel } from "../components/ErrorPanel";
 import { RecordFollowUps } from "../components/RecordFollowUps";
@@ -287,96 +287,12 @@ export function RecordDocument({
                 </span>
               </div>
             </header>
-            {record.affection.status === "unavailable" && (
-              <p className={`${detailStyles.affectionUnavailable} ${JAPANESE_PROSE_CLASS}`}>
-                質問の評価を完了できなかったため、親愛度は変更されませんでした。
-              </p>
-            )}
-            <div className={detailStyles.affectionGrid}>
-              {record.affection.participants.map((change) => {
-                const person = participant(change.participant);
-                const signedDelta =
-                  change.appliedDelta > 0 ? `+${change.appliedDelta}` : String(change.appliedDelta);
-                const signedQuestionScore =
-                  change.questionScore === null
-                    ? "未評価"
-                    : change.questionScore > 0
-                      ? `+${change.questionScore}`
-                      : String(change.questionScore);
-                return (
-                  <article
-                    className={detailStyles.affection}
-                    data-person={person.slot}
-                    key={change.participant}
-                  >
-                    <header>
-                      <Portrait slot={person.slot} />
-                      <div>
-                        <h3>{person.displayName}</h3>
-                        <span>
-                          質問評価 <strong>{signedQuestionScore}</strong>
-                        </span>
-                      </div>
-                    </header>
-                    <div className={detailStyles.affectionTransition}>
-                      <span>
-                        <small>変更前</small>
-                        <strong>{change.before}</strong>
-                      </span>
-                      <span
-                        className={
-                          change.appliedDelta > 0
-                            ? detailStyles.affectionPositive
-                            : change.appliedDelta < 0
-                              ? detailStyles.affectionNegative
-                              : detailStyles.affectionNeutral
-                        }
-                      >
-                        <span className={commonStyles.visuallyHidden}>実増減 </span>
-                        {signedDelta}
-                        <span className={commonStyles.visuallyHidden}>点</span>
-                      </span>
-                      <span>
-                        <small>変更後</small>
-                        <strong>{change.after}</strong>
-                      </span>
-                    </div>
-                    <AffectionHearts
-                      className={detailStyles.affectionHearts}
-                      participantName={person.displayName}
-                      requesterName={record.requester.displayName}
-                      score={change.after}
-                    />
-                    {record.affection?.status === "applied" && (
-                      <>
-                        {change.questionScore !== null &&
-                          change.questionScore !== change.appliedDelta && (
-                            <p
-                              className={`${detailStyles.affectionLimitNote} ${JAPANESE_PROSE_CLASS}`}
-                            >
-                              {change.questionScore > 0
-                                ? `上限のため、増加は${change.appliedDelta}点になりました。`
-                                : `下限のため、減少は${Math.abs(change.appliedDelta)}点になりました。`}
-                            </p>
-                          )}
-                        <div className={detailStyles.affectionReason}>
-                          <h4 className={JAPANESE_HEADING_CLASS}>{person.displayName}から一言</h4>
-                          <p className={JAPANESE_PROSE_CLASS}>
-                            {change.reasonStatus === "available"
-                              ? change.reason
-                              : change.reasonStatus === "unavailable"
-                                ? "感想を取得できませんでした。"
-                                : change.reasonStatus === "not_recorded"
-                                  ? "この記録には感想が保存されていません。"
-                                  : "感想は未取得です。オンラインで更新すると確認できます。"}
-                          </p>
-                        </div>
-                      </>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
+            <AffectionStamps
+              key={record.recordId}
+              affection={record.affection}
+              participants={participants}
+              requesterName={record.requester.displayName}
+            />
           </section>
         )}
         <section

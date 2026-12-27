@@ -1768,10 +1768,14 @@ test("individual OGP follows detail navigation and returns to common preview @de
   );
 });
 
-test("record detail identifies the requester and uses affection hearts", async ({ page }) => {
+test("record detail identifies the requester and uses affection hearts", async ({
+  page,
+  isMobile,
+}) => {
   // The two navigation bars are verified separately and can overlap this tall clip.
   const hideNavigation =
     'nav[aria-label="議論内ナビゲーション"], nav[aria-label="モバイルナビゲーション"] { visibility: hidden; }';
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await mockAuthenticatedApi(page, detailWithAffection);
   await page.goto(`/records/${RECORD_ID}`);
 
@@ -1780,30 +1784,18 @@ test("record detail identifies the requester and uses affection hearts", async (
   await expect(affection.getByText("質問者", { exact: true })).toBeVisible();
   await expect(affection.getByText("パワー系ウナギ", { exact: true })).toBeVisible();
   await expect(affection.getByText("パワー系ウナギのアバター", { exact: true })).toBeVisible();
-
-  const aronaHearts = affection.getByRole("figure", {
-    name: "アロナからパワー系ウナギへの親愛度 562点（1000点満点、ハート10個中5個）",
-  });
-  const plannaHearts = affection.getByRole("figure", {
-    name: "プラナからパワー系ウナギへの親愛度 518点（1000点満点、ハート10個中5個）",
-  });
-  const abeHearts = affection.getByRole("figure", {
-    name: "安倍晋三からパワー系ウナギへの親愛度 495点（1000点満点、ハート10個中4個）",
-  });
-  await expect(aronaHearts.locator('[data-filled="true"]')).toHaveCount(5);
-  await expect(plannaHearts.locator('[data-filled="true"]')).toHaveCount(5);
-  await expect(abeHearts.locator('[data-filled="true"]')).toHaveCount(4);
-  for (const change of detailWithAffection.affection.participants) {
-    const person = participants.find((item) => item.slot === change.participant)!;
-    const name = person.slot === "participant-c" ? "安倍晋三" : person.displayName;
-    const card = affection.getByRole("article").filter({
-      has: page.getByRole("heading", {
-        name,
-        exact: true,
-      }),
-    });
-    await expect(card.getByRole("heading", { name: `${name}から一言` })).toBeVisible();
-    await expect(card.getByText(change.reason)).toBeVisible();
+  await expect(affection.locator("[data-press]")).toHaveCount(0);
+  const tabs = affection.getByRole("tab");
+  await expect(tabs).toHaveCount(isMobile ? 3 : 0);
+  await expect(affection.getByRole("article")).toHaveCount(isMobile ? 0 : 3);
+  const seals = affection.locator("[data-seal]");
+  for (const [index, seal] of ["whale", "crane", "square"].entries()) {
+    const mark = seals.nth(index);
+    await expect(mark).toBeVisible();
+    await expect(mark).toHaveAttribute("data-seal", seal);
+    expect(
+      await mark.evaluate((node) => node.querySelector("use")!.getBBox().width),
+    ).toBeGreaterThan(0);
   }
 
   const navigationStyle = await page.addStyleTag({ content: hideNavigation });
@@ -1815,16 +1807,47 @@ test("record detail identifies the requester and uses affection hearts", async (
   } finally {
     await navigationStyle.evaluate((style) => style.parentNode?.removeChild(style));
   }
+  const heartOffsets: number[] = [];
+  for (const [index, change] of detailWithAffection.affection.participants.entries()) {
+    const name = ["アロナ", "プラナ", "安倍晋三"][index]!;
+    if (isMobile) {
+      const tab = tabs.nth(index);
+      await expect(tab).toHaveAccessibleName(`${name} 質問評価 +${change.appliedDelta} 点`);
+      await tab.tap();
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+      await expect(affection.getByRole("tabpanel")).toHaveCount(1);
+    }
+    const entry = isMobile
+      ? affection.getByRole("tabpanel")
+      : affection.getByRole("article").nth(index);
+    if (!isMobile) await expect(entry.getByRole("heading", { name, exact: true })).toBeVisible();
+    await expect(
+      entry.getByRole("heading", { name: new RegExp(`^${name}\\s*から一言$`) }),
+    ).toBeVisible();
+    await expect(entry.getByText(change.reason)).toBeVisible();
+    const count = [5, 5, 4][index]!;
+    const hearts = entry.getByRole("figure", {
+      name: `${name}からパワー系ウナギへの親愛度 ${change.after}点（1000点満点、ハート10個中${count}個）`,
+    });
+    await expect(hearts.locator('[data-filled="true"]')).toHaveCount(count);
+    await expect(hearts.locator("[data-changed]")).toHaveCount(index === 1 ? 1 : 0);
+    heartOffsets.push(
+      await hearts.evaluate(
+        (el) => el.getBoundingClientRect().top - el.closest("section")!.getBoundingClientRect().top,
+      ),
+    );
+  }
+  // 名前の筆跡が変わっても、横に並べたときも、点数とハートの高さを揃える。
+  expect(Math.max(...heartOffsets) - Math.min(...heartOffsets)).toBeLessThan(1);
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
 });
 
 test("affection reactions remain readable with large text and dark theme", async ({
   page,
-}, testInfo) => {
-  if (testInfo.project.name === "mobile-chromium") {
-    await page.setViewportSize({ width: 320, height: 720 });
-  }
+  isMobile,
+}) => {
+  if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
   const reason =
     "私は、この質問を受けて、あなたと一緒に考える時間を大切にしたいと感じました。".repeat(5) +
     "\n感想の最後まで読めます。";
@@ -1843,15 +1866,65 @@ test("affection reactions remain readable with large text and dark theme", async
   await page.goto(`/records/${RECORD_ID}`);
   await page.addStyleTag({ content: "html { font-size: 200%; }" });
   const affection = page.getByRole("region", { name: "親愛度の変化" });
-  const feelings = affection.getByText(reason);
-  await expect(feelings).toHaveCount(3);
-  await feelings.last().scrollIntoViewIfNeeded();
-  await expect(feelings.last()).toBeVisible();
+  const tabs = affection.getByRole("tab");
+  await expect(tabs).toHaveCount(3);
+  await tabs.first().focus();
+  for (const [index, name] of ["アロナ", "プラナ", "安倍晋三"].entries()) {
+    if (index) await page.keyboard.press(isMobile ? "ArrowDown" : "ArrowRight");
+    await expect(tabs.nth(index)).toBeFocused();
+    await expect(tabs.nth(index)).toHaveAttribute("aria-selected", "true");
+    const panel = affection.getByRole("tabpanel");
+    await expect(panel.locator("h3")).toContainText(name);
+    expect(
+      await panel
+        .locator("p")
+        .allTextContents()
+        .then((parts) => parts.join("")),
+    ).toBe(reason);
+    await panel.locator("p").last().scrollIntoViewIfNeeded();
+    await expect(panel.locator("p").last()).toBeVisible();
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
+});
+
+test("three postmarks appear once, in order, when the reader reaches affection @desktop", async ({
+  page,
+}) => {
+  await mockAuthenticatedApi(page, detailWithAffection);
+  await page.goto(`/records/${RECORD_ID}`);
+  const section = page.getByRole("region", { name: "親愛度の変化" });
+  const stage = section.locator("[data-press]");
+  await expect(stage).toHaveAttribute("data-press", "waiting");
+  await page.evaluate(() => document.fonts.ready);
+  await stage.evaluate((el) => {
+    el.addEventListener("animationstart", (event) => {
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        const mark = target.querySelector(":scope > [data-seal]");
+        if (mark)
+          el.dataset.observed = (el.dataset.observed ?? "") + mark.getAttribute("data-seal") + " ";
+      }
+    });
+    el.scrollIntoView({ block: "center", behavior: "instant" });
+  });
+  await expect(stage).toHaveAttribute("data-observed", "whale crane square ");
+  await expect
+    .poll(() => section.evaluate((el) => el.getAnimations({ subtree: true }).length))
+    .toBe(0);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(section).not.toBeInViewport();
+  await section.scrollIntoViewIfNeeded();
+  await expect(section).toBeInViewport();
+  await expect(stage).toHaveAttribute("data-observed", "whale crane square ");
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(section.locator("[data-press]")).toHaveCount(0);
+  await expect(section.locator("[data-seal]:visible")).toHaveCount(0);
+  await expect(section.getByRole("figure")).toHaveCount(3);
+  await expect(section.getByText("+15点", { exact: true })).toBeVisible();
 });
 
 test("record card opens from its native keyboard link @desktop", async ({ page }) => {

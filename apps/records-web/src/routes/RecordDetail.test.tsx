@@ -230,19 +230,39 @@ describe("RecordDetail", () => {
       },
     };
 
-    renderRoute(<RecordDocument record={detail} />);
+    // 保存順が変わっても切手の人物に正しい質問評価と消印を割り当てる。
+    renderRoute(
+      <RecordDocument
+        record={{
+          ...detail,
+          affection: {
+            ...detail.affection,
+            participants: detail.affection.participants.toReversed(),
+          },
+        }}
+      />,
+    );
 
     const section = screen.getByRole("region", { name: "親愛度の変化" });
     expect(within(section).getByText("質問者")).toBeVisible();
     expect(within(section).getByText("依頼者")).toBeVisible();
     expect(within(section).getByText("依頼者のアバター")).toBeVisible();
     expect(within(section).queryByText("0 — 1000")).not.toBeInTheDocument();
-    for (const change of ["+35", "-43", "+13"]) {
-      const delta = within(section).getByText(change, { selector: "span" });
-      expect(delta).toBeVisible();
-      expect(delta).toHaveTextContent(`実増減 ${change}点`);
-    }
     const cards = within(section).getAllByRole("article");
+    const postmarks = [
+      ["アロナ", "whale", "+35", "+35"],
+      ["プラナ", "crane", "-43", "-43"],
+      ["安倍晋三", "square", "+50", "+13"],
+    ] as const;
+    for (const [i, [name, seal, rating, delta]] of postmarks.entries()) {
+      const card = cards[i]!;
+      const view = within(card);
+      expect(view.getByRole("heading", { name })).toBeInTheDocument();
+      expect(card.querySelector("[data-seal]")).toHaveAttribute("data-seal", seal);
+      expect(view.getByText(delta, { selector: "span" })).toBeVisible();
+      expect(view.getByText(rating === delta ? "質問評価" : "実増減")).toBeVisible();
+      expect(view.getByText(`質問評価 ${rating}点、実増減 ${delta}点`)).toBeInTheDocument();
+    }
     expect(within(cards[0]!).getByText(detail.affection.participants[0]!.reason!)).toBeVisible();
     expect(cards[0]!.querySelector("b")).toBeNull();
     expect(within(cards[1]!).getByText("感想を取得できませんでした。")).toBeVisible();
@@ -257,6 +277,9 @@ describe("RecordDetail", () => {
     });
     expect(sixHearts.querySelectorAll('[data-filled="true"]')).toHaveLength(6);
     expect(tenHearts.querySelectorAll('[data-filled="true"]')).toHaveLength(10);
+    expect(sixHearts.querySelectorAll("[data-changed]")).toHaveLength(1);
+    expect(cards[1]!.querySelector("[data-changed]")).toBeNull();
+    expect(tenHearts.querySelector("[data-changed]")).toHaveAttribute("data-filled", "true");
   });
 
   it("explains that affection stayed unchanged when evaluation was unavailable", () => {
@@ -282,6 +305,10 @@ describe("RecordDetail", () => {
       screen.getByText("質問の評価を完了できなかったため、親愛度は変更されませんでした。"),
     ).toBeVisible();
     expect(screen.queryByRole("heading", { name: /から一言$/ })).not.toBeInTheDocument();
+    const section = screen.getByRole("region", { name: "親愛度の変化" });
+    expect(section.querySelector("[data-seal]")).toBeNull();
+    expect(within(section).getAllByText("質問評価 未評価")).toHaveLength(3);
+    expect(within(section).getAllByRole("figure", { name: /親愛度 500点/ })).toHaveLength(3);
   });
 
   it.each([

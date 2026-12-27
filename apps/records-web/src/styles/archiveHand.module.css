@@ -1,0 +1,26 @@
+/* 目録と切手では、便箋の本文用フォントを読み込まず名前だけの書体を共用する。 */
+@font-face {
+  font-family: "Archive Hachi Maru Pop";
+  src: url("../assets/fonts/memorial/HachiMaruPop-signature.woff2?no-inline") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archive New Tegomin";
+  src: url("../assets/fonts/memorial/NewTegomin-signature.woff2?no-inline") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archive Zhi Mang Xing";
+  src: url("../assets/fonts/memorial/ZhiMangXing-signature.woff2?no-inline") format("woff2");
+  font-display: swap;
+}
+
+.hand {
+  --hand: "Archive New Tegomin";
+}
+.hand[data-person="participant-a"] {
+  --hand: "Archive Hachi Maru Pop";
+}
+.hand[data-person="participant-c"] {
+  --hand: "Archive Zhi Mang Xing";
+}

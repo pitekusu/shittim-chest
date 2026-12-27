@@ -249,33 +249,9 @@
 .detailSection h2[tabindex]:focus {
   outline-offset: 6px;
 }
-.affectionGrid {
-  display: grid;
-  gap: var(--column);
-}
-.affection {
-  min-inline-size: 0;
-  display: grid;
-  align-content: start;
-  gap: 26px;
-}
-.affection > header {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  --size: clamp(66px, 6cqi, 88px);
-}
-@container record (width>=900px) {
-  .affectionGrid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    row-gap: 28px;
-  }
-}
-
 /* Affection */
 .affectionHeader,
-.affectionRequester,
-.affectionTransition {
+.affectionRequester {
   display: flex;
   align-items: center;
   gap: 16px 26px;
@@ -289,117 +265,19 @@
 }
 .affectionRequester {
   gap: 8px;
+  max-width: 100%;
   font-size: var(--control);
 }
-.affectionRequester span {
+.affectionRequester small {
+  flex: none;
+}
+.affectionRequester > :last-child {
+  min-width: 0;
   display: flex;
   gap: 8px;
   align-items: baseline;
 }
-.affection {
-  gap: 14px;
-  align-content: start;
-}
-.affection > header {
-  --size: 72px;
-}
-.affection > header div > span {
-  font-size: var(--caption);
-  color: var(--sub);
-}
-.affection > header div > span > strong {
-  color: var(--ink);
-  font-size: var(--control);
-}
-.affectionTransition {
-  font-variant-numeric: tabular-nums;
-  gap: 16px;
-}
-.affectionTransition > span:not(:nth-child(2)) {
-  display: grid;
-  gap: 2px;
-}
-.affectionTransition > span strong {
-  font-size: var(--name);
-  line-height: 1.45;
-}
-.affectionTransition > span:last-child strong {
-  font-size: 1.5rem;
-}
-.affectionPositive,
-.affectionNegative,
-.affectionNeutral {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  color: var(--link);
-  font-size: var(--control);
-  font-weight: 700;
-  align-self: end;
-  padding-bottom: 3px;
-}
-.affectionNegative {
-  color: var(--gold);
-}
-.affectionNeutral {
-  color: var(--sub);
-}
-.affectionTransition > span:nth-child(2)::after {
-  content: "→";
-  color: var(--sub);
-}
-.affectionHearts {
-  display: flex;
-  flex-wrap: nowrap;
-  width: min(100%, 16rem);
-  gap: 4px;
-  align-items: center;
-}
-.affectionHearts svg {
-  width: 100%;
-  min-width: 0;
-  stroke: var(--sub);
-  stroke-width: 1.5;
-  fill: none;
-}
-.affectionHearts svg[data-filled="true"] {
-  stroke: var(--ink);
-  fill: var(--persona);
-}
-.affectionReason {
-  margin-block-start: 10px;
-}
-.affectionReason h4 {
-  color: var(--sub);
-  font-size: var(--caption);
-}
-.affectionUnavailable {
-  margin-block-end: 24px;
-}
-@container record (width<900px) {
-  .affection + .affection {
-    border-block-start: 1px solid var(--rule);
-    padding-block-start: 32px;
-  }
-  .affectionGrid {
-    gap: 36px;
-  }
-}
-@container record (540px<=width<900px) {
-  .affection {
-    grid-template-columns: minmax(12rem, 1fr) minmax(0, 1.3fr);
-    column-gap: 36px;
-  }
-  .affectionReason {
-    grid-column: 2;
-    grid-row: 1/4;
-    margin: 0;
-  }
-}
-.affectionLimitNote {
-  color: var(--sub);
-  font-size: var(--caption);
-}
+
 /* Decision */
 .decisionSection {
   display: grid;
@@ -592,11 +470,6 @@
   }
   .detailNavigation a[aria-current] {
     text-decoration: underline;
-  }
-  .affectionHearts svg[data-filled="true"] {
-    forced-color-adjust: none;
-    fill: CanvasText;
-    stroke: CanvasText;
   }
 }
 
