@@ -11,6 +11,7 @@ export function createViewer(canvas, events) {
   const stage = new Stage(canvas);
   let options, applied, motions, hd, finishRequest;
   let running = false,
+    suspended = false,
     frame = 0,
     last = 0,
     resizeNeeded = true;
@@ -19,7 +20,7 @@ export function createViewer(canvas, events) {
     adaptive = 0;
 
   function cue() {
-    if (running && !frame && !document.hidden) frame = requestAnimationFrame(tick);
+    if (running && !suspended && !frame && !document.hidden) frame = requestAnimationFrame(tick);
   }
   const orbit = controls(canvas, stage, signal, cue, events.manual, events.freeView);
   function resize() {
@@ -185,6 +186,11 @@ export function createViewer(canvas, events) {
       return { motions, expressions, halos };
     },
     configure,
+    suspend(value) {
+      suspended = value;
+      if (suspended) pauseFrames();
+      else cue();
+    },
     seek(fraction) {
       if (!stage.player) return;
       stage.player.seek(fraction * stage.player.duration);

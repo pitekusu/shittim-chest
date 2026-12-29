@@ -8,6 +8,12 @@ The [MIT License and copyright notice](public/assets/licenses/three.txt) are inc
 The three Arona models are unofficial fan works based on Blue Archive.
 The character belongs to its respective rights holders.
 
+### アロプラ安倍ちゃんねる
+
+- VOICEVOX:ずんだもん
+- VOICEVOX:ナースロボ＿タイプＴ
+- VOICEVOX:麒ヶ島宗麟
+
 ## System information logos
 
 The Node.js, Python, React, TypeScript, Vite+, OpenAI, Discord and GitHub marks in
