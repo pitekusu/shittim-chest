@@ -281,7 +281,11 @@ CoreとRecordsの凍結依存は、全グループを `pip-audit --strict --requ
 両方に固定したPillow 13.0.0の[CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)を検出した。
 整数画像に対して `ImageMath` の除算・剰余を行うとプロセスが停止する可能性がある。
 PyPIに修正版がなく、両サービスが該当の演算を使わないため、事前承認に基づきこの1件だけを
-2026年12月29日00:00 UTCまで受容する。同時刻に失効する。
+2026年12月29日00:00 UTCまで受容した。
+
+2026年12月29日に[Coreの監査](https://github.com/pitekusu/shittim-chest/actions/runs/52426134630)と[Recordsの監査](https://github.com/pitekusu/shittim-chest/actions/runs/52426134652)が上記の期限で停止した。
+[PyPI](https://pypi.org/project/pillow/)とGitHubのアドバイザリで修正版なし、両lockで13.0.0、両サービスで該当演算の参照なしを再確認した。
+事前承認に基づき、同じ未修正の1件だけを再評価日から7日間受容し、2027年1月5日00:00 UTC（同日09:00日本時間）に失効する。
 
 `tools/check_pillow_audit.py` は監査の終了コードとJSON全体を確認し、受容時は警告を残す。
 未検査の依存、監査エラー、他の検出、版やIDの相違、修正版の記載、対象APIの参照、期限切れは拒否する。
