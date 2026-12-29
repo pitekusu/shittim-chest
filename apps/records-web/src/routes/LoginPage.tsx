@@ -93,6 +93,7 @@ export function LoginPage({
             </svg>
           </a>
           <nav className={styles.policies} aria-label="公開資料">
+            <Link to="/terms">利用規約</Link>
             <Link to="/privacy-policy">プライバシーポリシー</Link>
             <Link to="/data-deletion">データ削除の申請</Link>
             <Link to="/design-system">デザインシステム</Link>

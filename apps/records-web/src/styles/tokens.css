@@ -358,3 +358,26 @@ summary {
     backdrop-filter: none !important;
   }
 }
+
+/* JavaScriptを実行しない閲覧環境には遅延読み込みの画面用CSSが届かない。 */
+.public-document:has(main) {
+  display: block;
+  max-inline-size: 45rem;
+  margin-inline: auto;
+  padding: var(--records-space-6);
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+}
+
+.public-document nav a {
+  display: inline-block;
+  margin-inline-end: 1em;
+}
+
+.public-document p > strong:first-child {
+  display: block;
+}
+
+.public-document dt {
+  font-weight: bold;
+}
