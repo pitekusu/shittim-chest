@@ -117,6 +117,8 @@ export async function createStage(canvas, signal, events) {
   const cast = [];
   let dragging = false;
   let slow = false;
+  let revision = 0;
+  let refine = 0;
   let set,
     rig,
     disposed = false;
@@ -125,6 +127,7 @@ export async function createStage(canvas, signal, events) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    clearTimeout(refine);
     renderer.domElement.removeEventListener("webglcontextlost", failed);
     rig?.controls.dispose();
     for (const actor of cast) {
@@ -182,7 +185,10 @@ export async function createStage(canvas, signal, events) {
     );
     signal.throwIfAborted();
     set = classroom(renderer, width, height);
-    rig = cameraRig(canvas, clips.camera, cast, events.redraw);
+    rig = cameraRig(canvas, clips.camera, cast, () => {
+      revision++;
+      events.redraw();
+    });
     rig.controls.addEventListener("start", () => {
       dragging = true;
     });
@@ -197,17 +203,27 @@ export async function createStage(canvas, signal, events) {
 
   const [arona, plana, guest] = cast;
   const blit = () => context.drawImage(renderer.domElement, 0, 0, 1920, 1080);
+  let lastFrame, lastQuick;
   function draw(t, { original, view, effects, playing }) {
     if (disposed) return;
+    // Seeking fires several media events for the same frame. Draw it once.
+    // Give slow renderers time to process input before refining a still.
+    const frame = [t, original, view, effects, revision].join("/");
+    const active = playing || dragging;
+    const quick = active || (slow && (lastFrame !== frame || refine !== 0));
+    if (lastFrame === frame && lastQuick === quick) return;
+    lastFrame = frame;
+    lastQuick = quick;
+    clearTimeout(refine);
+    refine = 0;
     if (effects && t <= 0.912) {
       titles(context, t, null, cast, original);
       return;
     }
     const start = performance.now();
-    const moving = playing || dragging;
     guest.scene.visible = t >= 5.05;
     for (const actor of cast) {
-      actor.detail(slow && moving);
+      actor.detail(slow && quick);
       actor.pose(t, original);
     }
     const camera = rig.frame(t, view);
@@ -215,7 +231,7 @@ export async function createStage(canvas, signal, events) {
     plana.light(camera);
     set.contact(cast, t);
     set.furniture.visible = camera.position.z > 0;
-    set.draw(t, camera, moving);
+    set.draw(t, camera, quick);
     // Layer the flash between the guest and both hosts only on the frontal shot.
     const reveal =
       effects &&
@@ -241,8 +257,13 @@ export async function createStage(canvas, signal, events) {
     renderer.render(scene, camera);
     blit();
     if (effects) titles(context, t, camera, cast, original);
-    // Restore full detail on pause and pointer release even on a slow GPU.
-    if (performance.now() - start > (moving ? 50 : 1000)) slow = true;
+    if (performance.now() - start > (quick ? 50 : 1000)) slow = true;
+    if (quick && !active) {
+      refine = setTimeout(() => {
+        refine = 0;
+        events.redraw();
+      }, 450);
+    }
     if (renderer.getContext().isContextLost()) throw Error("WebGL context lost");
   }
 

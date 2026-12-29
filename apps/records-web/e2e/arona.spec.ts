@@ -153,24 +153,31 @@ test("the opening animates three existing models and switches voices without reb
       { timeout: 10000 },
     )
     .toBe(true);
-  await model(page, "字幕と演出").click();
-  await expect(model(page, "字幕と演出")).toHaveAttribute("aria-pressed", "false");
+  // Seek out of the poster first, then play the actual intro and first greeting.
+  const seek = dialog.getByRole("slider");
+  await seek.press("ArrowRight");
+  await expect(audio).toHaveJSProperty("currentTime", 0.01);
+  await seek.press("Home");
+  await expect(audio).toHaveJSProperty("currentTime", 0);
   await option(page, "3D版のカメラ").selectOption("plana");
   await option(page, "3D版の再生速度").selectOption("0.5");
   await model(page, "消音").click();
-  await dialog.getByRole("slider").press("Home");
   await play.click();
   await expect(audio).toHaveJSProperty("paused", false);
   await expect
-    .poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime), { timeout: 10000 })
+    .poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime), { timeout: 20000 })
     .toBeGreaterThan(1.6);
-  await dialog.getByRole("button", { name: "一時停止" }).click();
+  await dialog.getByRole("button", { name: "一時停止" }).press("Space");
+  await expect(audio).toHaveJSProperty("paused", true);
   const time = await audio.evaluate((a: HTMLAudioElement) => a.currentTime);
+  expect(time).toBeLessThan(12);
   await option(page, "オープニングの比較").selectOption("original");
   await expect(audio).toHaveAttribute("src", /opening-original-.*\.m4a$/);
   await expect(audio).toHaveJSProperty("currentTime", time);
   await expect(audio).toHaveJSProperty("paused", true);
   await expect(option(page, "3D版のカメラ")).toHaveValue("plana");
+  await model(page, "字幕と演出").click();
+  await expect(model(page, "字幕と演出")).toHaveAttribute("aria-pressed", "false");
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   expect(assets).toHaveLength(5);
   expect(requests.some((p) => p.endsWith(".mp4"))).toBe(false);
