@@ -70,6 +70,7 @@ const filename = `shittim-chest-archive-og-${hash}.png`;
 const pattern = /\/assets\/shittim-chest-archive-og-[a-f0-9]{12}\.png/g;
 const entries = [
   "index.html",
+  "terms/index.html",
   "privacy-policy/index.html",
   "data-deletion/index.html",
   "design-system/index.html",

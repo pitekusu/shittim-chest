@@ -244,6 +244,7 @@ export default function DesignSystemPage({
           </CSPProvider>
           <footer className={styles.footer}>
             <Link to="#philosophy">最初の章へ戻る ↑</Link>
+            <Link to="/terms">利用規約</Link>
             <Link to="/privacy-policy">プライバシーポリシー</Link>
             <Link to="/data-deletion">データ削除の申請</Link>
           </footer>

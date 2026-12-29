@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-28T01:34:29+09:00",
+    updatedAt: "2026-12-29T10:27:27+09:00",
+    summary:
+      "利用規約を公開し、プライバシーポリシーとデータ削除の案内を更新しました。ログイン前に、AIへ送る情報や議論の公開範囲を確認できます。",
+  },
+  {
+    updatedAt: "2026-12-28T02:36:36+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/52144912427",
     summary:
       "「？？？」の3Dビューアで安倍晋三を選べます。歩く、おじぎなど9種類の動きに合わせて、表情やネクタイ、照明も変えられます。",
   },

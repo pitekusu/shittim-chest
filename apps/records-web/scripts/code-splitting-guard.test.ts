@@ -80,7 +80,7 @@ function canonicalChunks(): GuardChunk[] {
       isEntry: false,
       moduleIds: [`${root}/src/generated/admin-status-response-validator.mjs`],
     },
-    ...["privacy-policy", "data-deletion", "design-system"].map((page) => ({
+    ...["terms", "privacy-policy", "data-deletion", "design-system"].map((page) => ({
       facadeModuleId: `${root}/${page}/index.html`,
       fileName: `assets/${page}.js`,
       imports: ["assets/index.js"],
@@ -95,7 +95,7 @@ describe("code splitting module ownership", () => {
     expect(() => assertCodeSplittingModuleOwnership(canonicalChunks())).not.toThrow();
   });
 
-  test.each(["privacy-policy", "data-deletion", "design-system"])(
+  test.each(["terms", "privacy-policy", "data-deletion", "design-system"])(
     "rejects a missing %s entry",
     (page) => {
       const chunks = canonicalChunks().filter((chunk) => chunk.fileName !== `assets/${page}.js`);
@@ -115,7 +115,7 @@ describe("code splitting module ownership", () => {
     expect(() => assertCodeSplittingModuleOwnership(chunks)).toThrow("unexpected_entry");
   });
 
-  test.each(["privacy-policy", "data-deletion", "design-system"])(
+  test.each(["terms", "privacy-policy", "data-deletion", "design-system"])(
     "rejects a private validator in the %s initial closure",
     (page) => {
       const chunks = canonicalChunks();

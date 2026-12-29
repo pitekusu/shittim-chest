@@ -356,6 +356,15 @@ export function App(): React.JSX.Element {
                 </RouteChunkBoundary>
               }
             />
+            <Route path="/terms/index.html" element={<Navigate to="/terms" replace />} />
+            <Route
+              path="/terms"
+              element={
+                <Suspense fallback={<RouteLoadingFallback />}>
+                  <PublicInformationPage page="terms" theme={theme} onThemeToggle={toggleTheme} />
+                </Suspense>
+              }
+            />
             <Route
               path="/privacy-policy/index.html"
               element={<Navigate to="/privacy-policy" replace />}

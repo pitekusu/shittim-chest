@@ -182,6 +182,49 @@
   margin-block-start: 1.375rem;
 }
 
+.contents {
+  margin-block-start: var(--records-space-caption);
+}
+
+.contents summary {
+  cursor: pointer;
+  color: var(--label);
+  font-weight: 700;
+  inline-size: fit-content;
+  padding: 0.625rem 1rem 0.625rem 0;
+}
+
+.contents nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  column-gap: var(--records-space-6);
+}
+
+.contents a {
+  display: flex;
+  align-items: center;
+  padding-block: 0.5rem;
+  border-block-start: 1px solid var(--rule);
+}
+
+.article ul {
+  padding-inline-start: 1.35em;
+}
+
+.article li + li {
+  margin-block-start: 0.6em;
+}
+
+.article p > strong:first-child {
+  display: block;
+  color: var(--label);
+  margin-block-end: 0.25em;
+}
+
+.article h2 {
+  word-break: normal;
+}
+
 .shortcuts {
   display: none;
 }
@@ -566,6 +609,7 @@
   .skip,
   .header,
   .shortcuts,
+  .contents,
   .action,
   .more,
   .related,
