@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-29T12:16:05+09:00",
+    updatedAt: "2026-12-29T13:18:59+09:00",
+    summary:
+      "「アロプラ安倍ちゃんねる」を3Dでも見られます。3人を好きな角度から眺めたり、一人にカメラを寄せたりできます。動画はフルHDに統一し、動画と3Dのどちらでも現行版と旧版を聴き比べられます。",
+  },
+  {
+    updatedAt: "2026-12-29T13:00:18+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/52444009441",
     summary:
       "「？？？」の3Dビューアで、アロナ、プラナ、安倍晋三が登場する「アロプラ安倍ちゃんねる」のオープニング動画を再生できます。画質はフルHDと4Kから選べます。",
   },
