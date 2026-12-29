@@ -261,6 +261,77 @@
   border-radius: 0 0 8px 8px;
 }
 
+.stage .movieLink {
+  --records-focus: var(--records-book-foil);
+  position: absolute;
+  bottom: var(--edge);
+  left: var(--edge);
+  min-height: 48px;
+  padding: 10px 16px 10px 12px;
+  border-radius: 12px;
+  color: var(--records-book-title);
+  background: var(--records-book-cover) var(--records-book-cloth);
+  font-size: var(--records-type-caption);
+  box-shadow: var(--records-shadow-soft);
+}
+.movieLink strong {
+  display: block;
+  letter-spacing: 0.03em;
+  margin-bottom: 3px;
+}
+.movieLink small {
+  margin-left: 8px;
+  color: var(--records-book-muted);
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.movieLink svg {
+  color: var(--records-book-foil);
+}
+.movie {
+  width: min(80rem, 100vw - 24px, (100dvh - 84px) * 16 / 9);
+  max-width: none;
+  max-height: calc(100dvh - 16px);
+  margin: auto;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--records-ink-900);
+  box-shadow: var(--records-shadow);
+}
+.movie::backdrop {
+  background: rgb(5 14 31 / 78%);
+}
+.movie header,
+.movieError {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 16px;
+}
+.movie h2 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--records-type-control);
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.movie video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: black;
+}
+.movieError {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.movieError button {
+  color: var(--records-link);
+  text-decoration: underline;
+}
+
 .desk {
   justify-content: space-between;
   gap: var(--gap);
@@ -438,6 +509,11 @@
   .viewer .show:hover {
     opacity: 1;
   }
+  .stage .movieLink:hover {
+    background-color: var(--records-book-navy);
+    color: var(--records-book-title);
+    box-shadow: var(--records-shadow);
+  }
 }
 .mobileActions {
   display: none;
@@ -533,6 +609,24 @@
     width: min(100vw - 16px, 22rem);
   }
 }
+@media (max-width: 760px), (max-height: 520px) {
+  .movieLink strong,
+  .movieLink small {
+    display: none;
+  }
+  .stage .movieLink {
+    padding: 0 12px 0 8px;
+    gap: 4px;
+    font-weight: 700;
+  }
+  .movie header {
+    padding: 2px 4px 2px 12px;
+    gap: 4px;
+  }
+  .movie h2 {
+    font-size: var(--records-type-caption);
+  }
+}
 @media (max-width: 540px) {
   .bar {
     grid-template-columns: 1fr auto 1fr;
@@ -546,6 +640,10 @@
   .zoom {
     bottom: 10px;
     right: 8px;
+  }
+  .stage .movieLink {
+    bottom: 10px;
+    left: 8px;
   }
   .tools .sky {
     padding: 0;
@@ -581,6 +679,12 @@
   }
 }
 @media (max-width: 380px) {
+  .movie {
+    width: calc(100vw - 12px);
+  }
+  .movie select {
+    padding-inline: 4px;
+  }
   .viewer {
     --edge: 8px;
     --gap: 6px;

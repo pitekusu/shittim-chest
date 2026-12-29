@@ -53,6 +53,82 @@ async function openPublicViewer(page: Page) {
   return { assets, api, errors };
 }
 
+test("the opening plays on demand, keeps its position in 4K and returns to the same model @desktop", async ({
+  page,
+}) => {
+  const movies = new Set<string>();
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith(".mp4")) movies.add(path);
+  });
+  const { assets, api, errors } = await openPublicViewer(page);
+  await model(page, "2代目").click();
+  await drawn(page, "2代目");
+  await option(page, "背景").selectOption("2");
+  await model(page, "顔").click();
+  const link = page.getByRole("link", { name: /動画を見る/ });
+  await expect(link).toHaveAttribute("href", "/arona?movie=opening");
+  expect(movies.size).toBe(0);
+  await link.click();
+  const dialog = page.getByRole("dialog", { name: "アロプラ安倍ちゃんねる" });
+  const video = dialog.locator("video");
+  await expect(video).toHaveJSProperty("videoWidth", 1920);
+  await expect(video).toHaveJSProperty("duration", 12);
+  await expect(video).toHaveJSProperty("paused", false);
+  expect(movies.size).toBe(1);
+  await video.evaluate((player: HTMLVideoElement) => {
+    player.pause();
+    player.currentTime = 3;
+    player.textTracks[0].mode = "hidden";
+  });
+  await expect
+    .poll(() => video.evaluate((player: HTMLVideoElement) => player.textTracks[0].cues?.length))
+    .toBe(5);
+  await option(page, "動画の画質").selectOption({ label: "4K" });
+  await expect(video).toHaveJSProperty("videoWidth", 3840, { timeout: 15000 });
+  await expect(video).toHaveJSProperty("paused", true);
+  await expect(video).toHaveJSProperty("currentTime", 3);
+  expect(movies.size).toBe(2);
+  await page.keyboard.press("Escape");
+  await expect(link).toBeFocused();
+  await expect(page).toHaveURL(/\/arona$/);
+  await expect(page.locator("video")).toHaveCount(0);
+  await drawn(page, "2代目");
+  await expect(option(page, "背景")).toHaveValue("2");
+  await expect(model(page, "顔")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("canvas")).toHaveAttribute("data-initial", "yes");
+  expect(assets).toHaveLength(2);
+  expect(api).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("the opening link waits for playback, fits a phone and retries independently of 3D @mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.route("**/*.bin", (route) => route.abort());
+  await page.route("**/*.mp4", (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await page.goto("/arona?movie=opening");
+  const dialog = page.getByRole("dialog", { name: "アロプラ安倍ちゃんねる" });
+  const video = dialog.locator("video");
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  await expect(video).toHaveJSProperty("paused", true);
+  await expect(video).toHaveJSProperty("readyState", 0);
+  await expect(video).toHaveJSProperty("playsInline", true);
+  await model(page, "動画を閉じる").click();
+  await expect(page).toHaveURL(/\/arona$/);
+  await expect(page.getByRole("alert")).toContainText("モデルを読み込めませんでした");
+  await page.getByRole("link", { name: /動画を見る/ }).click();
+  await expect(dialog.getByRole("alert")).toContainText("動画を再生できませんでした");
+  await dialog.getByRole("button", { name: "再試行" }).click();
+  await expect(video).toHaveJSProperty("videoWidth", 1920);
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await page.setViewportSize({ width: 568, height: 320 });
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+});
+
 test("the public viewer opens on the first model and renders all generations on one canvas @desktop", async ({
   page,
 }) => {

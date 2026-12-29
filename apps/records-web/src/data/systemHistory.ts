@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-29T10:27:27+09:00",
+    updatedAt: "2026-12-29T12:16:05+09:00",
+    summary:
+      "「？？？」の3Dビューアで、アロナ、プラナ、安倍晋三が登場する「アロプラ安倍ちゃんねる」のオープニング動画を再生できます。画質はフルHDと4Kから選べます。",
+  },
+  {
+    updatedAt: "2026-12-29T11:31:21+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/52432265698",
     summary:
       "利用規約を公開し、プライバシーポリシーとデータ削除の案内を更新しました。ログイン前に、AIへ送る情報や議論の公開範囲を確認できます。",
   },

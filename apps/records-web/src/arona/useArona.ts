@@ -34,7 +34,7 @@ const isParasol = (view: View) =>
 
 const advancedModel = (id: ModelId) => id === 3 || id === "plana";
 
-export function useArona() {
+export function useArona(suspended: boolean) {
   const [model, setModel] = useState<ModelId>(1);
   const advanced = advancedModel(model);
   const [hd, setHd] = useState(true);
@@ -95,6 +95,10 @@ export function useArona() {
       viewer.current = null;
     };
   }, [attempt]);
+
+  useEffect(() => {
+    viewer.current?.suspend(suspended);
+  }, [suspended, attempt]);
 
   useEffect(() => {
     const current = viewer.current;
