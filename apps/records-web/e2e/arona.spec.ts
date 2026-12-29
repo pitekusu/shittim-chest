@@ -53,7 +53,7 @@ async function openPublicViewer(page: Page) {
   return { assets, api, errors };
 }
 
-test("the opening plays on demand, keeps its position in 4K and returns to the same model @desktop", async ({
+test("the opening compares both HD cuts at the same position and returns to the same model @desktop", async ({
   page,
 }) => {
   const movies = new Set<string>();
@@ -79,15 +79,26 @@ test("the opening plays on demand, keeps its position in 4K and returns to the s
   await video.evaluate((player: HTMLVideoElement) => {
     player.pause();
     player.currentTime = 3;
-    player.textTracks[0].mode = "hidden";
+    player.textTracks[0].mode = "showing";
   });
   await expect
     .poll(() => video.evaluate((player: HTMLVideoElement) => player.textTracks[0].cues?.length))
     .toBe(5);
-  await option(page, "動画の画質").selectOption({ label: "4K" });
-  await expect(video).toHaveJSProperty("videoWidth", 3840, { timeout: 15000 });
+  await expect(option(page, "動画の画質")).toHaveCount(0);
+  await option(page, "オープニングの比較").selectOption({ label: "旧版" });
+  await expect(video).toHaveAttribute("src", /opening-original-.*\.mp4$/);
+  await expect(video).toHaveJSProperty("videoWidth", 1920, { timeout: 15000 });
+  await expect(video).toHaveJSProperty("duration", 12);
   await expect(video).toHaveJSProperty("paused", true);
   await expect(video).toHaveJSProperty("currentTime", 3);
+  await expect
+    .poll(() =>
+      video.evaluate((player: HTMLVideoElement) => {
+        const track = player.textTracks[0];
+        return [track.mode, (track.cues?.[1] as VTTCue | undefined)?.text];
+      }),
+    )
+    .toEqual(["showing", "（効果音）アロナの字幕「こんにちアロナ！」"]);
   expect(movies.size).toBe(2);
   await page.keyboard.press("Escape");
   await expect(link).toBeFocused();
@@ -100,6 +111,103 @@ test("the opening plays on demand, keeps its position in 4K and returns to the s
   expect(assets).toHaveLength(2);
   expect(api).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test("the opening animates three existing models and switches voices without rebuilding the stage @desktop", async ({
+  page,
+}) => {
+  const { assets, api, errors } = await openPublicViewer(page);
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/\.(m4a|mp4)$/.test(path)) requests.push(path);
+  });
+  const link = page.getByRole("link", { name: /3Dで見る/ });
+  await expect(link).toHaveAttribute("href", "/arona?movie=opening&mode=3d");
+  await link.click();
+  const dialog = page.getByRole("dialog");
+  const play = dialog.getByRole("button", { name: "再生", exact: true });
+  await expect(play).toBeEnabled({ timeout: 45000 });
+  const surface = dialog.locator("canvas");
+  const audio = dialog.locator("audio");
+  await expect(audio).toHaveJSProperty("paused", true);
+  await expect(audio).toHaveJSProperty("duration", 12);
+  await expect(dialog.locator("video")).toHaveCount(0);
+  expect(assets.slice(1)).toEqual([
+    expect.stringMatching(/\/opening-motion-.*\.bin$/),
+    expect.stringMatching(/\/third-(?!hd-).*\.bin$/),
+    expect.stringMatching(/\/plana-(?!hd-).*\.bin$/),
+    expect.stringMatching(/\/abe-.*\.bin$/),
+  ]);
+  const first = await surface.evaluate((element: HTMLCanvasElement) =>
+    element.toDataURL("image/jpeg"),
+  );
+  await surface.press("ArrowRight");
+  await expect
+    .poll(
+      () =>
+        surface.evaluate(
+          (element: HTMLCanvasElement, src) => element.toDataURL("image/jpeg") !== src,
+          first,
+        ),
+      { timeout: 10000 },
+    )
+    .toBe(true);
+  // Seek out of the poster first, then play the actual intro and first greeting.
+  const seek = dialog.getByRole("slider");
+  await seek.press("ArrowRight");
+  await expect(audio).toHaveJSProperty("currentTime", 0.01);
+  await seek.press("Home");
+  await expect(audio).toHaveJSProperty("currentTime", 0);
+  await option(page, "3D版のカメラ").selectOption("plana");
+  await option(page, "3D版の再生速度").selectOption("0.5");
+  await model(page, "消音").click();
+  await play.click();
+  await expect(audio).toHaveJSProperty("paused", false);
+  await expect
+    .poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime), { timeout: 20000 })
+    .toBeGreaterThan(1.6);
+  await dialog.getByRole("button", { name: "一時停止" }).press("Space");
+  await expect(audio).toHaveJSProperty("paused", true);
+  const time = await audio.evaluate((a: HTMLAudioElement) => a.currentTime);
+  expect(time).toBeLessThan(12);
+  await option(page, "オープニングの比較").selectOption("original");
+  await expect(audio).toHaveAttribute("src", /opening-original-.*\.m4a$/);
+  await expect(audio).toHaveJSProperty("currentTime", time);
+  await expect(audio).toHaveJSProperty("paused", true);
+  await expect(option(page, "3D版のカメラ")).toHaveValue("plana");
+  await model(page, "字幕と演出").click();
+  await expect(model(page, "字幕と演出")).toHaveAttribute("aria-pressed", "false");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  expect(assets).toHaveLength(5);
+  expect(requests.some((p) => p.endsWith(".mp4"))).toBe(false);
+  await model(page, "動画を見る").click();
+  const video = dialog.locator("video");
+  await expect(video).toHaveAttribute("src", /opening-original-.*\.mp4$/);
+  await expect(video).toHaveJSProperty("currentTime", time);
+  await expect(video).toHaveJSProperty("playbackRate", 0.5);
+  await expect(video).toHaveJSProperty("muted", true);
+  await expect(audio).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(link).toBeFocused();
+  await expect(page).toHaveURL(/\/arona$/);
+  await drawn(page, "初代");
+  expect(api).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("the opening offers HD when 3D data is unavailable on a phone @mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.route("**/opening-motion-*.bin", (route) => route.abort());
+  await page.goto("/arona?movie=opening&mode=3d&version=original");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("alert")).toContainText("動画版");
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole("button", { name: "再試行" })).toBeVisible();
+  await model(page, "動画を見る").click();
+  await expect(dialog.locator("video")).toHaveAttribute("src", /opening-original-.*\.mp4$/);
+  await model(page, "動画を閉じる").click();
+  await expect(page).toHaveURL(/\/arona$/);
 });
 
 test("the opening link waits for playback, fits a phone and retries independently of 3D @mobile", async ({

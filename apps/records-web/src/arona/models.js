@@ -57,8 +57,7 @@ export function studioTexture(model, hd) {
   return hd ? sources[model].studioHD : sources[model].studio;
 }
 
-export async function readModel(model, hd, signal, progress) {
-  const url = hd ? sources[model].detailed : sources[model].standard;
+export async function readPacked(url, signal, progress) {
   const response = await fetch(url, { signal });
   if (!response.ok || !response.body) throw Error("Model unavailable");
   const size = Number(response.headers.get("content-length"));
@@ -71,7 +70,12 @@ export async function readModel(model, hd, signal, progress) {
     },
   });
   const stream = response.body.pipeThrough(track).pipeThrough(new DecompressionStream("gzip"));
-  const bytes = await new Response(stream).arrayBuffer();
+  return new Response(stream);
+}
+
+export async function readModel(model, hd, signal, progress) {
+  const url = hd ? sources[model].detailed : sources[model].standard;
+  const bytes = await (await readPacked(url, signal, progress)).arrayBuffer();
   signal.throwIfAborted();
   const gltf = await loadModel(bytes, model);
   // Three.js may already be decoding images when another model is

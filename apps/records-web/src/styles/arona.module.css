@@ -263,11 +263,12 @@
 
 .stage .movieLink {
   --records-focus: var(--records-book-foil);
+  display: grid;
+  grid-template-columns: repeat(2, auto);
   position: absolute;
   bottom: var(--edge);
   left: var(--edge);
-  min-height: 48px;
-  padding: 10px 16px 10px 12px;
+  padding: 4px;
   border-radius: 12px;
   color: var(--records-book-title);
   background: var(--records-book-cover) var(--records-book-cloth);
@@ -275,15 +276,15 @@
   box-shadow: var(--records-shadow-soft);
 }
 .movieLink strong {
-  display: block;
-  letter-spacing: 0.03em;
-  margin-bottom: 3px;
+  grid-column: 1/-1;
+  text-align: center;
+  letter-spacing: 0.04em;
+  padding: 6px 6px 8px;
+  margin: 0 8px 2px;
+  border-bottom: 1px solid rgb(255 255 255 / 21%);
 }
-.movieLink small {
-  margin-left: 8px;
-  color: var(--records-book-muted);
-  font-size: inherit;
-  font-variant-numeric: tabular-nums;
+.movieLink a {
+  min-height: 44px;
 }
 .movieLink svg {
   color: var(--records-book-foil);
@@ -332,6 +333,161 @@
   text-decoration: underline;
 }
 
+.movie {
+  container-type: inline-size;
+}
+.movie .modeSwitch {
+  color: var(--records-link);
+  background: var(--tint);
+  font-weight: 700;
+}
+.movie[data-scene] {
+  width: min(80rem, 100vw - 24px, max(300px, (100dvh - 144px) * 16 / 9));
+}
+.screen {
+  position: relative;
+  background: var(--records-book-navy) url("../assets/arona/opening.webp") center/cover;
+}
+.screen canvas {
+  display: block;
+  aspect-ratio: 16/9;
+  width: 100%;
+  touch-action: none;
+  cursor: grab;
+  outline-offset: -4px;
+}
+.screen canvas:active {
+  cursor: grabbing;
+}
+.sceneStatus {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  text-align: center;
+  color: var(--records-book-title);
+  background: rgb(5 14 31 / 73%);
+  font-size: var(--records-type-caption);
+}
+.sceneStatus p {
+  margin: 0;
+}
+.sceneStatus progress {
+  width: min(16rem, 80%);
+  height: 9px;
+  accent-color: var(--records-book-foil);
+}
+.sceneStatus .textButton {
+  color: var(--records-book-foil);
+}
+.movie .sceneControls,
+.transport,
+.shotTools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.movie .sceneControls {
+  padding: 8px 12px;
+  gap: 16px;
+}
+.transport {
+  flex: 1;
+  min-width: 0;
+}
+.transport .seek {
+  height: 44px;
+}
+.sceneClock {
+  color: var(--records-ink-600);
+  font-size: var(--records-type-caption);
+  font-variant-numeric: tabular-nums;
+  min-width: 5.1rem;
+  text-align: center;
+  white-space: nowrap;
+}
+.shotTools {
+  padding-left: 16px;
+  border-left: 1px solid var(--rule);
+}
+@container (max-width: 700px) {
+  .movie .sceneControls {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .transport,
+  .shotTools {
+    gap: 4px;
+  }
+  .shotTools {
+    justify-content: space-between;
+    border: 0;
+    padding: 0;
+  }
+  .movie select,
+  .movie .modeSwitch {
+    padding-inline: 4px;
+  }
+  .movie .modeSwitch svg {
+    display: none;
+  }
+}
+@container (max-width: 460px) {
+  .movie h2 {
+    font-size: var(--records-type-caption);
+  }
+  .movie header {
+    gap: 4px;
+    padding: 2px 4px 2px 10px;
+  }
+  .sceneClock {
+    display: none;
+  }
+  .movie .shotTools button {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+}
+@container (max-width: 368px) {
+  .movie h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .movie header {
+    justify-content: space-between;
+  }
+}
+@media (max-height: 570px) {
+  .movie[data-scene] {
+    width: min(100vw - 12px, max(300px, (100dvh - 176px) * 16 / 9));
+  }
+}
+@media (max-height: 390px) {
+  .movie[data-scene] {
+    width: min(100vw - 12px, max(300px, (100dvh - 124px) * 16 / 9));
+  }
+  .movie .sceneControls {
+    flex-direction: row;
+    padding: 4px;
+    gap: 2px;
+  }
+  .movie .sceneControls :is(.sceneClock, .transport select) {
+    display: none;
+  }
+  .movie .shotTools button[aria-pressed] {
+    font-size: 0;
+    gap: 0;
+  }
+}
 .desk {
   justify-content: space-between;
   gap: var(--gap);
@@ -343,7 +499,8 @@
   min-width: 0;
   gap: var(--gap);
 }
-.playback .play {
+.playback .play,
+.transport .play {
   background: var(--records-book-navy);
   color: var(--records-book-title);
   border-radius: 50%;
@@ -509,8 +666,8 @@
   .viewer .show:hover {
     opacity: 1;
   }
-  .stage .movieLink:hover {
-    background-color: var(--records-book-navy);
+  .stage .movieLink a:hover {
+    background-color: rgb(255 255 255 / 14%);
     color: var(--records-book-title);
     box-shadow: var(--records-shadow);
   }
@@ -610,12 +767,11 @@
   }
 }
 @media (max-width: 760px), (max-height: 520px) {
-  .movieLink strong,
-  .movieLink small {
+  .movieLink strong {
     display: none;
   }
-  .stage .movieLink {
-    padding: 0 12px 0 8px;
+  .stage .movieLink a {
+    padding: 0 8px;
     gap: 4px;
     font-weight: 700;
   }
@@ -642,6 +798,7 @@
     right: 8px;
   }
   .stage .movieLink {
+    grid-template-columns: 1fr;
     bottom: 10px;
     left: 8px;
   }
@@ -682,9 +839,7 @@
   .movie {
     width: calc(100vw - 12px);
   }
-  .movie select {
-    padding-inline: 4px;
-  }
+
   .viewer {
     --edge: 8px;
     --gap: 6px;
