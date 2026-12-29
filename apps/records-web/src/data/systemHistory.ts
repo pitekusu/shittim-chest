@@ -8,8 +8,7 @@ export interface SystemHistoryEntry {
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
     updatedAt: "2026-12-29T15:03:14+09:00",
-    summary:
-      "プラナの脚に合わせてスカートとコートの裾が動くようになりました。3Dと現行版のオープニング動画で、プラナとアロナが横に踏み出したときに脚がスカートを突き抜ける問題を修正しました。",
+    summary: "3Dと現行版の動画で、プラナとアロナの脚がスカートを突き抜ける問題を修正しました。",
   },
   {
     updatedAt: "2026-12-29T14:15:47+09:00",
