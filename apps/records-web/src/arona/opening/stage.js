@@ -1,39 +1,14 @@
-import {
-  AnimationClip,
-  AnimationMixer,
-  BufferAttribute,
-  PerspectiveCamera,
-  Scene,
-  WebGLRenderer,
-} from "three";
+import { BufferAttribute, PerspectiveCamera, Scene, WebGLRenderer } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import motion from "../../assets/arona/opening-motion.bin?url";
 import { readModel, readPacked } from "../models.js";
 import { releaseScene } from "../rig/stage.js";
 import { portraitLights } from "../rig/portrait-light.js";
 import { viewRig } from "../rig/view-rig.js";
+import { animate, drapedPose } from "./pose.js";
 import { classroom } from "./room.js";
 import { D, V, ramp } from "./time.js";
 import { entrance, titles } from "./titles.js";
-
-// Native Three.js clips, sampled at 60 Hz after IK and lip sync. Body and
-// camera tracks are shared. Only the jaw and mouth tracks differ by take.
-function animate(root, clips) {
-  const mixer = new AnimationMixer(root);
-  const actions = clips.map((data) => {
-    const action = mixer.clipAction(AnimationClip.parse(data)).play();
-    action.paused = true;
-    return action;
-  });
-  return (t, original) => {
-    for (const [i, action] of actions.entries()) {
-      action.time = t;
-      action.enabled = i === 0 || i === (original ? 2 : 1);
-    }
-    mixer.update(0);
-    root.updateMatrixWorld(true);
-  };
-}
 
 // MeshoptSimplifier reduced only the index lists, offline. Keep the original
 // vertices, normals, skin weights and expression targets in both levels.
@@ -165,7 +140,8 @@ export async function createStage(canvas, signal, events) {
       } = await readModel(model, false, signal, progress(cast.length + 1));
       const actor = { id, scene: root, fabric, ties };
       cast.push(actor);
-      actor.pose = animate(root, clips[id]);
+      actor.pose =
+        id === "plana" ? await drapedPose(root, clips[id], signal) : animate(root, clips[id]);
       actor.detail = motionDetail(root, clips.indices[id]);
       if (id === "abe") {
         const materials = new Set();
