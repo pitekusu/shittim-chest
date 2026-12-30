@@ -5,6 +5,8 @@ import {
   type VirtualItem,
 } from "@tanstack/react-virtual";
 import {
+  memo,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -53,16 +55,16 @@ export function galleryDateText(postedAt: string) {
 
 interface Thumbnail {
   readonly ticket: GalleryImageTicket;
-  readonly refresh: () => void;
+  readonly refresh: () => Promise<unknown>;
 }
 
 const pendingThumbnail = <span className={styles.pendingImage} />;
 
-function GalleryThumbnail({ image }: { readonly image: Thumbnail }) {
+function GalleryThumbnail({ ticket, refresh }: Thumbnail) {
   const retries = useRef(false);
   const [loadedUrl, setLoadedUrl] = useState<string>();
   const [failedUrl, setFailedUrl] = useState<string>();
-  const url = loadedUrl ?? galleryImageUrl(image.ticket);
+  const url = loadedUrl ?? galleryImageUrl(ticket);
   if (!url) return pendingThumbnail;
   return failedUrl === url ? (
     <span className={styles.imagePlaceholder}>サムネイルを表示できません</span>
@@ -81,7 +83,7 @@ function GalleryThumbnail({ image }: { readonly image: Thumbnail }) {
           setLoadedUrl(undefined);
           if (retries.current) return;
           retries.current = true;
-          image.refresh();
+          void refresh();
         }}
       />
     </>
@@ -141,10 +143,12 @@ export interface GalleryGridReturn {
   readonly measurements: VirtualItem[];
 }
 
-function GalleryGridCard({
+const GalleryGridCard = memo(function GalleryGridCard({
   entry,
+  index,
   schoolLogos,
-  image,
+  ticket,
+  refresh,
   thumbnailSettled,
   scope,
   search,
@@ -157,18 +161,20 @@ function GalleryGridCard({
   onTab,
 }: {
   readonly entry: GalleryGridEntry;
+  readonly index: number;
   readonly schoolLogos: Readonly<Record<string, string>>;
-  readonly image: Thumbnail | undefined;
+  readonly ticket: GalleryImageTicket | undefined;
+  readonly refresh: Thumbnail["refresh"] | undefined;
   readonly thumbnailSettled: boolean;
   readonly scope: number;
   readonly search: string;
   readonly first: boolean;
   readonly previewEnabled: boolean;
   readonly onOpen: (event: MouseEvent<HTMLAnchorElement>) => void;
-  readonly onOpenGroup: ((event: MouseEvent<HTMLAnchorElement>, id: string) => void) | undefined;
-  readonly onFocus: () => void;
+  readonly onOpenGroup: (event: MouseEvent<HTMLAnchorElement>, id: string) => void;
+  readonly onFocus: (id: string) => void;
   readonly onBlur: () => void;
-  readonly onTab: (event: KeyboardEvent<HTMLAnchorElement>) => void;
+  readonly onTab: (event: KeyboardEvent<HTMLAnchorElement>, index: number) => void;
 }) {
   const queryClient = useQueryClient();
   const hoverTimer = useRef<number | undefined>(undefined);
@@ -200,8 +206,8 @@ function GalleryGridCard({
       <div className={styles.cardMedia} aria-hidden="true">
         {!card ? (
           <span className={styles.question}>？</span>
-        ) : image ? (
-          <GalleryThumbnail key={card.cardId} image={image} />
+        ) : ticket && refresh ? (
+          <GalleryThumbnail key={card.cardId} ticket={ticket} refresh={refresh} />
         ) : card.thumbnailReady && !thumbnailSettled ? (
           pendingThumbnail
         ) : (
@@ -289,16 +295,16 @@ function GalleryGridCard({
       state={opensGroup ? { galleryGroupOpened: true } : { galleryOpened: true }}
       onClick={(event) => {
         stopHover();
-        if (opensGroup) onOpenGroup?.(event, id);
+        if (opensGroup) onOpenGroup(event, id);
         else onOpen(event);
       }}
       data-gallery-card={id}
       onFocus={() => {
-        onFocus();
+        onFocus(id);
         prefetch();
       }}
       onBlur={onBlur}
-      onKeyDown={onTab}
+      onKeyDown={(event) => onTab(event, index)}
       onPointerEnter={(event) => {
         if (
           event.pointerType !== "mouse" ||
@@ -325,7 +331,7 @@ function GalleryGridCard({
       {contents}
     </Link>
   );
-}
+});
 
 function gridColumns(width: number, list: boolean, rem: number) {
   if (list) return width >= 1000 ? 2 : 1;
@@ -493,42 +499,61 @@ export function GalleryGrid({
       onRestoreFocus?.();
     }
   });
-  const handleTab = (event: KeyboardEvent<HTMLAnchorElement>, index: number) => {
-    if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return;
-    const direction = event.shiftKey ? -1 : 1;
-    // Keep the focused row mounted. Rapid key presses advance from the last requested card.
-    let target = (pendingTab.current?.index ?? index) + direction;
-    let entry = entries[target];
-    while (entry && !entryCard(entry)) {
-      target += direction;
-      entry = entries[target];
-    }
-    if (!entry) {
-      if (pendingTab.current) event.preventDefault();
-      return;
-    }
-    const id = entryId(entry);
-    const selector = `[data-gallery-card="${id}"]`;
-    if (!pendingTab.current && grid.current?.querySelector(selector)) return;
-    event.preventDefault();
-    const request = { index: target };
-    pendingTab.current = request;
-    virtual.scrollToIndex(
-      layoutRows.findIndex(({ start, end }) => start <= target && target < end),
-      {
-        align: "center",
-        onSettled(reached) {
-          if (pendingTab.current !== request) return;
-          pendingTab.current = undefined;
-          if (reached) {
-            grid.current
-              ?.querySelector<HTMLAnchorElement>(selector)
-              ?.focus({ preventScroll: true });
-          }
+  const handleOpenGroup = useCallback(
+    (event: MouseEvent<HTMLAnchorElement>, id: string) => {
+      onOpenGroup?.(event, {
+        id,
+        scrollY: window.scrollY,
+        layout,
+        measurements: virtual.takeSnapshot(),
+      });
+    },
+    [layout, onOpenGroup, virtual],
+  );
+  const handleBlur = useCallback(() => {
+    if (!pendingTab.current) return;
+    pendingTab.current = undefined;
+    virtual.cancelScroll();
+  }, [virtual]);
+  const handleTab = useCallback(
+    (event: KeyboardEvent<HTMLAnchorElement>, index: number) => {
+      if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return;
+      const direction = event.shiftKey ? -1 : 1;
+      // Keep the focused row mounted. Rapid key presses advance from the last requested card.
+      let target = (pendingTab.current?.index ?? index) + direction;
+      let entry = entries[target];
+      while (entry && !entryCard(entry)) {
+        target += direction;
+        entry = entries[target];
+      }
+      if (!entry) {
+        if (pendingTab.current) event.preventDefault();
+        return;
+      }
+      const id = entryId(entry);
+      const selector = `[data-gallery-card="${id}"]`;
+      if (!pendingTab.current && grid.current?.querySelector(selector)) return;
+      event.preventDefault();
+      const request = { index: target };
+      pendingTab.current = request;
+      virtual.scrollToIndex(
+        layoutRows.findIndex(({ start, end }) => start <= target && target < end),
+        {
+          align: "center",
+          onSettled(reached) {
+            if (pendingTab.current !== request) return;
+            pendingTab.current = undefined;
+            if (reached) {
+              grid.current
+                ?.querySelector<HTMLAnchorElement>(selector)
+                ?.focus({ preventScroll: true });
+            }
+          },
         },
-      },
-    );
-  };
+      );
+    },
+    [entries, layoutRows, virtual],
+  );
   const batches = useMemo(() => {
     const result: string[][] = [];
     for (let index = 0; index < entries.length; index += galleryThumbnailBatchSize) {
@@ -579,7 +604,7 @@ export function GalleryGrid({
       for (const id of requestedBatches[index] ?? []) settled.add(id);
     }
     for (const ticket of query.data?.items ?? []) {
-      thumbnails.set(ticket.cardId, { ticket, refresh: () => void query.refetch() });
+      thumbnails.set(ticket.cardId, { ticket, refresh: query.refetch });
     }
   }
   const unavailable = thumbnailQueries.some((query) => query.isError);
@@ -624,6 +649,7 @@ export function GalleryGrid({
               {entries.slice(start, end).map((entry, offset) => {
                 const card = entryCard(entry);
                 const id = entryId(entry);
+                const thumbnail = card && thumbnails.get(card.cardId);
                 return (
                   <div
                     aria-label={
@@ -649,30 +675,19 @@ export function GalleryGrid({
                       <GalleryGridCard
                         entry={entry}
                         schoolLogos={schoolLogos}
-                        image={card ? thumbnails.get(card.cardId) : undefined}
+                        index={start + offset}
+                        ticket={thumbnail?.ticket}
+                        refresh={thumbnail?.refresh}
                         thumbnailSettled={card ? settled.has(card.cardId) : false}
                         scope={scope}
                         search={search}
                         first={firstCardId !== undefined && firstCardId === card?.cardId}
                         previewEnabled={!viewerOpen && !reducedMotion}
                         onOpen={onOpen}
-                        onOpenGroup={
-                          onOpenGroup &&
-                          ((event, id) =>
-                            onOpenGroup(event, {
-                              id,
-                              scrollY: window.scrollY,
-                              layout,
-                              measurements: virtual.takeSnapshot(),
-                            }))
-                        }
-                        onFocus={() => setFocusedCard(id)}
-                        onBlur={() => {
-                          if (!pendingTab.current) return;
-                          pendingTab.current = undefined;
-                          virtual.cancelScroll();
-                        }}
-                        onTab={(event) => handleTab(event, start + offset)}
+                        onOpenGroup={handleOpenGroup}
+                        onFocus={setFocusedCard}
+                        onBlur={handleBlur}
+                        onTab={handleTab}
                       />
                     </div>
                   </div>

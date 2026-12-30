@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import {
   lazy,
   Suspense,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -206,15 +207,18 @@ export default function GalleryPage({ scope }: { readonly scope: number }) {
     else next.set(key, value);
     setFilters(next, { replace: key === "q" });
   };
-  const onOpen = (event: MouseEvent<HTMLAnchorElement>) => {
+  const onOpen = useCallback((event: MouseEvent<HTMLAnchorElement>) => {
     if (isPlainClick(event)) {
       trigger.current = event.currentTarget;
       setInstantViewer(event.detail === 0);
     }
-  };
-  const onOpenGroup = (event: MouseEvent<HTMLAnchorElement>, position: GalleryGridReturn) => {
-    if (isPlainClick(event)) setCollectionReturn(position);
-  };
+  }, []);
+  const onOpenGroup = useCallback(
+    (event: MouseEvent<HTMLAnchorElement>, position: GalleryGridReturn) => {
+      if (isPlainClick(event)) setCollectionReturn(position);
+    },
+    [],
+  );
   return (
     <section className={styles.page} data-route-motion-ready="">
       <header className={styles.header}>
