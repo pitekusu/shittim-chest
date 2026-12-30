@@ -1,5 +1,6 @@
 import { AnimationMixer, LoopRepeat, MathUtils, Quaternion, Vector3 } from "three";
 import { footsteps } from "./footsteps.js";
+import { liveCloth } from "./plana-cloth.js";
 
 import { palette } from "../expressions.js";
 const curve = (x) => MathUtils.smoothstep(x, 0, 1);
@@ -197,6 +198,7 @@ export class Player {
     this.mixer = new AnimationMixer(this.scene);
     this.release = release(this.scene, plana);
     this.ground = footsteps(this.scene, shoes);
+    this.cloth = plana ? liveCloth(this.scene) : null;
     this.clips = gltf.animations;
     this.idleIndex = this.clips.findIndex((c) => c.name === "Idle");
     this.actions = gltf.animations.map((c) =>
@@ -270,6 +272,7 @@ export class Player {
       this.fade = { initial, time: 0, plan, start, end, carried, length };
     } else {
       this.fade = null;
+      this.cloth?.reset();
       for (const a of this.actions) if (a !== action) a.stop();
     }
     this.index = index;
@@ -282,8 +285,9 @@ export class Player {
     this.update(0);
   }
   seek(t) {
-    if (this.fade) this.go(this.index, true, t);
+    if (this.fade) return this.go(this.index, true, MathUtils.clamp(t, 0, this.duration));
     this.active.time = MathUtils.clamp(t, 0, this.duration);
+    this.cloth?.reset();
     this.update(0);
   }
   get changing() {
@@ -334,6 +338,7 @@ export class Player {
   }
   update(dt) {
     const delta = this.playing ? dt * this.speed : 0;
+    const clothTime = this.fade ? Math.max(delta, dt) : delta;
     this.total += delta;
     this.restoreMix();
     let progress = 1;
@@ -396,6 +401,7 @@ export class Player {
       });
     if (ht === 1) this.haloFade = null;
     if (blend === 1) this.override = null;
+    this.cloth?.update(clothTime);
     this.scene.updateMatrixWorld(true);
   }
   dispose() {
