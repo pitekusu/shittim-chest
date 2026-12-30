@@ -282,6 +282,7 @@ export function Layout({
               >
                 システム構成
               </button>
+              <Link to="/terms">利用規約</Link>
               <Link to="/privacy-policy">プライバシーポリシー</Link>
               <Link to="/data-deletion">データ削除の申請</Link>
               <Link to="/arona" state={{ fromRecords: true }}>

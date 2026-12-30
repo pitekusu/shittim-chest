@@ -32,6 +32,7 @@ afterEach(() => {
 
 describe("App shell", () => {
   it.each([
+    ["/terms", "利用規約"],
     ["/privacy-policy", "プライバシーポリシー"],
     ["/data-deletion", "データ削除の申請"],
   ])("opens public page %s without a session or API request", async (path, title) => {
@@ -52,6 +53,7 @@ describe("App shell", () => {
   });
 
   it.each([
+    ["/terms/index.html", "/terms", "利用規約"],
     ["/privacy-policy/index.html", "/privacy-policy", "プライバシーポリシー"],
     ["/data-deletion/index.html", "/data-deletion", "データ削除の申請"],
   ])(
@@ -266,6 +268,7 @@ describe("App shell", () => {
     expect(signIn).toHaveAttribute("href", "/api/v1/auth/discord/start?returnTo=%2F");
     expect(screen.getAllByRole("heading")).toHaveLength(1);
     expect(screen.queryByText("ログイン")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "利用規約" })).toHaveAttribute("href", "/terms");
     expect(screen.getByRole("link", { name: "プライバシーポリシー" })).toHaveAttribute(
       "href",
       "/privacy-policy",

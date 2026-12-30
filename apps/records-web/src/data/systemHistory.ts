@@ -7,7 +7,30 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-28T01:34:29+09:00",
+    updatedAt: "2026-12-29T15:03:14+09:00",
+    summary: "3Dと現行版の動画で、プラナとアロナの脚がスカートを突き抜ける問題を修正しました。",
+  },
+  {
+    updatedAt: "2026-12-29T14:15:47+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/52453741405",
+    summary:
+      "「アロプラ安倍ちゃんねる」を3Dでも見られます。3人を好きな角度から眺めたり、一人にカメラを寄せたりできます。動画はフルHDに統一し、動画と3Dのどちらでも現行版と旧版を聴き比べられます。",
+  },
+  {
+    updatedAt: "2026-12-29T13:00:18+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/52444009441",
+    summary:
+      "「？？？」の3Dビューアで、アロナ、プラナ、安倍晋三が登場する「アロプラ安倍ちゃんねる」のオープニング動画を再生できます。画質はフルHDと4Kから選べます。",
+  },
+  {
+    updatedAt: "2026-12-29T11:31:21+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/52432265698",
+    summary:
+      "利用規約を公開し、プライバシーポリシーとデータ削除の案内を更新しました。ログイン前に、AIへ送る情報や議論の公開範囲を確認できます。",
+  },
+  {
+    updatedAt: "2026-12-28T02:36:36+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/52144912427",
     summary:
       "「？？？」の3Dビューアで安倍晋三を選べます。歩く、おじぎなど9種類の動きに合わせて、表情やネクタイ、照明も変えられます。",
   },

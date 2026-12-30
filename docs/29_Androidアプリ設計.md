@@ -3,7 +3,7 @@ aliases: [シッテムの箱 Android, Records Android]
 tags: [project, shittim-chest, android]
 status: current
 created: 2026-09-16
-updated: 2026-12-23
+updated: 2026-12-29
 ---
 
 # Androidアプリ設計
@@ -1440,6 +1440,8 @@ Demoの進行中はDiscordでの取消案内を表示せず、メニューから
 #### プライバシーとデータ削除の公開導線
 
 ログイン画面と通常・Demo双方のメニューに「プライバシーポリシー」「データ削除申請」を置く。既採用のCustom Tabsを使用し、`https://shittim.pitekusu.dev/privacy-policy`と`https://shittim.pitekusu.dev/data-deletion`の固定2 URLだけを明示操作から開く。認証情報・質問・画像・私的識別子をURIやheadersへ付加せず、旧runtimeや旧Demo entryの操作を拒否する。
+
+利用規約は両ページのヘッダーから開ける。アプリから直接起動する2つのURLとPlay掲載用の経路は変えない。
 
 DemoのMarkdown外部リンクは禁止したまま、公開ポリシー・削除申請はメニューから開けることを説明する。Demoでは外部Web機能メニューを表示しない。いろいろな記録・モモトークは端末内の架空データとして表示する。ブラウザーが無い場合は利用者へ表示し、本番認証やAPIへフォールバックしない。公開済み41版にはこの導線がないため、Webページの作成だけで41版のアプリ内要件も完了したとは扱わず、導線を含む新しい版の配布を別途記録する。
 

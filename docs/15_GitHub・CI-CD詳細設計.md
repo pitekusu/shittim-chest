@@ -4,7 +4,7 @@ aliases:
 tags: [project, shittim-chest, github, ci-cd, detailed-design]
 status: current
 created: 2026-07-16
-updated: 2026-12-27
+updated: 2026-12-29
 ---
 
 # GitHub・CI-CD詳細設計
@@ -157,8 +157,8 @@ uv run --project services/records --frozen python -m services.records.tools.prof
 
 「システム構成」がWebの外から読むCoreのPythonロック、CDKの依存定義、コンテナポリシーとモデル設定の変更もRecords WebのCI対象とする。
 Records WebのビルドはCI・Records Releaseとも、Webプロジェクト内で`pnpm run build`を実行する。
-4つのHTMLが共通で読み込む初期モジュールをRolldownの [`$initial` タグ](https://rolldown.rs/reference/TypeAlias.CodeSplittingGroup) でまとめる。各画面の動的importは分離したまま、初回のJavaScript転送量とファイル数を抑える。
-フォント原本・分割WOFF2・生成CSSのchecksum、Vite+ build、遅延ルートの所有境界と各HTML入口の初期static import closureのgzip上限、公開3ページの初期HTMLメタデータを一括して検証し、直接`vp build`だけを実行して前後の検証を省かない。
+5つのHTMLが共通で読み込む初期モジュールをRolldownの [`$initial` タグ](https://rolldown.rs/reference/TypeAlias.CodeSplittingGroup) でまとめる。各画面の動的importは分離したまま、初回のJavaScript転送量とファイル数を抑える。
+フォント原本・分割WOFF2・生成CSSのchecksum、Vite+ build、遅延ルートの所有境界と各HTML入口の初期static import closureのgzip上限、公開4ページの初期HTMLメタデータと規約・ポリシー・削除申請の静的本文・リンクを一括して検証し、直接`vp build`だけを実行して前後の検証を省かない。
 
 Records CIは[Chromium Headless Shell](https://playwright.dev/docs/browsers#chromium-headless-shell)を`--only-shell`で導入し、デスクトップとモバイルを合わせて3 workerで試験する。
 CIではtraceの収録を無効にする。Playwrightが失敗した場合だけ、`test-results`内の`*-actual.png`・`*-expected.png`・`*-diff.png`を固定したupload-artifact Actionで7日保持する。
@@ -252,7 +252,7 @@ Gradleとシステムイメージのキャッシュはmainだけが保存する�
 Records WebのCIとReleaseは同じ固定 `setup-vp` でNode・Vite+・pnpmを選び、
 `packageManager` と実行中pnpmの完全一致を確認して `vp install --frozen-lockfile` を実行する。
 キャッシュの保存はmainだけとし、検証に失敗した場合は通常の導入へ戻す。
-別のキーから復元したpnpmストアは、[setup-vpの標準処理](https://github.com/voidzero-dev/setup-vp/blob/v1.23.1/README.md#prune-the-pnpm-store)で保存前に未使用パッケージを整理する。
+別のキーから復元したpnpmストアは、[setup-vpの標準処理](https://github.com/voidzero-dev/setup-vp/blob/v1.23.2/README.md#prune-the-pnpm-store)で保存前に未使用パッケージを整理する。
 対象はプロジェクト外のストアで、lockが変わらず全パッケージを導入できた場合に限る。CIとReleaseで同じ固定SHA・導入先・キャッシュ設定を検査する。
 Records WebのCIでは凍結インストール後に `pnpm audit engines` を実行し、固定Node.jsと実行環境に対する依存の互換性をジョブサマリーに記録する。
 非互換と監査不能を区別して報告し、いずれの場合も書式・ビルド・ブラウザ試験へ進む前に不合格とする。
@@ -281,7 +281,11 @@ CoreとRecordsの凍結依存は、全グループを `pip-audit --strict --requ
 両方に固定したPillow 13.0.0の[CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)を検出した。
 整数画像に対して `ImageMath` の除算・剰余を行うとプロセスが停止する可能性がある。
 PyPIに修正版がなく、両サービスが該当の演算を使わないため、事前承認に基づきこの1件だけを
-2026年12月29日00:00 UTCまで受容する。同時刻に失効する。
+2026年12月29日00:00 UTCまで受容した。
+
+2026年12月29日に[Coreの監査](https://github.com/pitekusu/shittim-chest/actions/runs/52426134630)と[Recordsの監査](https://github.com/pitekusu/shittim-chest/actions/runs/52426134652)が上記の期限で停止した。
+[PyPI](https://pypi.org/project/pillow/)とGitHubのアドバイザリで修正版なし、両lockで13.0.0、両サービスで該当演算の参照なしを再確認した。
+事前承認に基づき、同じ未修正の1件だけを再評価日から7日間受容し、2027年1月5日00:00 UTC（同日09:00日本時間）に失効する。
 
 `tools/check_pillow_audit.py` は監査の終了コードとJSON全体を確認し、受容時は警告を残す。
 未検査の依存、監査エラー、他の検出、版やIDの相違、修正版の記載、対象APIの参照、期限切れは拒否する。
@@ -610,6 +614,18 @@ VEX適用前後とも29組で、Criticalと修正可能なHighは0組。同じ�
 SQLiteの利用経路に変更はなく、事前承認に基づき実測config
 `sha256:3ccf89d45d55c5ba64cce250f4055d6bb1de00c9bcee5806709f66c8dc848ee3` を加えた。失効は2027年1月2日09:00（日本時間）のままとする。
 
+PR #1041の[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/52655527667/artifacts/18200184426)で
+`libsqlite3-0` の `3.46.1-7+deb13u2+dhi12` とTLS検査60件の成功を確認した。
+[CVE-2026-159452の修正](https://github.com/docker-hardened-images/catalog/commit/3cedf34a6d04bf7908a18ef29b8ae2aa2cbe29b9)はdhi11に含まれ、署名付きVEXは12月29日15:22 UTCに修正済みと判定した。
+[Grype 0.124.0](https://github.com/pitekusu/shittim-chest/actions/runs/52655527667/artifacts/18200818477)が同日00:23 UTCに取得したDHIデータには修正版の記載がなく、VEX適用前後とも28組でCriticalは0組、Highはこの1組だった。
+旧3件のconfigを外し、事前承認に基づき実測config `sha256:b0b8d41a16360dd5b289b9974f79daca97bebc8c26dc058b9b5c1180dc38f07c` に限り、従来の2027年1月2日09:00（日本時間）まで受容する。DB更新で検出が解消したら削除する。
+[ビルダーのlibacl1](https://hub.docker.com/hardened-images/catalog/dhi/python/images/python%2Fdebian-13%2F3.15-sfw-dev/sha256-018efa53ca344d5784aad0f10cf8bd067d7c870c17d2d4de53b27d8ee9dd59e1/vulnerabilities)にはHighが2件残るが、完成イメージのSBOMに同パッケージはない。
+
+PR #1039でCoreのPython依存を更新し、[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/52656854199/artifacts/18202111609)と
+[Grypeの原本・VEX適用後の結果](https://github.com/pitekusu/shittim-chest/actions/runs/52656854199/artifacts/18201547474)を再確認した。
+TLS検査60件が成功し、SQLiteの版とVEXの修正済み判定は同じ。Criticalは0組、Highは同じ1組だった。
+事前承認に基づき、対象を今回実測したconfig `sha256:651f6d28b0a79057f86dd7dcaf183f1d6600f83b14cfe3c0555bf2a0a0569737` に置き換えた。失効日時と削除条件は変えていない。
+
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。
 
@@ -682,9 +698,9 @@ CDKを介さず変更セットを直接実行するため、CDKメタデータ�
 
 Webは配信直前にZIPの署名/ハッシュと固定SyftによるSBOMハッシュを再検証する。
 CI用の`records-code-splitting.json`はbuild出力に保持してJS予算・ルート分割を検証し、公開用ZIPからだけ除外する。
-ポリシー・削除申請・デザインシステムの固定3 HTMLも同じ署名済みZIPから配信し、通常入口・App Linksファイルと合わせてキャッシュ無効化と前版復元へ含める。公開HTMLの前版がない初回の復元は、認証・スクリプト・外部リンクを含まない固定の準備中HTMLへ置換する。通常入口の前版の有無によらず、公開ページではセッション照会を発生させない。既存の読込・書込権限で対応し、公開3 HTMLの削除権限は追加しない。
-公開ZIPには `index.html`、ハッシュ付き `assets/`、`.well-known/assetlinks.json`、プライバシーポリシー・削除申請・デザインシステムのHTMLを含める。
-ハッシュ付きアセットを先に配置し、`index.html` を最後に更新する。CloudFrontでは通常入口、App Linksファイル、公開3ページの経路を無効化する。公開ページは末尾なし・末尾 `/`・末尾 `/index.html` の計9経路を無効化・スモーク・復元の対象とする。
+規約・ポリシー・削除申請・デザインシステムの固定4 HTMLも同じ署名済みZIPから配信し、通常入口・App Linksファイルと合わせてキャッシュ無効化と前版復元へ含める。公開HTMLの前版がない初回の復元は、認証・スクリプト・外部リンクを含まない固定の準備中HTMLへ置換する。通常入口の前版の有無によらず、公開ページではセッション照会を発生させない。既存の読込・書込権限で対応し、公開4 HTMLの削除権限は追加しない。
+公開ZIPには `index.html`、ハッシュ付き `assets/`、`.well-known/assetlinks.json`、利用規約・プライバシーポリシー・削除申請・デザインシステムのHTMLを含める。
+ハッシュ付きアセットを先に配置し、`index.html` を最後に更新する。CloudFrontでは通常入口、App Linksファイル、公開4ページの経路を無効化する。公開ページは末尾なし・末尾 `/`・末尾 `/index.html` の計12経路を無効化・スモーク・復元の対象とする。
 過去のハッシュ付きアセットは即削除しない。公開後のスモークが失敗した場合は、直前のバージョン付き
 `index.html`を戻して再無効化する。回復はLambdaエイリアス、S3オブジェクトバージョン、
 CloudFront無効化を使い、Archiveや親愛度レコードを削除しない。

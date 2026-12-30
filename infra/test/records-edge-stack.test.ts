@@ -94,6 +94,10 @@ describe("RecordsEdgeStack", () => {
     const handler = runInNewContext(`${rewrite.Properties.FunctionCode}; handler`) as
       (event: { request: { uri: string; querystring: object; headers: object } }) => object;
     for (const [uri, rewritten] of [
+      ["/terms", "/terms/index.html"],
+      ["/terms/", "/terms/index.html"],
+      ["/terms/extra", "/index.html"],
+      ["/terms/index.html", "/terms/index.html"],
       ["/privacy-policy", "/privacy-policy/index.html"],
       ["/privacy-policy/", "/privacy-policy/index.html"],
       ["/data-deletion", "/data-deletion/index.html"],
