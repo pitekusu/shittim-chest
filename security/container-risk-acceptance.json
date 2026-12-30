@@ -1,5 +1,24 @@
 {
   "schema_version": 6,
   "maximum_validity_days": 90,
-  "acceptances": []
+  "acceptances": [
+    {
+      "vulnerability_id": "DHI-r2jz-vr6c-vjax-e4dc",
+      "package": "libsqlite3-0",
+      "image_config_digests": {
+        "production": [
+          "sha256:651f6d28b0a79057f86dd7dcaf183f1d6600f83b14cfe3c0555bf2a0a0569737"
+        ]
+      },
+      "status": "under_investigation",
+      "justification": "CVE-2026-159452 は DHI の署名付き VEX では修正済みだが、修正情報の公開前に取得された Grype の DHI フィードには修正版の記載がなく、High が1件残る。事前承認に基づき PR #1039 の完成 ARM64 で実測した config に限り従来の失効日まで受容する。",
+      "impact": "SQLite FTS5の破損した索引を検索すると、ヒープ領域を破損し、処理中のプロセスでコードを実行される恐れがある。",
+      "exploitability": "討論の永続化にはDynamoDBを使う。Coreで利用者提供のSQLiteファイルやFTS5索引を開いたり、利用者が指定したSQLを実行したりする処理は確認されていない。",
+      "evidence": "PR #1039 の https://github.com/pitekusu/shittim-chest/actions/runs/52656854199/artifacts/18202111609 で libsqlite3-0 3.46.1-7+deb13u2+dhi12 と署名検証済み VEX の fixed 判定（2026-12-29 15:22 UTC）を確認。公式の修正は https://github.com/docker-hardened-images/catalog/commit/3cedf34a6d04bf7908a18ef29b8ae2aa2cbe29b9 。https://github.com/pitekusu/shittim-chest/actions/runs/52656854199/artifacts/18201547474 の Grype 0.124.0 は DHI データ取得が同日00:23 UTC。VEX 適用前後で High は同じ1件、Critical は0件。",
+      "approved_on": "2026-12-30",
+      "expires_on": "2027-01-01",
+      "reevaluation_conditions": "Grype の DHI データ更新、VEX 判定・検出・パッケージ・入力経路・イメージの変更、または期限到達時に再評価し、解消時に削除する。",
+      "owner": "pitekusu"
+    }
+  ]
 }
