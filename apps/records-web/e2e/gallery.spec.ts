@@ -315,6 +315,47 @@ async function expectGalleryToFit(page: Page, width: number) {
     .toEqual({ viewport: width, overflow: 0 });
 }
 
+test("refreshes only the filtered thumbnail batch after an image expires @desktop", async ({
+  page,
+}) => {
+  const { cards } = await mockGallery(page, 3);
+  const card = cards[0]!;
+  const image = page.locator(`img[src="${media}/thumbnails/${card.cardId}.webp"]`);
+  await page.goto("/gallery");
+  await expect(image).toBeVisible();
+
+  const expired = `${media}/thumbnails/expired.webp`;
+  const batches: string[] = [];
+  await page.route(
+    (url) => url.pathname === `${endpoint}/thumbnails`,
+    (route) => {
+      batches.push(new URL(route.request().url()).searchParams.get("ids") ?? "");
+      if (batches.length > 1) return route.fallback();
+      return route.fulfill({
+        headers: privateCache,
+        json: {
+          schemaVersion: 1,
+          items: [
+            {
+              cardId: card.cardId,
+              url: expired,
+              expiresAt: new Date(Date.now() + 300_000).toISOString(),
+            },
+          ],
+        },
+      });
+    },
+  );
+  await page.route(expired, (route) => route.fulfill({ status: 403, headers: privateCache }));
+  const failure = page.waitForResponse(expired);
+  await page.getByRole("searchbox", { name: "生徒名" }).fill(card.studentName);
+  await failure;
+  await expect
+    .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
+    .toBeGreaterThan(0);
+  expect(batches).toEqual([card.cardId, card.cardId]);
+});
+
 test("keeps the gallery in place when opening a filter with a visible scrollbar @desktop", async ({
   playwright,
   baseURL,
