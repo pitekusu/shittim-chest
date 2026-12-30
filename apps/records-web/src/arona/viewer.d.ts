@@ -54,6 +54,7 @@ export interface Repertoire {
 export interface Viewer {
   open(model: ModelId, detailed: boolean, signal: AbortSignal): Promise<Repertoire>;
   configure(settings: Settings): void;
+  suspend(value: boolean): void;
   seek(fraction: number): void;
   zoom(factor: number): void;
   frame(view: View): void;

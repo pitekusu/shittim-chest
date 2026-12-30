@@ -221,6 +221,13 @@
   }
 }
 
+/* 文字を拡大した小画面でも規約・ポリシー・削除申請まで初期表示に収める。 */
+@container book (width < 17rem) {
+  .entry {
+    margin-block-start: 3svh;
+  }
+}
+
 @container (width < 17rem) {
   .action {
     display: block;

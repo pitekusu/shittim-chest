@@ -3209,6 +3209,7 @@ test("keyboard login preserves the requested record and theme", async ({ page })
   );
   for (const link of [
     login,
+    page.getByRole("link", { name: "利用規約" }),
     page.getByRole("link", { name: "プライバシーポリシー" }),
     page.getByRole("link", { name: "データ削除の申請" }),
     page.getByRole("link", { name: "デザインシステム" }),
@@ -4011,6 +4012,7 @@ test.describe("link previews without JavaScript", () => {
       "/admin",
       "/admin/prompts",
       "/design-system",
+      "/terms",
       "/privacy-policy",
       "/data-deletion",
     ]) {

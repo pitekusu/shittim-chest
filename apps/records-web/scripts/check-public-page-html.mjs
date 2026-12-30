@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { JSDOM } from "jsdom";
+import { LEGAL_CONTACT_EMAIL } from "../src/legalContact.ts";
 
 const origin = "https://shittim.pitekusu.dev";
 const output = new URL("../dist/", import.meta.url);
@@ -51,9 +52,16 @@ const pages = [
       "紺の布表紙とアカシアの蔵書印。シッテムの箱の装丁を新旧の画面や書体と配色の見本で紹介します。",
   },
   {
+    path: "/terms",
+    title: "利用規約 | シッテムの箱",
+    description:
+      "シッテムの箱の利用条件、投稿の取扱い、AIによる討論や画像生成の注意点と問い合わせ窓口。",
+  },
+  {
     path: "/privacy-policy",
     title: "プライバシーポリシー | シッテムの箱",
-    description: "シッテムの箱の情報の取扱いと問い合わせ窓口。",
+    description:
+      "シッテムの箱のDiscord Bot、議事録Web、Androidアプリで扱う情報、AIへの送信、公開範囲、保存期間と削除の方法。",
   },
   {
     path: "/data-deletion",
@@ -62,6 +70,7 @@ const pages = [
   },
 ];
 
+const documents = new Map();
 for (const page of pages) {
   const html = await readFile(new URL(`${page.path.slice(1)}/index.html`, output), "utf8");
   // Parse the actual build output without executing scripts, as a preview crawler does.
@@ -90,8 +99,42 @@ for (const page of pages) {
   }
   checkPreview(document);
   assert.ok(document.querySelector('script[type="module"][src]'), `${page.path} application entry`);
-  window.close();
+  if (page.path === "/design-system") {
+    window.close();
+    continue;
+  }
+  documents.set(page.path, document);
+  const main = document.querySelector("noscript main");
+  assert.equal(main?.querySelector("h1")?.textContent, page.title.split(" | ")[0]);
+  assert.ok(main.textContent.includes("pitekusu"));
+  assert.ok(main.textContent.includes(LEGAL_CONTACT_EMAIL));
+  assert.ok(
+    main.querySelector('a[href^="mailto:"]')?.href.startsWith(`mailto:${LEGAL_CONTACT_EMAIL}`),
+  );
+  assert.doesNotMatch(main.textContent, /TODO|TBD|未定稿|arn:aws:|[0-9]{12,}|\/home\//u);
+  assert.equal(
+    document.querySelectorAll("noscript nav[aria-label='利用者向けの案内'] a").length,
+    3,
+  );
+  const ids = Array.from(document.querySelectorAll("[id]"), (node) => node.id);
+  assert.equal(ids.length, new Set(ids).size);
 }
+
+for (const [path, document] of documents) {
+  for (const link of document.querySelectorAll("noscript a")) {
+    const url = new URL(link.getAttribute("href"), origin + path);
+    if (url.protocol === "mailto:") {
+      assert.equal(url.pathname, LEGAL_CONTACT_EMAIL);
+      continue;
+    }
+    assert.equal(url.protocol, "https:");
+    if (url.origin !== origin) continue;
+    const destination = documents.get(url.pathname);
+    assert.ok(destination, url.href);
+    if (url.hash) assert.ok(destination.getElementById(url.hash.slice(1)), url.href);
+  }
+}
+for (const document of documents.values()) document.defaultView.close();
 checkPreview(index.document);
 assert.equal(index.document.title, "シッテムの箱 議事録 | SHITTIM CHEST ARCHIVE");
 await checkIcon(index.document);

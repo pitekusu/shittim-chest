@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from tools.check_pillow_audit import check
 
-TODAY = date(2026, 12, 22)
+TODAY = date(2026, 12, 29)
 FINDING = {"id": "CVE-2026-137940", "aliases": ["GHSA-rr9w-vmjp-9cg9"], "fix_versions": []}
 PILLOW = {"name": "pillow", "version": "13.0.0", "vulns": [FINDING]}
 REPORT = {"dependencies": [{"name": "a", "version": "1", "vulns": []}, PILLOW], "fixes": []}
@@ -20,9 +20,12 @@ def root(tmp_path: Path) -> Path:
 
 
 def test_acceptance_expires_at_midnight_utc(root: Path) -> None:
-    check(REPORT, status=1, today=date(2026, 12, 28), root=root)
     with pytest.raises(ValueError, match="validity period"):
-        check(REPORT, status=1, today=date(2026, 12, 29), root=root)
+        check(REPORT, status=1, today=date(2026, 12, 28), root=root)
+    check(REPORT, status=1, today=TODAY, root=root)
+    check(REPORT, status=1, today=date(2027, 1, 4), root=root)
+    with pytest.raises(ValueError, match="validity period"):
+        check(REPORT, status=1, today=date(2027, 1, 5), root=root)
 
 
 @pytest.mark.parametrize(

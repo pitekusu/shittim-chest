@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Icon, IconButton } from "../arona/Icon";
+import { OpeningMovie, openingTitle, openingUrl, sceneUrl } from "../arona/OpeningMovie";
 import { CameraPanel, ExpressionPanel, SettingsPanel } from "../arona/Panels";
 import { useArona, type Arona } from "../arona/useArona";
 import { setPublicPageMetadata } from "../lib/pageMetadata";
@@ -158,7 +159,11 @@ function ExitViewer() {
 }
 
 export default function AronaPage() {
-  const arona = useArona();
+  const [params] = useSearchParams();
+  const movieOpen = params.get("movie") === "opening";
+  const scene = params.get("mode") === "3d";
+  const original = params.get("version") === "original";
+  const arona = useArona(movieOpen);
   const { model, advanced, choose, ready, canvas, viewer, reset } = arona;
   const portrait = model === "abe";
   const character = portrait ? "安倍晋三" : model === "plana" ? "プラナ" : "アロナ";
@@ -168,12 +173,20 @@ export default function AronaPage() {
   const [fullError, setFullError] = useState(false);
 
   useEffect(() => {
+    if (movieOpen) {
+      setPublicPageMetadata(
+        openingTitle,
+        scene ? sceneUrl : openingUrl,
+        "アロナ、プラナ、安倍晋三が登場する12秒のオープニング。動画と3Dで見られます。",
+      );
+      return;
+    }
     setPublicPageMetadata(
       character,
       "/arona",
       "3世代のアロナ、プラナ、安倍晋三を切り替えて、表情や動きを見比べられる3Dビューア。",
     );
-  }, [character]);
+  }, [character, movieOpen, scene]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -287,6 +300,29 @@ export default function AronaPage() {
           ドラッグで回転、ピンチかホイールで拡大・縮小、2本指かShift＋ドラッグで移動できます。
         </span>
         <Loading arona={arona} />
+        {!clean && (
+          <div className={styles.movieLink}>
+            <strong>{openingTitle}</strong>
+            <Link
+              to={openingUrl}
+              state={{ fromViewer: true }}
+              aria-haspopup="dialog"
+              aria-label={`動画を見る　${openingTitle}（12秒）`}
+            >
+              <Icon name="play" />
+              動画を見る
+            </Link>
+            <Link
+              to={sceneUrl}
+              state={{ fromViewer: true }}
+              aria-haspopup="dialog"
+              aria-label={`3Dで見る　${openingTitle}（12秒）`}
+            >
+              <Icon name="orbit" />
+              3Dで見る
+            </Link>
+          </div>
+        )}
         {ready && !clean && (
           <>
             <fieldset className={styles.distances} aria-label="表示範囲">
@@ -350,6 +386,7 @@ export default function AronaPage() {
         toggle={() => void toggleFullscreen()}
       />
       {(advanced || portrait) && ready && <ExpressionPanel arona={arona} />}
+      {movieOpen && <OpeningMovie scene={scene} original={original} />}
     </main>
   );
 }
