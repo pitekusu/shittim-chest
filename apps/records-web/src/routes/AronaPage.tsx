@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Icon, IconButton } from "../arona/Icon";
-import { OpeningMovie, openingTitle, openingUrl, sceneUrl } from "../arona/OpeningMovie";
+import {
+  OpeningMovie,
+  episodeTitle,
+  openingTitle,
+  openingUrl,
+  sceneUrl,
+} from "../arona/OpeningMovie";
 import { CameraPanel, ExpressionPanel, SettingsPanel } from "../arona/Panels";
 import { useArona, type Arona } from "../arona/useArona";
 import { setPublicPageMetadata } from "../lib/pageMetadata";
@@ -174,10 +180,13 @@ export default function AronaPage() {
 
   useEffect(() => {
     if (movieOpen) {
+      const fullEpisode = !scene && !original;
       setPublicPageMetadata(
-        openingTitle,
-        scene ? sceneUrl : openingUrl,
-        "アロナ、プラナ、安倍晋三が登場する12秒のオープニング。動画と3Dで見られます。",
+        fullEpisode ? episodeTitle : openingTitle,
+        (scene ? sceneUrl : openingUrl) + (original ? "&version=original" : ""),
+        fullEpisode
+          ? "「枕元に置けないプレゼント」全編4分06秒。合成音声による非公式の創作番組です。"
+          : "アロナ、プラナ、安倍晋三が登場する12秒のオープニングです。",
       );
       return;
     }
@@ -186,7 +195,7 @@ export default function AronaPage() {
       "/arona",
       "3世代のアロナ、プラナ、安倍晋三を切り替えて、表情や動きを見比べられる3Dビューア。",
     );
-  }, [character, movieOpen, scene]);
+  }, [character, movieOpen, scene, original]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -307,7 +316,7 @@ export default function AronaPage() {
               to={openingUrl}
               state={{ fromViewer: true }}
               aria-haspopup="dialog"
-              aria-label={`動画を見る　${openingTitle}（12秒）`}
+              aria-label={`動画を見る　${episodeTitle}（4分06秒）`}
             >
               <Icon name="play" />
               動画を見る
@@ -316,10 +325,10 @@ export default function AronaPage() {
               to={sceneUrl}
               state={{ fromViewer: true }}
               aria-haspopup="dialog"
-              aria-label={`3Dで見る　${openingTitle}（12秒）`}
+              aria-label={`OPを3Dで見る　${openingTitle}（12秒）`}
             >
               <Icon name="orbit" />
-              3Dで見る
+              OPを3Dで見る
             </Link>
           </div>
         )}

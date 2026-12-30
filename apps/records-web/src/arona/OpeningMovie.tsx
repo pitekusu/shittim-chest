@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
-import hd from "../assets/arona/opening.mp4";
+import episode from "../assets/arona/christmas.mp4";
+import episodeCaptions from "../assets/arona/christmas.vtt?no-inline";
+import episodePoster from "../assets/arona/christmas.webp";
 import first from "../assets/arona/opening-original.mp4";
 import captions from "../assets/arona/opening.vtt?no-inline";
 import oldCaptions from "../assets/arona/opening-original.vtt?no-inline";
@@ -11,6 +13,7 @@ import { OpeningScene } from "./OpeningScene";
 import { play, resumePlayback, type Playback } from "./opening/playback";
 
 export const openingTitle = "アロプラ安倍ちゃんねる";
+export const episodeTitle = `${openingTitle}　クリスマス特別編`;
 export const openingUrl = "/arona?movie=opening";
 export const sceneUrl = openingUrl + "&mode=3d";
 
@@ -29,7 +32,9 @@ export function OpeningMovie({
   const dialog = useRef<HTMLDialogElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const subtitleMode = useRef<TextTrackMode | undefined>(undefined);
-  const subtitles = original ? oldCaptions : captions;
+  const episodeTime = useRef(0);
+  const fullEpisode = !scene && !original;
+  const subtitles = original ? oldCaptions : scene ? captions : episodeCaptions;
   const playback = useRef<Playback>({
     time: 0,
     play: !scene && fromViewer && navigation === "PUSH",
@@ -52,6 +57,14 @@ export function OpeningMovie({
         volume: current.volume,
       };
       current.pause();
+    }
+    // Only the first 12 seconds share a timeline with the two opening cuts.
+    if (fullEpisode && playback.current.time >= 12) {
+      episodeTime.current = playback.current.time;
+      playback.current.time = 0;
+    } else if (!showScene && !previous && episodeTime.current) {
+      playback.current.time = episodeTime.current;
+      episodeTime.current = 0;
     }
     setFailed(false);
     void navigate((showScene ? sceneUrl : openingUrl) + (previous ? "&version=original" : ""), {
@@ -93,12 +106,12 @@ export function OpeningMovie({
       <header>
         <h2 id="opening-title">{openingTitle}</h2>
         <select
-          aria-label="オープニングの比較"
+          aria-label={scene ? "オープニングの比較" : "再生する動画"}
           value={original ? "original" : "current"}
           onChange={(event) => switchTo(scene, event.currentTarget.value === "original")}
         >
-          <option value="current">現行版</option>
-          <option value="original">旧版</option>
+          <option value="current">{scene ? "現行版" : "本編 4:06"}</option>
+          <option value="original">{scene ? "旧版" : "旧OP 0:12"}</option>
         </select>
         <button
           type="button"
@@ -106,7 +119,7 @@ export function OpeningMovie({
           onClick={() => switchTo(!scene, original)}
         >
           <Icon name={scene ? "play" : "orbit"} />
-          {scene ? "動画を見る" : "3Dで見る"}
+          {scene ? "動画を見る" : "OPを3Dで見る"}
         </button>
         <IconButton
           icon="close"
@@ -126,11 +139,11 @@ export function OpeningMovie({
         <video
           key={original ? "original" : "current"}
           ref={video}
-          src={original ? first : hd}
-          aria-label={openingTitle}
+          src={original ? first : episode}
+          aria-label={original ? `${openingTitle}　旧版オープニング` : episodeTitle}
           controls
           playsInline
-          poster={poster}
+          poster={original ? poster : episodePoster}
           preload="none"
           onError={() => setFailed(true)}
         >
