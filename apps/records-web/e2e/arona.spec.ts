@@ -53,7 +53,7 @@ async function openPublicViewer(page: Page) {
   return { assets, api, errors };
 }
 
-test("the opening compares both HD cuts at the same position and returns to the same model @desktop", async ({
+test("the full episode shares the intro with the old cut and remembers later scenes @desktop", async ({
   page,
 }) => {
   const movies = new Set<string>();
@@ -68,12 +68,16 @@ test("the opening compares both HD cuts at the same position and returns to the 
   await model(page, "顔").click();
   const link = page.getByRole("link", { name: /動画を見る/ });
   await expect(link).toHaveAttribute("href", "/arona?movie=opening");
+  await expect(link).toHaveAccessibleName(/クリスマス特別編（4分06秒）/);
   expect(movies.size).toBe(0);
   await link.click();
   const dialog = page.getByRole("dialog", { name: "アロプラ安倍ちゃんねる" });
   const video = dialog.locator("video");
+  await expect(video).toHaveAttribute("src", /christmas-.*\.mp4$/);
+  await expect(video).toHaveAttribute("poster", /christmas-.*\.webp$/);
   await expect(video).toHaveJSProperty("videoWidth", 1920);
-  await expect(video).toHaveJSProperty("duration", 12);
+  await expect(video).toHaveJSProperty("videoHeight", 1080);
+  await expect(video).toHaveJSProperty("duration", 246);
   await expect(video).toHaveJSProperty("paused", false);
   expect(movies.size).toBe(1);
   await video.evaluate((player: HTMLVideoElement) => {
@@ -83,9 +87,10 @@ test("the opening compares both HD cuts at the same position and returns to the 
   });
   await expect
     .poll(() => video.evaluate((player: HTMLVideoElement) => player.textTracks[0].cues?.length))
-    .toBe(5);
+    .toBe(83);
   await expect(option(page, "動画の画質")).toHaveCount(0);
-  await option(page, "オープニングの比較").selectOption({ label: "旧版" });
+  const cuts = option(page, "再生する動画");
+  await cuts.selectOption("original");
   await expect(video).toHaveAttribute("src", /opening-original-.*\.mp4$/);
   await expect(video).toHaveJSProperty("videoWidth", 1920, { timeout: 15000 });
   await expect(video).toHaveJSProperty("duration", 12);
@@ -100,6 +105,24 @@ test("the opening compares both HD cuts at the same position and returns to the 
     )
     .toEqual(["showing", "（効果音）アロナの字幕「こんにちアロナ！」"]);
   expect(movies.size).toBe(2);
+  await cuts.selectOption("current");
+  await expect(video).toHaveJSProperty("currentTime", 3);
+  await video.evaluate((player: HTMLVideoElement) => {
+    player.currentTime = 240.5;
+  });
+  const lastLine = () =>
+    video.evaluate(
+      (player: HTMLVideoElement) =>
+        (player.textTracks[0].activeCues?.[0] as VTTCue | undefined)?.text,
+    );
+  await expect.poll(lastLine).toBe("シンゾー「そっちも一周！？」");
+  await cuts.selectOption("original");
+  await expect(video).toHaveAttribute("src", /opening-original-.*\.mp4$/);
+  await expect(video).toHaveJSProperty("currentTime", 0);
+  await cuts.selectOption("current");
+  await expect(video).toHaveJSProperty("currentTime", 240.5);
+  await expect(video).toHaveJSProperty("paused", true);
+  await expect.poll(lastLine).toBe("シンゾー「そっちも一周！？」");
   await page.keyboard.press("Escape");
   await expect(link).toBeFocused();
   await expect(page).toHaveURL(/\/arona$/);
@@ -210,13 +233,14 @@ test("the opening offers HD when 3D data is unavailable on a phone @mobile", asy
   await expect(page).toHaveURL(/\/arona$/);
 });
 
-test("the opening link waits for playback, fits a phone and retries independently of 3D @mobile", async ({
+test("the episode link waits for playback, fits a phone and retries independently of 3D @mobile", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.route("**/*.bin", (route) => route.abort());
   await page.route("**/*.mp4", (route) => route.fulfill({ status: 503 }), { times: 1 });
   await page.goto("/arona?movie=opening");
+  await expect(page).toHaveTitle(/クリスマス特別編/);
   const dialog = page.getByRole("dialog", { name: "アロプラ安倍ちゃんねる" });
   const video = dialog.locator("video");
   await expect(dialog).toBeInViewport({ ratio: 1 });
@@ -230,6 +254,7 @@ test("the opening link waits for playback, fits a phone and retries independentl
   await expect(dialog.getByRole("alert")).toContainText("動画を再生できませんでした");
   await dialog.getByRole("button", { name: "再試行" }).click();
   await expect(video).toHaveJSProperty("videoWidth", 1920);
+  await expect(video).toHaveJSProperty("duration", 246);
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await page.setViewportSize({ width: 568, height: 320 });
   await expect(dialog).toBeInViewport({ ratio: 1 });

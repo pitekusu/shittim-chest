@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-29T15:03:14+09:00",
+    updatedAt: "2026-12-30T23:53:00+09:00",
+    summary:
+      "「？？？」の「動画を見る」から、アロプラ安倍ちゃんねるのクリスマス特別編「枕元に置けないプレゼント」（4分06秒）を視聴できます。",
+  },
+  {
+    updatedAt: "2026-12-29T16:43:25+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/52473653280",
     summary: "3Dと現行版の動画で、プラナとアロナの脚がスカートを突き抜ける問題を修正しました。",
   },
   {
