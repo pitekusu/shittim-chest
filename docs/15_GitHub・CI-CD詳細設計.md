@@ -614,6 +614,18 @@ VEX適用前後とも29組で、Criticalと修正可能なHighは0組。同じ�
 SQLiteの利用経路に変更はなく、事前承認に基づき実測config
 `sha256:3ccf89d45d55c5ba64cce250f4055d6bb1de00c9bcee5806709f66c8dc848ee3` を加えた。失効は2027年1月2日09:00（日本時間）のままとする。
 
+PR #1041の[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/52655527667/artifacts/18200184426)で
+`libsqlite3-0` の `3.46.1-7+deb13u2+dhi12` とTLS検査60件の成功を確認した。
+[CVE-2026-159452の修正](https://github.com/docker-hardened-images/catalog/commit/3cedf34a6d04bf7908a18ef29b8ae2aa2cbe29b9)はdhi11に含まれ、署名付きVEXは12月29日15:22 UTCに修正済みと判定した。
+[Grype 0.124.0](https://github.com/pitekusu/shittim-chest/actions/runs/52655527667/artifacts/18200818477)が同日00:23 UTCに取得したDHIデータには修正版の記載がなく、VEX適用前後とも28組でCriticalは0組、Highはこの1組だった。
+旧3件のconfigを外し、事前承認に基づき実測config `sha256:b0b8d41a16360dd5b289b9974f79daca97bebc8c26dc058b9b5c1180dc38f07c` に限り、従来の2027年1月2日09:00（日本時間）まで受容する。DB更新で検出が解消したら削除する。
+[ビルダーのlibacl1](https://hub.docker.com/hardened-images/catalog/dhi/python/images/python%2Fdebian-13%2F3.15-sfw-dev/sha256-018efa53ca344d5784aad0f10cf8bd067d7c870c17d2d4de53b27d8ee9dd59e1/vulnerabilities)にはHighが2件残るが、完成イメージのSBOMに同パッケージはない。
+
+PR #1039でCoreのPython依存を更新し、[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/52656854199/artifacts/18202111609)と
+[Grypeの原本・VEX適用後の結果](https://github.com/pitekusu/shittim-chest/actions/runs/52656854199/artifacts/18201547474)を再確認した。
+TLS検査60件が成功し、SQLiteの版とVEXの修正済み判定は同じ。Criticalは0組、Highは同じ1組だった。
+事前承認に基づき、対象を今回実測したconfig `sha256:651f6d28b0a79057f86dd7dcaf183f1d6600f83b14cfe3c0555bf2a0a0569737` に置き換えた。失効日時と削除条件は変えていない。
+
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。
 
