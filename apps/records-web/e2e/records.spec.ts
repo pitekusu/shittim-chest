@@ -2328,7 +2328,9 @@ test("welcome prepares just the requested route and defers private content @desk
   await expect
     .poll(() => matchingChunkAssets(assets, "RecordDetail").some((name) => name.endsWith(".js")))
     .toBe(true);
-  for (const file of routeStylesheets("RecordDetail")) expect(assets).toContain(`/${file}`);
+  const stylesheets = routeStylesheets("RecordDetail").map((file) => `/${file}`);
+  expect(stylesheets.length).toBeGreaterThan(0);
+  await expect.poll(() => [...assets]).toEqual(expect.arrayContaining(stylesheets));
   expect(matchingChunkAssets(assets, "RecordsHome")).toEqual([]);
   expect(requests).toEqual(["/api/v1/session"]);
   await expect(welcome).toBeVisible();
