@@ -29,6 +29,7 @@ export default defineConfig({
       },
       input: {
         main: resolve(import.meta.dirname, "index.html"),
+        terms: resolve(import.meta.dirname, "terms/index.html"),
         privacy: resolve(import.meta.dirname, "privacy-policy/index.html"),
         deletion: resolve(import.meta.dirname, "data-deletion/index.html"),
         design: resolve(import.meta.dirname, "design-system/index.html"),

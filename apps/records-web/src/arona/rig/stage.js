@@ -119,7 +119,8 @@ export function releaseScene(scene, fabric, ties) {
   scene.traverse((o) => {
     o.geometry?.dispose();
     o.skeleton?.dispose();
-    if (o.material) materials.add(o.material);
+    if (Array.isArray(o.material)) o.material.forEach((m) => materials.add(m));
+    else if (o.material) materials.add(o.material);
   });
   for (const material of materials) {
     for (const value of Object.values(material)) {

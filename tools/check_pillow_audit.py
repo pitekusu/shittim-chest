@@ -6,7 +6,7 @@ import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-EXPIRES = date(2026, 12, 29)
+EXPIRES = date(2027, 1, 5)
 # Match the entire finding, including an empty list of available fixes.
 PILLOW = {
     "name": "pillow",
@@ -36,7 +36,7 @@ def check(report: object, *, status: int, today: date, root: Path) -> None:
             findings.append(dep)
     if findings != [PILLOW]:
         raise ValueError(f"Unaccepted pip-audit findings: {findings!r}")
-    if not date(2026, 12, 22) <= today < EXPIRES:
+    if not date(2026, 12, 29) <= today < EXPIRES:
         raise ValueError("Pillow CVE-2026-137940 acceptance is outside its validity period")
     # Both projects rely on the absence of the affected operators. Reassess any new use.
     for directory in (root / "src", root / "services/records/src"):

@@ -10,6 +10,7 @@ export interface GuardChunk {
 }
 
 export const HTML_ENTRY_FILES = [
+  "terms/index.html",
   "privacy-policy/index.html",
   "data-deletion/index.html",
   "design-system/index.html",

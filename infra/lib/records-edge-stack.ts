@@ -22,7 +22,8 @@ const SPA_REWRITE_CODE = `function handler(event) {
       uri.indexOf("/assets/") === 0 || /\\.[^/]+$/.test(uri)) {
     return request;
   }
-  if (uri === "/privacy-policy" || uri === "/privacy-policy/" ||
+  if (uri === "/terms" || uri === "/terms/" ||
+      uri === "/privacy-policy" || uri === "/privacy-policy/" ||
       uri === "/data-deletion" || uri === "/data-deletion/" ||
       uri === "/design-system" || uri === "/design-system/") {
     request.uri = (uri.charAt(uri.length - 1) === "/" ? uri.slice(0, -1) : uri) + "/index.html";

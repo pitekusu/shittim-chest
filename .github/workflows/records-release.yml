@@ -112,7 +112,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: services/records/uv.lock
       - name: Set up the pinned Records Web toolchain
-        uses: voidzero-dev/setup-vp@18364cd6654b7cbd8e66ce9e864c858e19681f28 # v1.23.1
+        uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
         with:
           node-version: ${{ env.NODE_VERSION }}
           working-directory: apps/records-web
@@ -819,7 +819,7 @@ jobs:
               source.extractall(destination)
           if not (destination / "index.html").is_file():
               raise SystemExit("Records Web artifact has no index.html")
-          for page in ("privacy-policy", "data-deletion", "design-system"):
+          for page in ("terms", "privacy-policy", "data-deletion", "design-system"):
               if not (destination / page / "index.html").is_file():
                   raise SystemExit("Records Web artifact has no public information HTML")
           PY
@@ -865,7 +865,7 @@ jobs:
               "${RUNNER_TEMP}/records-previous-assetlinks.error"
             : > "${RUNNER_TEMP}/records-previous-assetlinks-version"
           fi
-          for public_page in privacy-policy data-deletion design-system; do
+          for public_page in terms privacy-policy data-deletion design-system; do
             if aws s3api head-object --bucket "${web_bucket}" \
               --key "${public_page}/index.html" \
               > "${RUNNER_TEMP}/records-previous-${public_page}.json" \
@@ -900,7 +900,7 @@ jobs:
           touch "${RUNNER_TEMP}/records-assetlinks-published"
           aws s3 cp "${assetlinks}" "s3://${web_bucket}/.well-known/assetlinks.json" \
             --cache-control "public,max-age=300" --content-type "application/json"
-          for public_page in privacy-policy data-deletion design-system; do
+          for public_page in terms privacy-policy data-deletion design-system; do
             touch "${RUNNER_TEMP}/records-${public_page}-published"
             aws s3 cp "${web_stage}/${public_page}/index.html" \
               "s3://${web_bucket}/${public_page}/index.html" \
@@ -912,6 +912,7 @@ jobs:
           invalidation_id=$(aws cloudfront create-invalidation \
             --distribution-id "${distribution_id}" \
             --paths "/index.html" "/.well-known/assetlinks.json" \
+              "/terms" "/terms/" "/terms/index.html" \
               "/privacy-policy" "/privacy-policy/" "/privacy-policy/index.html" \
               "/data-deletion" "/data-deletion/" "/data-deletion/index.html" \
               "/design-system" "/design-system/" "/design-system/index.html" \
@@ -943,7 +944,7 @@ jobs:
         run: |
           endpoint=$(cat "${RUNNER_TEMP}/records-public-origin")
           [[ "${endpoint}" =~ ^https://[a-z0-9.-]+$ ]]
-          for public_page in privacy-policy data-deletion design-system; do
+          for public_page in terms privacy-policy data-deletion design-system; do
             for suffix in "" "/" "/index.html"; do
               status=$(curl --silent --show-error --max-redirs 0 --max-time 20 \
                 --dump-header "${RUNNER_TEMP}/records-${public_page}.headers" \
@@ -1091,6 +1092,7 @@ jobs:
         run: |
           if [ ! -f "${RUNNER_TEMP}/records-index-published" ] && \
             [ ! -f "${RUNNER_TEMP}/records-assetlinks-published" ] && \
+            [ ! -f "${RUNNER_TEMP}/records-terms-published" ] && \
             [ ! -f "${RUNNER_TEMP}/records-privacy-policy-published" ] && \
             [ ! -f "${RUNNER_TEMP}/records-data-deletion-published" ] && \
             [ ! -f "${RUNNER_TEMP}/records-design-system-published" ]; then
@@ -1131,7 +1133,7 @@ jobs:
                 --key .well-known/assetlinks.json >/dev/null
             fi
           fi
-          for public_page in privacy-policy data-deletion design-system; do
+          for public_page in terms privacy-policy data-deletion design-system; do
             if [ -f "${RUNNER_TEMP}/records-${public_page}-published" ]; then
               previous_version=$(cat "${RUNNER_TEMP}/records-previous-${public_page}-version")
               if [ -n "${previous_version}" ]; then
@@ -1160,6 +1162,7 @@ jobs:
           rollback_invalidation=$(aws cloudfront create-invalidation \
             --distribution-id "${distribution_id}" \
             --paths "/index.html" "/.well-known/assetlinks.json" \
+              "/terms" "/terms/" "/terms/index.html" \
               "/privacy-policy" "/privacy-policy/" "/privacy-policy/index.html" \
               "/data-deletion" "/data-deletion/" "/data-deletion/index.html" \
               "/design-system" "/design-system/" "/design-system/index.html" \

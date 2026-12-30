@@ -39,7 +39,7 @@ AWS_OR_DEPLOY_CAPABILITY = re.compile(
     re.MULTILINE,
 )
 
-PINNED_SETUP_VP = "voidzero-dev/setup-vp@18364cd6654b7cbd8e66ce9e864c858e19681f28 # v1.23.1"
+PINNED_SETUP_VP = "voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2"
 RECORDS_WEB_SETUP = (
     f"uses: {PINNED_SETUP_VP}",
     "node-version: ${{ env.NODE_VERSION }}",

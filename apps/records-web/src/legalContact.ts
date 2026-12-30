@@ -1,4 +1,4 @@
-// The operator explicitly approved publishing this address for privacy and deletion requests.
+// The operator explicitly approved publishing this address for terms, privacy and deletion requests.
 export const LEGAL_CONTACT_EMAIL = "pitekusu@gmail.com";
 
 export const DATA_DELETION_SUBJECT = "シッテムの箱 データ削除申請";
