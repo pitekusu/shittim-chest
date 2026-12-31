@@ -25,6 +25,8 @@ if (!Array.isArray(exceptions)) {
   process.exit(1);
 }
 
+// npm can report one advisory against multiple bundled packages.
+const exceptionKey = (id, name) => JSON.stringify([id, name]);
 const allowed = new Map();
 for (const [index, entry] of exceptions.entries()) {
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
@@ -63,11 +65,12 @@ for (const [index, entry] of exceptions.entries()) {
     console.error(`npm audit exception ${index} had invalid expires; refusing to pass`);
     process.exit(1);
   }
-  if (allowed.has(entry.id)) {
-    console.error(`npm audit exception ${entry.id} was duplicated; refusing to pass`);
+  const key = exceptionKey(entry.id, entry.package);
+  if (allowed.has(key)) {
+    console.error(`npm audit exception ${entry.id} for ${entry.package} was duplicated; refusing to pass`);
     process.exit(1);
   }
-  allowed.set(entry.id, { ...entry, expires: expiry });
+  allowed.set(key, { ...entry, expires: expiry });
 }
 
 let input = "";
@@ -186,29 +189,29 @@ process.stdin.on("end", () => {
   }
   for (const { name, advisory } of advisories) {
     const id = advisory.url.split("/").pop();
-    const exception = allowed.get(id);
+    const key = exceptionKey(id, name);
+    const exception = allowed.get(key);
     if (exception === undefined) {
-      failures.push(`${name}: ${id} (${advisory.severity}) ${advisory.title}`);
-    } else if (exception.package !== name) {
-      referencedExceptions.add(id);
+      const other = exceptions.find((entry) => entry.id === id);
       failures.push(
-        `${name}: ${id} exception package ${exception.package} did not match ${name}`,
+        other
+          ? `${name}: ${id} exception package ${other.package} did not match ${name}`
+          : `${name}: ${id} (${advisory.severity}) ${advisory.title}`,
       );
-    } else if (exception.severity !== advisory.severity) {
-      referencedExceptions.add(id);
+      continue;
+    }
+    referencedExceptions.add(key);
+    if (exception.severity !== advisory.severity) {
       failures.push(
         `${name}: ${id} exception severity ${exception.severity} did not match ${advisory.severity}`,
       );
     } else if (Temporal.PlainDate.compare(exception.expires, today) <= 0) {
-      referencedExceptions.add(id);
       failures.push(`${name}: ${id} exception expired on ${exception.expires}`);
-    } else {
-      referencedExceptions.add(id);
     }
   }
-  for (const id of allowed.keys()) {
-    if (!referencedExceptions.has(id)) {
-      failures.push(`${id}: unused npm audit exception; refusing to pass`);
+  for (const [key, entry] of allowed) {
+    if (!referencedExceptions.has(key)) {
+      failures.push(`${entry.id} (${entry.package}): unused npm audit exception; refusing to pass`);
     }
   }
   if (failures.length > 0) {
