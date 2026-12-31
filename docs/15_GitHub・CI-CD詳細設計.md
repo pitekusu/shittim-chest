@@ -311,6 +311,16 @@ ID・パッケージ・重大度・理由・期限の正は`infra/npm-audit-exce
 npm標準reportの`via`がパッケージ名を参照する場合は、参照先のadvisoryまでたどって照合する。
 参照欠落・循環・空または不正なmetadataは拒否し、例外のパッケージ名は参照元の依存元でなくadvisoryを持つ末端へ束縛する。
 未知ID、パッケージ／重大度の不一致、期限切れ、未使用の例外は拒否する。
+同じ勧告が複数パッケージに出た場合は、IDとパッケージの組ごとに受容を照合し、同じ組の重複は拒否する。
+
+2026年12月31日の[PR #1054のCDK監査](https://github.com/pitekusu/shittim-chest/actions/runs/52941096028)で、
+aws-cdk-lib 2.279.0に同梱されたminimatch 11.0.12と@isaacs/nonrecursive-glob-match 1.1.0に
+[キャッシュの保持](https://github.com/advisories/GHSA-69rp-mmxg-f33g)、
+minimatchに[コンパイル時のCPU消費](https://github.com/advisories/GHSA-p9q2-3w37-w9wr)と
+[展開後のメモリ消費](https://github.com/advisories/GHSA-x3pc-7mcg-p4r2)を確認した。
+同日の公式npm配布物2.280.1もそれぞれ11.0.22、1.1.10で、全件の修正を含まない。
+CDKはビルド資材の照合に使い、DiscordやWikiから受け取った文字列をパターンとして渡さない。
+本番Pythonには同梱しない。事前承認の範囲で該当する中程度の4組を2027年1月7日09:00（日本時間）まで受容する。
 
 受容の追加は承認された対象と期限に限る。親依存が修正版を選べるようになった場合は実際の解決結果を確認して受容を削除し、通常の監査を行う。
 CDK同梱minimatchのGHSA-3924-r96c-gp9wは、aws-cdk-lib 2.279.0の公式npm配布物で11.0.12への更新を確認して受容を削除した。
@@ -626,6 +636,15 @@ PR #1039でCoreのPython依存を更新し、[完成ARM64のSBOM・署名付きV
 TLS検査60件が成功し、SQLiteの版とVEXの修正済み判定は同じ。Criticalは0組、Highは同じ1組だった。
 事前承認に基づき、対象を今回実測したconfig `sha256:651f6d28b0a79057f86dd7dcaf183f1d6600f83b14cfe3c0555bf2a0a0569737` に置き換えた。失効日時と削除条件は変えていない。
 
+PR #1054の[完成ARM64のSBOMと署名付きVEX](https://github.com/pitekusu/shittim-chest/actions/runs/52941096028/artifacts/18319098286)と
+[Grype原本とVEX適用後の結果](https://github.com/pitekusu/shittim-chest/actions/runs/52941096028/artifacts/18320151816)を照合した。
+12月31日版DBではSQLiteの検出が解消し、以前の受容を削除した。TLS検査60件は成功した。
+VEX適用前後とも41組、Criticalは0組、Highは[同じDHI勧告](https://osv.dev/vulnerability/DHI-iyni-mwu4-yrar-sdob)の3組。
+`libssl3t64`、`openssl`、`openssl-provider-legacy` の `3.5.10-1~deb13u1+dhi1` が対象で、DHIの修正版の記載はない。
+[CVE-2026-72896](https://security-tracker.debian.org/tracker/CVE-2026-72896)についてCoreにCCMを直接設定する経路は見つからず、
+事前承認に基づき実測config `sha256:958b8f2cb5d5558638d0539ac26291a87e0a5ff95cff7e35cc32ffc4969c5e4d` に限って
+2027年1月7日09:00（日本時間）まで受容する。修正版・利用経路・検出・イメージの変更時に再評価する。
+
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。
 
@@ -806,6 +825,9 @@ Gradleの直接依存は更新PRの対象になるが、推移的依存だけの
 [キャラクター一覧](https://bluearchive.wikiru.jp/?cmd=read&page=%E3%82%AD%E3%83%A3%E3%83%A9%E3%82%AF%E3%82%BF%E3%83%BC%E4%B8%80%E8%A6%A7)の星1で入手欄に◇がある場合はレアリティ3とする。
 [NPC一覧](https://bluearchive.wikiru.jp/?cmd=read&page=NPC%E4%B8%80%E8%A6%A7)のキャラクターと衣装替えはレアリティ0とし、
 シッテムの箱所属のアロナとプラナをレアリティ0から除外する。既存のレアリティ4は保持する。
+NPC一覧で別名の後にクリックして開く伏せ字がある場合、画像と名前の両リンクのページ名・タイトルが
+伏せ字内の括弧付きの名前と一致し、同じ所属のNPCとして登録済みのときだけ、既存の名前を維持する。
+別名を追加したり、伏せ字から新たに登録したりしない。一致を確認できない場合は更新を止める。
 名前に「水着」を含むキャラクターは、登録済みの行も含めて次回の照合で除外する。
 取得や構造の検証に失敗した場合、既存名簿を保護して終了する。
 

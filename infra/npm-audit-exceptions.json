@@ -1,1 +1,30 @@
-[]
+[
+  {
+    "id": "GHSA-69rp-mmxg-f33g",
+    "package": "@isaacs/nonrecursive-glob-match",
+    "severity": "moderate",
+    "reason": "PR #1054 のnpm監査で確認したaws-cdk-lib 2.279.0同梱の@isaacs/nonrecursive-glob-match 1.1.0に限り、多数のファイル名を照合する際のキャッシュによるメモリ消費を期限付きで受容する。CDKの入力はリポジトリ内のビルド資材に限り、利用者の入力は渡さない。本番Pythonには含まれない。1.1.11以降を同梱した公式CDKへの更新時または入力経路の変更時に再評価する。",
+    "expires": "2027-01-07"
+  },
+  {
+    "id": "GHSA-69rp-mmxg-f33g",
+    "package": "minimatch",
+    "severity": "moderate",
+    "reason": "PR #1054 のnpm監査で確認したaws-cdk-lib 2.279.0同梱のminimatch 11.0.12に限り、多数のファイル名を照合する際のキャッシュによるメモリ消費を期限付きで受容する。CDKの入力はリポジトリ内のビルド資材に限り、利用者の入力は渡さない。本番Pythonには含まれない。11.0.23以降を同梱した公式CDKへの更新時または入力経路の変更時に再評価する。",
+    "expires": "2027-01-07"
+  },
+  {
+    "id": "GHSA-p9q2-3w37-w9wr",
+    "package": "minimatch",
+    "severity": "moderate",
+    "reason": "PR #1054 のnpm監査で確認したaws-cdk-lib 2.279.0同梱のminimatch 11.0.12に限り、複雑なglobパターンのコンパイルによるCPU消費を期限付きで受容する。CDKの入力はリポジトリ内のビルド資材に限り、利用者の入力は渡さない。本番Pythonには含まれない。11.0.25以降を同梱した公式CDKへの更新時または入力経路の変更時に再評価する。",
+    "expires": "2027-01-07"
+  },
+  {
+    "id": "GHSA-x3pc-7mcg-p4r2",
+    "package": "minimatch",
+    "severity": "moderate",
+    "reason": "PR #1054 のnpm監査で確認したaws-cdk-lib 2.279.0同梱のminimatch 11.0.12に限り、最適化時のパターン展開によるメモリ消費を期限付きで受容する。CDKの入力はリポジトリ内のビルド資材に限り、利用者の入力は渡さない。本番Pythonには含まれない。11.0.14以降を同梱した公式CDKへの更新時または入力経路の変更時に再評価する。",
+    "expires": "2027-01-07"
+  }
+]

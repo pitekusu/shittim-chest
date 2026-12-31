@@ -18,6 +18,7 @@ from typing import Literal, override
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from src.shittim_chest.adapters.assets.wiki_npc import NpcCard
 from src.shittim_chest.student_roster import (
     MAX_ROSTER_BYTES,
     NPC_EXCLUSIONS,
@@ -49,6 +50,7 @@ def _read_limited(path: Path, maximum: int) -> bytes:
 class _Cell:
     parts: list[str] = field(default_factory=list)
     tags: set[str] = field(default_factory=set)
+    npc: NpcCard | None = None
 
     def text(self) -> str:
         return "".join(self.parts).replace("\n", "").strip()
@@ -89,6 +91,8 @@ class _WikiTables(HTMLParser):
 
         if self.cell is not None and tag not in {"td", "th"}:
             self.cell.tags.add(tag)
+            if self.cell.npc is not None:
+                self.cell.npc.start(tag, attrs)
             if tag == "br":
                 self.cell.parts.append("\n")
         if self.page == "npc":
@@ -120,7 +124,7 @@ class _WikiTables(HTMLParser):
             if tag in {"td", "th"}:
                 if self.row is None or self.cell is not None:
                     raise ValueError("Wikiの名簿表に無効なセルがあります")
-                self.cell = _Cell()
+                self.cell = _Cell(npc=NpcCard() if self.section == "NPC一覧" else None)
 
     @override
     def handle_endtag(self, tag: str) -> None:
@@ -141,6 +145,8 @@ class _WikiTables(HTMLParser):
             self.heading = None
         if self.table is None:
             return
+        if self.cell is not None and self.cell.npc is not None and tag not in {"td", "th"}:
+            self.cell.npc.end(tag)
         if tag in {"td", "th"} and self.cell is not None and self.row is not None:
             self.row.append(self.cell)
             self.cell = None
@@ -165,6 +171,8 @@ class _WikiTables(HTMLParser):
     def handle_data(self, data: str) -> None:
         if self.cell is not None:
             self.cell.parts.append(data)
+            if self.cell.npc is not None:
+                self.cell.npc.text(data)
         if self.heading is not None and not self.heading_ended:
             self.heading.append(data)
 
@@ -218,17 +226,27 @@ def _parse_players(html: str) -> dict[str, StudentRow]:
     return players
 
 
-def _parse_npcs(html: str) -> tuple[dict[str, StudentRow], set[str]]:
+def _npc_name(cell: _Cell, affiliation: str, known: set[tuple[str, str]]) -> str:
+    if cell.npc is not None and cell.npc.has_spoiler:
+        name = cell.npc.linked_name()
+        if not name or (name, affiliation) not in known:
+            raise ValueError("WikiのNPCカードの伏せ字と既存名簿を照合できません")
+        return name
+    lines = [line.strip() for line in "".join(cell.parts).split("\n") if line.strip()]
+    if not 2 <= len(lines) <= 3 or lines[0] != "NPC" or cell.tags - {"a", "br", "img", "span"}:
+        raise ValueError("WikiのNPCカードに未対応の書式があります")
+    return "".join(lines[1:])
+
+
+def _parse_npcs(html: str, previous: list[StudentRow]) -> tuple[dict[str, StudentRow], set[str]]:
     parsed = _parse_wiki(html, "npc")
     if parsed.sections.count("NPC一覧") != 1 or parsed.sections.count("衣装替え一覧") != 1:
         raise ValueError("WikiのNPC一覧・衣装替え一覧の見出しが変わりました")
     npcs: dict[str, StudentRow] = {}
     costumes: set[str] = set()
+    known = {(row["name"], row["school"]) for row in previous if row["rarity"] == 0}
     for section, affiliation, cell in parsed.npc_cards:
-        lines = [line.strip() for line in "".join(cell.parts).split("\n") if line.strip()]
-        if not 2 <= len(lines) <= 3 or lines[0] != "NPC" or cell.tags - {"a", "br", "img", "span"}:
-            raise ValueError("WikiのNPCカードに未対応の書式があります")
-        name = "".join(lines[1:])
+        name = _npc_name(cell, affiliation, known)
         _check_text(name, maximum=60)
         if section == "衣装替え一覧":
             costumes.add(name)
@@ -269,7 +287,7 @@ def confirmed_renames() -> dict[str, str]:
 
 def update_roster(previous: list[StudentRow], players_html: str, npc_html: str) -> list[StudentRow]:
     players = _parse_players(players_html)
-    npcs, costumes = _parse_npcs(npc_html)
+    npcs, costumes = _parse_npcs(npc_html, previous)
     affiliations: dict[str, set[str]] = {}
     for row in (*players.values(), *npcs.values()):
         school = SCHOOL_NAMES.get(row["school"], row["school"])

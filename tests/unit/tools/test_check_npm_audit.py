@@ -111,6 +111,32 @@ def test_matching_package_and_severity_exception_passes(tmp_path: Path) -> None:
     assert "1 dated exception(s) active" in result.stdout
 
 
+def test_one_advisory_requires_an_exact_exception_per_package(tmp_path: Path) -> None:
+    advisory = {
+        "title": "shared advisory",
+        "url": "https://github.com/advisories/GHSA-test-audit-entry",
+        "severity": "high",
+    }
+    first, second = _exception(), _exception(package="minimatch")
+    report = {
+        "auditReportVersion": 2,
+        "vulnerabilities": {e["package"]: {"via": [advisory]} for e in (first, second)},
+        "metadata": {"vulnerabilities": {"high": 2, "total": 2}},
+    }
+    path = _write_exceptions(tmp_path, [first, second])
+    assert _run(report, exceptions_path=path).returncode == 0
+    assert "unused npm audit exception" in _run(_vulnerable_report(), exceptions_path=path).stderr
+    for entries, error in [
+        ([first], "did not match minimatch"),
+        ([first, second, first], "was duplicated"),
+        ([first, second | {"severity": "moderate"}], "exception severity"),
+        ([first, second | {"expires": "2020-01-01"}], "exception expired"),
+    ]:
+        result = _run(report, exceptions_path=_write_exceptions(tmp_path, entries))
+        assert result.returncode == 1
+        assert error in result.stderr
+
+
 def _transitive_report(
     *,
     leaf_via: list[object] | None = None,
