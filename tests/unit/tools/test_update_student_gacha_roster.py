@@ -54,6 +54,52 @@ def test_refresh_keeps_order_and_applies_rarity_rules() -> None:
     assert updater.update_roster(refreshed, _PLAYERS, _NPC) == refreshed
 
 
+_SPOILER_CARD = """NPC<br class="spacer" />
+<a href="./?%E3%83%A6%E3%83%A1" title="ユメ"><img alt="別名" /></a><br />
+<a href="./?%E3%83%A6%E3%83%A1" title="ユメ">
+<span>別名<span class="plugin-spoiler" data-mode="click">
+    <input class="spoiler-check" type="checkbox" id="spoiler42" style="display:none">
+<label class="spoiler-overlay" for="spoiler42"></label>
+    (ユメ)
+</span><br />&nbsp;</span></a>"""
+
+
+def test_npc_spoiler_keeps_only_the_existing_linked_name() -> None:
+    npcs = _NPC.replace("NPC<br /><br /><a>ユメ</a>", _SPOILER_CARD)
+    expected = updater.update_roster(_PREVIOUS, _PLAYERS, _NPC)
+    assert updater.update_roster(_PREVIOUS, _PLAYERS, npcs) == expected
+    assert updater.update_roster(expected, _PLAYERS, npcs) == expected
+
+    with pytest.raises(ValueError, match="NPCカード"):
+        updater.update_roster([r for r in _PREVIOUS if r["name"] != "ユメ"], _PLAYERS, npcs)
+    with pytest.raises(ValueError, match="NPCカード"):
+        updater.update_roster(_PREVIOUS, _PLAYERS, npcs.replace("アビドス高等学校", "別の学校"))
+
+
+@pytest.mark.parametrize(
+    ("original", "replacement"),
+    [
+        ("(ユメ)", "(他人)"),
+        ('title="ユメ"', 'title="他人"'),
+        ('title="ユメ"', 'title="他人" title="ユメ"'),
+        ("./?%E3%83%A6%E3%83%A1", "./?other"),
+        ('for="spoiler42"', 'for="spoiler1"'),
+        ('type="checkbox"', 'type="text"'),
+        ("(ユメ)", "<script>(ユメ)</script>"),
+        ("</label>", "余分な名前</label>"),
+        ("</span><br />", "<br />"),
+        ('class="plugin-spoiler"', 'class="other"'),
+    ],
+)
+def test_npc_spoiler_rejects_ambiguous_names_and_unexpected_markup(
+    original: str, replacement: str
+) -> None:
+    card = _SPOILER_CARD.replace(original, replacement, 1)
+    npcs = _NPC.replace("NPC<br /><br /><a>ユメ</a>", card)
+    with pytest.raises(ValueError, match="NPCカード"):
+        updater.update_roster(_PREVIOUS, _PLAYERS, npcs)
+
+
 def test_refresh_excludes_swimsuit_names_across_sources() -> None:
     players = _PLAYERS.replace("キキョウ<br />（水着）", "別の生徒（水着）").replace(
         "キキョウ（水着）</td>", "別の生徒（水着）</td>"

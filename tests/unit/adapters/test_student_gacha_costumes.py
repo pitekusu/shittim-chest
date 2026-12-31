@@ -125,6 +125,37 @@ async def test_npc_uses_exact_costume_column_and_linked_anchor(
     assert len(requests) == 3
 
 
+async def test_npc_spoiler_matches_only_the_confirmed_profile(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    name = "ユメ"
+    href = "./?" + quote(name)
+    link = f'<a href="{href}" title="{name}">'
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.url.params.get("page") == "NPC一覧":
+            return _html(f"""
+            <h2>NPC一覧</h2><h3>アビドス高等学校</h3>
+            <table class="style_table"><tr><td>NPC<br>
+            {link}<img height="100" data-src="{_WRONG_ATTACHMENT}"></a><br>
+            {link}<span>別名<span class="plugin-spoiler" data-mode="click">
+            <input class="spoiler-check" type="checkbox" id="spoiler0">
+            <label class="spoiler-overlay" for="spoiler0"></label> ({name})
+            </span><br>&nbsp;</span></a></td></tr></table>""")
+        if request.url.params.get("page") == name:
+            return _html(_profile(name, _ATTACHMENT))
+        assert request.url.path == f"/{_ATTACHMENT}"
+        return httpx2.Response(200, content=_png(), headers={"Content-Type": "image/png"})
+
+    requests = _mock_http(monkeypatch, respond)
+    for label in ("別名", "別名(ユメ)"):
+        with pytest.raises(GachaGenerationFailure, match="gacha_costume_reference_unconfirmed"):
+            await student_gacha_costumes.load_wiki_costume(Student(label, "アビドス高等学校", 0))
+    assert len(requests) == 2
+    assert await student_gacha_costumes.load_wiki_costume(Student(name, "アビドス高等学校", 0))
+    assert len(requests) == 5
+
+
 async def test_same_page_ref_attachment_is_supported(monkeypatch: pytest.MonkeyPatch) -> None:
     name = "エリ"
     filename = "CH0304_spr (1).png"

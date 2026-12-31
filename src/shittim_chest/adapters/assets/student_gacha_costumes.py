@@ -13,6 +13,7 @@ from urllib.parse import parse_qsl, unquote_plus, urlencode, urlsplit
 import httpx2
 
 from shittim_chest.adapters.assets.images import MAX_IMAGE_BYTES, DebateImageFailure, validate_image
+from shittim_chest.adapters.assets.wiki_npc import NpcCard
 from shittim_chest.adapters.tls import create_public_tls_context
 from shittim_chest.application.student_gacha_models import GachaGenerationFailure
 
@@ -62,6 +63,7 @@ class _Cell:
     rowspan: int
     text: list[str] = field(default_factory=list)
     pictures: list[_Picture] = field(default_factory=list)
+    npc: NpcCard | None = None
 
     def label(self) -> str:
         return "".join(self.text).replace("\n", "").strip()
@@ -124,9 +126,11 @@ class _WikiTables(HTMLParser):
                 )
             self._table_depth += 1
         elif self._table is not None and self._table_depth == 1:
-            self._start_cell_tag(tag, attributes)
+            if self._cell is not None and self._cell.npc is not None:
+                self._cell.npc.start(tag, attrs)
+            self._start_cell_tag(tag, attributes, self._table)
 
-    def _start_cell_tag(self, tag: str, attributes: dict[str, str | None]) -> None:
+    def _start_cell_tag(self, tag: str, attributes: dict[str, str | None], table: _Table) -> None:
         if tag == "tr":
             self._row = []
         elif tag in {"th", "td"} and self._row is not None:
@@ -134,6 +138,7 @@ class _WikiTables(HTMLParser):
                 tag,
                 _table_span(attributes.get("colspan")),
                 _table_span(attributes.get("rowspan")),
+                npc=NpcCard() if table.section == _NPC_PAGE else None,
             )
         elif tag == "a":
             self._link = attributes.get("href") or ""
@@ -172,6 +177,8 @@ class _WikiTables(HTMLParser):
             self._end_cell_tag(tag, self._table)
 
     def _end_cell_tag(self, tag: str, table: _Table) -> None:
+        if self._cell is not None and self._cell.npc is not None and tag not in {"th", "td"}:
+            self._cell.npc.end(tag)
         if tag == "a":
             self._link = ""
         elif tag in {"rt", "rp"}:
@@ -190,6 +197,8 @@ class _WikiTables(HTMLParser):
             self._heading_text.append(data)
         if self._cell is not None and self._table_depth == 1 and not self._ruby_reading:
             self._cell.text.append(data)
+            if self._cell.npc is not None:
+                self._cell.npc.text(data)
 
 
 async def load_wiki_costume(student: Student) -> bytes:
@@ -262,7 +271,10 @@ def _npc_source(tables: list[_Table], student: Student) -> tuple[str, str]:
         if len(table.rows) != 1 or len(table.rows[0]) != 1:
             continue
         cell = table.rows[0][0]
-        if cell.label() != f"NPC{student.name}":
+        if cell.npc is not None and cell.npc.has_spoiler:
+            if cell.npc.linked_name() != student.name:
+                continue
+        elif cell.label() != f"NPC{student.name}":
             continue
         for picture in cell.pictures:
             if (
