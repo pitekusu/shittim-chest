@@ -2,7 +2,7 @@
 
 ARG SOURCE_DATE_EPOCH=0
 
-FROM dhi.io/uv:0.14.0-debian13@sha256:ffbed4d2ed54fc3cc07162b35b5a34f1dc5a9630c43a58147f5b035da2f7c0f1 AS uv
+FROM dhi.io/uv:0.14.0-debian13@sha256:0379f628b5a5ec07f96401af30bad4b7294bef5f1e2613b0657c6d98abff5102 AS uv
 
 FROM dhi.io/python:3.15.3-debian13-sfw-dev@sha256:61488bbe2b824b57b8ab31197467dfed4704214a606a4d7b7f87289d09e16a44 AS builder
 
