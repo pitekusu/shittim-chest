@@ -4,7 +4,7 @@ aliases:
 tags: [project, shittim-chest, aws, cdk, ecs, detailed-design]
 status: current
 created: 2026-07-16
-updated: 2026-12-26
+updated: 2027-01-01
 ---
 
 # AWS・CDK詳細設計
@@ -50,7 +50,7 @@ flowchart TD
 | Operations | 東京 | メトリクス、アラーム、ダッシュボード、SNS、EventBridge | 通常のCore配信で更新 |
 | CostGovernance | バージニア北部 | Budgets、費用異常通知 | 通常のCore配信で更新 |
 | RecordsStateful | 東京 | Archive／Statistics／Session、画像・一時アップロード、勝者イラスト・メモリアル・モモトーク生成とAndroid通知のキュー | 終了保護。テーブル・画像・生成キューを保持 |
-| RecordsApplication | 東京 | 認証・閲覧・集計・管理のAPI、Projector、勝者イラスト・メモリアル・モモトーク・Android通知の処理 | 終了保護。アプリケーションを更新 |
+| RecordsApplication | 東京 | 認証・閲覧・集計・管理・同期視聴のAPI、Projector、勝者イラスト・メモリアル・モモトーク・Android通知の処理 | 終了保護。アプリケーションを更新 |
 | RecordsEdge | バージニア北部 | Web用S3、CloudFront、証明書、DNSレコード、セキュリティヘッダー | 終了保護。Webバケットを保持 |
 
 Core配信の変更セット実行順はStateful → Runtime → Operations → CostGovernance。
@@ -112,6 +112,7 @@ Runtimeは配信で検証された`RecordsPublicHostname`から`SHITTIM_RECORDS_
 | Runtime Reconciler | 永続状態に従いECSの希望タスク数を0/1へ収束 |
 | Image Admission | タスク定義、イメージ、署名、アテステーションを検証 |
 | Records Auth | Discord認証。予約同時実行数2 |
+| Records Activity | [Discord同期視聴](31_Discord同期視聴設計.md)の本人・VC・インスタンス照合と状態更新。ARM64、1,024MB、12秒、予約同時実行数8 |
 | Records Read | 議事録、集計、生徒図鑑、モモトークの閲覧で予約同時実行数8を共有。公開OGPは専用Lambdaで生成 |
 | Records Projector | 新しい完了討論を勝者イラストのFIFOへ渡す。導入前の完了記録は従来の投影・通知経路で処理 |
 | 勝者イラストWorker | 勝者の最終案の静止画を生成し、確定した版と本文、Android通知のoutboxを同時に保存。公開後に元チャットへWeb記録リンクを投稿 |
@@ -149,6 +150,7 @@ Lambdaの受付結果と[API Gatewayの応答時間](17_運用保守・監視・
 | タスク実行ロール | 本番イメージ取得、指定SSMの注入、ログ出力 | アプリケーション全体のデータ操作 |
 | タスクロール | 必要なDynamoDB区画、Status Publisher呼出し、指定の識別子HMAC設定読込 | SSMパスの列挙、任意Lambda呼出し |
 | 各Lambdaロール | ハンドラーごとのテーブルキー・関数・サービス・ログ | 関数間で共有した管理権限 |
+| Records Activity | 司会BotとOAuthの設定3件、Sessionの `ACTIVITY#*` に対する項目単位の読取・上書き・削除 | 閲覧用セッションの操作、テーブル走査、動画転送 |
 | Records Projector | 元討論の読込、Archiveのトランザクション書込、Statisticsの`RECORD_LINK_NOTIFICATION`と`MOBILE_PUSH_OUTBOX`、通知FIFO送信、固定RuntimeConfig／モデレーターtokenの読込 | Backfillからの投稿、元討論の変更、通知端末登録の読込、Firebase資格情報取得、任意SSM／Statistics操作 |
 | 勝者イラストWorker | 完了討論の読込、生成予約、3人の固定参照画像、生成画像の条件付き保存・回収、記録公開と通知に必要な権限、既存の画像生成用SSM | 討論の更新、参照画像の変更、メディアバケット全体の列挙 |
 | Android通知登録（既存Auth） | 本人Sessionの条件確認、Statisticsの`MOBILE_PUSH_DEVICE`登録／解除 | 通知送信、Firebase資格情報取得、他機能の書込 |

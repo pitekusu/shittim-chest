@@ -1,5 +1,11 @@
 # Third-party notices
 
+## Discord Activity
+
+The Activity uses [Discord Embedded App SDK](https://github.com/discord/embedded-app-sdk).
+Its [MIT license and copyright notice](public/assets/licenses/discord-embedded-app-sdk.txt) are included with the Web assets.
+A [local compatibility patch](patches/discord-embedded-app-sdk-2.5.0.patch) routes the SDK's schema validation through [Zod](https://github.com/colinhacks/zod) 4. Its [MIT license](public/assets/licenses/zod.txt) is included.
+
 ## Arona viewer
 
 The viewer uses [Three.js](https://github.com/mrdoob/three) and its GLTFLoader.

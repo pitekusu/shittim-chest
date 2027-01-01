@@ -1,0 +1,233 @@
+diff --git a/output/Discord.d.ts b/output/Discord.d.ts
+--- a/output/Discord.d.ts
++++ b/output/Discord.d.ts
+@@ -1,3 +1,3 @@
+ import EventEmitter from 'eventemitter3';
+-import * as zod from 'zod';
++import * as zod from 'zod/v3';
+ import { EventSchema } from './schema/events';
+diff --git a/output/commands/setActivity.d.ts b/output/commands/setActivity.d.ts
+--- a/output/commands/setActivity.d.ts
++++ b/output/commands/setActivity.d.ts
+@@ -1,2 +1,2 @@
+-import * as zod from 'zod';
++import * as zod from 'zod/v3';
+ import { TSendCommand } from '../schema/types';
+diff --git a/output/commands/setOrientationLockState.d.ts b/output/commands/setOrientationLockState.d.ts
+--- a/output/commands/setOrientationLockState.d.ts
++++ b/output/commands/setOrientationLockState.d.ts
+@@ -1,2 +1,2 @@
+-import * as zod from 'zod';
++import * as zod from 'zod/v3';
+ import { OrientationLockState } from '../schema/common';
+diff --git a/output/generated/schemas.cjs b/output/generated/schemas.cjs
+--- a/output/generated/schemas.cjs
++++ b/output/generated/schemas.cjs
+@@ -3,2 +3,2 @@
+-var index = require('../lib/zod/lib/index.cjs');
++var index = require('zod');
+ var zodUtils = require('../utils/zodUtils.cjs');
+diff --git a/output/generated/schemas.d.ts b/output/generated/schemas.d.ts
+--- a/output/generated/schemas.d.ts
++++ b/output/generated/schemas.d.ts
+@@ -5,3 +5,3 @@
+  */
+-import { z, infer as zInfer } from 'zod';
++import { z, infer as zInfer } from 'zod/v3';
+ export declare const InitiateImageUploadResponseSchema: z.ZodObject<{
+diff --git a/output/generated/schemas.mjs b/output/generated/schemas.mjs
+--- a/output/generated/schemas.mjs
++++ b/output/generated/schemas.mjs
+@@ -1,2 +1,2 @@
+-import z from '../lib/zod/lib/index.mjs';
++import z from 'zod';
+ import { fallbackToDefault } from '../utils/zodUtils.mjs';
+diff --git a/output/interface.d.ts b/output/interface.d.ts
+--- a/output/interface.d.ts
++++ b/output/interface.d.ts
+@@ -3,3 +3,3 @@
+ import { EventArgs, EventSchema } from './schema/events';
+-import * as zod from 'zod';
++import * as zod from 'zod/v3';
+ /**
+diff --git a/output/mock.d.ts b/output/mock.d.ts
+--- a/output/mock.d.ts
++++ b/output/mock.d.ts
+@@ -1,2 +1,2 @@
+-import * as zod from 'zod';
++import * as zod from 'zod/v3';
+ import EventEmitter from 'eventemitter3';
+diff --git a/output/schema/common.cjs b/output/schema/common.cjs
+--- a/output/schema/common.cjs
++++ b/output/schema/common.cjs
+@@ -3,2 +3,2 @@
+-var index = require('../lib/zod/lib/index.cjs');
++var index = require('zod');
+ var zodUtils = require('../utils/zodUtils.cjs');
+@@ -62,3 +62,3 @@
+ // remove Scopes and ScopesObject in favor of Types.OAuthScopes
+-const ScopesObject = Object.assign(Object.assign({}, schemas.AuthenticateResponseSchema.shape.scopes.element.overlayType._def.innerType.options[0].Values), { UNHANDLED: -1 });
++const ScopesObject = Object.assign(Object.assign({}, schemas.AuthenticateResponseSchema.shape.scopes.element.overlayType.unwrap().options[0].enum), { UNHANDLED: -1 });
+ const Scopes = zodUtils.zodCoerceUnhandledValue(ScopesObject);
+diff --git a/output/schema/common.d.ts b/output/schema/common.d.ts
+--- a/output/schema/common.d.ts
++++ b/output/schema/common.d.ts
+@@ -1,2 +1,2 @@
+-import * as zod from 'zod';
++import * as zod from 'zod/v3';
+ export declare const DISPATCH = "DISPATCH";
+diff --git a/output/schema/common.mjs b/output/schema/common.mjs
+--- a/output/schema/common.mjs
++++ b/output/schema/common.mjs
+@@ -1,2 +1,2 @@
+-import { object as objectType, string as stringType, unknown as unknownType, null as nullType, boolean as booleanType, number as numberType, array as arrayType, union as unionType } from '../lib/zod/lib/index.mjs';
++import { object as objectType, string as stringType, unknown as unknownType, null as nullType, boolean as booleanType, number as numberType, array as arrayType, union as unionType } from 'zod';
+ import { zodCoerceUnhandledValue } from '../utils/zodUtils.mjs';
+@@ -60,3 +60,3 @@
+ // remove Scopes and ScopesObject in favor of Types.OAuthScopes
+-const ScopesObject = Object.assign(Object.assign({}, AuthenticateResponseSchema.shape.scopes.element.overlayType._def.innerType.options[0].Values), { UNHANDLED: -1 });
++const ScopesObject = Object.assign(Object.assign({}, AuthenticateResponseSchema.shape.scopes.element.overlayType.unwrap().options[0].enum), { UNHANDLED: -1 });
+ const Scopes = zodCoerceUnhandledValue(ScopesObject);
+diff --git a/output/schema/events.cjs b/output/schema/events.cjs
+--- a/output/schema/events.cjs
++++ b/output/schema/events.cjs
+@@ -3,2 +3,2 @@
+-var index = require('../lib/zod/lib/index.cjs');
++var index = require('zod');
+ var Constants = require('../Constants.cjs');
+diff --git a/output/schema/events.d.ts b/output/schema/events.d.ts
+--- a/output/schema/events.d.ts
++++ b/output/schema/events.d.ts
+@@ -1,2 +1,2 @@
+-import * as zod from 'zod';
++import * as zod from 'zod/v3';
+ import { Orientation } from '../Constants';
+diff --git a/output/schema/events.mjs b/output/schema/events.mjs
+--- a/output/schema/events.mjs
++++ b/output/schema/events.mjs
+@@ -1,2 +1,2 @@
+-import { nativeEnum as nativeEnumType, string as stringType, literal as literalType, object as objectType, number as numberType, union as unionType, boolean as booleanType } from '../lib/zod/lib/index.mjs';
++import { nativeEnum as nativeEnumType, string as stringType, literal as literalType, object as objectType, number as numberType, union as unionType, boolean as booleanType } from 'zod';
+ import { Orientation } from '../Constants.mjs';
+diff --git a/output/schema/index.cjs b/output/schema/index.cjs
+--- a/output/schema/index.cjs
++++ b/output/schema/index.cjs
+@@ -3,2 +3,2 @@
+-var index = require('../lib/zod/lib/index.cjs');
++var index = require('zod');
+ var events = require('./events.cjs');
+diff --git a/output/schema/index.d.ts b/output/schema/index.d.ts
+--- a/output/schema/index.d.ts
++++ b/output/schema/index.d.ts
+@@ -1,2 +1,2 @@
+-import * as zod from 'zod';
++import * as zod from 'zod/v3';
+ import * as Events from './events';
+diff --git a/output/schema/index.mjs b/output/schema/index.mjs
+--- a/output/schema/index.mjs
++++ b/output/schema/index.mjs
+@@ -1,2 +1,2 @@
+-import { object as objectType, string as stringType, nativeEnum as nativeEnumType, literal as literalType, number as numberType, unknown as unknownType } from '../lib/zod/lib/index.mjs';
++import { object as objectType, string as stringType, nativeEnum as nativeEnumType, literal as literalType, number as numberType, unknown as unknownType } from 'zod';
+ import { ERROR, ErrorEvent, parseEventPayload, EventFrame } from './events.mjs';
+diff --git a/output/schema/responses.cjs b/output/schema/responses.cjs
+--- a/output/schema/responses.cjs
++++ b/output/schema/responses.cjs
+@@ -3,2 +3,2 @@
+-var index = require('../lib/zod/lib/index.cjs');
++var index = require('zod');
+ var common = require('./common.cjs');
+diff --git a/output/schema/responses.d.ts b/output/schema/responses.d.ts
+--- a/output/schema/responses.d.ts
++++ b/output/schema/responses.d.ts
+@@ -1,2 +1,2 @@
+-import * as zod from 'zod';
++import * as zod from 'zod/v3';
+ import { Commands } from './common';
+diff --git a/output/schema/responses.mjs b/output/schema/responses.mjs
+--- a/output/schema/responses.mjs
++++ b/output/schema/responses.mjs
+@@ -1,2 +1,2 @@
+-import { object as objectType, string as stringType, array as arrayType, number as numberType, boolean as booleanType, bigint as bigIntType, null as nullType, optional as optionalType, nativeEnum as nativeEnumType } from '../lib/zod/lib/index.mjs';
++import { object as objectType, string as stringType, array as arrayType, number as numberType, boolean as booleanType, bigint as bigIntType, null as nullType, optional as optionalType, nativeEnum as nativeEnumType } from 'zod';
+ import { GuildMember, UserVoiceState, Message, Channel, VoiceSettingsIO, VoiceSettingsMode, ShortcutKey, Sku, Entitlement, ReceiveFramePayload, Commands, ChannelTypesObject, Activity } from './common.mjs';
+diff --git a/output/schema/types.d.ts b/output/schema/types.d.ts
+--- a/output/schema/types.d.ts
++++ b/output/schema/types.d.ts
+@@ -1,2 +1,2 @@
+-import * as zod from 'zod';
++import * as zod from 'zod/v3';
+ import * as Events from './events';
+diff --git a/output/utils/commandFactory.cjs b/output/utils/commandFactory.cjs
+--- a/output/utils/commandFactory.cjs
++++ b/output/utils/commandFactory.cjs
+@@ -3,2 +3,2 @@
+-var index = require('../lib/zod/lib/index.cjs');
++var index = require('zod');
+ var common = require('../schema/common.cjs');
+diff --git a/output/utils/commandFactory.d.ts b/output/utils/commandFactory.d.ts
+--- a/output/utils/commandFactory.d.ts
++++ b/output/utils/commandFactory.d.ts
+@@ -1,2 +1,2 @@
+-import * as zod from 'zod';
++import * as zod from 'zod/v3';
+ import { Commands } from '../schema/common';
+diff --git a/output/utils/commandFactory.mjs b/output/utils/commandFactory.mjs
+--- a/output/utils/commandFactory.mjs
++++ b/output/utils/commandFactory.mjs
+@@ -1,2 +1,2 @@
+-import { literal as literalType } from '../lib/zod/lib/index.mjs';
++import { literal as literalType } from 'zod';
+ import { ReceiveFramePayload } from '../schema/common.mjs';
+diff --git a/output/utils/compatCommandFactory.cjs b/output/utils/compatCommandFactory.cjs
+--- a/output/utils/compatCommandFactory.cjs
++++ b/output/utils/compatCommandFactory.cjs
+@@ -5,2 +5,2 @@
+-var index = require('../lib/zod/lib/index.cjs');
++var index = require('zod');
+ var Constants = require('../Constants.cjs');
+diff --git a/output/utils/compatCommandFactory.d.ts b/output/utils/compatCommandFactory.d.ts
+--- a/output/utils/compatCommandFactory.d.ts
++++ b/output/utils/compatCommandFactory.d.ts
+@@ -1,2 +1,2 @@
+-import * as zod from 'zod';
++import * as zod from 'zod/v3';
+ import { Commands } from '../schema/common';
+diff --git a/output/utils/compatCommandFactory.mjs b/output/utils/compatCommandFactory.mjs
+--- a/output/utils/compatCommandFactory.mjs
++++ b/output/utils/compatCommandFactory.mjs
+@@ -1,2 +1,2 @@
+-import { literal as literalType } from '../lib/zod/lib/index.mjs';
++import { literal as literalType } from 'zod';
+ import { RPCErrorCodes } from '../Constants.mjs';
+diff --git a/output/utils/zodUtils.cjs b/output/utils/zodUtils.cjs
+--- a/output/utils/zodUtils.cjs
++++ b/output/utils/zodUtils.cjs
+@@ -3,1 +3,1 @@
+-var index = require('../lib/zod/lib/index.cjs');
++var index = require('zod');
+@@ -34,3 +34,3 @@
+         }
+-        return schema._def.defaultValue();
++        return schema.parse(undefined);
+     });
+diff --git a/output/utils/zodUtils.d.ts b/output/utils/zodUtils.d.ts
+--- a/output/utils/zodUtils.d.ts
++++ b/output/utils/zodUtils.d.ts
+@@ -1,3 +1,3 @@
+-import * as zod from 'zod';
+-import { ZodDefault, ZodTypeAny } from 'zod';
++import * as zod from 'zod/v3';
++import { ZodDefault, ZodTypeAny } from 'zod/v3';
+ type ValueOf<T> = T[keyof T];
+diff --git a/output/utils/zodUtils.mjs b/output/utils/zodUtils.mjs
+--- a/output/utils/zodUtils.mjs
++++ b/output/utils/zodUtils.mjs
+@@ -1,1 +1,1 @@
+-import { preprocess as preprocessType, string as stringType, number as numberType, custom } from '../lib/zod/lib/index.mjs';
++import { preprocess as preprocessType, string as stringType, number as numberType, custom } from 'zod';
+@@ -32,3 +32,3 @@
+         }
+-        return schema._def.defaultValue();
++        return schema.parse(undefined);
+     });

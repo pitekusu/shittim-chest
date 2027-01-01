@@ -299,6 +299,12 @@ async def test_command_schema_is_guild_scoped_bounded_and_synced_only_when_chang
     )
     guild = discord.Object(id=int(GUILD_ID))
     command = controller.command_tree.get_command("shittim", guild=guild)
+    tv = controller.command_tree.get_command("tv", guild=guild)
+    assert tv is not None
+    assert (
+        tv.to_dict(controller.command_tree)["description"] == "アロプラ安倍ちゃんねるを視聴します。"
+    )
+    assert controller.command_tree.get_commands() == []
     sync = AsyncMock(return_value=[])
     cast(Any, controller.command_tree).sync = sync
 
@@ -312,6 +318,37 @@ async def test_command_schema_is_guild_scoped_bounded_and_synced_only_when_chang
     )
     assert await controller.sync_command_if_changed(previous_schema_hash=None)
     sync.assert_awaited_once_with(guild=guild)
+    await controller.close()
+
+
+@pytest.mark.asyncio
+async def test_tv_launch_only_in_current_voice_channel() -> None:
+    controller = DiscordInteractionController(
+        clients=clients(), config=config(), application=FakeApplication(snapshot())
+    )
+    command = cast(
+        Any, controller.command_tree.get_command("tv", guild=discord.Object(id=int(GUILD_ID)))
+    )
+    channel = MagicMock(spec=discord.VoiceChannel)
+    channel.id = int(CHANNEL_ID)
+    request = MagicMock(spec=discord.Interaction)
+    request.channel = channel
+    request.guild_id = int(GUILD_ID)
+    request.application_id = MODERATOR_APPLICATION_ID
+    request.user = MagicMock(spec=discord.Member)
+    request.response = MagicMock(spec=discord.InteractionResponse)
+    request.user.fetch_voice.return_value = SimpleNamespace(channel=None)
+    await command.callback(command.binding, request)
+    request.response.launch_activity.assert_not_awaited()
+    request.response.send_message.assert_awaited_once()
+    assert request.response.send_message.await_args.kwargs["ephemeral"]
+    request.user.fetch_voice.return_value = SimpleNamespace(channel=channel)
+    request.client = SimpleNamespace(application_flags=SimpleNamespace(embedded=False))
+    await command.callback(command.binding, request)
+    assert "準備中" in request.response.send_message.await_args.args[0]
+    request.client.application_flags.embedded = True
+    await command.callback(command.binding, request)
+    request.response.launch_activity.assert_awaited_once_with()
     await controller.close()
 
 

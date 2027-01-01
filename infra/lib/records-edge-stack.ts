@@ -156,6 +156,56 @@ export class RecordsEdgeStack extends Stack {
       runtime: cloudfront.FunctionRuntime.JS_2_0,
     });
     const webOrigin = origins.S3BucketOrigin.withOriginAccessControl(this.webBucket);
+    const activityHeaders = new cloudfront.ResponseHeadersPolicy(this, "ActivityHeaders", {
+      responseHeadersPolicyName: "shittim-chest-production-activity",
+      securityHeadersBehavior: {
+        contentSecurityPolicy: {
+          contentSecurityPolicy: [
+            "default-src 'none'", "base-uri 'none'", "form-action 'none'", "object-src 'none'",
+            "connect-src 'self'", "media-src 'self'", "font-src 'self'",
+            "img-src 'self' data:", "script-src 'self'", "style-src 'self'",
+            "frame-ancestors https://discord.com https://ptb.discord.com https://canary.discord.com https://discordapp.com https://ptb.discordapp.com https://canary.discordapp.com",
+          ].join("; "),
+          override: true,
+        },
+        contentTypeOptions: { override: true },
+        referrerPolicy: {
+          referrerPolicy: cloudfront.HeadersReferrerPolicy.NO_REFERRER, override: true,
+        },
+        strictTransportSecurity: { accessControlMaxAge: Duration.days(365), override: true },
+      },
+      customHeadersBehavior: { customHeaders: [
+        { header: "Permissions-Policy", value: "camera=(), geolocation=(), microphone=()", override: true },
+        { header: "X-Robots-Tag", value: "noindex, nofollow", override: true },
+      ] },
+    });
+    // Discord maps / to the /activity directory. Only this HTML can be framed.
+    const activityRewrite = new cloudfront.Function(this, "ActivityRewrite", {
+      functionName: "shittim-chest-production-activity-rewrite",
+      code: cloudfront.FunctionCode.fromInline(`function handler(event) {
+  var request = event.request;
+  if (request.uri === "/activity" || request.uri === "/activity/" ||
+      request.uri === "/activity/index.html") {
+    request.uri = "/activity/index.html";
+  } else if (/^\\/activity\\/assets\\/[a-zA-Z0-9_.-]+\\.(js|css|woff2|webp|svg|mp4|vtt)$/.test(request.uri)) {
+    request.uri = request.uri.slice("/activity".length);
+  } else {
+    return { statusCode: 404 };
+  }
+  return request;
+}`),
+      runtime: cloudfront.FunctionRuntime.JS_2_0,
+    });
+    const activityPage: cloudfront.BehaviorOptions = {
+      origin: webOrigin, compress: true,
+      allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+      cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+      functionAssociations: [
+        { eventType: cloudfront.FunctionEventType.VIEWER_REQUEST, function: activityRewrite },
+      ],
+      responseHeadersPolicy: activityHeaders,
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+    };
     this.distribution = new cloudfront.Distribution(this, "Distribution", {
       certificate,
       comment: "Authenticated Shittim Chest Records web application",
@@ -174,6 +224,27 @@ export class RecordsEdgeStack extends Stack {
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
       },
       additionalBehaviors: {
+        "/activity/api/*": {
+          origin: new origins.HttpOrigin(apiOriginDomain.valueAsString, {
+            protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
+          }),
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+          originRequestPolicy: new cloudfront.OriginRequestPolicy(this, "ActivityApiOrigin", {
+            headerBehavior: cloudfront.OriginRequestHeaderBehavior.allowList("Content-Type"),
+            cookieBehavior: cloudfront.OriginRequestCookieBehavior.none(),
+            queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.none(),
+          }),
+          responseHeadersPolicy: responseHeaders,
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+        },
+        "/activity/assets/*": {
+          ...activityPage,
+          cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+          responseHeadersPolicy: responseHeaders,
+        },
+        "/activity": activityPage,
+        "/activity/*": activityPage,
         ...Object.fromEntries(["/records/*", "/og/*"].map((path) => [path, {
           origin: new origins.HttpOrigin(apiOriginDomain.valueAsString, {
             protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY,

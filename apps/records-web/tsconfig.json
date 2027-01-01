@@ -18,5 +18,12 @@
     "typeRoots": ["./node_modules/@types", "./node_modules"],
     "types": ["node", "vitest/globals"]
   },
-  "include": ["e2e", "scripts", "src", "playwright.config.ts", "vite.config.ts"]
+  "include": [
+    "e2e",
+    "scripts",
+    "src",
+    "playwright.config.ts",
+    "vite.config.ts",
+    "vite.activity.config.ts"
+  ]
 }

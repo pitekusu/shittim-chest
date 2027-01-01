@@ -46,6 +46,7 @@ const MEMORIAL_API_MEMORY_MB = 1769;
 const MEMORIAL_WORKER_FUNCTION_NAME = "shittim-chest-production-records-memorial-worker";
 const RANKING_FUNCTION_NAME = "shittim-chest-production-records-ranking";
 const READ_FUNCTION_NAME = "shittim-chest-production-records-read";
+const ACTIVITY_FUNCTION_NAME = "shittim-chest-production-records-activity";
 const OGP_FUNCTION_NAME = "shittim-chest-production-records-ogp";
 const MOBILE_PUSH_FUNCTION_NAME = "shittim-chest-production-records-mobile-push-worker";
 const ILLUSTRATION_WORKER_NAME = "shittim-chest-production-records-illustration-worker";
@@ -1837,10 +1838,12 @@ export class RecordsApplicationStack extends Stack {
       records_memorial_worker: MEMORIAL_WORKER_FUNCTION_NAME,
       records_read: READ_FUNCTION_NAME,
       records_ogp: OGP_FUNCTION_NAME,
+      records_activity: ACTIVITY_FUNCTION_NAME,
       records_admin_config: ADMIN_CONFIG_FUNCTION_NAME,
       records_admin_status: ADMIN_STATUS_FUNCTION_NAME,
     } as const;
     const memorialStatusFunctionNames = [
+      ACTIVITY_FUNCTION_NAME,
       ILLUSTRATION_WORKER_NAME,
       DEBATE_ATTACHMENT_CLEANUP_FUNCTION_NAME,
       MOBILE_DEBATE_FUNCTION_NAME,
@@ -2282,6 +2285,42 @@ export class RecordsApplicationStack extends Stack {
       );
     }
 
+    // Dedicated OAuth/voice boundary. Activity cannot read any Records session or archive.
+    const activity = this.httpFunctionWithRole({
+      id: "ActivityFunction", functionName: ACTIVITY_FUNCTION_NAME,
+      handler: "shittim_records.activity_handler.handler", code,
+      timeout: Duration.seconds(12), reservedConcurrentExecutions: 8, memorySize: 1024,
+      environment: {
+        SESSION_TABLE_NAME: sessionTable.tableName,
+        OAUTH_CONFIG_PARAMETER_NAME: oauthConfigParameter.parameterName,
+        OAUTH_CLIENT_SECRET_PARAMETER_NAME: oauthClientSecretParameter.parameterName,
+        MODERATOR_TOKEN_PARAMETER_NAME,
+      },
+      policyStatements: [
+        new iam.PolicyStatement({
+          actions: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem"],
+          resources: [sessionTable.tableArn],
+          conditions: {
+            "ForAllValues:StringLike": { "dynamodb:LeadingKeys": ["ACTIVITY#*"] },
+            Null: { "dynamodb:LeadingKeys": "false" },
+          },
+        }),
+        new iam.PolicyStatement({
+          actions: ["ssm:GetParameters"],
+          resources: [
+            oauthConfigParameter.parameterArn, oauthClientSecretParameter.parameterArn,
+            this.formatArn({ service: "ssm", resource: "parameter",
+              resourceName: MODERATOR_TOKEN_PARAMETER_NAME.slice(1) }),
+          ],
+        }),
+      ],
+    });
+    const activityAlias = new lambda.Alias(this, "ActivityLiveAlias", {
+      aliasName: "live",
+      version: new lambda.Version(this, "ActivityVersion", {
+        lambda: activity, codeSha256: bundleCodeSha256.valueAsString,
+      }),
+    });
     const ogpVersion = new lambda.Version(this, "OgpVersion", {
       lambda: this.ogpFunction, codeSha256: bundleCodeSha256.valueAsString,
     });
@@ -2547,6 +2586,16 @@ export class RecordsApplicationStack extends Stack {
       reason:
         "OAuth bootstrap routes are public by design; protected routes validate the server-side hashed Session record inside the two isolated Lambda handlers.",
     });
+    const activityIntegration = new integrations.HttpLambdaIntegration(
+      "ActivityIntegration", activityAlias,
+      { payloadFormatVersion: apigatewayv2.PayloadFormatVersion.VERSION_2_0 },
+    );
+    const activityRoutes = ["token", "join", "state", "control", "leave"].flatMap((operation) =>
+      api.addRoutes({
+        path: `/activity/api/${operation}`, methods: [apigatewayv2.HttpMethod.POST],
+        integration: activityIntegration,
+      }),
+    );
     const ogpIntegration = new integrations.HttpLambdaIntegration("OgpIntegration", ogpAlias, {
       payloadFormatVersion: apigatewayv2.PayloadFormatVersion.VERSION_2_0,
     });
@@ -2753,7 +2802,14 @@ export class RecordsApplicationStack extends Stack {
         ),
       },
     });
-    stage.node.addDependency(accessLogs);
+    // The L2 stage exposes default throttles only. Leave every Records route unchanged.
+    (stage.node.defaultChild as apigatewayv2.CfnStage).routeSettings = {
+      "POST /activity/api/state": { ThrottlingRateLimit: 120, ThrottlingBurstLimit: 60 },
+      "POST /activity/api/token": { ThrottlingRateLimit: 3, ThrottlingBurstLimit: 10 },
+      "POST /activity/api/join": { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 10 },
+      "POST /activity/api/control": { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 5 },
+    };
+    stage.node.addDependency(accessLogs, ...activityRoutes);
     new CfnOutput(this, "RecordsApiEndpoint", { value: stage.url });
   }
 

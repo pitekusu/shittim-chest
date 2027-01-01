@@ -178,6 +178,16 @@ jobs:
           persist-credentials: false
       - name: Configure the incident TLS trust policy
         uses: ./.github/actions/configure-tls
+      - name: Install pinned Python and uv for Activity browser tests
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          download-from-astral-mirror: false
+          require-checksums: true
+          checksum: ${{ env.UV_LINUX_X64_SHA256 }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: services/records/uv.lock
       - name: Set up the pinned Records Web toolchain
         uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
         with:

@@ -190,6 +190,15 @@ def create_control_records_dynamodb_client(*, region_name: str) -> DynamoDBClien
     )
 
 
+def create_activity_lambda_client(*, region_name: str) -> LambdaClient:
+    """Allow one read-only voice lookup within the initial response deadline."""
+    _require_region(region_name)
+    config = ingress_sdk_config().merge(Config(read_timeout=1.5))
+    client = boto3.client("lambda", region_name=region_name, config=config)
+    _register_ingress_sdk_gate(client, service_name="lambda")
+    return client
+
+
 def create_lambda_client(*, region_name: str) -> LambdaClient:
     """Create one Lambda client to reuse for an ingress Lambda execution environment."""
 

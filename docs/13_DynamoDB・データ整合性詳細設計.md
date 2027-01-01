@@ -4,7 +4,7 @@ aliases:
 tags: [project, shittim-chest, dynamodb, data, detailed-design]
 status: current
 created: 2026-07-16
-updated: 2026-12-20
+updated: 2027-01-01
 ---
 
 # DynamoDB・データ整合性詳細設計
@@ -25,7 +25,7 @@ Coreは討論関連データを1テーブルに保存する。Recordsは閲覧�
 | Coreの討論テーブル | 質問、試行、発言、投票、Outbox、実行制御、親愛度の正本 | Core。親愛度リセットのみRecordsとの契約で更新 |
 | Recordsの議事録テーブル（Archive） | 議論記録と質問者別の検索索引 | 閲覧用データへの投影・取込処理 |
 | Recordsの統計テーブル（Statistics） | ランキング・集計、プロンプト監査、翻訳キャッシュ、メモリアルの生成状態 | 各担当Records機能 |
-| Recordsのセッションテーブル（Session） | セッションと認証に必要な記録 | 認証API |
+| Recordsのセッションテーブル（Session） | セッション、認証に必要な記録、[同期視聴の短期状態](31_Discord同期視聴設計.md#同期と退出) | 認証API、`ACTIVITY#` 区画は専用API |
 
 テーブルは文字列のPK／SK、オンデマンド課金、削除保護、`RETAIN`、35日間のPITRを基本とする。
 議論本文とスレッド対応にはTTLを設定しない。**PITRの復元可能期間と、データの保存期間は別**である。

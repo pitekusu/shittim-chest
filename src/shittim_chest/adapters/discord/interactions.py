@@ -27,6 +27,13 @@ from shittim_chest.application import (
     RetryDebateCommand,
     nonce_from_uuid7,
 )
+from shittim_chest.application.discord_http import (
+    TV_COMMAND_DESCRIPTION,
+    TV_COMMAND_NAME,
+    TV_DISABLED,
+    TV_UNAVAILABLE,
+    TV_VOICE_GUIDE,
+)
 from shittim_chest.application.errors import ApplicationError, RuntimeNotReady
 from shittim_chest.application.ports import (
     DebateInteractionUseCases,
@@ -44,7 +51,7 @@ HTTP_ONLY_GATEWAY_MESSAGE = "このコマンドはHTTP受付専用です。時�
 
 
 class DiscordInteractionController:
-    """Own one Guild command, component dispatch, and debate background tasks."""
+    """Own the Guild commands, component dispatch, and debate background tasks."""
 
     def __init__(
         self,
@@ -79,7 +86,10 @@ class DiscordInteractionController:
         """Return a stable hash used to avoid unconditional command synchronization."""
 
         encoded = json.dumps(
-            _command_schema(),
+            [
+                _command_schema(),
+                {"name": TV_COMMAND_NAME, "type": 1, "description": TV_COMMAND_DESCRIPTION},
+            ],
             ensure_ascii=False,
             sort_keys=True,
             separators=(",", ":"),
@@ -125,6 +135,44 @@ class DiscordInteractionController:
             callback=self._http_only_callback,
         )
         self._tree.add_command(command, guild=self._guild)
+        self._tree.add_command(
+            app_commands.Command(
+                name=TV_COMMAND_NAME,
+                description=TV_COMMAND_DESCRIPTION,
+                callback=self._tv_callback,
+            ),
+            guild=self._guild,
+        )
+
+    async def _tv_callback(self, interaction: discord.Interaction[discord.Client]) -> None:
+        """Discord delivers to exactly one transport. Production uses signed HTTP."""
+        message = TV_VOICE_GUIDE
+        if (
+            not self._shutting_down
+            and str(interaction.guild_id) == self._config.guild_id
+            and str(interaction.application_id)
+            == self._config.application_id_for(DiscordBotSlot.MODERATOR)
+            and isinstance(interaction.channel, discord.VoiceChannel)
+            and isinstance(interaction.user, discord.Member)
+        ):
+            try:
+                async with asyncio.timeout(1.6):
+                    state = await interaction.user.fetch_voice()
+            except discord.NotFound:
+                pass
+            except discord.HTTPException, TimeoutError:
+                message = TV_UNAVAILABLE
+            else:
+                if state.channel is not None and state.channel.id == interaction.channel.id:
+                    if interaction.client.application_flags.embedded:
+                        await interaction.response.launch_activity()
+                        return
+                    message = TV_DISABLED
+        await interaction.response.send_message(
+            message,
+            ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
 
     @app_commands.describe(
         question=QUESTION_DESCRIPTION, image1="参考画像1", image2="参考画像2", image3="参考画像3"

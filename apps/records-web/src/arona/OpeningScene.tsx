@@ -10,7 +10,7 @@ import mix from "../assets/arona/opening.m4a?url";
 import oldMix from "../assets/arona/opening-original.m4a?url";
 import styles from "../styles/arona.module.css";
 import { IconButton } from "./Icon";
-import { play, resumePlayback, type Playback } from "./opening/playback";
+import { play, resumePlayback, type Playback } from "../video/playback";
 import type { Stage } from "./opening/stage";
 
 interface Props {

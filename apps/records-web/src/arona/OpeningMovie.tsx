@@ -10,7 +10,7 @@ import poster from "../assets/arona/opening.webp";
 import styles from "../styles/arona.module.css";
 import { Icon, IconButton } from "./Icon";
 import { OpeningScene } from "./OpeningScene";
-import { play, resumePlayback, type Playback } from "./opening/playback";
+import { play, resumePlayback, setCaptions, type Playback } from "../video/playback";
 
 export const openingTitle = "アロプラ安倍ちゃんねる";
 export const episodeTitle = `${openingTitle}　クリスマス特別編`;
@@ -83,9 +83,7 @@ export function OpeningMovie({
   useLayoutEffect(() => {
     const player = video.current;
     if (!player) return;
-    if (subtitleMode.current && player.textTracks[0]) {
-      player.textTracks[0].mode = subtitleMode.current;
-    }
+    if (subtitleMode.current) setCaptions(player, subtitleMode.current);
     resumePlayback(player, playback.current);
     return () => player.pause();
   }, [original, scene]);

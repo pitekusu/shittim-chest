@@ -590,6 +590,14 @@ export class RuntimeStack extends Stack {
       RECONCILER_READABLE_PARTITION_PATTERNS,
     );
 
+    // Signed /tv requests only need a yes/no voice check, never the moderator token.
+    this.discordIngressFunction.addToRolePolicy(new iam.PolicyStatement({
+      actions: ["lambda:InvokeFunction"],
+      resources: [this.formatArn({
+        service: "lambda", resource: "function", arnFormat: ArnFormat.COLON_RESOURCE_NAME,
+        resourceName: "shittim-chest-production-records-activity:live",
+      })],
+    }));
     this.grantParameterRead(this.discordIngressFunction, runtimeConfigParameter);
     this.grantParameterRead(this.discordIngressFunction, ARONA_PUBLIC_KEY_PARAMETER);
     this.grantParameterRead(

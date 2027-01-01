@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2026-12-30T23:53:00+09:00",
+    updatedAt: "2027-01-01T14:46:38+09:00",
+    summary:
+      "Discordのボイスチャンネルで「アロプラ安倍ちゃんねる」を一緒に見るための画面と /tv を追加しました。ホストの再生・一時停止・シークが全員に反映され、音量と日本語字幕は各自で選べます。",
+  },
+  {
+    updatedAt: "2026-12-31T00:27:58+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/52778482110",
     summary:
       "「？？？」の「動画を見る」から、アロプラ安倍ちゃんねるのクリスマス特別編「枕元に置けないプレゼント」（4分06秒）を視聴できます。",
   },

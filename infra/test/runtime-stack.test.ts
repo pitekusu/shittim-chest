@@ -750,7 +750,14 @@ describe("RuntimeStack", () => {
     expect(ingress).toContain("discord/moderator/public-key");
     expect(ingress).toContain("discord/participant-a/public-key");
     expect(ingress).toContain("production/runtime/");
-    expect(ingress).not.toContain("lambda:InvokeFunction");
+    const invokes = JSON.parse(ingress).Properties.PolicyDocument.Statement.filter(
+      (s: { Action: string | string[] }) => s.Action.includes("lambda:InvokeFunction"),
+    );
+    expect(invokes).toHaveLength(1);
+    expect(invokes[0].Resource).toEqual({ "Fn::Join": ["", [
+      "arn:", { Ref: "AWS::Partition" },
+      ":lambda:ap-northeast-1:000000000000:function:shittim-chest-production-records-activity:live",
+    ]] });
     expect(ingress).not.toContain("discord/moderator/token");
     expect(status).toContain("discord/moderator/token");
     expect(status).not.toContain("discord/moderator/public-key");

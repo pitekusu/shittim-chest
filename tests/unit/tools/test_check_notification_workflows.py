@@ -1169,7 +1169,7 @@ def test_records_public_html_publish_failure_restores_all_attempted_pages(
     )
     assert attempted.returncode != 0
     assert not (runner / "records-index-published").exists()
-    for page in ("terms", "privacy-policy", "data-deletion", "design-system"):
+    for page in ("terms", "privacy-policy", "data-deletion", "activity", "design-system"):
         assert (runner / f"records-{page}-published").is_file()
         assert (
             runner / f"records-previous-{page}-version"
@@ -1183,7 +1183,7 @@ def test_records_public_html_publish_failure_restores_all_attempted_pages(
         check=True,
     )
     commands = calls.read_text().splitlines()
-    for page in ("terms", "privacy-policy", "data-deletion", "design-system"):
+    for page in ("terms", "privacy-policy", "data-deletion", "activity", "design-system"):
         upload = next(
             line for line in commands if line.startswith("s3 cp ") and f"/{page}/index.html" in line
         )
@@ -1223,7 +1223,7 @@ def test_records_public_html_publish_failure_restores_all_attempted_pages(
     invalidation = next(
         line for line in commands if line.startswith("cloudfront create-invalidation ")
     )
-    for page in ("terms", "privacy-policy", "data-deletion", "design-system"):
+    for page in ("terms", "privacy-policy", "data-deletion", "activity", "design-system"):
         for suffix in ("", "/", "/index.html"):
             assert f"/{page}{suffix}" in invalidation.split()
 
@@ -1269,7 +1269,7 @@ def test_records_public_html_smoke_requires_exact_artifact_at_all_public_urls(
     runner = tmp_path / "runner"
     runner.mkdir()
     (runner / "records-public-origin").write_text("https://records-fixture.invalid")
-    for page in ("terms", "privacy-policy", "data-deletion", "design-system"):
+    for page in ("terms", "privacy-policy", "data-deletion", "activity", "design-system"):
         folder = runner / "records-web-dist" / page
         folder.mkdir(parents=True)
         (folder / "index.html").write_text(page)
@@ -1294,6 +1294,7 @@ curl() {
     */terms*) page=terms ;;
     */privacy-policy*) page=privacy-policy ;;
     */data-deletion*) page=data-deletion ;;
+    */activity*) page=activity ;;
     */design-system*) page=design-system ;;
     *) return 2 ;;
   esac
@@ -1320,7 +1321,7 @@ curl() {
         assert result.returncode == 0, result.stderr
         assert set((runner / "curl-calls").read_text().splitlines()) == {
             f"https://records-fixture.invalid/{page}{suffix}"
-            for page in ("terms", "privacy-policy", "data-deletion", "design-system")
+            for page in ("terms", "privacy-policy", "data-deletion", "activity", "design-system")
             for suffix in ("", "/", "/index.html")
         }
     else:
@@ -1340,6 +1341,7 @@ def _records_public_html_archive(runner: Path) -> None:
         archive.writestr("terms/index.html", "terms fixture")
         archive.writestr("privacy-policy/index.html", "privacy fixture")
         archive.writestr("data-deletion/index.html", "deletion fixture")
+        archive.writestr("activity/index.html", "activity fixture")
         archive.writestr("design-system/index.html", "design fixture")
         archive.writestr(
             ".well-known/assetlinks.json",
@@ -1377,7 +1379,7 @@ JSON
     's3api get-bucket-versioning') printf '%s' '{"Status":"Enabled"}' ;;
     's3api head-object')
       case "$*" in
-        *terms/index.html*|*privacy-policy/index.html*|*data-deletion/index.html*|*design-system/index.html*)
+        *terms/index.html*|*privacy-policy/index.html*|*data-deletion/index.html*|*activity/index.html*|*design-system/index.html*)
           if [ "$PUBLIC_HEAD_DENIED" = true ]; then printf '(403) AccessDenied' >&2; return 1; fi
           if [ -z "$PREVIOUS_PUBLIC_VERSION" ]; then printf '(404) Not Found' >&2; return 1; fi
           jq --null-input --arg version "$PREVIOUS_PUBLIC_VERSION" '{VersionId:$version}' ;;
@@ -1396,7 +1398,7 @@ JSON
       esac ;;
     's3api delete-object')
       case "$*" in
-        *terms/index.html*|*privacy-policy/index.html*|*data-deletion/index.html*|*design-system/index.html*)
+        *terms/index.html*|*privacy-policy/index.html*|*data-deletion/index.html*|*activity/index.html*|*design-system/index.html*)
           printf '(403) AccessDenied: public HTML delete denied' >&2
           return 1 ;;
       esac ;;

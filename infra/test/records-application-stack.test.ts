@@ -8,6 +8,7 @@ import { RecordsStatefulStack } from "../lib/records-stateful-stack";
 
 const recordsFunctionNames = [
   "projector",
+  "activity",
   "illustration-worker",
   "backfill",
   "auth",
@@ -587,7 +588,7 @@ describe("RecordsApplicationStack", () => {
         FunctionName: functionName,
         MemorySize: functionName.endsWith("-memorial-api")
           ? 1769
-          : functionName.endsWith("-worker") || functionName.endsWith("-mobile-debate-api")
+          : functionName.endsWith("-worker") || functionName.endsWith("-mobile-debate-api") || functionName.endsWith("-activity")
             ? 1024
             : 512,
         Runtime: "python3.15",
@@ -644,7 +645,37 @@ describe("RecordsApplicationStack", () => {
     }
   });
 
-  test("publishes seven isolated aliases behind the Records HTTP API routes", () => {
+  test("keeps the Activity alias restricted to voice, OAuth, and expiring party items", () => {
+    const { template } = fixture;
+    const policies = Object.values(template.findResources("AWS::IAM::Policy")).filter(
+      (resource) => JSON.stringify(resource.Properties.Roles).includes("ActivityFunctionRole"),
+    );
+    expect(policies).toHaveLength(1);
+    const statements = policies[0]!.Properties.PolicyDocument.Statement as PolicyStatement[];
+    const grants = statements.filter((s) => actionsOf(s).some((a) => a.startsWith("dynamodb:")));
+    expect(grants).toHaveLength(1);
+    expect(grants[0]?.Action).toEqual(["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem"]);
+    expect(grants[0]?.Condition).toEqual({
+      "ForAllValues:StringLike": { "dynamodb:LeadingKeys": ["ACTIVITY#*"] },
+      Null: { "dynamodb:LeadingKeys": "false" },
+    });
+    const secrets = statements.filter((s) => actionsOf(s).includes("ssm:GetParameters"));
+    expect(secrets).toHaveLength(1);
+    expect(secrets[0]?.Resource).toHaveLength(3);
+    expect(JSON.stringify(secrets)).toContain("discord/moderator/token");
+    expect(JSON.stringify(statements)).not.toMatch(/session-hmac|identity-hmac|s3:Get|participant-/);
+    template.hasResourceProperties("AWS::ApiGatewayV2::Stage", {
+      RouteSettings: Match.objectLike({
+        "POST /activity/api/state": { ThrottlingRateLimit: 120, ThrottlingBurstLimit: 60 },
+        "POST /activity/api/control": { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 5 },
+      }),
+    });
+    for (const name of ["token", "join", "state", "control", "leave"]) {
+      template.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: `POST /activity/api/${name}` });
+    }
+  });
+
+  test("publishes eight isolated aliases behind the Records HTTP API routes", () => {
     const { template } = fixture;
 
     template.hasResourceProperties("AWS::Lambda::Function", {
@@ -656,10 +687,10 @@ describe("RecordsApplicationStack", () => {
       Handler: "shittim_records.read_handler.read_handler",
       ReservedConcurrentExecutions: 8,
     });
-    template.resourceCountIs("AWS::Lambda::Version", 7);
-    template.resourceCountIs("AWS::Lambda::Alias", 7);
+    template.resourceCountIs("AWS::Lambda::Version", 8);
+    template.resourceCountIs("AWS::Lambda::Alias", 8);
     template.resourceCountIs("AWS::ApiGatewayV2::Api", 1);
-    template.resourceCountIs("AWS::ApiGatewayV2::Route", 54);
+    template.resourceCountIs("AWS::ApiGatewayV2::Route", 59);
     template.resourceCountIs("AWS::ApiGatewayV2::Stage", 1);
     template.hasResourceProperties("AWS::ApiGatewayV2::Stage", {
       AutoDeploy: true,

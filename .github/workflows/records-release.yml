@@ -819,7 +819,7 @@ jobs:
               source.extractall(destination)
           if not (destination / "index.html").is_file():
               raise SystemExit("Records Web artifact has no index.html")
-          for page in ("terms", "privacy-policy", "data-deletion", "design-system"):
+          for page in ("terms", "privacy-policy", "data-deletion", "activity", "design-system"):
               if not (destination / page / "index.html").is_file():
                   raise SystemExit("Records Web artifact has no public information HTML")
           PY
@@ -865,7 +865,7 @@ jobs:
               "${RUNNER_TEMP}/records-previous-assetlinks.error"
             : > "${RUNNER_TEMP}/records-previous-assetlinks-version"
           fi
-          for public_page in terms privacy-policy data-deletion design-system; do
+          for public_page in terms privacy-policy data-deletion activity design-system; do
             if aws s3api head-object --bucket "${web_bucket}" \
               --key "${public_page}/index.html" \
               > "${RUNNER_TEMP}/records-previous-${public_page}.json" \
@@ -900,7 +900,7 @@ jobs:
           touch "${RUNNER_TEMP}/records-assetlinks-published"
           aws s3 cp "${assetlinks}" "s3://${web_bucket}/.well-known/assetlinks.json" \
             --cache-control "public,max-age=300" --content-type "application/json"
-          for public_page in terms privacy-policy data-deletion design-system; do
+          for public_page in terms privacy-policy data-deletion activity design-system; do
             touch "${RUNNER_TEMP}/records-${public_page}-published"
             aws s3 cp "${web_stage}/${public_page}/index.html" \
               "s3://${web_bucket}/${public_page}/index.html" \
@@ -915,6 +915,7 @@ jobs:
               "/terms" "/terms/" "/terms/index.html" \
               "/privacy-policy" "/privacy-policy/" "/privacy-policy/index.html" \
               "/data-deletion" "/data-deletion/" "/data-deletion/index.html" \
+              "/activity" "/activity/" "/activity/index.html" \
               "/design-system" "/design-system/" "/design-system/index.html" \
             --query 'Invalidation.Id' --output text)
           aws cloudfront wait invalidation-completed \
@@ -944,7 +945,7 @@ jobs:
         run: |
           endpoint=$(cat "${RUNNER_TEMP}/records-public-origin")
           [[ "${endpoint}" =~ ^https://[a-z0-9.-]+$ ]]
-          for public_page in terms privacy-policy data-deletion design-system; do
+          for public_page in terms privacy-policy data-deletion activity design-system; do
             for suffix in "" "/" "/index.html"; do
               status=$(curl --silent --show-error --max-redirs 0 --max-time 20 \
                 --dump-header "${RUNNER_TEMP}/records-${public_page}.headers" \
@@ -958,6 +959,48 @@ jobs:
                 "${RUNNER_TEMP}/records-web-dist/${public_page}/index.html"
             done
           done
+      - name: Verify isolated Activity headers, media ranges and session boundary
+        run: |
+          endpoint=$(cat "${RUNNER_TEMP}/records-public-origin")
+          [[ "${endpoint}" =~ ^https://[a-z0-9.-]+$ ]]
+          headers="${RUNNER_TEMP}/records-activity.headers"
+          grep -iq '^content-security-policy: .*frame-ancestors https://discord.com ' "${headers}"
+          ! grep -iq '^x-frame-options:' "${headers}" || exit 1
+          grep -iq '^x-frame-options: DENY' "${RUNNER_TEMP}/records-terms.headers"
+          manifest=services/records/src/shittim_records/assets/activity.json
+          for field in videoObjectKey subtitleObjectKey posterObjectKey; do
+            asset=$(jq -er --arg key "$field" '.[$key]' "$manifest")
+            [[ "$asset" =~ ^assets/[a-zA-Z0-9_-]+\.(mp4|webp|vtt)$ ]]
+            case "$field" in
+              videoObjectKey) mime=video/mp4 ;;
+              subtitleObjectKey) mime=text/vtt ;;
+              posterObjectKey) mime=image/webp ;;
+            esac
+            file="${RUNNER_TEMP}/records-web-dist/$asset"
+            size=$(stat -c %s "$file")
+            test "$size" -gt 0
+            last=$((size > 1024 ? 1023 : size - 1))
+            status=$(curl --silent --show-error --max-time 20 --range "0-$last" \
+              --dump-header "$headers" --output "${RUNNER_TEMP}/activity-sample" \
+              --write-out '%{http_code}' "${endpoint}/activity/$asset")
+            test "$status" = 206
+            grep -iq "^content-type: $mime" "$headers"
+            grep -iq "^content-range: bytes 0-$last/$size" "$headers"
+            cmp -n "$((last + 1))" "$file" "${RUNNER_TEMP}/activity-sample"
+          done
+          status=$(curl --silent --show-error --max-time 20 -H 'Content-Type: application/json' \
+            --data '{}' --dump-header "$headers" --output /dev/null --write-out '%{http_code}' \
+            "${endpoint}/activity/api/state")
+          test "$status" = 400
+          grep -iq '^cache-control: private, no-store' "$headers"
+          # A nonexistent room reaches SSM, episode validation and a strongly consistent
+          # DynamoDB read. It cannot create a session or invoke Discord.
+          status=$(jq -nc '{instanceId:"release-health",token:("0"*43)}' | \
+            curl --silent --show-error --max-time 20 -H 'Content-Type: application/json' \
+            --data-binary @- --dump-header "$headers" --output /dev/null --write-out '%{http_code}' \
+            "${endpoint}/activity/api/state")
+          test "$status" = 401
+          grep -iq '^cache-control: private, no-store' "$headers"
       - name: Verify anonymous and protected Records API boundaries
         run: |
           endpoint=$(cat "${RUNNER_TEMP}/records-public-origin")
@@ -1095,6 +1138,7 @@ jobs:
             [ ! -f "${RUNNER_TEMP}/records-terms-published" ] && \
             [ ! -f "${RUNNER_TEMP}/records-privacy-policy-published" ] && \
             [ ! -f "${RUNNER_TEMP}/records-data-deletion-published" ] && \
+            [ ! -f "${RUNNER_TEMP}/records-activity-published" ] && \
             [ ! -f "${RUNNER_TEMP}/records-design-system-published" ]; then
             exit 0
           fi
@@ -1133,7 +1177,7 @@ jobs:
                 --key .well-known/assetlinks.json >/dev/null
             fi
           fi
-          for public_page in terms privacy-policy data-deletion design-system; do
+          for public_page in terms privacy-policy data-deletion activity design-system; do
             if [ -f "${RUNNER_TEMP}/records-${public_page}-published" ]; then
               previous_version=$(cat "${RUNNER_TEMP}/records-previous-${public_page}-version")
               if [ -n "${previous_version}" ]; then
@@ -1165,6 +1209,7 @@ jobs:
               "/terms" "/terms/" "/terms/index.html" \
               "/privacy-policy" "/privacy-policy/" "/privacy-policy/index.html" \
               "/data-deletion" "/data-deletion/" "/data-deletion/index.html" \
+              "/activity" "/activity/" "/activity/index.html" \
               "/design-system" "/design-system/" "/design-system/index.html" \
             --query 'Invalidation.Id' --output text)
           aws cloudfront wait invalidation-completed \

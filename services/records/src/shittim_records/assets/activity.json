@@ -1,0 +1,14 @@
+{
+  "episodeId": "christmas",
+  "version": 1,
+  "title": "枕元に置けないプレゼント",
+  "description": "クリスマス特別編",
+  "videoObjectKey": "assets/christmas-BdEDgTNW.mp4",
+  "subtitleObjectKey": "assets/christmas-BnaDhYKp.vtt",
+  "posterObjectKey": "assets/christmas-RUcMb5L3.webp",
+  "durationMs": 246000,
+  "publishedAt": "2026-12-30T15:27:58Z",
+  "status": "PUBLISHED",
+  "contentType": "video/mp4",
+  "checksum": "720f0c4a81c754d2776fc1abd8768398330e7444d111ecfe956d5c4ec990e999"
+}

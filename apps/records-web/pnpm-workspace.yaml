@@ -12,16 +12,21 @@ autoDedupe: true
 # Dependabot updates catalog entries. Apply the same pins to transitive imports.
 catalog:
   fast-uri: "4.2.4"
+  zod: "4.6.7"
   vite: "npm:@voidzero-dev/vite-plus-core@8.4.5000"
   vitest: "5.1.2"
 
 overrides:
   fast-uri: "catalog:"
+  "@discord/embedded-app-sdk>zod": "catalog:"
   vite: "catalog:"
   vitest: "catalog:"
 
 # Remove when the Zoom declaration imports Slide and SlideTypeKey upstream.
 patchedDependencies:
+  # GHSA-mrhx-c7xc-m3w5. Load maintained Zod 4 in both SDK runtimes.
+  # Only the SDK's generated declarations use the v3 compatibility types.
+  "@discord/embedded-app-sdk@2.5.0": patches/discord-embedded-app-sdk-2.5.0.patch
   yet-another-react-lightbox@3.33.2: patches/yet-another-react-lightbox-3.33.2.patch
 
 # Reviewed Vite+ release and its platform binaries only.

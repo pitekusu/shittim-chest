@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from enum import StrEnum
 
 from shittim_chest.application.discord import PanelAction, PanelCustomId
 from shittim_chest.application.models import FollowUpParent, PendingDiscordImage
@@ -11,6 +12,11 @@ from shittim_chest.application.scale_to_zero import IngressKind
 from shittim_chest.domain import AttemptId, DebateId
 
 SHITTIM_COMMAND_NAME = "shittim"
+TV_COMMAND_NAME = "tv"
+TV_COMMAND_DESCRIPTION = "アロプラ安倍ちゃんねるを視聴します。"
+TV_VOICE_GUIDE = "ボイスチャンネルに参加し、そのチャンネルのチャットで /tv を実行してください。"
+TV_DISABLED = "同期視聴は現在準備中です。"
+TV_UNAVAILABLE = "ボイスチャンネルへの参加を確認できませんでした。少し待ってからお試しください。"
 FOLLOW_UP_CUSTOM_ID_PREFIX = "shittim:f1:"
 FOLLOW_UP_QUESTION_FIELD = "follow_up_question"
 
@@ -207,11 +213,36 @@ class DiscordFollowUpOperation:
     pending_attachments: tuple[PendingDiscordImage, ...] | None = ()
 
 
-type DiscordHttpInput = DiscordHttpPing | DiscordHttpOperation | DiscordFollowUpOperation
+class ActivityStatus(StrEnum):
+    READY = "ready"
+    WRONG_VOICE = "wrong_voice"
+    DISABLED = "disabled"
+    UNAVAILABLE = "unavailable"
+
+
+@dataclass(frozen=True, repr=False, slots=True)
+class ActivityLaunch:
+    application_id: str
+    guild_id: str
+    channel_id: str
+    requester_id: str
+    channel_type: int | None
+
+
+type DiscordHttpInput = (
+    DiscordHttpPing | DiscordHttpOperation | DiscordFollowUpOperation | ActivityLaunch
+)
 
 
 __all__ = (
     "SHITTIM_COMMAND_NAME",
+    "TV_COMMAND_DESCRIPTION",
+    "TV_COMMAND_NAME",
+    "TV_DISABLED",
+    "TV_UNAVAILABLE",
+    "TV_VOICE_GUIDE",
+    "ActivityLaunch",
+    "ActivityStatus",
     "DiscordFollowUpOperation",
     "DiscordHttpInput",
     "DiscordHttpOperation",
