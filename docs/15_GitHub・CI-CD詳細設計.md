@@ -645,6 +645,15 @@ VEX適用前後とも41組、Criticalは0組、Highは[同じDHI勧告](https://
 事前承認に基づき実測config `sha256:958b8f2cb5d5558638d0539ac26291a87e0a5ff95cff7e35cc32ffc4969c5e4d` に限って
 2027年1月7日09:00（日本時間）まで受容する。修正版・利用経路・検出・イメージの変更時に再評価する。
 
+PR #1056でDHI Python 3.15.3のビルド用と実行用を更新した。
+[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/53074811905/artifacts/18374828625)で
+[SQLiteの修正](https://github.com/docker-hardened-images/catalog/commit/08b6c19c61c2937fc66fdbbcdae758012491ff3b)を含む `libsqlite3-0` の `3.46.1-7+deb13u2+dhi13` と、
+[OpenSSLの修正](https://github.com/docker-hardened-images/catalog/commit/efd6982218a06b00f9eda1801bb4abf5997c5eb7)を含む上記3パッケージの `3.5.10-1~deb13u1+dhi2` を確認した。TLS検査60件が成功した。
+署名付きVEXはCVE-2026-72896を引き続き `affected` と判定した。
+[Grypeの原本とVEX適用後の結果](https://github.com/pitekusu/shittim-chest/actions/runs/53074811905/artifacts/18374649259)はともに41組で、Criticalは0組、Highは同じ勧告の3組。修正版の記載はない。
+Coreの利用経路に変更はなく、事前承認に基づき受容対象を実測config `sha256:9fdc464ec98837998cdf60116b888197d2e7c38582050ea49761601c90a7c361` のみに変更した。
+失効は2027年1月7日09:00（日本時間）のままとし、検出が解消した時点で受容を削除する。
+
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。
 
