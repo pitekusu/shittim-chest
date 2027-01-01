@@ -4,8 +4,9 @@ import json
 from dataclasses import fields
 from datetime import UTC, datetime
 from typing import cast
-from unittest.mock import AsyncMock
+from unittest.mock import Mock
 
+import pytest
 from nacl.signing import SigningKey
 
 from shittim_chest.adapters.discord_http import (
@@ -13,7 +14,11 @@ from shittim_chest.adapters.discord_http import (
     DiscordRequestVerifier,
 )
 from shittim_chest.application import DiscordHttpOperation
-from shittim_chest.application.discord_http import ActivityStatus
+from shittim_chest.application.discord import (
+    DISCORD_BOT_SLOTS,
+    DiscordIdentityConfig,
+    DiscordRuntimeConfig,
+)
 from shittim_chest.application.ingress import (
     DiscordIngressApplication,
     IngressAcceptance,
@@ -91,42 +96,98 @@ def test_invalid_signature_returns_401_without_constructing_application() -> Non
     assert constructions == 0
 
 
-def test_tv_uses_signed_voice_check_and_inline_launch_only() -> None:
-    key = SigningKey.generate()
-    application = FakeApplication()
-    check = AsyncMock(return_value=ActivityStatus.READY)
-    handler = DiscordIngressLambda(
-        boundary=DiscordHttpBoundary(DiscordRequestVerifier(key.verify_key.encode().hex())),
-        application=lambda: cast(DiscordIngressApplication, application),
-        clock=cast(Clock, FixedClock()),
-        voice_check=check,
+def _activity_handler(key: SigningKey) -> DiscordIngressLambda:
+    config = DiscordRuntimeConfig(
+        guild_id="101",
+        allowed_channel_ids=frozenset({"102"}),
+        farewell_channel_id="102",
+        identities=tuple(
+            DiscordIdentityConfig(slot=slot, application_id=str(number))
+            for number, slot in enumerate(DISCORD_BOT_SLOTS, start=201)
+        ),
+        schema_version="2",
     )
-    for channel_type in (0, 2):
-        for name in ("tv", "Launch", "launch"):
-            signed = _signed_event(key, activity=name, channel_type=channel_type)
-            assert json.loads(str(handler.handle(signed)["body"])) == {"type": 12}
-            assert check.await_args is not None
-            assert check.await_args.args[0].channel_type == channel_type
-            assert check.await_args.args[0].channel_id == "102"
-    event = _signed_event(key, activity="tv", channel_type=0)
-    check.return_value = ActivityStatus.DISABLED
-    assert "準備中" in json.loads(str(handler.handle(event)["body"]))["data"]["content"]
-    check.return_value = ActivityStatus.WRONG_VOICE
-    guide = json.loads(str(handler.handle(event)["body"]))
-    assert guide["type"] == 4 and guide["data"]["flags"] == 64
-    assert "ボイスチャンネル" in guide["data"]["content"]
-    assert "メインチャット" in guide["data"]["content"] and "/tv" in guide["data"]["content"]
-    check.reset_mock()
-    event["body"] = str(event["body"]).replace("tv", "shittim")
+    # Any repository access must fail. Launch only uses the preloaded configuration.
+    application = DiscordIngressApplication(
+        runtime_config=config, ingress=Mock(spec_set=[]), debates=Mock(spec_set=[])
+    )
+    return DiscordIngressLambda(
+        boundary=DiscordHttpBoundary(DiscordRequestVerifier(key.verify_key.encode().hex())),
+        application=lambda: application,
+        clock=cast(Clock, FixedClock()),
+    )
+
+
+@pytest.mark.parametrize(("command_type", "name"), [(1, "tv"), (4, "Launch"), (4, "launch")])
+@pytest.mark.parametrize(("channel_type", "channel_id"), [(0, "102"), (2, "106")])
+def test_signed_activity_launch_has_no_durable_or_remote_acceptance(
+    command_type: int, name: str, channel_type: int, channel_id: str
+) -> None:
+    key = SigningKey.generate()
+    event = _signed_event(
+        key,
+        data={"type": command_type, "name": name},
+        channel_id=channel_id,
+        channel={"id": channel_id, "type": channel_type},
+    )
+    response = _activity_handler(key).handle(event)
+    assert response["statusCode"] == 200
+    assert json.loads(str(response["body"])) == {"type": 12}
+
+
+@pytest.mark.parametrize("command", [{"type": 1, "name": "tv"}, {"type": 4, "name": "Launch"}])
+def test_signed_activity_denies_other_origins_with_private_guidance(
+    command: dict[str, object],
+) -> None:
+    key = SigningKey.generate()
+    handler = _activity_handler(key)
+    for denied in (
+        {"application_id": "202"},
+        {"guild_id": "201"},
+        {"guild_id": "201", "channel": {"id": "102", "type": 2}},
+        {"channel_id": "106", "channel": {"id": "106", "type": 0}},
+        {"channel": None},
+        *({"channel": {"id": "102", "type": kind}} for kind in (1, 5, 10, 11, 12, 13, 15)),
+        {
+            "context": 1,
+            "guild_id": None,
+            "member": None,
+            "user": {"id": "105"},
+            "channel": {"id": "102", "type": 1},
+        },
+    ):
+        response = handler.handle(_signed_event(key, data=command, **denied))
+        assert response["statusCode"] == 200
+        guide = json.loads(str(response["body"]))
+        assert guide["type"] == 4 and guide["data"]["flags"] == 64
+        assert guide["data"]["allowed_mentions"] == {"parse": []}
+        assert "ボイスチャンネル" in guide["data"]["content"]
+        assert "メインチャット" in guide["data"]["content"] and "/tv" in guide["data"]["content"]
+
+
+def test_activity_rejects_invalid_signed_input_and_tampering_before_launch() -> None:
+    key = SigningKey.generate()
+    handler = _activity_handler(key)
+    command = {"type": 1, "name": "tv"}
+    for invalid in (
+        {"data": {**command, "options": [{"name": "channel"}]}},
+        {"data": {"type": 4, "name": "tv"}},
+        {"data": {"type": 1, "name": "Launch"}},
+        {"context": 1},
+        {"member": None},
+        {"channel": {"id": "106", "type": 2}},
+        {"channel": {"id": "102", "type": False}},
+    ):
+        event = _signed_event(key, **{"data": command, **invalid})
+        assert handler.handle(event)["statusCode"] == 400
+    event = _signed_event(key, data=command, guild_id="201")
+    event["body"] = str(event["body"]).replace('"guild_id":"201"', '"guild_id":"101"')
     assert handler.handle(event)["statusCode"] == 401
-    check.assert_not_awaited()
-    assert not application.operations
+    assert handler.handle(_signed_event(SigningKey.generate(), data=command))["statusCode"] == 401
 
 
-def _signed_event(
-    signing_key: SigningKey, *, activity: str = "", channel_type: int = 2
-) -> dict[str, object]:
-    payload = {
+def _signed_event(signing_key: SigningKey, **overrides: object) -> dict[str, object]:
+    payload: dict[str, object] = {
         "version": 1,
         "type": 2,
         "id": "301",
@@ -145,11 +206,7 @@ def _signed_event(
             "options": [{"name": "question", "type": 3, "value": "question"}],
         },
     }
-    if activity:
-        payload.update(
-            data={"type": 1 if activity == "tv" else 4, "name": activity},
-            channel={"id": "102", "type": channel_type},
-        )
+    payload.update(overrides)
     body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     timestamp = str(int(NOW.timestamp()))
     signature = signing_key.sign(timestamp.encode("ascii") + body.encode("utf-8")).signature

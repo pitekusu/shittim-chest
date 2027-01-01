@@ -14,7 +14,7 @@ updated: 2027-01-01
 
 指定サーバーのボイスチャンネル（VC）に参加し、いつものメインチャットで `/tv` を実行する。説明は「アロプラ安倍ちゃんねるを視聴します。」。
 通話のアプリランチャーで「シッテムの箱」を選ぶ方法と、参加中のVCのチャットから `/tv` を実行する方法も使える。
-他の人は同じVCに入り、進行中の同じアクティビティに参加する。Discordで初めて開くときは本人確認を許可する。
+他の人は同じVCに入り、進行中の同じアクティビティに参加する。Discordで初めて開くときは本人確認を許可する。通話に入る前に画面を開いた場合は、同じVCに参加してから「もう一度接続」を押す。
 音声付きの自動再生が制限されたら「視聴を開始」を押す。ほかの人の再生位置は変わらない。
 
 1. 最初に参加確認が完了した人がホスト。待機中のポスターと「クリスマス特別編」「枕元に置けないプレゼント」「4:06」を確認し「みんなで再生」を押す。
@@ -44,7 +44,10 @@ updated: 2027-01-01
 既存のCloudFront直配信ではRangeに206、正しいContent-Type、キャッシュヒットを確認した。
 Chromiumから184.25秒、18.25秒、243.25秒へのシーク完了は順に131、83、138ms。音声デコードも進んだ。
 [CloudFrontのRange GET](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/RangeGETs.html)の結果はDiscordプロキシ通過の保証にならない。
-プロキシでの応答やモバイル実機の停止時間を測り、長い停止や全量の再取得が続く場合に、短いセグメント、低ビットレート版やHLSを検討する。初版は再圧縮しない。
+2027年1月1日に有効化したDiscordプロキシ経由でも本編の先頭、中央、末尾、先頭の再取得はすべて206で、範囲・サイズ・MIME・内容を照合した。字幕83キューとポスターは全体と部分取得が一致した。
+ブラウザーでプロキシ上の公開素材を再生し、上記3位置へのシークは126、76、142ms。音声デコードと動画のキャッシュヒットを確認した。
+プロキシはHTMLにスクリプトを追加する。参照するJS・CSSの配信内容を本番と照合する。ここまでの検査に利用者のログイン、Discordクライアントや通話は含まない。
+実機で停止や全量の再取得が続く場合に、短いセグメント、低ビットレート版やHLSを検討する。初版は再圧縮しない。
 
 ## 実装の配置と配信経路
 
@@ -68,23 +71,24 @@ SDKのクライアントIDにはDiscordの配信ホストの先頭部分を使�
 
 ## 認証と信頼境界
 
-- `/tv` は司会のGuild専用チャットコマンド。討論受付と同じ未加工本文の署名・時刻検証を通し、アプリ、Guild、起動元チャンネルと現在の通話先を確認する。
-  [通常のテキスト（0）とVC（2）](https://docs.discord.com/developers/resources/channel#channel-object-channel-types)を区別し、テキストからの起動は `/shittim` の許可先 `allowed_channel_ids` に限る。VCのチャットなら通話先との一致が必要。スレッド、ステージ、DMからの起動は受け付けない。
-  本番のHTTP受付は専用Lambdaのエイリアスだけを同期呼び出しし、許可時だけ `LAUNCH_ACTIVITY`（12）を返す。
+- `/tv` は司会のGuild専用チャットコマンド。討論受付と同じ未加工本文の署名・時刻検証を通し、司会アプリ、Guild、起動元チャンネルを確認する。
+  [通常のテキスト（0）とVC（2）](https://docs.discord.com/developers/resources/channel#channel-object-channel-types)を区別し、テキストからの起動は `/shittim` の許可先 `allowed_channel_ids` に限る。VCのチャットなら入室時に通話先との一致が必要。スレッド、ステージ、DMからの起動は受け付けない。
+  本番の署名付きHTTP受付では、許可された起動元にだけ `LAUNCH_ACTIVITY`（12）を返す。この応答は画面を開くためのもので、視聴用の鍵やホスト権限は発行しない。
+  [初回応答の期限](https://docs.discord.com/developers/interactions/receiving-and-responding#interaction-response-object)は3秒。専用Lambdaの初期化だけで2.81〜3.53秒かかる例があったため、受付はこの関数やDiscord RESTの応答を待たない。通話先は専用APIで確認する。
   [discord.pyの起動API](https://discordpy.readthedocs.io/en/stable/interactions/api.html#discord.InteractionResponse.launch_activity)はGateway側で使う。同一Interactionに両方から応答しない。
-  通話に未参加、または起動元が許可されない場合はメインチャットと参加先を案内し、Activityが無効のときは準備中、照会失敗時は再試行の案内を本人だけに返す。BotはVCに入らず、討論、課金処理、チャンネルへの投稿を起こさない。
+  HTTP受付で許可外の起動元には本人だけに案内を返す。視聴室に入るときに通話参加を確認できなければ、映像を取得せず画面で再接続を案内する。Gatewayの場合は接続中のBotが起動前にも通話を確認する。BotはVCに入らず、討論、課金処理、チャンネルへの投稿を起こさない。
 - [起動応答](https://docs.discord.com/developers/activities/how-activities-work#interaction-response)では通話先を指定できない。Discordは[テキスト内で開いたまま通話に参加](https://support-apps.discord.com/hc/en-us/articles/26593412574359-How-to-Use-Apps)できる。テキスト起動で招待の作成、リンク共有、自動転送を行わない。
 - アクティビティは[公式SDK](https://github.com/discord/embedded-app-sdk)で `ready` を待ち、[authorize](https://docs.discord.com/developers/developer-tools/embedded-app-sdk#authorize) を `identify` とPKCE S256で実行する。
   `POST token` で認可コードと検証子を受け、サーバーから[OAuth2](https://docs.discord.com/developers/topics/oauth2)のコード交換を行う。リフレッシュトークンやクライアントシークレットを渡さない。
-  SDKの `authenticate` 完了後、`POST join` でアクセストークンと `instanceId` を照合する。
-- サーバーは `/oauth2/@me` で対象アプリ・本人・スコープを確認する。Botで[Activity Instance](https://docs.discord.com/developers/resources/application#get-application-activity-instance)のアプリ・インスタンス・場所（`gc`）・対象Guild・参加者一覧を取り、[Voice State](https://docs.discord.com/developers/resources/voice#get-user-voice-state)の本人と通話先を照合する。
+  認可コード交換の初回リクエストはコールド起動を考慮して最大12秒待つ。SDKの `authenticate` 完了後、`POST join` でアクセストークンと `instanceId` を照合する。
+- サーバーは `/oauth2/@me` で対象アプリ・本人・スコープを確認する。有効フラグを確認し、Botで[Activity Instance](https://docs.discord.com/developers/resources/application#get-application-activity-instance)のアプリ・インスタンス・場所（`gc`）・対象Guild・参加者一覧を取り、[Voice State](https://docs.discord.com/developers/resources/voice#get-user-voice-state)の本人と通話先を照合する。
   Instanceの場所が許可済みのメインチャットなら、本人が参加する通常VCを別に取得する。ほかの場所ならInstanceのチャンネルと通話先の一致が必要。Botで確認したチャンネルの種別だけを最大60秒再利用し、誰がどの通話に参加しているかは毎回照合する。
   DM、他サーバー、他VC、参加していない人、偽装したフィールドを拒否。Discord上の個別チャンネルの権限を尊重する。Botには対象VCの閲覧・接続権限が必要。
 - [Proxy Authentication](https://docs.discord.com/developers/activities/development-guides/multiplayer-experience)はベータのため使用しない。公式OAuthとBotのREST照合ならプロキシの署名ヘッダーの転送や専用鍵の管理が不要で、VCと現在の参加状態も確認できる。
   アプリ認証やプロキシ到達だけでは同期の権限を付与しない。Discordの認可情報はメモリ内で扱う。議事録のCookie、モバイルの認証情報、ブラウザーの永続ストレージを使わない。
 - `POST state` は正本の取得、`POST control` はホストの操作、`POST leave` は自分の参加の失効に限る。
   JSONのサイズは2,048文字以内。追加フィールド、重複キー、不正な型や位置を拒否する。API Gatewayの秒間上限／バーストは `state` 120/60、`token` 3/10、`join` 5/10、`control` 5/5、`leave` は既定の10/20。ホスト操作は200ms以上空ける。Discordの429は待ち時間を引き継ぎ、結果不明の操作を再送しない。
-- 実行ロールは既存SSMのOAuth設定、クライアントシークレット、司会Bot用トークン、許可先を持つ版指定のRuntime設定の4件と、Sessionテーブルの `ACTIVITY#*` への GetItem、PutItem、DeleteItem に限定する。受付LambdaにはActivityの `live` 呼び出しだけを追加する。APIログはリクエストID・経路・結果・所要時間・応答サイズに限定する。
+- 実行ロールは既存SSMのOAuth設定、クライアントシークレット、司会Bot用トークン、許可先を持つ版指定のRuntime設定の4件と、Sessionテーブルの `ACTIVITY#*` への GetItem、PutItem、DeleteItem に限定する。受付Lambdaには視聴用Lambdaの呼び出し権限やBotトークンの読み取り権限を与えない。Recordsを先に配信する間と旧版への復元に備えて、専用APIは直前の受付だけが使う内部照会にも対応する。API Gatewayからその処理は選択できない。APIログはリクエストID・経路・結果・所要時間・応答サイズに限定する。
   [規約](https://shittim.pitekusu.dev/terms)、[ポリシー](https://shittim.pitekusu.dev/privacy-policy)と[削除窓口](https://shittim.pitekusu.dev/data-deletion)を維持する。
   個人の視聴履歴は作らず、通話内容を取得しない。参加情報をAIへ送らない。処理ログの保持は90日、バックアップは最長35日分。Discord側の利用中表示・履歴の公開範囲は本人の設定にも依存する。
 
@@ -169,7 +173,9 @@ Discordの識別子はその回に限定したダイジェスト、視聴用の2
 
 [CloudFront](https://aws.amazon.com/cloudfront/pricing/pay-as-you-go/)の転送1TB、HTTPS等1,000万件、Functions 200万回、
 [Lambda](https://aws.amazon.com/lambda/pricing/)の100万回・40万GB秒、[CloudWatch](https://aws.amazon.com/cloudwatch/pricing/)のログ5GBの残量によって変わる。
-プロキシPOSTのリクエスト料金にも無料枠が適用されればさらに約0.19ドル下がる。
+プロキシPOSTのリクエスト料金にも無料枠が適用されればさらに約0.19ドル下がり、初月約0.28ドル、12か月目約0.83ドルとなる。
+参考として、新作を音声込み1.6Mbpsにした場合は同じ20分で約240MB、月間転送量は約15.2GBとなる。
+転送量が無料枠内なら、画質変更で減る主な費用は保管料で、初月約0.016ドル、12か月目約0.30ドル。既存の動画は再変換しない。
 WebSocketは使わないため0ドル。比較用の東京単価は100万接続分あたり0.315ドル（想定1,120分）、100万メッセージあたり1.26ドル。
 動画生成、既存の固定費、過去バージョンの重複保存、異常時の再試行、バックアップの微小な増分を除く。配信後は実際のエッジ地域、取得回数、課金時間、ログ量、S3の世代数を確認する。
 
@@ -187,7 +193,7 @@ WebSocketは使わないため0ドル。比較用の東京単価は100万接続�
 | [URL Mappings](https://docs.discord.com/developers/activities/development-guides/local-development#url-mapping) | Root Prefix `/` → Target `shittim.pitekusu.dev/activity`。HTTPSのホストとパスを指定する。議事録サイト全体や別オリジンへの追加マッピングは不要 |
 | Activities | 有効。Web（デスクトップ・ブラウザー）、iOS、Androidを対象にする。Proxy Authenticationは無効 |
 | OAuth2 | `identify` のみ。既存の登録済みリダイレクトURIを維持。埋込用のコード交換ではリダイレクトを使わない |
-| Entry Point | `type=4`、`handler=1`、`contexts=[0]`（Guild）、`integration_types=[0]`（Guild Install）。対象サーバーとVCは署名付き受付と参加時の両方で検証 |
+| Entry Point | `type=4`、`handler=1`、`contexts=[0]`（Guild）、`integration_types=[0]`（Guild Install）。対象サーバーと起動元を受付と入室時に、通話への参加は入室時・操作時・継続中に照合 |
 | 公開範囲 | Discoveryは無効のまま。ディレクトリ掲載、収益化、トークン再発行、追加の特権Intentは不要 |
 
 [年齢確認](https://support-dev.discord.com/hc/en-us/articles/38338398970263-Age-Assurance-What-Developers-Need-to-Know)の対象はAge Gate有効時やADULT区分等で変わる。
@@ -202,7 +208,7 @@ AWSの本番SSOと、既存の運用ツールと同じ環境変数 `SHITTIM_EXPE
 
 ### Activityだけを停止・復元する
 
-- まずPortalでActivitiesを無効化し、Entry Pointの状態を読み直す。`/tv` は準備中の案内を本人だけに返す。HTTP側の有効フラグは最長30秒キャッシュする。新規起動の停止後、既存室の照合失敗・失効を確認する。緊急時に既存室も止める場合は専用Lambdaの予約同時実行を0にし、再開時に8へ戻す。
+- まずPortalでActivitiesを無効化し、Entry Pointの状態を読み直す。無効中はDiscordで起動できない。視聴APIはDiscordの有効フラグを最長30秒だけ再利用し、入室と再照合時に無効なアプリを拒否する。新規起動の停止後、既存室の照合失敗・失効を確認する。緊急時に既存室も止める場合は専用Lambdaの予約同時実行を0にし、再開時に8へ戻す。
 - 入口の問題はS3の `activity/index.html` の直前の正常版を復元し、3経路を無効化する。初回公開で前版がなければ配信処理の静的な準備中HTMLを使う。ハッシュ付き動画や共有アセットを削除しない。
 - APIの問題は対応する番組版と専用Lambdaの `live` の前版を照合して戻す。初版や構成変更は該当差分だけを取り消すPRから同じゲートで再配信する。テーブル全体を復元しない。長期撤去時はGuild同期の定義を取り除いた後に対象の `/tv` だけを削除し、必要に応じて今回のマッピングを外す。
 - 変更後は通常Web、`/arona`、`/arona?movie=opening`、既存の受付とログインを照合する。失敗時はログ・実際の反映状態・後片付けを照合し、原因を直してから再試行する。

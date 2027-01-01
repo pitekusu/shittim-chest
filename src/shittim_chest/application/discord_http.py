@@ -217,6 +217,8 @@ class DiscordFollowUpOperation:
 
 
 class ActivityStatus(StrEnum):
+    """Voice-check response values retained for compatibility with older ingress versions."""
+
     READY = "ready"
     WRONG_VOICE = "wrong_voice"
     DISABLED = "disabled"
@@ -225,10 +227,11 @@ class ActivityStatus(StrEnum):
 
 @dataclass(frozen=True, repr=False, slots=True)
 class ActivityLaunch:
+    """Signed launch origin. The Activity authenticates the viewer independently."""
+
     application_id: str
-    guild_id: str
+    guild_id: str | None
     channel_id: str
-    requester_id: str
     channel_type: int | None
 
 

@@ -14,9 +14,8 @@ if TYPE_CHECKING:
     from mypy_boto3_s3.client import S3Client
     from mypy_boto3_ssm.client import SSMClient
 
-from shittim_chest.adapters.dynamodb.codec import marshal_item, unmarshal_item
+lazy from shittim_chest.adapters.dynamodb.codec import marshal_item, unmarshal_item
 
-from shittim_records.archive import derive_requester_key
 from shittim_records.auth import (
     DISCORD_AUTHORIZE_URL,
     AuthConfiguration,
@@ -27,6 +26,7 @@ from shittim_records.auth import (
     RecordsOAuthConfig,
     SessionRecord,
 )
+lazy from shittim_records.archive import derive_requester_key
 
 DISCORD_TOKEN_URL = "https://discord.com/api/v10/oauth2/token"  # noqa: S105
 DISCORD_API_ROOT = "https://discord.com/api/v10"

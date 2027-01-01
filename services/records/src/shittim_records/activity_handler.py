@@ -126,8 +126,8 @@ def handle(event: dict[str, Any]) -> dict[str, object]:
 
 
 def handler(event: dict[str, Any], _context: object) -> dict[str, Any]:
-    # Direct, IAM-authorized invocation by signed Discord ingress only. API Gateway
-    # always wraps the untrusted body and can never select this branch.
+    # Keep the previous ingress's private voice check during a Records-first rollout
+    # and rollback. API Gateway always wraps input. The new ingress has no Invoke grant.
     if set(event) == {"voice"}:
         try:
             check = VoiceCheck.model_validate(event["voice"])

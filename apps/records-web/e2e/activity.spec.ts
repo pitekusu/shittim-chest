@@ -18,6 +18,7 @@ async function capture(viewer: Viewer, name: string) {
 test("Activity only admits authorized Discord viewers @desktop", async ({ page }) => {
   await page.goto("/activity/");
   await expect(page.getByText("メインチャットで /tv", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "もう一度接続" })).toHaveCount(0);
   const api = await backend();
   try {
     const outside = await embed(page, api, 0, "outside");
@@ -25,6 +26,45 @@ test("Activity only admits authorized Discord viewers @desktop", async ({ page }
     await expect(outside.video).toHaveCount(0);
     expect(outside.errors).toEqual([]);
     await capture(outside, "denied");
+  } finally {
+    api.close();
+  }
+});
+
+test("A viewer can join the call after /tv and reconnect from the same screen @desktop", async ({
+  page,
+}) => {
+  const api = await backend();
+  let inCall = false;
+  const calls: string[] = [];
+  const media: string[] = [];
+  page.on("request", (request) => {
+    if (/christmas-.*\.(mp4|vtt|webp)$/.test(request.url())) media.push(request.resourceType());
+  });
+  try {
+    const viewer = await embed(
+      page,
+      {
+        ...api,
+        async send(path, body) {
+          calls.push(path);
+          if (!inCall && path === "join") return { statusCode: 403, headers: {}, body: "{}" };
+          return api.send(path, body);
+        },
+      },
+      0,
+      "waiting-for-voice",
+    );
+    await expect(viewer.frame.getByRole("alert")).toContainText("ボイスチャンネルに参加");
+    await expect(viewer.video).toHaveCount(0);
+    expect(calls).toEqual(["token", "join"]);
+    expect(media).toEqual([]);
+    await capture(viewer, "join-call");
+    inCall = true;
+    await viewer.button("もう一度接続").click();
+    await expect(viewer.button("みんなで再生")).toBeVisible();
+    expect(calls.slice(2, 4)).toEqual(["token", "join"]);
+    await viewer.leave();
   } finally {
     api.close();
   }

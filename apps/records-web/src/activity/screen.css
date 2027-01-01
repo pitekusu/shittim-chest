@@ -82,6 +82,7 @@ button[aria-pressed="true"] {
   font-size: 1.15rem;
 }
 .notice p {
+  text-wrap: balance;
   line-height: 1.7;
   color: #c8e5ef;
   max-width: 24em;

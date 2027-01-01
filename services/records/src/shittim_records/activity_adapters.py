@@ -87,7 +87,7 @@ class DiscordAPI:
         self._embedded = False
 
     def enabled(self) -> bool:
-        # The guild command may be installed before the operator enables Activities.
+        # Recheck the Portal switch even when Discord still lists an existing instance.
         if time.monotonic() >= self._flags_until:
             app = self._get("/applications/@me")
             if app.get("id") != self.oauth.client_id:
@@ -189,6 +189,8 @@ class DiscordAPI:
         return voice if self._channel_type(voice) == _GUILD_VOICE else None
 
     def connected(self, instance: str, member: str) -> Presence:
+        if not self.enabled():
+            raise Failure(403)
         app = self.oauth.client_id
         data = InstanceData.model_validate(
             self._get(f"/applications/{app}/activity-instances/{instance}")

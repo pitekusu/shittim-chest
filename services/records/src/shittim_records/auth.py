@@ -14,8 +14,8 @@ from urllib.parse import urlsplit
 from cryptography.fernet import Fernet, InvalidToken
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from shittim_records.archive import derive_requester_key
-from shittim_records.contracts import GALLERY_CARD_ID_PATTERN, DiscordNames, DiscordProfile
+lazy from shittim_records.archive import derive_requester_key
+lazy from shittim_records.contracts import GALLERY_CARD_ID_PATTERN, DiscordNames, DiscordProfile
 
 OAUTH_COOKIE_NAME = "__Host-shittim-records-oauth"
 SESSION_COOKIE_NAME = "__Host-shittim-records-session"

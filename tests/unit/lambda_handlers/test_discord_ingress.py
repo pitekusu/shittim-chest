@@ -563,9 +563,6 @@ def test_snapstart_initialization_shares_one_dynamodb_client_without_requests(
     monkeypatch.setattr(ingress_module, "load_ingress_runtime_settings", load_runtime)
     monkeypatch.setattr(ingress_module, "create_ingress_dynamodb_client", create_client)
     monkeypatch.setattr(
-        ingress_module, "create_activity_lambda_client", lambda **_options: object()
-    )
-    monkeypatch.setattr(
         ingress_module, "DynamoDbIngressRepository", repository_factory("moderator_ingress")
     )
     monkeypatch.setattr(
