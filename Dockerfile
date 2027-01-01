@@ -4,7 +4,7 @@ ARG SOURCE_DATE_EPOCH=0
 
 FROM dhi.io/uv:0.14.0-debian13@sha256:0379f628b5a5ec07f96401af30bad4b7294bef5f1e2613b0657c6d98abff5102 AS uv
 
-FROM dhi.io/python:3.15.3-debian13-sfw-dev@sha256:61488bbe2b824b57b8ab31197467dfed4704214a606a4d7b7f87289d09e16a44 AS builder
+FROM dhi.io/python:3.15.3-debian13-sfw-dev@sha256:f0a83ee5ec4f83e93e4de6fb006d9e60ad2fba548632cec785a2a2118e111ee0 AS builder
 
 ARG SOURCE_DATE_EPOCH
 
@@ -46,7 +46,7 @@ RUN --mount=type=cache,id=shittim-uv-sfw,target=/root/.cache/uv,sharing=locked \
     && python /tmp/canonicalize_wheel_records.py \
         --source-date-epoch "${SOURCE_DATE_EPOCH}" /app/.venv
 
-FROM dhi.io/python:3.15.3-debian13@sha256:6e6160e495d92b185d5c5b5ec0a1816cce38a056d5cf2ca451ccc31f0b8ffa36 AS runtime-base
+FROM dhi.io/python:3.15.3-debian13@sha256:b4f7d664c50bffe12d36d597ad8e8ac4e61c51926236b2cfa3a8a6d8e4bdf789 AS runtime-base
 
 ARG SOURCE_DATE_EPOCH
 
