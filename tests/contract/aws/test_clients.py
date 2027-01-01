@@ -32,6 +32,7 @@ from shittim_chest.adapters.aws.clients import (
     IngressSdkCancellationGate,
     activate_ingress_sdk_cancellation_gate,
     control_records_sdk_config,
+    create_activity_lambda_client,
     create_control_records_dynamodb_client,
     create_ingress_dynamodb_client,
     create_lambda_client,
@@ -151,6 +152,11 @@ def test_client_factories_use_tokyo_and_the_bounded_policy(
         create_ssm_client(region_name=DEFAULT_AWS_REGION),
     )
 
+    activity = create_activity_lambda_client(region_name=DEFAULT_AWS_REGION)
+    voice_config = config_view(activity.meta.config)
+    assert voice_config.read_timeout == 1.5
+    assert voice_config.connect_timeout + voice_config.read_timeout < 2
+    assert voice_config.retries["total_max_attempts"] == 1
     assert {client.meta.region_name for client in clients} == {DEFAULT_AWS_REGION}
     for client in clients:
         config = config_view(client.meta.config)

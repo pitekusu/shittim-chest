@@ -4,6 +4,7 @@ import json
 from dataclasses import fields
 from datetime import UTC, datetime
 from typing import cast
+from unittest.mock import AsyncMock
 
 from nacl.signing import SigningKey
 
@@ -12,6 +13,7 @@ from shittim_chest.adapters.discord_http import (
     DiscordRequestVerifier,
 )
 from shittim_chest.application import DiscordHttpOperation
+from shittim_chest.application.discord_http import ActivityStatus
 from shittim_chest.application.ingress import (
     DiscordIngressApplication,
     IngressAcceptance,
@@ -89,7 +91,38 @@ def test_invalid_signature_returns_401_without_constructing_application() -> Non
     assert constructions == 0
 
 
-def _signed_event(signing_key: SigningKey) -> dict[str, object]:
+def test_tv_uses_signed_voice_check_and_inline_launch_only() -> None:
+    key = SigningKey.generate()
+    application = FakeApplication()
+    check = AsyncMock(return_value=ActivityStatus.READY)
+    handler = DiscordIngressLambda(
+        boundary=DiscordHttpBoundary(DiscordRequestVerifier(key.verify_key.encode().hex())),
+        application=lambda: cast(DiscordIngressApplication, application),
+        clock=cast(Clock, FixedClock()),
+        voice_check=check,
+    )
+    event = _signed_event(key, tv=True)
+    assert json.loads(str(handler.handle(event)["body"])) == {"type": 12}
+    assert check.await_args is not None
+    assert check.await_args.args[0].channel_type == 2
+    for name in ("Launch", "launch"):
+        signed = _signed_event(key, entry=name)
+        assert json.loads(str(handler.handle(signed)["body"])) == {"type": 12}
+    check.return_value = ActivityStatus.DISABLED
+    assert "準備中" in json.loads(str(handler.handle(event)["body"]))["data"]["content"]
+    check.return_value = ActivityStatus.WRONG_VOICE
+    guide = json.loads(str(handler.handle(event)["body"]))
+    assert guide["type"] == 4 and guide["data"]["flags"] == 64
+    assert "ボイスチャンネル" in guide["data"]["content"]
+    event["body"] = str(event["body"]).replace("tv", "shittim")
+    assert handler.handle(event)["statusCode"] == 401
+    assert check.await_count == 5
+    assert not application.operations
+
+
+def _signed_event(
+    signing_key: SigningKey, *, tv: bool = False, entry: str = ""
+) -> dict[str, object]:
     payload = {
         "version": 1,
         "type": 2,
@@ -109,6 +142,10 @@ def _signed_event(signing_key: SigningKey) -> dict[str, object]:
             "options": [{"name": "question", "type": 3, "value": "question"}],
         },
     }
+    if entry:
+        payload.update(data={"type": 4, "name": entry}, channel={"id": "102", "type": 2})
+    if tv:
+        payload.update(data={"type": 1, "name": "tv"}, channel={"id": "102", "type": 2})
     body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     timestamp = str(int(NOW.timestamp()))
     signature = signing_key.sign(timestamp.encode("ascii") + body.encode("utf-8")).signature

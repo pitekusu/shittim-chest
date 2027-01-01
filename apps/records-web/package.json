@@ -12,12 +12,13 @@
     "test": "vp test",
     "test:failed": "vp test run --last-failed",
     "test:e2e": "playwright test",
-    "build": "node scripts/check-fonts.mjs && vp build && node scripts/render-public-documents.mjs && node scripts/check-code-splitting.mjs && node scripts/check-public-page-html.mjs",
+    "build": "node scripts/check-fonts.mjs && vp build && node scripts/render-public-documents.mjs && node scripts/check-code-splitting.mjs && node scripts/check-public-page-html.mjs && vp build --config vite.activity.config.ts && node scripts/check-activity.mjs",
     "audit": "pnpm audit --audit-level=low --json | node ../../infra/check-audit.mjs npm-audit-exceptions.json",
     "verify": "pnpm run check && pnpm run test && pnpm run build && pnpm run test:e2e && pnpm run audit"
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
+    "@discord/embedded-app-sdk": "2.5.0",
     "@tanstack/react-query": "5.108.10",
     "@tanstack/react-virtual": "3.15.4",
     "ajv": "8.20.0",

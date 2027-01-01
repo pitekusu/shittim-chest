@@ -4,7 +4,7 @@ aliases:
 tags: [project, shittim-chest, github, ci-cd, detailed-design]
 status: current
 created: 2026-07-16
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # GitHub・CI-CD詳細設計
@@ -654,6 +654,13 @@ PR #1056でDHI Python 3.15.3のビルド用と実行用を更新した。
 Coreの利用経路に変更はなく、事前承認に基づき受容対象を実測config `sha256:9fdc464ec98837998cdf60116b888197d2e7c38582050ea49761601c90a7c361` のみに変更した。
 失効は2027年1月7日09:00（日本時間）のままとし、検出が解消した時点で受容を削除する。
 
+PR #1057の[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/53099162474/artifacts/18386021248)と
+[Grype原本とVEX適用後の結果](https://github.com/pitekusu/shittim-chest/actions/runs/53099162474/artifacts/18385287691)を照合した。
+上記と同じ版のOpenSSLの3組がHighで、適用前後の検出は各41組、Criticalは0組、修正版の記載はない。TLS検査60件が成功した。
+[OpenSSLの勧告](https://openssl-library.org/news/vulnerabilities-3.5/#CVE-2026-72896)とCoreの通信経路を確認した。追加したDiscord連携でCCMを直接設定しない。VEXの `affected` 判定を維持する。
+事前承認に基づき、対象を今回の実測config `sha256:268470dbfb5537ea077141c942af0f6533c15f7011f28655539bde4ec4a5c61a` だけに置き換えた。
+失効は2027年1月7日09:00（日本時間）のままとし、検出解消時に削除する。
+
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。
 
@@ -727,8 +734,9 @@ CDKを介さず変更セットを直接実行するため、CDKメタデータ�
 Webは配信直前にZIPの署名/ハッシュと固定SyftによるSBOMハッシュを再検証する。
 CI用の`records-code-splitting.json`はbuild出力に保持してJS予算・ルート分割を検証し、公開用ZIPからだけ除外する。
 規約・ポリシー・削除申請・デザインシステムの固定4 HTMLも同じ署名済みZIPから配信し、通常入口・App Linksファイルと合わせてキャッシュ無効化と前版復元へ含める。公開HTMLの前版がない初回の復元は、認証・スクリプト・外部リンクを含まない固定の準備中HTMLへ置換する。通常入口の前版の有無によらず、公開ページではセッション照会を発生させない。既存の読込・書込権限で対応し、公開4 HTMLの削除権限は追加しない。
-公開ZIPには `index.html`、ハッシュ付き `assets/`、`.well-known/assetlinks.json`、利用規約・プライバシーポリシー・削除申請・デザインシステムのHTMLを含める。
-ハッシュ付きアセットを先に配置し、`index.html` を最後に更新する。CloudFrontでは通常入口、App Linksファイル、公開4ページの経路を無効化する。公開ページは末尾なし・末尾 `/`・末尾 `/index.html` の計12経路を無効化・スモーク・復元の対象とする。
+[Discord同期視聴](31_Discord同期視聴設計.md)は独立ビルドで、固定したSDKパッチ・Zodの版・ログ出力・番組実体を検査する。Records CIのWeb試験では固定版のuvで視聴APIのテスト用プロセスを起動する。視聴のAPIと番組の変更はWeb試験にも含める。
+公開ZIPには `index.html`、`activity/index.html`、ハッシュ付き `assets/`、`.well-known/assetlinks.json`、利用規約・プライバシーポリシー・削除申請・デザインシステムのHTMLを含める。
+ハッシュ付きアセットを先に配置し、`index.html` を最後に更新する。CloudFrontでは通常入口、App Linksファイル、公開4ページとActivityの経路を無効化する。5ページの末尾なし・末尾 `/`・末尾 `/index.html` の計15経路を無効化・スモーク・復元の対象とする。Activityの初回復元も準備中HTMLを使う。埋込制限、動画・字幕・ポスターのRange、視聴APIの400と401も確認する。
 過去のハッシュ付きアセットは即削除しない。公開後のスモークが失敗した場合は、直前のバージョン付き
 `index.html`を戻して再無効化する。回復はLambdaエイリアス、S3オブジェクトバージョン、
 CloudFront無効化を使い、Archiveや親愛度レコードを削除しない。

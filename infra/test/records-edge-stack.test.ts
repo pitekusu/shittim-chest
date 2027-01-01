@@ -123,6 +123,45 @@ describe("RecordsEdgeStack", () => {
     }
   });
 
+  test("only frames the Activity entry, never another SPA route or the API", () => {
+    const { template } = synthesize();
+    const rewrite = Object.values(template.findResources("AWS::CloudFront::Function")).find(
+      (fn) => fn.Properties.Name.endsWith("activity-rewrite"),
+    )!;
+    const handler = runInNewContext(`${rewrite.Properties.FunctionCode}; handler`) as
+      (event: { request: { uri: string } }) => { uri?: string; statusCode?: number };
+    for (const uri of ["/activity", "/activity/", "/activity/index.html"]) {
+      expect(handler({ request: { uri } }).uri).toBe("/activity/index.html");
+    }
+    for (const uri of ["/activity/admin", "/activity/assets/../index.html", "/activity/api/state", "/index.html"]) {
+      expect(handler({ request: { uri } }).statusCode).toBe(404);
+    }
+    for (const file of ["a-B.mp4", "a.vtt", "a.js", "a.woff2", "a.css", "a.webp"]) {
+      expect(handler({ request: { uri: "/activity/assets/" + file } }).uri).toBe("/assets/" + file);
+    }
+    const config = Object.values(template.findResources("AWS::CloudFront::Distribution"))[0]!.Properties.DistributionConfig;
+    const normal = config.DefaultCacheBehavior.ResponseHeadersPolicyId;
+    const framed = [];
+    for (const behavior of config.CacheBehaviors) {
+      if (JSON.stringify(behavior.ResponseHeadersPolicyId) !== JSON.stringify(normal)) {
+        framed.push(behavior.PathPattern);
+      }
+    }
+    expect(framed).toEqual(["/activity", "/activity/*"]);
+    const policies = Object.values(template.findResources("AWS::CloudFront::ResponseHeadersPolicy"));
+    const headers = policies.map((policy) => policy.Properties.ResponseHeadersPolicyConfig)
+      .find((policy) => policy.Name.endsWith("-activity")).SecurityHeadersConfig;
+    expect(headers.FrameOptions).toBeUndefined();
+    expect(headers.ContentSecurityPolicy.ContentSecurityPolicy).toContain("frame-ancestors https://discord.com ");
+    expect(headers.ContentSecurityPolicy.ContentSecurityPolicy).not.toMatch(/unsafe-|\*/);
+    template.hasResourceProperties("AWS::CloudFront::OriginRequestPolicy", {
+      OriginRequestPolicyConfig: Match.objectLike({
+        CookiesConfig: { CookieBehavior: "none" }, QueryStringsConfig: { QueryStringBehavior: "none" },
+        HeadersConfig: { HeaderBehavior: "whitelist", Headers: ["Content-Type"] },
+      }),
+    });
+  });
+
   test("sets exact domain parameters, certificate, aliases, and security headers", () => {
     const { template } = synthesize();
     const json = template.toJSON();

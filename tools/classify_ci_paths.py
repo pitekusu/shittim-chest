@@ -181,6 +181,11 @@ def _path_scopes(path: str) -> set[str]:
         return {"android"}
     if path in ANDROID_BUILD_TOOL_FILES:
         return {"core_tests", "android"}
+    if path.startswith("services/records/src/shittim_records/activity") or path in {
+        "services/records/src/shittim_records/assets/activity.json",
+        "services/records/tests/activity_fixture.py",
+    }:
+        return {"records_python", "records_web"}
     if path.startswith("services/records/"):
         return {"records_python"}
     if path.startswith(("contracts/records/", *WEB_LAMBDA_ASSETS)):
@@ -215,6 +220,7 @@ def _path_scopes(path: str) -> set[str]:
         return {"core_tests"}
     if path in {
         "tools/check_docs.py",
+        "tools/register_discord_activity.py",
         "tools/check_public_surface.py",
         "tools/check_tool_versions.py",
         ".github/actionlint.yaml",

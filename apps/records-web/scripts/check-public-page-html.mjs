@@ -61,7 +61,7 @@ const pages = [
     path: "/privacy-policy",
     title: "プライバシーポリシー | シッテムの箱",
     description:
-      "シッテムの箱のDiscord Bot、議事録Web、Androidアプリで扱う情報、AIへの送信、公開範囲、保存期間と削除の方法。",
+      "シッテムの箱のDiscord Botとアクティビティ、議事録Web、Androidアプリで扱う情報、AIへの送信、公開範囲、保存期間と削除の方法。",
   },
   {
     path: "/data-deletion",

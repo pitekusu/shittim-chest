@@ -13,6 +13,7 @@ from typing import cast
 from urllib.parse import urlsplit
 from uuid import NAMESPACE_URL, uuid5
 
+from discord import InteractionResponseType
 from nacl.exceptions import BadSignatureError
 from nacl.signing import VerifyKey
 
@@ -21,6 +22,12 @@ from shittim_chest.application.discord_http import (
     FOLLOW_UP_CUSTOM_ID_PREFIX,
     FOLLOW_UP_QUESTION_FIELD,
     SHITTIM_COMMAND_NAME,
+    TV_COMMAND_NAME,
+    TV_DISABLED,
+    TV_UNAVAILABLE,
+    TV_VOICE_GUIDE,
+    ActivityLaunch,
+    ActivityStatus,
     DiscordFollowUpOperation,
     DiscordHttpInput,
     DiscordHttpOperation,
@@ -358,6 +365,14 @@ def parse_verified_interaction(
     data = _mapping(payload.get("data"))
 
     if interaction_type == _APPLICATION_COMMAND:
+        if (_text(data.get("name")), _integer(data.get("type"))) in {
+            (TV_COMMAND_NAME, _CHAT_INPUT_COMMAND),
+            ("Launch", 4),
+            ("launch", 4),
+        }:
+            if _integer(payload.get("context", 0)) != 0 or _sequence(data.get("options", [])):
+                raise DiscordHttpPayloadError
+            return ActivityLaunch(application_id, guild_id, channel_id, requester_id, channel_type)
         return _parse_command(
             data,
             interaction_id=interaction_id,
@@ -876,6 +891,15 @@ def ingress_response(outcome: IngressOutcome, *, received_at: datetime) -> ApiGa
         IngressOutcome.NOT_ALLOWED: "この場所または操作では利用できません。",
     }[outcome]
     return _ephemeral_response(content)
+
+
+def activity_response(status: ActivityStatus) -> ApiGatewayV2Response:
+    """Inline HTTP equivalent of discord.py InteractionResponse.launch_activity()."""
+    if status is ActivityStatus.READY:
+        return _json_response(200, {"type": InteractionResponseType.launch_activity.value})
+    if status is ActivityStatus.WRONG_VOICE:
+        return _ephemeral_response(TV_VOICE_GUIDE)
+    return _ephemeral_response(TV_DISABLED if status is ActivityStatus.DISABLED else TV_UNAVAILABLE)
 
 
 def _ephemeral_response(content: str) -> ApiGatewayV2Response:

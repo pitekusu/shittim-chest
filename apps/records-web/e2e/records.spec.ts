@@ -317,6 +317,7 @@ const adminFunctionKeys = [
   "records_illustration_worker",
   "records_roster_announcement",
   "records_spend_notice",
+  "records_activity",
 ] as const;
 
 const nextTaskReleaseTag = "release-b7c975496109a6cf1b343fa1481a8577e999ec41-33177843936-1";
@@ -5957,6 +5958,7 @@ test("service status page presents localized visual status @desktop", async ({ p
     /^シッテムの箱の充電切れ通知/,
     /^生徒名簿の更新通知/,
     /^Android議論受付・進捗API/,
+    /^Discord同期視聴API/,
   ]) {
     const row = lambda.getByRole("row", { name });
     await expect(row.getByRole("cell").first()).toHaveText("稼働中・正常");
