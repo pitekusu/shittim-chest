@@ -143,7 +143,10 @@ export async function seek(viewer: Viewer, positionMs: number) {
   const slider = viewer.frame.getByRole("slider", { name: "再生位置" });
   await expect(slider).toBeEnabled();
   await slider.fill(String(positionMs));
+  await expect(slider).toHaveValue(String(positionMs));
+  const accepted = viewer.page.waitForResponse("**/activity/api/control", { timeout: 5000 });
   await slider.dispatchEvent("pointerup");
+  expect((await accepted).status()).toBe(200);
 }
 
 export async function mediaTime(video: Locator) {
@@ -158,6 +161,9 @@ export async function spread(group: Viewer[]) {
         at: performance.timeOrigin + performance.now(),
         speed: media.paused ? 0 : media.playbackRate,
         ready: !media.seeking && media.readyState >= 2,
+        seeking: media.seeking,
+        state: media.readyState,
+        error: media.error?.code,
       })),
     ),
   );
@@ -166,6 +172,7 @@ export async function spread(group: Viewer[]) {
   return {
     ms: Math.max(...values) - Math.min(...values),
     ready: samples.every((v) => v.ready && v.speed > 0),
+    samples,
   };
 }
 
@@ -173,10 +180,18 @@ export async function synchronized(group: Viewer[]) {
   await expect
     .poll(
       async () => {
-        const { ms, ready } = await spread(group);
-        return ready ? ms : Infinity;
+        const { ms, ready, samples } = await spread(group);
+        if (ready && ms < 500) return "synchronized";
+        // Only decoder state from synthetic viewers, no SDK frames or room credentials.
+        return samples.map(({ media, speed, seeking, state, error }) => ({
+          positionMs: Math.round(media),
+          speed,
+          seeking,
+          state,
+          error,
+        }));
       },
       { timeout: 12000 },
     )
-    .toBeLessThan(500);
+    .toEqual("synchronized");
 }

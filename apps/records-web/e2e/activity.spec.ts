@@ -108,9 +108,10 @@ test("Watch party syncs six viewers, survives interruptions and transfers contro
     await capture(host, "waiting");
     await capture(next, "guest");
     await Promise.all(group.slice(1).map((viewer) => viewer.click("消音")));
-    await next.frame.getByRole("slider", { name: "音量" }).fill("0.35");
+    // Exactly representable with both float and double media-volume implementations.
+    await next.frame.getByRole("slider", { name: "音量" }).fill("0.25");
     await next.click("日本語字幕");
-    await expect(next.video).toHaveJSProperty("volume", 0.35);
+    await expect(next.video).toHaveJSProperty("volume", 0.25);
     await expect(host.video).toHaveJSProperty("volume", 1);
     others[0].network.latency = 80;
     await host.click("みんなで再生");
@@ -135,7 +136,9 @@ test("Watch party syncs six viewers, survives interruptions and transfers contro
     await expect
       .poll(async () => {
         if (await late.button("視聴を開始").isVisible()) await late.click("視聴を開始");
-        return mediaTime(late.video);
+        return late.video.evaluate((media: HTMLVideoElement) =>
+          media.paused ? 0 : media.currentTime,
+        );
       })
       .toBeGreaterThan(87);
     await synchronized(group);

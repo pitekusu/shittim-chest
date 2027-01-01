@@ -50,4 +50,11 @@ describe("Activity playback", () => {
     expect(correction(65, false, false)).toEqual({ seek: true, speed: 1 });
     expect(correction(65, true, true)).toEqual({ seek: true, speed: 1 });
   });
+
+  it("lets a slow decoder render after a seek while accepting new user commands", () => {
+    expect(correction(900, true, false, 50)).toEqual({ seek: false, speed: 1 });
+    expect(correction(900, true, false, 1500)).toEqual({ seek: true, speed: 1 });
+    expect(correction(900, true, true, 50)).toEqual({ seek: true, speed: 1 });
+    expect(correction(-900, false, false, 50)).toEqual({ seek: true, speed: 1 });
+  });
 });

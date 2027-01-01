@@ -57,9 +57,18 @@ export function targetMs(state: Timeline, now: number, duration: number) {
   return Math.min(duration, state.anchorPosition + elapsed);
 }
 
-export function correction(differenceMs: number, playing: boolean, force: boolean) {
+export function correction(
+  differenceMs: number,
+  playing: boolean,
+  force: boolean,
+  sinceSeekMs = Infinity,
+) {
   const error = Math.abs(differenceMs);
-  if (error > (force || !playing ? 45 : 360)) return { seek: true, speed: 1 };
+  if (error > (force || !playing ? 45 : 360)) {
+    // A slow decoder can still be behind when seeked fires. Give it time to show
+    // frames before another automatic jump. Explicit commands always take priority.
+    return { seek: force || !playing || sinceSeekMs >= 1500, speed: 1 };
+  }
   if (!playing || error < 80) return { seek: false, speed: 1 };
   return { seek: false, speed: 1 + Math.max(-0.035, Math.min(0.035, differenceMs / 5000)) };
 }

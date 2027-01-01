@@ -33,6 +33,7 @@ export function Player({ party }: { readonly party: Party }) {
   const { episode, clock } = party;
   const video = useRef<HTMLVideoElement>(null);
   const screen = useRef<HTMLElement>(null);
+  const lastSeek = useRef(-Infinity);
   const hide = useRef(0);
   const [state, setState] = useState(party.current);
   const [status, setStatus] = useState<ConnectionStatus>("online");
@@ -75,11 +76,16 @@ export function Player({ party }: { readonly party: Party }) {
     const media = video.current;
     if (!media) return;
     if (!running || offline) media.pause();
-    if (offline || media.seeking || lobby || media.error) return;
+    if (offline || lobby || media.error || (!force && (media.seeking || blocked))) return;
     const target = targetMs(state, clock.now(), duration);
     // A data-saving browser may ignore preload until play() or a user gesture.
-    if (media.readyState >= (force ? media.HAVE_METADATA : media.HAVE_CURRENT_DATA)) {
-      const { speed, seek } = correction(target - media.currentTime * 1000, running, force);
+    if (media.readyState >= (force ? media.HAVE_METADATA : media.HAVE_FUTURE_DATA)) {
+      const { speed, seek } = correction(
+        target - media.currentTime * 1000,
+        running,
+        force,
+        performance.now() - lastSeek.current,
+      );
       if (media.playbackRate !== speed) media.playbackRate = speed;
       if (seek) media.currentTime = target / 1000;
     }
@@ -146,7 +152,12 @@ export function Player({ party }: { readonly party: Party }) {
     if (!host || busy || offline) return;
     setBusy(true);
     wake();
-    const ok = await party.control(action, positionMs);
+    // Keep the shared controls disabled during the API's 200ms minimum interval.
+    // Acknowledged playback changes still reach every screen immediately.
+    const [ok] = await Promise.all([
+      party.control(action, positionMs),
+      new Promise<void>((resolve) => window.setTimeout(resolve, 220)),
+    ]);
     setBusy(false);
     setPreview(null);
     if (!ok) notify("最新の再生状態を確認しています");
@@ -208,6 +219,9 @@ export function Player({ party }: { readonly party: Party }) {
           poster={"/" + episode.posterObjectKey}
           src={"/" + episode.videoObjectKey}
           onSeeking={(event) => setTime(Math.round(event.currentTarget.currentTime * 1000))}
+          onSeeked={() => {
+            lastSeek.current = performance.now();
+          }}
           onTimeUpdate={(event) => setTime(Math.round(event.currentTarget.currentTime * 1000))}
           onWaiting={() => setWaiting(true)}
           onPlaying={() => {

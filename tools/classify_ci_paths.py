@@ -220,6 +220,7 @@ def _path_scopes(path: str) -> set[str]:
         return {"core_tests"}
     if path in {
         "tools/check_docs.py",
+        "tools/register_discord_activity.py",
         "tools/check_public_surface.py",
         "tools/check_tool_versions.py",
         ".github/actionlint.yaml",
