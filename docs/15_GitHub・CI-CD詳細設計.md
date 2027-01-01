@@ -675,6 +675,13 @@ TLS検査は60件成功した。受付での同期呼び出しを削除した変
 事前承認に基づき、実測config `sha256:5eb830e2c82eda4cba9a152b68387e49f1a6773b3514c7910a582b1b73598aaa` のみに切り替えた。
 失効は2027年1月7日09:00（日本時間）から延長せず、検出解消時に削除する。
 
+PR #1060のメインチャット招待の追加でイメージが変わったため、[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/53127034383/artifacts/18397105598)と
+[Grype原本とVEX適用後の結果](https://github.com/pitekusu/shittim-chest/actions/runs/53127034383/artifacts/18395654766)を照合した。
+2027年1月1日00:22 UTCのDHIデータで両方とも41組、Criticalは0組、Highは同じOpenSSLの3組。Grypeに修正版の記載はなく、署名付きVEXは `affected` のまま。
+TLS検査60件が成功した。署名済みInteractionへの応答とボタンの検証の変更で、CCMを直接設定する経路は追加していない。
+事前承認に基づき、実測config `sha256:ebcc457b2cf6625fa78614997c0d75c94370cfaa72d51f9b9f103dfdad238a56` のみに切り替えた。
+失効は2027年1月7日09:00（日本時間）から延長せず、検出解消時に削除する。
+
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。
 

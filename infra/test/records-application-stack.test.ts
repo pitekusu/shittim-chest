@@ -653,6 +653,7 @@ describe("RecordsApplicationStack", () => {
       FunctionName: "shittim-chest-production-records-activity",
       Environment: {
         Variables: {
+          OAUTH_CLIENT_SECRET_PARAMETER_NAME: Match.absent(),
           RUNTIME_CONFIG_PARAMETER_NAME: { "Fn::Join": ["", [runtimePath, runtimeVersion]] },
         },
       },
@@ -681,10 +682,9 @@ describe("RecordsApplicationStack", () => {
         `:ssm:ap-northeast-1:000000000000:parameter${path}`, ...suffix,
       ]],
     });
-    expect(secrets[0]?.Resource).toHaveLength(4);
+    expect(secrets[0]?.Resource).toHaveLength(3);
     expect(secrets[0]?.Resource).toEqual(expect.arrayContaining([
       parameter("/shittim-chest/production/records/discord/oauth/v0001"),
-      parameter("/shittim-chest/production/records/discord/client-secret"),
       parameter("/shittim-chest/production/discord/moderator/token"),
       parameter(runtimePath, runtimeVersion),
     ]));

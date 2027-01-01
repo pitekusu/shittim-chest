@@ -228,7 +228,7 @@ class DiscordIngressLambda:
                 with _measure_stage(timings, "application_prepare"):
                     allowed = self._application().can_launch_activity(operation)
                 with _measure_stage(timings, "response_build"):
-                    return activity_response(allowed=allowed).as_event()
+                    return activity_response(allowed=allowed, invite=operation.invite).as_event()
             remaining_seconds = self._remaining_seconds(entry_at)
             if remaining_seconds <= 0:
                 raise DiscordIngressDeadlineExceeded

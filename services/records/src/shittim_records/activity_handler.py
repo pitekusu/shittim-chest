@@ -44,7 +44,6 @@ def service() -> WatchParty:
         environment(name)
         for name in (
             "OAUTH_CONFIG_PARAMETER_NAME",
-            "OAUTH_CLIENT_SECRET_PARAMETER_NAME",
             "MODERATOR_TOKEN_PARAMETER_NAME",
             "RUNTIME_CONFIG_PARAMETER_NAME",
         )
@@ -53,10 +52,11 @@ def service() -> WatchParty:
     values = {p["Name"]: p["Value"] for p in response["Parameters"]}
     if not all(values.get(name) for name in names):
         raise Failure(503)
-    oauth = RecordsOAuthConfig.model_validate_json(values[names[0]])
-    runtime, version = parse_discord_runtime_config(values[names[3]])
+    oauth_name, moderator_name, runtime_name = names
+    oauth = RecordsOAuthConfig.model_validate_json(values[oauth_name])
+    runtime, version = parse_discord_runtime_config(values[runtime_name])
     if (
-        not names[3].endswith(f"/{version}")
+        not runtime_name.endswith(f"/{version}")
         or oauth.guild_id != runtime.guild_id
         or oauth.client_id != runtime.application_id_for(DiscordBotSlot.MODERATOR)
     ):
@@ -74,8 +74,7 @@ def service() -> WatchParty:
                 verify=create_public_tls_context(),
             ),
             oauth,
-            values[names[1]],
-            values[names[2]],
+            values[moderator_name],
             text_channels=runtime.allowed_channel_ids,
         ),
         load_episode(),
@@ -153,6 +152,8 @@ def handler(event: dict[str, Any], _context: object) -> dict[str, Any]:
         status = 200
     except Failure as error:
         status, result = error.status, {}
+        if error.reason is not None:
+            result["reason"] = error.reason
         if isinstance(error, RateLimit):
             retry["retry-after"] = str(error.seconds)
     except Exception as error:

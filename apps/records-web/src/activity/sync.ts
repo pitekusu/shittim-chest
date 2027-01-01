@@ -57,6 +57,8 @@ export function targetMs(state: Timeline, now: number, duration: number) {
   return Math.min(duration, state.anchorPosition + elapsed);
 }
 
+const driftLimitMs = 360;
+
 export function correction(
   differenceMs: number,
   playing: boolean,
@@ -64,13 +66,20 @@ export function correction(
   sinceSeekMs = Infinity,
 ) {
   const error = Math.abs(differenceMs);
-  if (error > (force || !playing ? 45 : 360)) {
+  if (error > (force || !playing ? 45 : driftLimitMs)) {
     // A slow decoder can still be behind when seeked fires. Give it time to show
     // frames before another automatic jump. Explicit commands always take priority.
     return { seek: force || !playing || sinceSeekMs >= 1500, speed: 1 };
   }
   if (!playing || error < 80) return { seek: false, speed: 1 };
   return { seek: false, speed: 1 + Math.max(-0.035, Math.min(0.035, differenceMs / 5000)) };
+}
+
+// A seek freezes the media clock while the shared timeline keeps moving. On an
+// automatic catch-up, allow for the last decode, bounded so that even an instant
+// seek won't force a jump back. Never seek past the last frames of the episode.
+export function catchUpMs(target: number, duration: number, previousSeekMs: number) {
+  return target + Math.min(previousSeekMs, driftLimitMs, (duration - target) / 2);
 }
 
 export function formatTime(ms: number) {

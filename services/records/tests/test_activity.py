@@ -172,6 +172,7 @@ def test_text_activity_stays_bound_to_one_call_until_empty(party):
     with pytest.raises(Failure) as denied:
         enter(party, 2)
     assert denied.value.status == 403
+    assert denied.value.reason == "voice"
     assert party.sync(host)["viewerCount"] == 2
 
     # An Activity can stay visible in the same text chat after changing calls.
@@ -179,6 +180,7 @@ def test_text_activity_stays_bound_to_one_call_until_empty(party):
     with pytest.raises(Failure) as moved:
         party.sync(Control(**host.model_dump(), revision=2, action="play"))
     assert moved.value.status == 403
+    assert moved.value.reason == "voice"
     assert party.sync(guest)["hostSeat"] == 2
     assert party.sync(guest)["playbackState"] == "waiting"
     party.discord.voices[participant(INSTANCE, "viewer1")] = OTHER_VOICE
@@ -186,6 +188,7 @@ def test_text_activity_stays_bound_to_one_call_until_empty(party):
     with pytest.raises(Failure) as disconnected:
         party.sync(guest)
     assert disconnected.value.status == 403
+    assert disconnected.value.reason == "voice"
     assert not party.store.items
     new = enter(party, 2)
     assert party.sync(new)["hostSeat"] == 1
@@ -257,11 +260,10 @@ def test_rate_limit_and_invalid_seek(party):
 
 
 def test_cold_start_uses_only_expected_parameters_and_reads_activity_partition(monkeypatch):
-    names = ["oauth", "secret", "moderator", "runtime/v0004"]
+    names = ["oauth", "moderator", "runtime/v0004"]
     monkeypatch.setenv("OAUTH_CONFIG_PARAMETER_NAME", names[0])
-    monkeypatch.setenv("OAUTH_CLIENT_SECRET_PARAMETER_NAME", names[1])
-    monkeypatch.setenv("MODERATOR_TOKEN_PARAMETER_NAME", names[2])
-    monkeypatch.setenv("RUNTIME_CONFIG_PARAMETER_NAME", names[3])
+    monkeypatch.setenv("MODERATOR_TOKEN_PARAMETER_NAME", names[1])
+    monkeypatch.setenv("RUNTIME_CONFIG_PARAMETER_NAME", names[2])
     monkeypatch.setenv("SESSION_TABLE_NAME", "sessions")
     runtime = {
         "schema_version": "2",
@@ -277,10 +279,9 @@ def test_cold_start_uses_only_expected_parameters_and_reads_activity_partition(m
     ssm, dynamo = Mock(), Mock()
     ssm.get_parameters.return_value = {
         "Parameters": [
-            {"Name": names[3], "Value": json.dumps(runtime)},
-            {"Name": names[2], "Value": "bot"},
+            {"Name": names[2], "Value": json.dumps(runtime)},
+            {"Name": names[1], "Value": "bot"},
             {"Name": names[0], "Value": oauth_config().model_dump_json()},
-            {"Name": names[1], "Value": "secret"},
         ]
     }
     dynamo.get_item.return_value = {}
@@ -336,14 +337,21 @@ def test_no_records_credential_or_claimed_identity(monkeypatch, party):
     assert party.store.writes == 0
 
 
-def discord(payload: dict[str, Any], *, status=200):
+def discord(payload: dict[str, Any], *, status=200, authorization=None):
     def respond(request: httpx2.Request):
         if request.url.path.endswith("/oauth2/token"):
             form = parse_qs(request.content.decode())
-            assert form["code_verifier"] == ["v" * 43]
-            assert "redirect_uri" not in form
+            assert form == {
+                "client_id": [CLIENT_ID],
+                "grant_type": ["authorization_code"],
+                "code": ["offline"],
+                "code_verifier": ["v" * 43],
+            }
+            assert "authorization" not in request.headers
         elif request.url.path.endswith("/oauth2/@me"):
             assert request.headers["authorization"] == "Bearer local"
+            if authorization is not None:
+                return httpx2.Response(200, json=authorization)
         else:
             assert request.headers["authorization"] == "Bot local"
         return httpx2.Response(status, json=payload)
@@ -351,7 +359,6 @@ def discord(payload: dict[str, Any], *, status=200):
     return DiscordAPI(
         httpx2.Client(transport=httpx2.MockTransport(respond)),
         oauth_config(),
-        "local",
         "local",
         text_channels=frozenset({MAIN}),
     )
@@ -361,14 +368,46 @@ def test_embedded_oauth_bound_to_this_app_only():
     request = Exchange(code="offline", verifier="v" * 43)
     result = {"token_type": "Bearer", "scope": "identify", "access_token": "local"}
     assert discord(result).exchange(request) == "local"
-    with pytest.raises(Failure):
-        discord({**result, "scope": "identify guilds"}).exchange(request)
+    assert discord({**result, "token_type": "bearer"}).exchange(request) == "local"
+    for change in ({"scope": "identify guilds"}, {"scope": None}, {"token_type": "Basic"}):
+        with pytest.raises(Failure) as denied:
+            discord({**result, **change}).exchange(request)
+        assert denied.value.reason == "auth"
     auth = {"application": {"id": CLIENT_ID}, "user": {"id": USER_ID}, "scopes": ["identify"]}
+    del result["scope"]
+    assert discord(result, authorization=auth).exchange(request) == "local"
+    for change in ({"application": {"id": CHANNEL}}, {"scopes": ["identify", "guilds"]}):
+        with pytest.raises(Failure) as denied:
+            discord(result, authorization={**auth, **change}).exchange(request)
+        assert denied.value.reason == "auth"
     assert discord(auth).identify("local") == USER_ID
     with pytest.raises(Failure):
         discord({**auth, "application": {"id": CHANNEL}}).identify("local")
     with pytest.raises(Failure):
         discord(auth, status=401).identify("local")
+
+
+@pytest.mark.parametrize(
+    ("error", "category"),
+    [
+        ("invalid_grant", "invalid_grant"),
+        ("untrusted", "provider_rejected"),
+        (["untrusted"], "provider_rejected"),
+    ],
+)
+def test_token_denials_do_not_disclose_provider_details(
+    monkeypatch, party, caplog, error, category
+):
+    party.discord = discord({"error": error, "error_description": "sensitive"}, status=400)
+    monkeypatch.setattr(activity_handler, "service", lambda: party)
+    response = activity_handler.handler(
+        event("token", {"code": "offline", "verifier": "v" * 43}), None
+    )
+    assert response["statusCode"] == 403
+    assert json.loads(response["body"]) == {"reason": "auth"}
+    assert f"activity_oauth_denied cause={category} status=400" in caplog.text
+    for value in ("offline", "v" * 43, "untrusted", "sensitive", CLIENT_ID):
+        assert value not in caplog.text
 
 
 def test_verify_origin_and_actual_participant(monkeypatch):
@@ -414,10 +453,22 @@ def test_main_chat_and_voice_launch_use_independent_discord_evidence(monkeypatch
     lookups = []
 
     def respond(request: httpx2.Request):
-        assert request.headers["authorization"] == "Bot local"
         path = request.url.path
+        expected = "Bearer local" if path.endswith("/oauth2/@me") else "Bot local"
+        assert request.headers["authorization"] == expected
         if path.endswith(f"/guilds/{GUILD_ID}/voice-states/{USER_ID}"):
+            if not voice:
+                return httpx2.Response(404)
             return httpx2.Response(200, json=voice)
+        if path.endswith("/oauth2/@me"):
+            return httpx2.Response(
+                200,
+                json={
+                    "application": {"id": CLIENT_ID},
+                    "user": {"id": USER_ID},
+                    "scopes": ["identify"],
+                },
+            )
         if path.endswith(f"/applications/{CLIENT_ID}/activity-instances/{INSTANCE}"):
             return httpx2.Response(
                 200,
@@ -440,7 +491,6 @@ def test_main_chat_and_voice_launch_use_independent_discord_evidence(monkeypatch
     api = DiscordAPI(
         httpx2.Client(transport=httpx2.MockTransport(respond)),
         oauth_config(),
-        "local",
         "local",
         text_channels=frozenset({MAIN}),
     )
@@ -475,6 +525,18 @@ def test_main_chat_and_voice_launch_use_independent_discord_evidence(monkeypatch
             api.connected(INSTANCE, member)
         assert error.value.status == 403
         voice.update(previous)
+    voice.clear()
+    reply = activity_handler.handler(
+        event("join", {"instanceId": INSTANCE, "accessToken": "local"}), None
+    )
+    assert reply["statusCode"] == 403 and json.loads(reply["body"]) == {"reason": "voice"}
+    # A new call can be in any ordinary guild VC, including a previously unseen one.
+    another = "8" * 18
+    types[another] = 2
+    voice.update(user_id=USER_ID, channel_id=another)
+    assert api.connected(INSTANCE, member) == Presence.in_voice(
+        INSTANCE, another, frozenset({member})
+    )
     # A stale allowlist must not let a voice channel stand in for a text channel.
     monkeypatch.setattr(api, "_text_channels", frozenset({CHANNEL}))
     voice["channel_id"] = OTHER_VOICE
