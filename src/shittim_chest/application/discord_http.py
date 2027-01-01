@@ -14,7 +14,10 @@ from shittim_chest.domain import AttemptId, DebateId
 SHITTIM_COMMAND_NAME = "shittim"
 TV_COMMAND_NAME = "tv"
 TV_COMMAND_DESCRIPTION = "アロプラ安倍ちゃんねるを視聴します。"
-TV_VOICE_GUIDE = "ボイスチャンネルに参加し、そのチャンネルのチャットで /tv を実行してください。"
+TV_ENTRY_NAMES = ("Launch", "launch")
+TV_VOICE_GUIDE = (
+    "ボイスチャンネルに参加して、メインチャットか通話中のチャットで /tv を実行してください。"
+)
 TV_DISABLED = "同期視聴は現在準備中です。"
 TV_UNAVAILABLE = "ボイスチャンネルへの参加を確認できませんでした。少し待ってからお試しください。"
 FOLLOW_UP_CUSTOM_ID_PREFIX = "shittim:f1:"
@@ -239,6 +242,7 @@ __all__ = (
     "TV_COMMAND_DESCRIPTION",
     "TV_COMMAND_NAME",
     "TV_DISABLED",
+    "TV_ENTRY_NAMES",
     "TV_UNAVAILABLE",
     "TV_VOICE_GUIDE",
     "ActivityLaunch",

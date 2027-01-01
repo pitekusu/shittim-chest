@@ -2285,6 +2285,7 @@ export class RecordsApplicationStack extends Stack {
       );
     }
 
+    const runtimeParameterName = `/shittim-chest/production/runtime/${legacyRuntimeConfigVersion.valueAsString}`;
     // Dedicated OAuth/voice boundary. Activity cannot read any Records session or archive.
     const activity = this.httpFunctionWithRole({
       id: "ActivityFunction", functionName: ACTIVITY_FUNCTION_NAME,
@@ -2294,6 +2295,7 @@ export class RecordsApplicationStack extends Stack {
         SESSION_TABLE_NAME: sessionTable.tableName,
         OAUTH_CONFIG_PARAMETER_NAME: oauthConfigParameter.parameterName,
         OAUTH_CLIENT_SECRET_PARAMETER_NAME: oauthClientSecretParameter.parameterName,
+        RUNTIME_CONFIG_PARAMETER_NAME: runtimeParameterName,
         MODERATOR_TOKEN_PARAMETER_NAME,
       },
       policyStatements: [
@@ -2309,6 +2311,7 @@ export class RecordsApplicationStack extends Stack {
           actions: ["ssm:GetParameters"],
           resources: [
             oauthConfigParameter.parameterArn, oauthClientSecretParameter.parameterArn,
+            this.formatArn({ service: "ssm", resource: "parameter", resourceName: runtimeParameterName.slice(1) }),
             this.formatArn({ service: "ssm", resource: "parameter",
               resourceName: MODERATOR_TOKEN_PARAMETER_NAME.slice(1) }),
           ],
@@ -2319,6 +2322,8 @@ export class RecordsApplicationStack extends Stack {
       aliasName: "live",
       version: new lambda.Version(this, "ActivityVersion", {
         lambda: activity, codeSha256: bundleCodeSha256.valueAsString,
+        // Advance live with the allowed-channel configuration even on a code-identical release.
+        description: `Activity runtime=${legacyRuntimeConfigVersion.valueAsString}`,
       }),
     });
     const ogpVersion = new lambda.Version(this, "OgpVersion", {
@@ -2380,7 +2385,6 @@ export class RecordsApplicationStack extends Stack {
       "guild_id", "channel_id", "current_phase", "current_attempt_id", "thread_id",
       "control_panel_message_id", "updated_at",
     ];
-    const runtimeParameterName = `/shittim-chest/production/runtime/${legacyRuntimeConfigVersion.valueAsString}`;
     this.mobileDebateFunction = this.httpFunctionWithRole({
       id: "MobileDebateFunction", functionName: MOBILE_DEBATE_FUNCTION_NAME,
       handler: "shittim_records.mobile_debate_handler.handler", code,

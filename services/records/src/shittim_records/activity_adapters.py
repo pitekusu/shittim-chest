@@ -15,6 +15,7 @@ from shittim_records.activity import (
     LEASE_MS,
     Exchange,
     Failure,
+    Presence,
     Room,
     Strict,
     participant,
@@ -26,6 +27,9 @@ if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
 
 Snowflake = Annotated[str, Field(pattern=r"^[0-9]{17,20}$")]
+_SNOWFLAKE = TypeAdapter(Snowflake)
+_GUILD_TEXT = 0
+_GUILD_VOICE = 2
 
 
 class VoiceCheck(Strict):
@@ -63,12 +67,20 @@ class RateLimit(Failure):
 
 class DiscordAPI:
     def __init__(
-        self, http: httpx2.Client, oauth: RecordsOAuthConfig, secret: str, bot_token: str
+        self,
+        http: httpx2.Client,
+        oauth: RecordsOAuthConfig,
+        secret: str,
+        bot_token: str,
+        *,
+        text_channels: frozenset[str],
     ) -> None:
         self.http = http
         self.oauth = oauth
         self.secret = secret
         self._bot_token = bot_token
+        self._text_channels = text_channels
+        self._channel_types: dict[str, tuple[int, float]] = {}
         self._flags_until = 0.0
         self._embedded = False
 
@@ -136,19 +148,45 @@ class DiscordAPI:
             "identify"
         ]:
             raise Failure(403)
-        return TypeAdapter(Snowflake).validate_python(auth["user"]["id"], strict=True)
+        return _SNOWFLAKE.validate_python(auth["user"]["id"], strict=True)
 
-    def in_voice(self, check: VoiceCheck) -> bool:
+    def _channel_type(self, channel: str) -> int:
+        # Share only channel metadata across requests, never a user's voice state.
+        cached = self._channel_types.get(channel)
+        if cached and time.monotonic() < cached[1]:
+            return cached[0]
+        data = self._get(f"/channels/{channel}")
+        kind = data.get("type")
+        if (
+            data.get("id") != channel
+            or data.get("guild_id") != self.oauth.guild_id
+            or type(kind) is not int
+        ):
+            raise Failure(403)
+        self._channel_types[channel] = (kind, time.monotonic() + 60)
+        return kind
+
+    def voice_channel(self, check: VoiceCheck) -> str | None:
         if check.application != self.oauth.client_id or check.guild != self.oauth.guild_id:
-            return False
+            return None
         state = self._get(f"/guilds/{check.guild}/voice-states/{check.user}")
-        return (
-            state.get("user_id") == check.user
-            and state.get("channel_id") == check.channel
-            and state.get("guild_id", check.guild) == check.guild
-        )
+        if (
+            state.get("user_id") != check.user
+            or state.get("guild_id", check.guild) != check.guild
+            or not state.get("channel_id")
+        ):
+            return None
+        voice = _SNOWFLAKE.validate_python(state["channel_id"], strict=True)
+        # Discord can host the Activity in the text channel where /tv was sent.
+        # A different VC, thread, DM or unlisted text channel cannot substitute for it.
+        if check.channel != voice and (
+            check.channel not in self._text_channels
+            or self._channel_type(check.channel) != _GUILD_TEXT
+        ):
+            return None
+        return voice if self._channel_type(voice) == _GUILD_VOICE else None
 
-    def connected(self, instance: str, member: str) -> set[str]:
+    def connected(self, instance: str, member: str) -> Presence:
         app = self.oauth.client_id
         data = InstanceData.model_validate(
             self._get(f"/applications/{app}/activity-instances/{instance}")
@@ -160,17 +198,19 @@ class DiscordAPI:
             or data.location.kind != "gc"
             or data.location.guild_id != self.oauth.guild_id
             or member not in users
-            or not self.in_voice(
-                VoiceCheck(
-                    application=app,
-                    guild=self.oauth.guild_id,
-                    channel=data.location.channel_id,
-                    user=users[member],
-                )
-            )
         ):
             raise Failure(403)
-        return set(users)
+        voice = self.voice_channel(
+            VoiceCheck(
+                application=app,
+                guild=self.oauth.guild_id,
+                channel=data.location.channel_id,
+                user=users[member],
+            )
+        )
+        if voice is None:
+            raise Failure(403)
+        return Presence.in_voice(instance, voice, frozenset(users))
 
 
 class DynamoRooms:

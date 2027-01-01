@@ -17,15 +17,36 @@ async function capture(viewer: Viewer, name: string) {
 
 test("Activity only admits authorized Discord viewers @desktop", async ({ page }) => {
   await page.goto("/activity/");
-  await expect(page.getByText(/指定サーバー/)).toBeVisible();
+  await expect(page.getByText("メインチャットで /tv", { exact: false })).toBeVisible();
   const api = await backend();
   try {
     const outside = await embed(page, api, 0, "outside");
-    await expect(outside.frame.getByText(/指定サーバー/)).toBeVisible();
+    await expect(outside.frame.getByText(/指定サーバーで同じボイスチャンネル/)).toBeVisible();
     await expect(outside.video).toHaveCount(0);
     expect(outside.errors).toEqual([]);
     await capture(outside, "denied");
   } finally {
+    api.close();
+  }
+});
+
+test("Main chat keeps viewers from different calls apart @desktop", async ({ browser }) => {
+  const api = await backend();
+  const pages = await Promise.all([browser.newPage(), browser.newPage(), browser.newPage()]);
+  try {
+    const host = await embed(pages[0], api, 0, "main-chat");
+    await expect(host.button("みんなで再生")).toBeVisible();
+    const other = await embed(pages[1], api, 1, "main-chat");
+    await expect(other.frame.getByText(/同じボイスチャンネル/)).toBeVisible();
+    await expect(other.video).toHaveCount(0);
+    const guest = await embed(pages[2], api, 2, "main-chat");
+    await expect(guest.status).toHaveText("開始前");
+    await expect(host.frame.locator(".count")).toHaveText("2人");
+    await host.leave();
+    await expect(guest.button("みんなで再生")).toBeVisible();
+    await guest.leave();
+  } finally {
+    await Promise.all(pages.filter((p) => !p.isClosed()).map((p) => p.close()));
     api.close();
   }
 });

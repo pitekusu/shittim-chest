@@ -322,7 +322,7 @@ async def test_command_schema_is_guild_scoped_bounded_and_synced_only_when_chang
 
 
 @pytest.mark.asyncio
-async def test_tv_launch_only_in_current_voice_channel() -> None:
+async def test_tv_launch_from_main_chat_or_current_voice_only() -> None:
     controller = DiscordInteractionController(
         clients=clients(), config=config(), application=FakeApplication(snapshot())
     )
@@ -330,18 +330,24 @@ async def test_tv_launch_only_in_current_voice_channel() -> None:
         Any, controller.command_tree.get_command("tv", guild=discord.Object(id=int(GUILD_ID)))
     )
     channel = MagicMock(spec=discord.VoiceChannel)
-    channel.id = int(CHANNEL_ID)
+    channel.id = 106
+    channel.type = discord.ChannelType.voice
+    channel.guild = SimpleNamespace(id=int(GUILD_ID))
     request = MagicMock(spec=discord.Interaction)
+    request.type = discord.InteractionType.application_command
+    request.data = {"type": 1, "name": "tv"}
     request.channel = channel
     request.guild_id = int(GUILD_ID)
     request.application_id = MODERATOR_APPLICATION_ID
     request.user = MagicMock(spec=discord.Member)
     request.response = MagicMock(spec=discord.InteractionResponse)
+    assert await controller.command_tree.interaction_check(request)
     request.user.fetch_voice.return_value = SimpleNamespace(channel=None)
     await command.callback(command.binding, request)
     request.response.launch_activity.assert_not_awaited()
     request.response.send_message.assert_awaited_once()
     assert request.response.send_message.await_args.kwargs["ephemeral"]
+    assert "メインチャット" in request.response.send_message.await_args.args[0]
     request.user.fetch_voice.return_value = SimpleNamespace(channel=channel)
     request.client = SimpleNamespace(application_flags=SimpleNamespace(embedded=False))
     await command.callback(command.binding, request)
@@ -349,6 +355,66 @@ async def test_tv_launch_only_in_current_voice_channel() -> None:
     request.client.application_flags.embedded = True
     await command.callback(command.binding, request)
     request.response.launch_activity.assert_awaited_once_with()
+
+    main = MagicMock(spec=discord.TextChannel)
+    main.id = int(CHANNEL_ID)
+    main.type = discord.ChannelType.text
+    request.channel = main
+    request.response.reset_mock()
+    await command.callback(command.binding, request)
+    request.response.launch_activity.assert_awaited_once_with()
+    request.response.send_message.assert_not_awaited()
+    for name in ("Launch", "launch"):
+        request.data = {"type": 4, "name": name}
+        request.response.reset_mock()
+        assert not await controller.command_tree.interaction_check(request)
+        request.response.launch_activity.assert_awaited_once_with()
+        request.response.send_message.assert_not_awaited()
+    request.user.fetch_voice.return_value = SimpleNamespace(
+        channel=MagicMock(spec=discord.StageChannel)
+    )
+    request.response.reset_mock()
+    assert not await controller.command_tree.interaction_check(request)
+    request.response.launch_activity.assert_not_awaited()
+    assert request.response.send_message.await_args.kwargs["ephemeral"]
+    await controller.close()
+
+
+@pytest.mark.asyncio
+async def test_tv_rejects_other_channel_types_guild_or_voice() -> None:
+    controller = DiscordInteractionController(
+        clients=clients(), config=config(), application=FakeApplication(snapshot())
+    )
+    command = cast(
+        Any, controller.command_tree.get_command("tv", guild=discord.Object(id=int(GUILD_ID)))
+    )
+    voice = MagicMock(spec=discord.VoiceChannel)
+    voice.id = 106
+    voice.guild = SimpleNamespace(id=int(GUILD_ID))
+    request = MagicMock(spec=discord.Interaction)
+    request.application_id = MODERATOR_APPLICATION_ID
+    request.client = SimpleNamespace(application_flags=SimpleNamespace(embedded=True))
+    request.user = MagicMock(spec=discord.Member)
+    request.user.fetch_voice.return_value = SimpleNamespace(channel=voice)
+    for guild, channel, kind, source_id in (
+        (101, discord.TextChannel, discord.ChannelType.text, 107),
+        (101, discord.TextChannel, discord.ChannelType.news, 102),
+        (101, discord.Thread, discord.ChannelType.public_thread, 102),
+        (101, discord.StageChannel, discord.ChannelType.stage_voice, 102),
+        (201, discord.TextChannel, discord.ChannelType.text, 102),
+        (None, discord.DMChannel, discord.ChannelType.private, 102),
+        (101, discord.VoiceChannel, discord.ChannelType.voice, 107),
+    ):
+        request.guild_id = guild
+        request.channel = MagicMock(spec=channel)
+        request.channel.id = source_id
+        request.channel.type = kind
+        request.response = MagicMock(spec=discord.InteractionResponse)
+        await command.callback(command.binding, request)
+        request.response.launch_activity.assert_not_awaited()
+        request.response.send_message.assert_awaited_once()
+        assert request.response.send_message.await_args.kwargs["ephemeral"]
+    request.user.fetch_voice.assert_awaited_once_with()
     await controller.close()
 
 

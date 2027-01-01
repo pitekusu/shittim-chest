@@ -21,10 +21,12 @@ class ActivityVoiceCheck:
         self._client = client
 
     async def __call__(self, launch: ActivityLaunch) -> ActivityStatus:
-        if (
-            launch.guild_id != self._config.guild_id
-            or launch.application_id != self._config.application_id_for(DiscordBotSlot.MODERATOR)
-            or launch.channel_type != 2
+        if launch.application_id != self._config.application_id_for(
+            DiscordBotSlot.MODERATOR
+        ) or not self._config.allows_activity(
+            guild_id=launch.guild_id,
+            channel_id=launch.channel_id,
+            channel_type=launch.channel_type,
         ):
             return ActivityStatus.WRONG_VOICE
         try:

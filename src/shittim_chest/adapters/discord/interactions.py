@@ -12,7 +12,7 @@ import discord
 from discord import app_commands
 
 from shittim_chest.adapters.discord.errors import DiscordAdapterError
-from shittim_chest.adapters.discord.gateway import DiscordModeratorClient
+from shittim_chest.adapters.discord.gateway import DiscordModeratorClient, InteractionHandler
 from shittim_chest.application import (
     SHITTIM_COMMAND_NAME,
     AcceptDebateRequest,
@@ -31,6 +31,7 @@ from shittim_chest.application.discord_http import (
     TV_COMMAND_DESCRIPTION,
     TV_COMMAND_NAME,
     TV_DISABLED,
+    TV_ENTRY_NAMES,
     TV_UNAVAILABLE,
     TV_VOICE_GUIDE,
 )
@@ -48,6 +49,26 @@ COMMAND_DESCRIPTION = "3つの視点で質問を合議します"
 QUESTION_DESCRIPTION = "合議したい質問"
 HISTORY_LIMIT = 100
 HTTP_ONLY_GATEWAY_MESSAGE = "このコマンドはHTTP受付専用です。時間をおいて再度お試しください。"
+
+
+class _ModeratorCommandTree(app_commands.CommandTree[discord.Client]):
+    def __init__(self, client: DiscordModeratorClient, launch: InteractionHandler) -> None:
+        super().__init__(client)
+        self._launch = launch
+
+    async def interaction_check(self, interaction: discord.Interaction[discord.Client]) -> bool:
+        # discord.py 2.7 treats non-slash commands as context menus. Handle Discord's
+        # global type 4 here without adding it to the guild sync or dispatching twice.
+        data = interaction.data
+        if (
+            interaction.type is discord.InteractionType.application_command
+            and data
+            and data.get("type") == 4
+        ):
+            if data.get("name") in TV_ENTRY_NAMES and not data.get("options"):
+                await self._launch(interaction)
+            return False
+        return True
 
 
 class DiscordInteractionController:
@@ -70,7 +91,7 @@ class DiscordInteractionController:
             raise ValueError("interaction controller requires a dedicated moderator client")
         self._moderator = moderator
         self._guild = discord.Object(id=int(config.guild_id))
-        self._tree = app_commands.CommandTree(self._moderator)
+        self._tree = _ModeratorCommandTree(self._moderator, self._tv_callback)
         self._tasks: dict[DebateId, asyncio.Task[None]] = {}
         self._shutting_down = False
         self._register_command()
@@ -147,12 +168,17 @@ class DiscordInteractionController:
     async def _tv_callback(self, interaction: discord.Interaction[discord.Client]) -> None:
         """Discord delivers to exactly one transport. Production uses signed HTTP."""
         message = TV_VOICE_GUIDE
+        channel = interaction.channel
         if (
             not self._shutting_down
-            and str(interaction.guild_id) == self._config.guild_id
             and str(interaction.application_id)
             == self._config.application_id_for(DiscordBotSlot.MODERATOR)
-            and isinstance(interaction.channel, discord.VoiceChannel)
+            and isinstance(channel, discord.TextChannel | discord.VoiceChannel)
+            and self._config.allows_activity(
+                guild_id=str(interaction.guild_id),
+                channel_id=str(channel.id),
+                channel_type=channel.type.value,
+            )
             and isinstance(interaction.user, discord.Member)
         ):
             try:
@@ -163,7 +189,11 @@ class DiscordInteractionController:
             except discord.HTTPException, TimeoutError:
                 message = TV_UNAVAILABLE
             else:
-                if state.channel is not None and state.channel.id == interaction.channel.id:
+                if (
+                    isinstance(state.channel, discord.VoiceChannel)
+                    and state.channel.guild.id == interaction.guild_id
+                    and (isinstance(channel, discord.TextChannel) or state.channel.id == channel.id)
+                ):
                     if interaction.client.application_flags.embedded:
                         await interaction.response.launch_activity()
                         return

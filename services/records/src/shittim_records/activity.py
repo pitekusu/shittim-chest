@@ -6,6 +6,7 @@ import hashlib
 import secrets
 import time
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal, Protocol, Self
 
@@ -87,6 +88,18 @@ def participant(instance: str, user: str) -> str:
     return digest(f"{instance}:{user}")
 
 
+@dataclass(frozen=True, slots=True)
+class Presence:
+    """Discord verifies both the Activity membership and the caller's current call."""
+
+    members: frozenset[str]
+    voice_digest: str
+
+    @classmethod
+    def in_voice(cls, instance: str, voice_id: str, members: frozenset[str]) -> Self:
+        return cls(members, digest(f"voice:{instance}:{voice_id}"))
+
+
 class Viewer(Strict):
     member: Digest
     token_hash: Digest
@@ -101,6 +114,7 @@ class Viewer(Strict):
 class Room(Strict):
     episode_id: str
     version: int
+    voice_digest: Digest
     revision: int = Field(ge=1)
     viewers: tuple[Viewer, ...] = Field(min_length=1, max_length=MAX_VIEWERS)
     state: Literal["waiting", "paused", "playing", "ended"] = "waiting"
@@ -161,7 +175,7 @@ class Store(Protocol):
 class Discord(Protocol):
     def exchange(self, request: Exchange) -> str: ...
     def identify(self, access_token: str) -> str: ...
-    def connected(self, instance: str, member: str) -> set[str]: ...
+    def connected(self, instance: str, member: str) -> Presence: ...
 
 
 class WatchParty:
@@ -184,7 +198,8 @@ class WatchParty:
     def join(self, request: Join) -> dict[str, object]:
         instance = request.instanceId
         member = participant(instance, self.discord.identify(request.accessToken))
-        if member not in self.discord.connected(instance, member):
+        presence = self.discord.connected(instance, member)
+        if member not in presence.members:
             raise Failure(403)
         token = secrets.token_urlsafe(32)
         key = digest(instance)
@@ -193,6 +208,10 @@ class WatchParty:
             # Other joiners may have arrived since Discord took this snapshot.
             viewers = self._current(room, now)
             if viewers and room:
+                # One text channel can have people in different calls. The first
+                # successful conditional join binds the room until everyone leaves.
+                if room.voice_digest != presence.voice_digest:
+                    raise Failure(403)
                 self._check_episode(room)
             current = next((v for v in viewers if v.member == member), None)
             viewer = Viewer(
@@ -206,6 +225,7 @@ class WatchParty:
                 room = Room(
                     episode_id=self.episode.episodeId,
                     version=self.episode.version,
+                    voice_digest=presence.voice_digest,
                     revision=1,
                     viewers=(viewer,),
                     anchored_at=now,
@@ -252,8 +272,11 @@ class WatchParty:
             if not leave and (command or now - viewer.checked >= RECHECK_MS):
                 if departed is None:
                     try:
-                        connected = self.discord.connected(request.instanceId, viewer.member)
-                        if viewer.member not in connected:
+                        presence = self.discord.connected(request.instanceId, viewer.member)
+                        if (
+                            viewer.member not in presence.members
+                            or presence.voice_digest != room.voice_digest
+                        ):
                             raise Failure(403)
                     except Failure as error:
                         if error.status != 403:
@@ -262,7 +285,9 @@ class WatchParty:
                         raise
                     # A retry may see a newer join or check for the same member.
                     # Only revoke the exact records observed before asking Discord.
-                    departed = frozenset(v for v in room.viewers if v.member not in connected)
+                    departed = frozenset(
+                        v for v in room.viewers if v.member not in presence.members
+                    )
                 now = self.clock()
                 if not viewer.active(now):
                     raise Failure(401)

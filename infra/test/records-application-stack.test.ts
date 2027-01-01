@@ -645,8 +645,22 @@ describe("RecordsApplicationStack", () => {
     }
   });
 
-  test("keeps the Activity alias restricted to voice, OAuth, and expiring party items", () => {
+  test("limits Activity to voice, OAuth, the pinned channel configuration and expiring party items", () => {
     const { template } = fixture;
+    const runtimeVersion = { Ref: "LegacyRuntimeConfigVersion" };
+    const runtimePath = "/shittim-chest/production/runtime/";
+    template.hasResourceProperties("AWS::Lambda::Function", {
+      FunctionName: "shittim-chest-production-records-activity",
+      Environment: {
+        Variables: {
+          RUNTIME_CONFIG_PARAMETER_NAME: { "Fn::Join": ["", [runtimePath, runtimeVersion]] },
+        },
+      },
+    });
+    template.hasResourceProperties("AWS::Lambda::Version", {
+      Description: { "Fn::Join": ["", ["Activity runtime=", runtimeVersion]] },
+      CodeSha256: { Ref: "RecordsBundleCodeSha256" },
+    });
     const policies = Object.values(template.findResources("AWS::IAM::Policy")).filter(
       (resource) => JSON.stringify(resource.Properties.Roles).includes("ActivityFunctionRole"),
     );
@@ -661,8 +675,19 @@ describe("RecordsApplicationStack", () => {
     });
     const secrets = statements.filter((s) => actionsOf(s).includes("ssm:GetParameters"));
     expect(secrets).toHaveLength(1);
-    expect(secrets[0]?.Resource).toHaveLength(3);
-    expect(JSON.stringify(secrets)).toContain("discord/moderator/token");
+    const parameter = (path: string, ...suffix: { Ref: string }[]) => ({
+      "Fn::Join": ["", [
+        "arn:", { Ref: "AWS::Partition" },
+        `:ssm:ap-northeast-1:000000000000:parameter${path}`, ...suffix,
+      ]],
+    });
+    expect(secrets[0]?.Resource).toHaveLength(4);
+    expect(secrets[0]?.Resource).toEqual(expect.arrayContaining([
+      parameter("/shittim-chest/production/records/discord/oauth/v0001"),
+      parameter("/shittim-chest/production/records/discord/client-secret"),
+      parameter("/shittim-chest/production/discord/moderator/token"),
+      parameter(runtimePath, runtimeVersion),
+    ]));
     expect(JSON.stringify(statements)).not.toMatch(/session-hmac|identity-hmac|s3:Get|participant-/);
     template.hasResourceProperties("AWS::ApiGatewayV2::Stage", {
       RouteSettings: Match.objectLike({

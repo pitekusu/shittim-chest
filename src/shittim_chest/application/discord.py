@@ -151,6 +151,13 @@ class DiscordRuntimeConfig:
 
         return guild_id == self.guild_id and channel_id in self.allowed_channel_ids
 
+    def allows_activity(self, *, guild_id: str, channel_id: str, channel_type: int | None) -> bool:
+        """Allow normal chat or a voice channel. Both still require a live voice check."""
+
+        if channel_type == 2:
+            return guild_id == self.guild_id
+        return channel_type == 0 and self.allows(guild_id=guild_id, channel_id=channel_id)
+
     def application_id_for(self, slot: DiscordBotSlot) -> str:
         """Resolve a generic slot without exposing identity mapping in public source."""
 

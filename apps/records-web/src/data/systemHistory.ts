@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2027-01-01T14:46:38+09:00",
+    updatedAt: "2027-01-01T16:32:12+09:00",
+    summary:
+      "通話に参加したまま、メインチャットで /tv を実行して「アロプラ安倍ちゃんねる」を開けるようにしました。同じ通話の人と一緒に視聴できます。",
+  },
+  {
+    updatedAt: "2027-01-01T16:08:01+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/53103524068",
     summary:
       "Discordのボイスチャンネルで「アロプラ安倍ちゃんねる」を一緒に見るための画面と /tv を追加しました。ホストの再生・一時停止・シークが全員に反映され、音量と日本語字幕は各自で選べます。",
   },

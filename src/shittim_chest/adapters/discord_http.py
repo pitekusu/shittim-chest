@@ -24,6 +24,7 @@ from shittim_chest.application.discord_http import (
     SHITTIM_COMMAND_NAME,
     TV_COMMAND_NAME,
     TV_DISABLED,
+    TV_ENTRY_NAMES,
     TV_UNAVAILABLE,
     TV_VOICE_GUIDE,
     ActivityLaunch,
@@ -365,11 +366,11 @@ def parse_verified_interaction(
     data = _mapping(payload.get("data"))
 
     if interaction_type == _APPLICATION_COMMAND:
-        if (_text(data.get("name")), _integer(data.get("type"))) in {
-            (TV_COMMAND_NAME, _CHAT_INPUT_COMMAND),
-            ("Launch", 4),
-            ("launch", 4),
-        }:
+        name = _text(data.get("name"))
+        kind = _integer(data.get("type"))
+        if (kind == _CHAT_INPUT_COMMAND and name == TV_COMMAND_NAME) or (
+            kind == 4 and name in TV_ENTRY_NAMES
+        ):
             if _integer(payload.get("context", 0)) != 0 or _sequence(data.get("options", [])):
                 raise DiscordHttpPayloadError
             return ActivityLaunch(application_id, guild_id, channel_id, requester_id, channel_type)
