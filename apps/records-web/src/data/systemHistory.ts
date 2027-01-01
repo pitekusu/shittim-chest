@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2027-01-01T16:32:12+09:00",
+    updatedAt: "2027-01-01T18:17:45+09:00",
+    summary:
+      "久しぶりに /tv を使ったときも視聴画面を開けるよう、通話の確認を入室時にまとめました。通話に参加してから「もう一度接続」を押すと、そのまま入り直せます。",
+  },
+  {
+    updatedAt: "2027-01-01T17:18:04+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/53110947644",
     summary:
       "通話に参加したまま、メインチャットで /tv を実行して「アロプラ安倍ちゃんねる」を開けるようにしました。同じ通話の人と一緒に視聴できます。",
   },

@@ -11,7 +11,6 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Final, Literal, cast
 
-from shittim_chest.adapters.aws.activity import ActivityVoiceCheck
 from shittim_chest.adapters.aws.clients import (
     DISCORD_INITIAL_RESPONSE_DEADLINE_SECONDS,
     INGRESS_CONNECT_TIMEOUT_SECONDS,
@@ -19,7 +18,6 @@ from shittim_chest.adapters.aws.clients import (
     INGRESS_RESPONSE_MARGIN_SECONDS,
     IngressSdkCancellationGate,
     activate_ingress_sdk_cancellation_gate,
-    create_activity_lambda_client,
     create_ingress_dynamodb_client,
     create_ssm_client,
 )
@@ -40,7 +38,6 @@ from shittim_chest.adapters.dynamodb.ingress import DynamoDbIngressRepository
 from shittim_chest.adapters.dynamodb.student_gacha import DynamoDbStudentGachaRepository
 from shittim_chest.application.discord_http import (
     ActivityLaunch,
-    ActivityStatus,
     DiscordFollowUpOperation,
     DiscordHttpOperation,
 )
@@ -176,7 +173,6 @@ class DiscordIngressLambda:
         "_clock",
         "_soft_deadline_seconds",
         "_student_gacha",
-        "_voice_check",
     )
 
     def __init__(
@@ -186,7 +182,6 @@ class DiscordIngressLambda:
         application: Callable[[], DiscordIngressApplication],
         clock: Clock,
         student_gacha: Callable[[], StudentGachaInteractions] | None = None,
-        voice_check: Callable[[ActivityLaunch], Awaitable[ActivityStatus]] | None = None,
         soft_deadline_seconds: float = DISCORD_INGRESS_SOFT_DEADLINE_SECONDS,
     ) -> None:
         if (
@@ -199,7 +194,6 @@ class DiscordIngressLambda:
         self._application = application
         self._clock = clock
         self._student_gacha = student_gacha
-        self._voice_check = voice_check
         self._soft_deadline_seconds = float(soft_deadline_seconds)
 
     def handle(
@@ -229,6 +223,12 @@ class DiscordIngressLambda:
         ):
             raise AssertionError("verified Discord reception has no result")
         try:
+            if isinstance(operation, ActivityLaunch):
+                # Keep Discord's initial response independent of Activity cold starts.
+                with _measure_stage(timings, "application_prepare"):
+                    allowed = self._application().can_launch_activity(operation)
+                with _measure_stage(timings, "response_build"):
+                    return activity_response(allowed=allowed).as_event()
             remaining_seconds = self._remaining_seconds(entry_at)
             if remaining_seconds <= 0:
                 raise DiscordIngressDeadlineExceeded
@@ -263,22 +263,8 @@ class DiscordIngressLambda:
 
     def _prepare_accept(
         self,
-        operation: DiscordHttpOperation
-        | DiscordFollowUpOperation
-        | DiscordStudentGachaOperation
-        | ActivityLaunch,
+        operation: DiscordHttpOperation | DiscordFollowUpOperation | DiscordStudentGachaOperation,
     ) -> Callable[[], Awaitable[IngressAcceptance | ApiGatewayV2Response]]:
-        if isinstance(operation, ActivityLaunch):
-
-            async def launch() -> ApiGatewayV2Response:
-                status = (
-                    await self._voice_check(operation)
-                    if self._voice_check
-                    else ActivityStatus.UNAVAILABLE
-                )
-                return activity_response(status)
-
-            return launch
         if isinstance(operation, DiscordHttpOperation):
             application = self._application()
             return lambda: application.accept(operation)
@@ -417,8 +403,8 @@ def _build_handler(environ: Mapping[str, str]) -> DiscordIngressLambda:
         client=create_ssm_client(region_name=settings.aws_region),
     )
     runtime = asyncio.run(load_ingress_runtime_settings(settings, ssm))
-    # Prepare service clients before the SnapStart snapshot. No DynamoDB or Lambda requests
-    # run here. Keep botocore's default refreshable Lambda credential provider.
+    # Prepare the DynamoDB client before the SnapStart snapshot without making a request.
+    # Keep botocore's default refreshable Lambda credential provider.
     dynamodb = create_ingress_dynamodb_client(region_name=settings.aws_region)
     application = DiscordIngressApplication(
         runtime_config=runtime.discord,
@@ -444,9 +430,6 @@ def _build_handler(environ: Mapping[str, str]) -> DiscordIngressLambda:
         ),
         application=lambda: application,
         clock=SystemClock(),
-        voice_check=ActivityVoiceCheck(
-            runtime.discord, create_activity_lambda_client(region_name=settings.aws_region)
-        ),
         student_gacha=None if student_gacha is None else lambda: student_gacha,
     )
 

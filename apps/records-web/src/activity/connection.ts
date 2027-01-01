@@ -50,7 +50,8 @@ async function authenticate(sdk: DiscordSDK) {
     code_challenge_method: "S256",
     code_challenge: base64url(new Uint8Array(hash)),
   });
-  const { accessToken } = await post("token", { code, verifier });
+  // The first exchange can include a cold Lambda start. Keep normal state polls short.
+  const { accessToken } = await post("token", { code, verifier }, 12_000);
   if (typeof accessToken !== "string") throw new RequestFailure(403);
   const auth = await sdk.commands.authenticate({ access_token: accessToken });
   if (auth.application.id !== sdk.clientId) throw new RequestFailure(403);
@@ -111,11 +112,15 @@ async function join(sdk: DiscordSDK) {
   };
 }
 
+export function directVisit() {
+  return window.parent === window && !window.opener;
+}
+
 export async function connect() {
   // Discord hosts each embedded app on <client ID>.discordsays.com. The hostname
   // routes RPC only. The API verifies the application and member independently.
   const [clientId] = location.hostname.split(".");
-  if (window.parent === window && !window.opener) throw new RequestFailure(403);
+  if (directVisit()) throw new RequestFailure(403);
   const sdk = new DiscordSDK(clientId, { disableConsoleLogOverride: true });
   await Promise.race([
     sdk.ready(),

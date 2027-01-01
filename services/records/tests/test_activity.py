@@ -381,6 +381,7 @@ def test_verify_origin_and_actual_participant(monkeypatch):
     }
     member = participant(INSTANCE, USER_ID)
     monkeypatch.setattr(DiscordAPI, "voice_channel", lambda *_: CHANNEL)
+    monkeypatch.setattr(DiscordAPI, "enabled", lambda _: True)
     assert discord(instance).connected(INSTANCE, member) == Presence.in_voice(
         INSTANCE, CHANNEL, frozenset({member})
     )
@@ -397,6 +398,13 @@ def test_verify_origin_and_actual_participant(monkeypatch):
     monkeypatch.setattr(DiscordAPI, "voice_channel", lambda *_: None)
     with pytest.raises(Failure):
         discord(instance).connected(INSTANCE, member)
+
+
+def test_disabling_activities_blocks_membership_before_reading_an_instance():
+    api = discord({"id": CLIENT_ID, "flags_new": "0"})
+    with pytest.raises(Failure) as denied:
+        api.connected(INSTANCE, participant(INSTANCE, USER_ID))
+    assert denied.value.status == 403
 
 
 def test_main_chat_and_voice_launch_use_independent_discord_evidence(monkeypatch, party):

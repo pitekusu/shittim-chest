@@ -339,9 +339,12 @@ describe("RuntimeStack", () => {
       "shittim_chest.lambda_handlers.runtime_reconciler.lambda_handler",
     );
 
-    expect(ingress?.Environment.Variables).toMatchObject({
+    expect(ingress?.Environment.Variables).toEqual({
+      SHITTIM_ARONA_PUBLIC_KEY_PARAMETER: "/shittim-chest/production/discord/participant-a/public-key",
       SHITTIM_DISCORD_PUBLIC_KEY_PARAMETER:
         "/shittim-chest/production/discord/moderator/public-key",
+      SHITTIM_DYNAMODB_TABLE: expect.anything(),
+      SHITTIM_STUDENT_GACHA_ENABLED: { Ref: "StudentGachaEnabled" },
       SHITTIM_RUNTIME_CONFIG_PARAMETER: {
         "Fn::Join": [
           "",
@@ -363,18 +366,21 @@ describe("RuntimeStack", () => {
       SHITTIM_ECS_SERVICE: expect.anything(),
       SHITTIM_STATUS_PUBLISHER_FUNCTION: expect.anything(),
     });
-    expect(ingress?.Environment?.Variables).toMatchObject({
-      SHITTIM_ARONA_PUBLIC_KEY_PARAMETER: "/shittim-chest/production/discord/participant-a/public-key",
-      SHITTIM_STUDENT_GACHA_ENABLED: { Ref: "StudentGachaEnabled" },
-    });
     expect(JSON.stringify([status, reconciler])).not.toContain("participant-");
-    expect(JSON.stringify(ingress)).not.toMatch(/participant-[abc]\/token/);
+    expect(JSON.stringify(ingress)).not.toMatch(/discord\/(moderator|participant-[abc])\/token/);
     expect(JSON.stringify([ingress, status, reconciler])).not.toContain("OPENAI_API_KEY");
     const policies = Object.values(template.findResources("AWS::IAM::Policy"));
-    const ingressPolicy = policies.find((policy) =>
+    const ingressPolicies = policies.filter((policy) =>
       JSON.stringify(policy.Properties.Roles).includes("DiscordIngressFunctionRole"),
     );
-    const ingressPolicyText = JSON.stringify(ingressPolicy);
+    expect(ingressPolicies).toHaveLength(1);
+    template.hasResourceProperties("AWS::IAM::Role", {
+      RoleName: "shittim-chest-production-discord-ingress-role",
+      ManagedPolicyArns: Match.absent(),
+      Policies: Match.absent(),
+    });
+    const ingressPolicyText = JSON.stringify(ingressPolicies);
+    expect(ingressPolicyText).not.toMatch(/lambda:Invoke|records-activity|discord\/(moderator|participant-[abc])\/token/);
     expect(ingressPolicyText).toContain("ssm:GetParameter");
     expect(ingressPolicyText).toContain("/runtime/");
     expect(ingressPolicyText).toContain("/discord/moderator/public-key");
@@ -750,15 +756,6 @@ describe("RuntimeStack", () => {
     expect(ingress).toContain("discord/moderator/public-key");
     expect(ingress).toContain("discord/participant-a/public-key");
     expect(ingress).toContain("production/runtime/");
-    const invokes = JSON.parse(ingress).Properties.PolicyDocument.Statement.filter(
-      (s: { Action: string | string[] }) => s.Action.includes("lambda:InvokeFunction"),
-    );
-    expect(invokes).toHaveLength(1);
-    expect(invokes[0].Resource).toEqual({ "Fn::Join": ["", [
-      "arn:", { Ref: "AWS::Partition" },
-      ":lambda:ap-northeast-1:000000000000:function:shittim-chest-production-records-activity:live",
-    ]] });
-    expect(ingress).not.toContain("discord/moderator/token");
     expect(status).toContain("discord/moderator/token");
     expect(status).not.toContain("discord/moderator/public-key");
     expect(reconciler).not.toContain("ssm:GetParameter");

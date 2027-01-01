@@ -23,12 +23,9 @@ from shittim_chest.application.discord_http import (
     FOLLOW_UP_QUESTION_FIELD,
     SHITTIM_COMMAND_NAME,
     TV_COMMAND_NAME,
-    TV_DISABLED,
     TV_ENTRY_NAMES,
-    TV_UNAVAILABLE,
     TV_VOICE_GUIDE,
     ActivityLaunch,
-    ActivityStatus,
     DiscordFollowUpOperation,
     DiscordHttpInput,
     DiscordHttpOperation,
@@ -359,9 +356,7 @@ def parse_verified_interaction(
 
     interaction_id = _snowflake(payload.get("id"))
     application_id = _snowflake(payload.get("application_id"))
-    guild_id = _snowflake(payload.get("guild_id"))
     channel_id = _snowflake(payload.get("channel_id"))
-    requester_id, username, display_name, permissions = _requester(payload)
     channel_type, parent_channel_id = _channel_context(payload, channel_id=channel_id)
     data = _mapping(payload.get("data"))
 
@@ -371,9 +366,22 @@ def parse_verified_interaction(
         if (kind == _CHAT_INPUT_COMMAND and name == TV_COMMAND_NAME) or (
             kind == 4 and name in TV_ENTRY_NAMES
         ):
-            if _integer(payload.get("context", 0)) != 0 or _sequence(data.get("options", [])):
+            if _sequence(data.get("options", [])):
                 raise DiscordHttpPayloadError
-            return ActivityLaunch(application_id, guild_id, channel_id, requester_id, channel_type)
+            context = _integer(payload.get("context", 0))
+            launch_guild = _optional_snowflake(payload.get("guild_id"))
+            if context == 0 and launch_guild is not None:
+                _requester(payload)
+            elif context in {1, 2} and launch_guild is None:
+                # A signed DM can receive private guidance but can never launch.
+                _snowflake(_mapping(payload.get("user")).get("id"))
+            else:
+                raise DiscordHttpPayloadError
+            return ActivityLaunch(application_id, launch_guild, channel_id, channel_type)
+
+    guild_id = _snowflake(payload.get("guild_id"))
+    requester_id, username, display_name, permissions = _requester(payload)
+    if interaction_type == _APPLICATION_COMMAND:
         return _parse_command(
             data,
             interaction_id=interaction_id,
@@ -894,13 +902,11 @@ def ingress_response(outcome: IngressOutcome, *, received_at: datetime) -> ApiGa
     return _ephemeral_response(content)
 
 
-def activity_response(status: ActivityStatus) -> ApiGatewayV2Response:
+def activity_response(*, allowed: bool) -> ApiGatewayV2Response:
     """Inline HTTP equivalent of discord.py InteractionResponse.launch_activity()."""
-    if status is ActivityStatus.READY:
+    if allowed:
         return _json_response(200, {"type": InteractionResponseType.launch_activity.value})
-    if status is ActivityStatus.WRONG_VOICE:
-        return _ephemeral_response(TV_VOICE_GUIDE)
-    return _ephemeral_response(TV_DISABLED if status is ActivityStatus.DISABLED else TV_UNAVAILABLE)
+    return _ephemeral_response(TV_VOICE_GUIDE)
 
 
 def _ephemeral_response(content: str) -> ApiGatewayV2Response:

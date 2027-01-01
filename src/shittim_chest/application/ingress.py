@@ -8,6 +8,7 @@ from enum import StrEnum, unique
 from shittim_chest.application.discord import DiscordBotSlot, DiscordRuntimeConfig
 from shittim_chest.application.discord_http import (
     SHITTIM_COMMAND_NAME,
+    ActivityLaunch,
     DiscordFollowUpOperation,
     DiscordHttpOperation,
 )
@@ -61,7 +62,7 @@ class IngressAcceptance:
 
 
 class DiscordIngressApplication:
-    """Validate and durably persist one signed operation before responding."""
+    """Authorize signed operations and persist requests that need asynchronous handling."""
 
     __slots__ = (
         "_debates",
@@ -81,6 +82,19 @@ class DiscordIngressApplication:
         self._moderator_application_id = runtime_config.application_id_for(DiscordBotSlot.MODERATOR)
         self._ingress = ingress
         self._debates = debates
+
+    def can_launch_activity(self, operation: ActivityLaunch) -> bool:
+        """Authorize the launch origin. Room admission requires a separate live voice check."""
+
+        return (
+            operation.application_id == self._moderator_application_id
+            and operation.guild_id is not None
+            and self._runtime.allows_activity(
+                guild_id=operation.guild_id,
+                channel_id=operation.channel_id,
+                channel_type=operation.channel_type,
+            )
+        )
 
     async def accept(self, operation: DiscordHttpOperation) -> IngressAcceptance:
         """Persist before all wake effects and return only deterministic public state."""
