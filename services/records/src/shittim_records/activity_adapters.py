@@ -30,6 +30,8 @@ Snowflake = Annotated[str, Field(pattern=r"^[0-9]{17,20}$")]
 _SNOWFLAKE = TypeAdapter(Snowflake)
 _GUILD_TEXT = 0
 _GUILD_VOICE = 2
+# Versions without voice binding must never supply a host or token to this room.
+_ROOM_SORT_KEY = "WATCH_PARTY#2"
 
 
 class VoiceCheck(Strict):
@@ -224,14 +226,14 @@ class DynamoRooms:
         item = self.client.get_item(
             TableName=self.table,
             ConsistentRead=True,
-            Key={"PK": {"S": f"ACTIVITY#{key}"}, "SK": {"S": "WATCH_PARTY"}},
+            Key={"PK": {"S": f"ACTIVITY#{key}"}, "SK": {"S": _ROOM_SORT_KEY}},
         ).get("Item")
         if not item:
             return None, None
         return item["etag"]["S"], Room.model_validate_json(item["room"]["S"])
 
     def replace(self, key: str, tag: str | None, room: Room | None) -> bool:
-        address = {"PK": {"S": f"ACTIVITY#{key}"}, "SK": {"S": "WATCH_PARTY"}}
+        address = {"PK": {"S": f"ACTIVITY#{key}"}, "SK": {"S": _ROOM_SORT_KEY}}
         try:
             if room is None:
                 if not tag:

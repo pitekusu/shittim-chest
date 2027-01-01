@@ -91,7 +91,8 @@ SDKのクライアントIDにはDiscordの配信ホストの先頭部分を使�
 ## 同期と退出
 
 `WATCH_PARTY` の単位は[Discordのインスタンス](https://docs.discord.com/developers/activities/development-guides/multiplayer-experience)。
-Sessionテーブルの `PK=ACTIVITY#` とインスタンスのダイジェスト、`SK=WATCH_PARTY` の1項目に状態をまとめる。
+Sessionテーブルの `PK=ACTIVITY#` とインスタンスのダイジェスト、`SK=WATCH_PARTY#2` の1項目に状態をまとめる。
+VCを照合できない旧形式（`SK=WATCH_PARTY`）の権限や再生位置を引き継がず、旧項目は既存のTTLに任せる。形式を切り替えるときは再入室で本人と現在のVCを確認する。
 番組ID・版、再生状態、基準位置・基準時刻、revision、直近操作時刻、参加順、確認時刻・失効時刻を正本にする。
 Discordの識別子はその回に限定したダイジェスト、視聴用の256ビット乱数はハッシュ値で保存する。クライアントに返すのは自分の鍵と番号、ホスト番号、人数、番組と同期に必要な値だけ。
 

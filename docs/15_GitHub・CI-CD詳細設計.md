@@ -661,6 +661,13 @@ PR #1057の[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com
 事前承認に基づき、対象を今回の実測config `sha256:268470dbfb5537ea077141c942af0f6533c15f7011f28655539bde4ec4a5c61a` だけに置き換えた。
 失効は2027年1月7日09:00（日本時間）のままとし、検出解消時に削除する。
 
+PR #1058のメインチャット対応でイメージが変わったため、[完成ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/53107921720/artifacts/18388976653)と
+[Grype原本とVEX適用後の結果](https://github.com/pitekusu/shittim-chest/actions/runs/53107921720/artifacts/18389381116)を照合した。
+2027年1月1日00:22 UTCのDHIデータで各41組、Criticalは0組、Highは上記と同じOpenSSLの3組。修正版の記載はなく、署名付きVEXの `affected` 判定を維持する。
+TLS検査は60件成功した。今回の変更は起動元と通話の照合であり、CCMを直接設定する処理は追加していない。
+事前承認に基づき実測config `sha256:9359914f15b159e8eb61f45434f3e6ea6c01b54a6ba0d7c94a7bc42122cf7032` のみに変更した。
+失効は2027年1月7日09:00（日本時間）のままとし、検出解消時に削除する。
+
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。
 

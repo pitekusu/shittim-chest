@@ -298,7 +298,7 @@ def test_cold_start_uses_only_expected_parameters_and_reads_activity_partition(m
         dynamo.get_item.assert_called_once_with(
             TableName="sessions",
             ConsistentRead=True,
-            Key={"PK": {"S": f"ACTIVITY#{digest(INSTANCE)}"}, "SK": {"S": "WATCH_PARTY"}},
+            Key={"PK": {"S": f"ACTIVITY#{digest(INSTANCE)}"}, "SK": {"S": "WATCH_PARTY#2"}},
         )
         for invalid in ({"config_version": "v0005"}, {"guild_id": MAIN}):
             activity_handler.service.cache_clear()
@@ -503,6 +503,29 @@ def test_discord_rate_limit_forwards_only_wait_time(monkeypatch, party):
     )
     assert response["statusCode"] == 429 and response["body"] == "{}"
     assert response["headers"]["retry-after"] == "5"
+
+
+def test_room_without_voice_binding_is_isolated_until_ttl(party, dynamodb_client, table_names):
+    old_session = enter(party, 0)
+    _, old = party.store.read(digest(INSTANCE))
+    assert old
+    key = {"PK": {"S": f"ACTIVITY#{digest(INSTANCE)}"}, "SK": {"S": "WATCH_PARTY"}}
+    legacy = {
+        **key,
+        "etag": {"S": "legacy"},
+        "room": {"S": old.model_dump_json(exclude={"voice_digest"})},
+        "expiresAt": {"N": str((START + LEASE_MS) // 1000)},
+    }
+    dynamodb_client.put_item(TableName=table_names[0], Item=legacy)
+    party.store = DynamoRooms(dynamodb_client, table_names[0])
+    with pytest.raises(Failure) as stale:
+        party.sync(old_session)
+    assert stale.value.status == 401
+    current = enter(party, 1)
+    state = party.sync(current)
+    assert state["viewerCount"] == 1 and state["seat"] == state["hostSeat"] == 1
+    party.sync(current, leave=True)
+    assert dynamodb_client.get_item(TableName=table_names[0], Key=key)["Item"] == legacy
 
 
 def test_real_dynamo_compare_and_swap(dynamodb_client, table_names):
