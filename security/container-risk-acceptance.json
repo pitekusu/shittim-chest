@@ -7,15 +7,15 @@
       "package": "libssl3t64",
       "image_config_digests": {
         "production": [
-          "sha256:958b8f2cb5d5558638d0539ac26291a87e0a5ff95cff7e35cc32ffc4969c5e4d"
+          "sha256:9fdc464ec98837998cdf60116b888197d2e7c38582050ea49761601c90a7c361"
         ]
       },
       "status": "affected",
-      "justification": "CVE-2026-72896 はDHIの署名付きVEXでaffected。libssl3t64 3.5.10-1~deb13u1+dhi1 に対してDHIの修正版の記載がないため、事前承認に基づき完成ARM64の実測configに限って7日間受容する。",
+      "justification": "CVE-2026-72896 の修正を含む libssl3t64 3.5.10-1~deb13u1+dhi2 でも、DHIの署名付きVEXはaffected。Grypeに修正版の記載がなく、事前承認に基づき完成ARM64の実測configに限り従来の期限まで受容する。",
       "impact": "OpenSSLのCCM暗号化でパラメーターの設定順によっては暗号化したデータの機密性が損なわれるおそれがある。",
       "exploitability": "Coreの通信は標準TLSクライアントに任せており、CCMの鍵やパラメーターを直接設定する経路はCoreのソースに見つからない。依存ライブラリを含む非該当は断定しない。",
-      "evidence": "PR #1054 の https://github.com/pitekusu/shittim-chest/actions/runs/52941096028/artifacts/18319098286 でSBOMと署名付きVEXを照合。https://github.com/pitekusu/shittim-chest/actions/runs/52941096028/artifacts/18320151816 のGrype（2026-12-31 00:20 UTC取得のDHIデータ）で適用前後ともCriticalなし、Highは同一勧告の3組、修正版の記載なし。https://security-tracker.debian.org/tracker/CVE-2026-72896",
-      "approved_on": "2026-12-31",
+      "evidence": "PR #1056 の https://github.com/pitekusu/shittim-chest/actions/runs/53074811905/artifacts/18374828625 でSBOMと署名付きVEXを照合。https://github.com/pitekusu/shittim-chest/actions/runs/53074811905/artifacts/18374649259 のGrype（2026-12-31 00:20 UTC取得のDHIデータ）で適用前後ともCriticalなし、Highは同一勧告の3組。修正の取り込みは https://github.com/docker-hardened-images/catalog/commit/efd6982218a06b00f9eda1801bb4abf5997c5eb7 を参照。",
+      "approved_on": "2027-01-01",
       "expires_on": "2027-01-06",
       "reevaluation_conditions": "DHI修正版の公開、検出内容・VEX判定・イメージ・利用経路の変更、または期限到達で再評価し、解消時に削除する。",
       "owner": "pitekusu"
@@ -25,15 +25,15 @@
       "package": "openssl",
       "image_config_digests": {
         "production": [
-          "sha256:958b8f2cb5d5558638d0539ac26291a87e0a5ff95cff7e35cc32ffc4969c5e4d"
+          "sha256:9fdc464ec98837998cdf60116b888197d2e7c38582050ea49761601c90a7c361"
         ]
       },
       "status": "affected",
-      "justification": "CVE-2026-72896 はDHIの署名付きVEXでaffected。openssl 3.5.10-1~deb13u1+dhi1 に対してDHIの修正版の記載がないため、事前承認に基づき完成ARM64の実測configに限って7日間受容する。",
+      "justification": "CVE-2026-72896 の修正を含む openssl 3.5.10-1~deb13u1+dhi2 でも、DHIの署名付きVEXはaffected。Grypeに修正版の記載がなく、事前承認に基づき完成ARM64の実測configに限り従来の期限まで受容する。",
       "impact": "OpenSSLのCCM暗号化でパラメーターの設定順によっては暗号化したデータの機密性が損なわれるおそれがある。",
       "exploitability": "Coreの通信は標準TLSクライアントに任せており、CCMの鍵やパラメーターを直接設定する経路はCoreのソースに見つからない。依存ライブラリを含む非該当は断定しない。",
-      "evidence": "PR #1054 の https://github.com/pitekusu/shittim-chest/actions/runs/52941096028/artifacts/18319098286 でSBOMと署名付きVEXを照合。https://github.com/pitekusu/shittim-chest/actions/runs/52941096028/artifacts/18320151816 のGrype（2026-12-31 00:20 UTC取得のDHIデータ）で適用前後ともCriticalなし、Highは同一勧告の3組、修正版の記載なし。https://security-tracker.debian.org/tracker/CVE-2026-72896",
-      "approved_on": "2026-12-31",
+      "evidence": "PR #1056 の https://github.com/pitekusu/shittim-chest/actions/runs/53074811905/artifacts/18374828625 でSBOMと署名付きVEXを照合。https://github.com/pitekusu/shittim-chest/actions/runs/53074811905/artifacts/18374649259 のGrype（2026-12-31 00:20 UTC取得のDHIデータ）で適用前後ともCriticalなし、Highは同一勧告の3組。修正の取り込みは https://github.com/docker-hardened-images/catalog/commit/efd6982218a06b00f9eda1801bb4abf5997c5eb7 を参照。",
+      "approved_on": "2027-01-01",
       "expires_on": "2027-01-06",
       "reevaluation_conditions": "DHI修正版の公開、検出内容・VEX判定・イメージ・利用経路の変更、または期限到達で再評価し、解消時に削除する。",
       "owner": "pitekusu"
@@ -43,15 +43,15 @@
       "package": "openssl-provider-legacy",
       "image_config_digests": {
         "production": [
-          "sha256:958b8f2cb5d5558638d0539ac26291a87e0a5ff95cff7e35cc32ffc4969c5e4d"
+          "sha256:9fdc464ec98837998cdf60116b888197d2e7c38582050ea49761601c90a7c361"
         ]
       },
       "status": "affected",
-      "justification": "CVE-2026-72896 はDHIの署名付きVEXでaffected。openssl-provider-legacy 3.5.10-1~deb13u1+dhi1 に対してDHIの修正版の記載がないため、事前承認に基づき完成ARM64の実測configに限って7日間受容する。",
+      "justification": "CVE-2026-72896 の修正を含む openssl-provider-legacy 3.5.10-1~deb13u1+dhi2 でも、DHIの署名付きVEXはaffected。Grypeに修正版の記載がなく、事前承認に基づき完成ARM64の実測configに限り従来の期限まで受容する。",
       "impact": "OpenSSLのCCM暗号化でパラメーターの設定順によっては暗号化したデータの機密性が損なわれるおそれがある。",
       "exploitability": "Coreの通信は標準TLSクライアントに任せており、CCMの鍵やパラメーターを直接設定する経路はCoreのソースに見つからない。依存ライブラリを含む非該当は断定しない。",
-      "evidence": "PR #1054 の https://github.com/pitekusu/shittim-chest/actions/runs/52941096028/artifacts/18319098286 でSBOMと署名付きVEXを照合。https://github.com/pitekusu/shittim-chest/actions/runs/52941096028/artifacts/18320151816 のGrype（2026-12-31 00:20 UTC取得のDHIデータ）で適用前後ともCriticalなし、Highは同一勧告の3組、修正版の記載なし。https://security-tracker.debian.org/tracker/CVE-2026-72896",
-      "approved_on": "2026-12-31",
+      "evidence": "PR #1056 の https://github.com/pitekusu/shittim-chest/actions/runs/53074811905/artifacts/18374828625 でSBOMと署名付きVEXを照合。https://github.com/pitekusu/shittim-chest/actions/runs/53074811905/artifacts/18374649259 のGrype（2026-12-31 00:20 UTC取得のDHIデータ）で適用前後ともCriticalなし、Highは同一勧告の3組。修正の取り込みは https://github.com/docker-hardened-images/catalog/commit/efd6982218a06b00f9eda1801bb4abf5997c5eb7 を参照。",
+      "approved_on": "2027-01-01",
       "expires_on": "2027-01-06",
       "reevaluation_conditions": "DHI修正版の公開、検出内容・VEX判定・イメージ・利用経路の変更、または期限到達で再評価し、解消時に削除する。",
       "owner": "pitekusu"
