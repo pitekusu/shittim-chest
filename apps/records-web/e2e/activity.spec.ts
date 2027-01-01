@@ -31,11 +31,12 @@ test("Activity only admits authorized Discord viewers @desktop", async ({ page }
   }
 });
 
-test("An OAuth failure before join never tells a caller to change channels @desktop", async ({
+test("Joining uses a fresh grant after an OAuth failure without changing calls @desktop", async ({
   page,
 }) => {
   const api = await backend();
   const calls: string[] = [];
+  const verifiers = new Set<string>();
   let rejected = true;
   try {
     const viewer = await embed(
@@ -44,7 +45,16 @@ test("An OAuth failure before join never tells a caller to change channels @desk
         ...api,
         async send(path, body) {
           calls.push(path);
-          if (rejected && path === "token") return { statusCode: 403, headers: {}, body: "{}" };
+          if (path === "join") {
+            expect(body).toEqual({
+              instanceId: "retry-auth",
+              code: "viewer0",
+              verifier: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+            });
+            verifiers.add((body as { verifier: string }).verifier);
+            if (rejected)
+              return { statusCode: 403, headers: {}, body: JSON.stringify({ reason: "auth" }) };
+          }
           return api.send(path, body);
         },
       },
@@ -55,15 +65,18 @@ test("An OAuth failure before join never tells a caller to change channels @desk
     await expect(alert).toContainText("Discordの認証");
     await expect(alert).not.toContainText("ボイスチャンネル");
     await expect(viewer.video).toHaveCount(0);
-    expect(calls).toEqual(["token"]);
+    expect(calls).toEqual(["join"]);
     await capture(viewer, "retry-auth");
     rejected = false;
     await viewer.button("もう一度接続").click();
     await expect(viewer.button("みんなで再生")).toBeVisible();
-    expect(calls.slice(0, 3)).toEqual(["token", "token", "join"]);
+    expect(calls.slice(0, 2)).toEqual(["join", "join"]);
+    expect(verifiers.size).toBe(2);
     rejected = true;
     viewer.network.expire = true;
     await expect(alert).toContainText("Discordの認証");
+    expect(verifiers.size).toBe(3);
+    expect(calls).not.toContain("token");
     await expect(viewer.video).toHaveCount(0);
     expect(viewer.errors).toEqual([]);
   } finally {
@@ -98,13 +111,13 @@ test("A viewer can join the call after /tv and reconnect from the same screen @d
     );
     await expect(viewer.frame.getByRole("alert")).toContainText("ボイスチャンネルに参加");
     await expect(viewer.video).toHaveCount(0);
-    expect(calls).toEqual(["token", "join"]);
+    expect(calls).toEqual(["join"]);
     expect(media).toEqual([]);
     await capture(viewer, "join-call");
     inCall = true;
     await viewer.button("もう一度接続").click();
     await expect(viewer.button("みんなで再生")).toBeVisible();
-    expect(calls.slice(2, 4)).toEqual(["token", "join"]);
+    expect(calls.slice(0, 2)).toEqual(["join", "join"]);
     await viewer.leave();
   } finally {
     api.close();

@@ -3,7 +3,7 @@ aliases: [アロプラ安倍ちゃんねる, Discord Activity, 同期視聴]
 tags: [project, shittim-chest, discord, records]
 status: current
 created: 2027-01-01
-updated: 2027-01-01
+updated: 2027-01-02
 ---
 
 # Discord同期視聴設計
@@ -81,17 +81,18 @@ SDKのクライアントIDにはDiscordの配信ホストの先頭部分を使�
   HTTP受付で許可外の起動元には本人だけに案内を返す。視聴室に入るときに通話参加を確認できなければ、映像を取得せず画面で再接続を案内する。Gatewayの場合は接続中のBotが起動前にも通話を確認する。BotはVCに入らず、討論や課金処理を起こさない。
 - [起動応答](https://docs.discord.com/developers/activities/how-activities-work#interaction-response)では通話先を指定できない。Discordは[テキスト内で開いたまま通話に参加](https://support-apps.discord.com/hc/en-us/articles/26593412574359-How-to-Use-Apps)できる。招待ボタンは通話を移動させない。特定のVC名やIDは設定しない。
 - アクティビティは[公式SDK](https://github.com/discord/embedded-app-sdk)で `ready` を待ち、[authorize](https://docs.discord.com/developers/developer-tools/embedded-app-sdk#authorize) を `identify` とPKCE S256で実行する。
-  `POST token` で認可コードと検証子を受け、サーバーから[PKCEでコード交換](https://docs.discord.com/developers/topics/oauth2#pkce)を行う。`client_id`、`grant_type`、`code`、`code_verifier` のみを送り、通常Webのクライアントシークレットとリダイレクト先は使わない。リフレッシュトークンを渡さない。
-  [RFC 6749 §5.1](https://www.rfc-editor.org/rfc/rfc6749#section-5.1)に従い `Bearer` の大文字と小文字を区別せず、`scope` が省略されたら返却前に `/oauth2/@me` でアプリ・本人・`identify` 単独の許可を検証する。
-  認可コード交換の初回リクエストはコールド起動を考慮して最大12秒待つ。SDKの `authenticate` 完了後、`POST join` でアクセストークンと `instanceId` を照合する。
+  `POST join` が受け取るのは `instanceId`、使い切りの認可コードと検証子の3項目だけ。サーバーから[PKCEでコード交換](https://docs.discord.com/developers/topics/oauth2#pkce)を行う。`client_id`、`grant_type`、`code`、`code_verifier` のみを送り、通常Webのクライアントシークレットとリダイレクト先は使わない。
+  [RFC 6749 §5.1](https://www.rfc-editor.org/rfc/rfc6749#section-5.1)に従い `Bearer` の大文字と小文字を区別しない。交換応答の任意項目 `scope` の文字列全体との比較は、本人確認を許可した人も拒否する場合があった。毎回、発行されたアクセストークンで[現在の認可情報](https://docs.discord.com/developers/topics/oauth2#get-current-authorization-information)を取得する。アプリの一致、本人のID、`scopes` 配列に `identify` が含まれることをすべて必須とし、ほかの権限は使わない。
+  [インスタンスの識別子](https://docs.discord.com/developers/activities/development-guides/multiplayer-experience#using-instanceid)はSDKの構築時から参照できる。権限付きのクライアント操作やイベント購読を行わないため、`authenticate` でDiscordのトークンを画面へ渡す必要はない。認可情報の取得以外にアクセストークンを使わず、更新トークンも含めサーバーの処理内で破棄する。
+  初期化と参加照合を含む入室通信は最大15秒待つ。再接続や視聴用の鍵の期限切れでは新しい検証子と認可コードを用いる。
   認証が拒否された場合のログは固定の原因区分とHTTP状態に限る。Discordのエラー本文や識別子、認可情報は残さない。画面では認証の拒否（`auth`）、通話不在や不一致（`voice`）、それ以外の参加拒否を区別する。
-- サーバーは `/oauth2/@me` で対象アプリ・本人・スコープを確認する。有効フラグを確認し、Botで[Activity Instance](https://docs.discord.com/developers/resources/application#get-application-activity-instance)のアプリ・インスタンス・場所（`gc`）・対象Guild・参加者一覧を取り、[Voice State](https://docs.discord.com/developers/resources/voice#get-user-voice-state)の本人と通話先を照合する。
+- サーバーは本人確認後に有効フラグを確認し、Botで[Activity Instance](https://docs.discord.com/developers/resources/application#get-application-activity-instance)のアプリ・インスタンス・場所（`gc`）・対象Guild・参加者一覧を取り、[Voice State](https://docs.discord.com/developers/resources/voice#get-user-voice-state)の本人と通話先を照合する。
   Instanceの場所が許可済みのメインチャットなら、本人が参加する通常VCを別に取得する。ほかの場所ならInstanceのチャンネルと通話先の一致が必要。Botで確認したチャンネルの種別だけを最大60秒再利用し、誰がどの通話に参加しているかは毎回照合する。
   DM、他サーバー、他VC、参加していない人、偽装したフィールドを拒否。Discord上の個別チャンネルの権限を尊重する。Botには対象VCの閲覧・接続権限が必要。
 - [Proxy Authentication](https://docs.discord.com/developers/activities/development-guides/multiplayer-experience)はベータのため使用しない。公式OAuthとBotのREST照合ならプロキシの署名ヘッダーの転送や専用鍵の管理が不要で、VCと現在の参加状態も確認できる。
   アプリ認証やプロキシ到達だけでは同期の権限を付与しない。Discordの認可情報はメモリ内で扱う。議事録のCookie、モバイルの認証情報、ブラウザーの永続ストレージを使わない。
 - `POST state` は正本の取得、`POST control` はホストの操作、`POST leave` は自分の参加の失効に限る。
-  JSONのサイズは2,048文字以内。追加フィールド、重複キー、不正な型や位置を拒否する。API Gatewayの秒間上限／バーストは `state` 120/60、`token` 3/10、`join` 5/10、`control` 5/5、`leave` は既定の10/20。ホスト操作は200ms以上空ける。Discordの429は待ち時間を引き継ぎ、結果不明の操作を再送しない。
+  JSONのサイズは2,048文字以内。追加フィールド、重複キー、不正な型や位置を拒否する。API Gatewayの秒間上限／バーストは `state` 120/60、`join` 3/10、`control` 5/5、`leave` は既定の10/20。ホスト操作は200ms以上空ける。Discordの429は待ち時間を引き継ぎ、結果不明の操作を再送しない。
 - 実行ロールは既存SSMのOAuth設定、司会Bot用トークン、許可先を持つ版指定のRuntime設定の3件と、Sessionテーブルの `ACTIVITY#*` への GetItem、PutItem、DeleteItem に限定する。受付Lambdaには視聴用Lambdaの呼び出し権限やBotトークンの読み取り権限を与えない。Recordsを先に配信する間と旧版への復元に備えて、専用APIは直前の受付だけが使う内部照会にも対応する。API Gatewayからその処理は選択できない。APIログはリクエストID・経路・結果・所要時間・応答サイズに限定する。
   [規約](https://shittim.pitekusu.dev/terms)、[ポリシー](https://shittim.pitekusu.dev/privacy-policy)と[削除窓口](https://shittim.pitekusu.dev/data-deletion)を維持する。
   個人の視聴履歴は作らず、通話内容を取得しない。参加情報をAIへ送らない。処理ログの保持は90日、バックアップは最長35日分。Discord側の利用中表示・履歴の公開範囲は本人の設定にも依存する。
@@ -160,12 +161,12 @@ Discordの識別子はその回に限定したダイジェスト、視聴用の2
 東京リージョン、日本からの配信、USD・税別で試算した。初回の本編は既存オブジェクトを使うため動画の追加保管は不要。
 将来の新作は本編と同じ平均ビットレートで20分、1本0.501GB、字幕・画像等を0.0005GBと見積もる。
 毎月4本を週ごとに追加し、各回で初回6人、再放送6人、単独でのアーカイブ再生2回の計56視聴、16室とする。
-追加取得10%、起動時資産3MB/人、API応答1.5kB/回を含め約31.29GB。視聴中は420msごとの取得160,048回に、認証・入退室168回、1室10回の操作を加える。
+追加取得10%、起動時資産3MB/人、API応答1.5kB/回を含め約31.29GB。視聴中は420msごとの取得160,048回に、認証を含む入室と退出の計112回、1室10回の操作を加える。
 
 | 項目 | 計算の前提 | 初月 | 12か月目 |
 |---|---|---:|---:|
 | CloudFront転送 | 0.114ドル/GB | 3.567 | 3.567 |
-| CloudFrontリクエスト等 | HTTPS 0.012ドル/万件、POST 160,376件とオリジンへ1kB/件、静的GET 1,680件とFunction | 0.204 | 0.204 |
+| CloudFrontリクエスト等 | HTTPS 0.012ドル/万件、POST 160,320件とオリジンへ1kB/件、静的GET 1,680件とFunction | 0.204 | 0.204 |
 | HTTP API | 1.29ドル/100万件 | 0.207 | 0.207 |
 | Lambda | ARM 1GB、通常12ms、Discord再照合等は追加約400ms、コールド起動16回各1秒 | 0.083 | 0.083 |
 | DynamoDB | 強い整合性で各1読込単位、約4,480件の再照合と操作・入退室は各2書込単位 | 0.030 | 0.030 |
@@ -212,6 +213,7 @@ AWSの本番SSOと、既存の運用ツールと同じ環境変数 `SHITTIM_EXPE
 
 ### Activityだけを停止・復元する
 
+- 入室と認証をまとめた版では `POST /activity/api/token` を廃止した。Records配信の削除防止を維持するため経路と上限（3/10）は残し、旧画面からのリクエストにはコードを交換せず410を返す。切り替え前に開いた画面で再入室できないときは、Activityを閉じて同じ招待から開き直す。既存の視聴用の鍵は引き続き使える。この変更を戻す場合は視聴用HTML・API・ルート定義を一緒に戻してRecordsを配信する。
 - まずPortalでActivitiesを無効化し、Entry Pointの状態を読み直す。無効中はDiscordで起動できない。視聴APIはDiscordの有効フラグを最長30秒だけ再利用し、入室と再照合時に無効なアプリを拒否する。新規起動の停止後、既存室の照合失敗・失効を確認する。緊急時に既存室も止める場合は専用Lambdaの予約同時実行を0にし、再開時に8へ戻す。
 - 入口の問題はS3の `activity/index.html` の直前の正常版を復元し、3経路を無効化する。初回公開で前版がなければ配信処理の静的な準備中HTMLを使う。ハッシュ付き動画や共有アセットを削除しない。
 - APIの問題は対応する番組版と専用Lambdaの `live` の前版を照合して戻す。クライアントシークレットを必要とする旧版に戻す場合は専用ロールのSSM許可も同時に戻す。初版や構成変更は該当差分だけを取り消すPRから同じゲートで再配信する。招待の取り消しはCoreの受付を戻し、必要なら対象の投稿だけを管理者が削除する。テーブル全体を復元しない。長期撤去時はGuild同期の定義を取り除いた後に対象の `/tv` だけを削除し、必要に応じて今回のマッピングを外す。
@@ -242,6 +244,7 @@ AWSの本番SSOと、既存の運用ツールと同じ環境変数 `SHITTIM_EXPE
 
 | 確認日 | 対象 | 公式資料 | 反映 |
 |---|---|---|---|
+| 2027-01-02 | 入室時の本人確認 | [OAuth2](https://docs.discord.com/developers/topics/oauth2#get-current-authorization-information)・[SDK](https://docs.discord.com/developers/developer-tools/embedded-app-sdk#authorize)・[インスタンス](https://docs.discord.com/developers/resources/application#get-application-activity-instance) | 現在の認可情報と参加者の照合、Discordトークンをサーバー内で扱う方式 |
 | 2027-01-01 | Activity | [概要](https://docs.discord.com/developers/activities/overview)・[仕組み](https://docs.discord.com/developers/activities/how-activities-work)・[初回構築](https://docs.discord.com/developers/activities/building-an-activity) | 埋込と認可、プロキシ、起動と参加 |
 | 2027-01-01 | コマンド | [アプリコマンド](https://docs.discord.com/developers/interactions/application-commands#entry-point-commands)・[初回応答](https://docs.discord.com/developers/interactions/receiving-and-responding) | 起動用コマンドとGuildコマンドの分離、初回応答の期限 |
 | 2027-01-01 | 認証・参加・通信 | [SDK](https://docs.discord.com/developers/developer-tools/embedded-app-sdk)・[参加者](https://docs.discord.com/developers/activities/development-guides/multiplayer-experience)・[通信](https://docs.discord.com/developers/activities/development-guides/networking) | 本人照合、インスタンス別の同期、相対URL |

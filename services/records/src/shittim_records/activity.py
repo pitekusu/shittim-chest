@@ -53,14 +53,10 @@ def load_episode() -> Episode:
     )
 
 
-class Exchange(Strict):
-    code: str = Field(pattern=r"^[A-Za-z0-9._~-]{1,512}$", repr=False)
-    verifier: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$", repr=False)
-
-
 class Join(Strict):
     instanceId: Instance
-    accessToken: str = Field(pattern=r"^[A-Za-z0-9._~-]{1,512}$", repr=False)
+    code: str = Field(pattern=r"^[A-Za-z0-9._~-]{1,512}$", repr=False)
+    verifier: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$", repr=False)
 
 
 class Session(Strict):
@@ -174,8 +170,7 @@ class Store(Protocol):
 
 
 class Discord(Protocol):
-    def exchange(self, request: Exchange) -> str: ...
-    def identify(self, access_token: str) -> str: ...
+    def identify(self, request: Join) -> str: ...
     def connected(self, instance: str, member: str) -> Presence: ...
 
 
@@ -198,7 +193,7 @@ class WatchParty:
 
     def join(self, request: Join) -> dict[str, object]:
         instance = request.instanceId
-        member = participant(instance, self.discord.identify(request.accessToken))
+        member = participant(instance, self.discord.identify(request))
         presence = self.discord.connected(instance, member)
         if member not in presence.members:
             raise Failure(403)

@@ -4,18 +4,19 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import secrets
 import time
 from typing import TYPE_CHECKING, Annotated, Any
 
 import httpx2
 from botocore.exceptions import ClientError
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import AliasPath, BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from shittim_records.activity import (
     LEASE_MS,
-    Exchange,
     Failure,
+    Join,
     Presence,
     Room,
     Strict,
@@ -45,6 +46,13 @@ _OAUTH_ERRORS = frozenset(
         "access_denied",
     }
 )
+
+
+class Authorization(BaseModel):
+    model_config = ConfigDict(strict=True, hide_input_in_errors=True)
+    application_id: Snowflake = Field(validation_alias=AliasPath("application", "id"))
+    user_id: Snowflake = Field(validation_alias=AliasPath("user", "id"))
+    scopes: list[str]
 
 
 class VoiceCheck(Strict):
@@ -108,12 +116,11 @@ class DiscordAPI:
             self._flags_until = time.monotonic() + 30
         return self._embedded
 
-    def exchange(self, request: Exchange) -> str:
+    def identify(self, request: Join) -> str:
         from authlib.integrations.httpx_client import OAuth2ClientAuth
         from authlib.oauth2.client import OAuth2Client
 
-        # Embedded authorization uses S256 PKCE, without the separate web login's
-        # redirect URI or client secret. Never expose a refresh token or broader scope.
+        # Exchange the S256 code locally. Neither Discord token leaves this request.
         client = OAuth2Client(session=self.http, client_id=self.oauth.client_id)
         client.register_compliance_hook("access_token_response", self._token_response)
         payload = client.fetch_token(
@@ -129,18 +136,26 @@ class DiscordAPI:
             not isinstance(token_type, str)
             or token_type.lower() != "bearer"
             or not isinstance(token, str)
-            or not token
+            or len(token) > 512
+            or not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token)
         ):
             _LOGGER.warning("activity_oauth_denied cause=invalid_response")
             raise Failure(403, reason="auth")
-        # RFC 6749 section 5.1 permits omitting unchanged scopes. The SDK request
-        # is untrusted, so verify the grant with Discord before handing out this token.
-        if "scope" not in payload:
-            self.identify(token)
-        elif payload["scope"] != "identify":
-            _LOGGER.warning("activity_oauth_denied cause=scope_mismatch")
+        # Verify the exact bearer with Discord. Its effective permissions are a set,
+        # and the token response's optional scope string need not equal "identify".
+        # Only this authorization lookup uses the bearer, even with additional scopes.
+        try:
+            auth = Authorization.model_validate(self._get("/oauth2/@me", bearer=token))
+        except ValidationError:
+            _LOGGER.warning("activity_oauth_denied cause=invalid_authorization")
+            raise Failure(403, reason="auth") from None
+        if auth.application_id != self.oauth.client_id:
+            _LOGGER.warning("activity_oauth_denied cause=application_mismatch")
             raise Failure(403, reason="auth")
-        return token
+        if "identify" not in auth.scopes:
+            _LOGGER.warning("activity_oauth_denied cause=identify_missing")
+            raise Failure(403, reason="auth")
+        return auth.user_id
 
     @classmethod
     def _token_response(cls, response: httpx2.Response) -> httpx2.Response:
@@ -186,15 +201,6 @@ class DiscordAPI:
         if not isinstance(payload, dict):
             raise Failure(503)
         return payload
-
-    def identify(self, access_token: str) -> str:
-        auth = self._get("/oauth2/@me", bearer=access_token)
-        if auth.get("application", {}).get("id") != self.oauth.client_id or auth.get("scopes") != [
-            "identify"
-        ]:
-            _LOGGER.warning("activity_oauth_denied cause=authorization_mismatch")
-            raise Failure(403, reason="auth")
-        return _SNOWFLAKE.validate_python(auth["user"]["id"], strict=True)
 
     def _channel_type(self, channel: str) -> int:
         # Share only channel metadata across requests, never a user's voice state.

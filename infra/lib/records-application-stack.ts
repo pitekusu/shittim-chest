@@ -2593,6 +2593,8 @@ export class RecordsApplicationStack extends Stack {
       "ActivityIntegration", activityAlias,
       { payloadFormatVersion: apigatewayv2.PayloadFormatVersion.VERSION_2_0 },
     );
+    // Records releases forbid route removal. Old clients get 410 on /token without
+    // exchanging their code. All authentication now happens in /join.
     const activityRoutes = ["token", "join", "state", "control", "leave"].flatMap((operation) =>
       api.addRoutes({
         path: `/activity/api/${operation}`, methods: [apigatewayv2.HttpMethod.POST],
@@ -2809,7 +2811,7 @@ export class RecordsApplicationStack extends Stack {
     (stage.node.defaultChild as apigatewayv2.CfnStage).routeSettings = {
       "POST /activity/api/state": { ThrottlingRateLimit: 120, ThrottlingBurstLimit: 60 },
       "POST /activity/api/token": { ThrottlingRateLimit: 3, ThrottlingBurstLimit: 10 },
-      "POST /activity/api/join": { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 10 },
+      "POST /activity/api/join": { ThrottlingRateLimit: 3, ThrottlingBurstLimit: 10 },
       "POST /activity/api/control": { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 5 },
     };
     stage.node.addDependency(accessLogs, ...activityRoutes);

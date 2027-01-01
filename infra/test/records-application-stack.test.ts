@@ -691,6 +691,8 @@ describe("RecordsApplicationStack", () => {
     expect(JSON.stringify(statements)).not.toMatch(/session-hmac|identity-hmac|s3:Get|participant-/);
     template.hasResourceProperties("AWS::ApiGatewayV2::Stage", {
       RouteSettings: Match.objectLike({
+        "POST /activity/api/join": { ThrottlingRateLimit: 3, ThrottlingBurstLimit: 10 },
+        "POST /activity/api/token": { ThrottlingRateLimit: 3, ThrottlingBurstLimit: 10 },
         "POST /activity/api/state": { ThrottlingRateLimit: 120, ThrottlingBurstLimit: 60 },
         "POST /activity/api/control": { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 5 },
       }),
