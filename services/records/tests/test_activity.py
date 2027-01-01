@@ -25,7 +25,6 @@ from shittim_records.activity import (
     RECHECK_MS,
     Control,
     Episode,
-    Exchange,
     Failure,
     Join,
     Presence,
@@ -41,6 +40,7 @@ CHANNEL = "4" * 18
 MAIN = "5" * 18
 OTHER_VOICE = "6" * 18
 INSTANCE = "i-example"
+GRANT = {"code": "offline", "verifier": "v" * 43, "instanceId": INSTANCE}
 START = 1_800_000_000_000
 
 
@@ -50,7 +50,7 @@ def party():
 
 
 def enter(party: WatchParty, seat: int, room: str = INSTANCE) -> Session:
-    result = party.join(Join(instanceId=room, accessToken=f"viewer{seat}"))
+    result = party.join(Join(instanceId=room, code=f"viewer{seat}", verifier="v" * 43))
     return Session(instanceId=room, token=cast(str, result["token"]))
 
 
@@ -317,9 +317,19 @@ def test_cold_start_uses_only_expected_parameters_and_reads_activity_partition(m
 
 def test_no_records_credential_or_claimed_identity(monkeypatch, party):
     monkeypatch.setattr(activity_handler, "service", lambda: party)
+    removed = activity_handler.handler(
+        event("token", {"code": "offline", "verifier": "v" * 43}), None
+    )
+    assert removed["statusCode"] == 410 and removed["body"] == "{}"
+    assert removed["headers"]["cache-control"] == "private, no-store"
     for path, fields in [
-        ("join", {"accessToken": "viewer1", "instanceId": "x", "guildId": "a"}),
-        ("join", {"accessToken": "viewer1", "instanceId": "../x"}),
+        ("join", {"accessToken": "viewer1", "instanceId": "x"}),
+        ("join", {**GRANT, "accessToken": "viewer1"}),
+        ("join", {**GRANT, "guildId": "a"}),
+        ("join", {**GRANT, "userId": "viewer1"}),
+        ("join", {**GRANT, "instanceId": "../x"}),
+        ("join", {**GRANT, "code": ""}),
+        ("join", {**GRANT, "verifier": "v" * 42}),
         ("control", {"revision": True, "action": "seek"}),
         ("state", {"userId": "x"}),
         ("state", {"voice": {}}),
@@ -330,9 +340,9 @@ def test_no_records_credential_or_claimed_identity(monkeypatch, party):
         assert reply["statusCode"] == 400
         assert reply["body"] == "{}"
         assert reply["headers"]["cache-control"] == "private, no-store"
-    payload = event("join", {"accessToken": "viewer1", "instanceId": "outside"})
+    payload = event("join", {**GRANT, "code": "viewer1", "instanceId": "outside"})
     assert activity_handler.handler(payload, None)["statusCode"] == 403
-    payload["body"] = '{"instanceId":"a","instanceId":"b","accessToken":"viewer1"}'
+    payload["body"] = '{"instanceId":"a",' + json.dumps(GRANT)[1:]
     assert activity_handler.handler(payload, None)["statusCode"] == 400
     assert party.store.writes == 0
 
@@ -350,6 +360,8 @@ def discord(payload: dict[str, Any], *, status=200, authorization=None):
             assert "authorization" not in request.headers
         elif request.url.path.endswith("/oauth2/@me"):
             assert request.headers["authorization"] == "Bearer local"
+            if isinstance(authorization, int):
+                return httpx2.Response(authorization)
             if authorization is not None:
                 return httpx2.Response(200, json=authorization)
         else:
@@ -364,27 +376,33 @@ def discord(payload: dict[str, Any], *, status=200, authorization=None):
     )
 
 
-def test_embedded_oauth_bound_to_this_app_only():
-    request = Exchange(code="offline", verifier="v" * 43)
-    result = {"token_type": "Bearer", "scope": "identify", "access_token": "local"}
-    assert discord(result).exchange(request) == "local"
-    assert discord({**result, "token_type": "bearer"}).exchange(request) == "local"
-    for change in ({"scope": "identify guilds"}, {"scope": None}, {"token_type": "Basic"}):
-        with pytest.raises(Failure) as denied:
-            discord({**result, **change}).exchange(request)
-        assert denied.value.reason == "auth"
+def test_embedded_oauth_checks_the_effective_grant():
+    request = Join(**GRANT)
+    result = {"token_type": "Bearer", "access_token": "local"}
     auth = {"application": {"id": CLIENT_ID}, "user": {"id": USER_ID}, "scopes": ["identify"]}
-    del result["scope"]
-    assert discord(result, authorization=auth).exchange(request) == "local"
-    for change in ({"application": {"id": CHANNEL}}, {"scopes": ["identify", "guilds"]}):
+    for change in ({}, {"scope": "identify"}, {"token_type": "bearer"}, {"scope": ["identify"]}):
+        assert discord({**result, **change}, authorization=auth).identify(request) == USER_ID
+    for change in ({"token_type": "Basic"}, {"access_token": ""}, {"access_token": "bad\r\n"}):
         with pytest.raises(Failure) as denied:
-            discord(result, authorization={**auth, **change}).exchange(request)
+            discord({**result, **change}, authorization=auth).identify(request)
         assert denied.value.reason == "auth"
-    assert discord(auth).identify("local") == USER_ID
-    with pytest.raises(Failure):
-        discord({**auth, "application": {"id": CHANNEL}}).identify("local")
-    with pytest.raises(Failure):
-        discord(auth, status=401).identify("local")
+    # Even a perfect-looking token response must not bypass the authorization lookup.
+    for invalid in (
+        401,
+        403,
+        {},
+        {**auth, "application": {"id": CHANNEL}},
+        {**auth, "user": {}},
+        {**auth, "user": {"id": 1}},
+        {**auth, "scopes": []},
+        {**auth, "scopes": "identify"},
+        {**auth, "scopes": ["identify.premium"]},
+        {**auth, "scopes": ["guilds"]},
+        {**auth, "scopes": ["identify", None]},
+    ):
+        with pytest.raises(Failure) as denied:
+            discord({**result, "scope": "identify"}, authorization=invalid).identify(request)
+        assert denied.value.reason == "auth"
 
 
 @pytest.mark.parametrize(
@@ -400,13 +418,31 @@ def test_token_denials_do_not_disclose_provider_details(
 ):
     party.discord = discord({"error": error, "error_description": "sensitive"}, status=400)
     monkeypatch.setattr(activity_handler, "service", lambda: party)
-    response = activity_handler.handler(
-        event("token", {"code": "offline", "verifier": "v" * 43}), None
-    )
+    response = activity_handler.handler(event("join", GRANT), None)
     assert response["statusCode"] == 403
     assert json.loads(response["body"]) == {"reason": "auth"}
     assert f"activity_oauth_denied cause={category} status=400" in caplog.text
     for value in ("offline", "v" * 43, "untrusted", "sensitive", CLIENT_ID):
+        assert value not in caplog.text
+
+
+def test_join_requires_identify_before_accessing_the_room(monkeypatch, party, caplog):
+    party.discord = discord(
+        {"token_type": "bearer", "scope": "identify", "access_token": "local"},
+        authorization={
+            "application": {"id": CLIENT_ID},
+            "user": {"id": USER_ID},
+            "scopes": ["other-scope"],
+        },
+    )
+    monkeypatch.setattr(activity_handler, "service", lambda: party)
+    response = activity_handler.handler(event("join", GRANT), None)
+    assert response["statusCode"] == 403
+    assert json.loads(response["body"]) == {"reason": "auth"}
+    assert response["headers"]["cache-control"] == "private, no-store"
+    assert party.store.writes == 0
+    assert "activity_oauth_denied cause=identify_missing" in caplog.text
+    for value in ("local", "other-scope", CLIENT_ID, USER_ID, GRANT["code"], GRANT["verifier"]):
         assert value not in caplog.text
 
 
@@ -446,7 +482,7 @@ def test_disabling_activities_blocks_membership_before_reading_an_instance():
     assert denied.value.status == 403
 
 
-def test_main_chat_and_voice_launch_use_independent_discord_evidence(monkeypatch, party):
+def test_main_chat_and_voice_launch_use_independent_discord_evidence(monkeypatch, party, caplog):
     voice = {"guild_id": GUILD_ID, "user_id": USER_ID, "channel_id": CHANNEL}
     source = {"kind": "gc", "guild_id": GUILD_ID, "channel_id": MAIN}
     types = {MAIN: 0, CHANNEL: 2, OTHER_VOICE: 13}
@@ -454,6 +490,17 @@ def test_main_chat_and_voice_launch_use_independent_discord_evidence(monkeypatch
 
     def respond(request: httpx2.Request):
         path = request.url.path
+        if path.endswith("/oauth2/token"):
+            assert "authorization" not in request.headers
+            return httpx2.Response(
+                200,
+                json={
+                    "token_type": "Bearer",
+                    "access_token": "local",
+                    "refresh_token": "never-return",
+                    "scope": "guilds.members.read identify",
+                },
+            )
         expected = "Bearer local" if path.endswith("/oauth2/@me") else "Bot local"
         assert request.headers["authorization"] == expected
         if path.endswith(f"/guilds/{GUILD_ID}/voice-states/{USER_ID}"):
@@ -466,7 +513,7 @@ def test_main_chat_and_voice_launch_use_independent_discord_evidence(monkeypatch
                 json={
                     "application": {"id": CLIENT_ID},
                     "user": {"id": USER_ID},
-                    "scopes": ["identify"],
+                    "scopes": ["guilds.members.read", "identify"],
                 },
             )
         if path.endswith(f"/applications/{CLIENT_ID}/activity-instances/{INSTANCE}"):
@@ -525,11 +572,27 @@ def test_main_chat_and_voice_launch_use_independent_discord_evidence(monkeypatch
             api.connected(INSTANCE, member)
         assert error.value.status == 403
         voice.update(previous)
+    reply = activity_handler.handler(event("join", GRANT), None)
+    assert reply["statusCode"] == 200
+    assert reply["headers"]["cache-control"] == "private, no-store"
+    assert len(json.loads(reply["body"])["token"]) == 43
+    assert party.store.writes == 1
+    stored = party.store.read(digest(INSTANCE))[1].model_dump_json()
+    for value in (
+        "accessToken",
+        "local",
+        "never-return",
+        "guilds.members.read",
+        USER_ID,
+        CLIENT_ID,
+        GRANT["code"],
+        GRANT["verifier"],
+    ):
+        assert value not in reply["body"] + caplog.text + stored
     voice.clear()
-    reply = activity_handler.handler(
-        event("join", {"instanceId": INSTANCE, "accessToken": "local"}), None
-    )
+    reply = activity_handler.handler(event("join", GRANT), None)
     assert reply["statusCode"] == 403 and json.loads(reply["body"]) == {"reason": "voice"}
+    assert party.store.writes == 1
     # A new call can be in any ordinary guild VC, including a previously unseen one.
     another = "8" * 18
     types[another] = 2
@@ -568,9 +631,7 @@ def test_voice_internal_only(monkeypatch, party):
 def test_discord_rate_limit_forwards_only_wait_time(monkeypatch, party):
     monkeypatch.setattr(activity_handler, "service", lambda: party)
     party.discord = discord({}, status=429)
-    response = activity_handler.handler(
-        event("join", {"accessToken": "local", "instanceId": INSTANCE}), None
-    )
+    response = activity_handler.handler(event("join", GRANT), None)
     assert response["statusCode"] == 429 and response["body"] == "{}"
     assert response["headers"]["retry-after"] == "5"
 

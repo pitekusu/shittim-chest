@@ -9,8 +9,8 @@ from typing import Any
 
 from shittim_records import activity_handler
 from shittim_records.activity import (
-    Exchange,
     Failure,
+    Join,
     Presence,
     Room,
     WatchParty,
@@ -43,11 +43,8 @@ class Participants:
         self.users = {f"viewer{i}" for i in range(12)}
         self.voices: dict[str, str] = {}
 
-    def exchange(self, request: Exchange) -> str:
+    def identify(self, request: Join) -> str:
         return request.code
-
-    def identify(self, access_token: str) -> str:
-        return access_token
 
     def connected(self, instance: str, member: str) -> Presence:
         present = frozenset(participant(instance, u) for u in self.users)

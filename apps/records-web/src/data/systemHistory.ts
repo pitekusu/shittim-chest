@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2027-01-01T19:38:54+09:00",
+    updatedAt: "2027-01-02T00:54:32+09:00",
+    summary:
+      "「アロプラ安倍ちゃんねる」で、Discordの本人確認を許可していても入室できないことがある問題を修正しました。",
+  },
+  {
+    updatedAt: "2027-01-01T20:52:27+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/53133419926",
     summary:
       "メインチャットで一人が /tv を実行すると、同じ通話の全員が「参加」で視聴できます。認証と再生の同期も改善しました。",
   },

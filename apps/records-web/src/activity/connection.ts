@@ -29,9 +29,6 @@ async function post(path: string, data: object, timeout = 6_000) {
   });
   if (!response.ok) {
     const seconds = Number(response.headers.get("retry-after"));
-    // Older token endpoints return an empty denial before any voice check.
-    if (path === "token" && [400, 401, 403].includes(response.status))
-      throw new RequestFailure(403, 0, "auth");
     if (response.status === 403) {
       const body: unknown = await response.json().catch(() => null);
       if (
@@ -63,7 +60,7 @@ function authorizationFailed(): never {
   throw new RequestFailure(403, 0, "auth");
 }
 
-async function authenticate(sdk: DiscordSDK) {
+async function authorize(sdk: DiscordSDK) {
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
   const { code } = await sdk.commands
@@ -77,14 +74,7 @@ async function authenticate(sdk: DiscordSDK) {
     })
     .catch(authorizationFailed);
   if (!code) return authorizationFailed();
-  // The first exchange can include a cold Lambda start. Keep normal state polls short.
-  const { accessToken } = await post("token", { code, verifier }, 12_000);
-  if (typeof accessToken !== "string" || !accessToken) return authorizationFailed();
-  const auth = await sdk.commands
-    .authenticate({ access_token: accessToken })
-    .catch(authorizationFailed);
-  if (auth.application.id !== sdk.clientId) return authorizationFailed();
-  return accessToken;
+  return { code, verifier };
 }
 
 function timeline(value: Record<string, unknown>): Timeline {
@@ -126,12 +116,14 @@ function episode(value: unknown): Episode {
 
 async function join(sdk: DiscordSDK) {
   const instanceId = sdk.instanceId;
-  const accessToken = await Promise.race([
-    authenticate(sdk),
+  const grant = await Promise.race([
+    authorize(sdk),
     new Promise<never>((_, reject) => setTimeout(() => reject(new RequestFailure(408)), 120_000)),
   ]);
   const sent = performance.now();
-  const result = await post("join", { instanceId, accessToken }, 10_000);
+  // We use no privileged SDK commands. The server verifies the user, instance and
+  // voice channel in one request, keeping Discord tokens out of the iframe.
+  const result = await post("join", { instanceId, ...grant }, 15_000);
   if (typeof result.token !== "string") throw new RequestFailure(403);
   return {
     session: { instanceId, token: result.token },

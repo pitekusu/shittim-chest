@@ -19,7 +19,6 @@ from shittim_chest.config import parse_discord_runtime_config
 
 from shittim_records.activity import (
     Control,
-    Exchange,
     Failure,
     Join,
     Session,
@@ -101,12 +100,13 @@ def handle(event: dict[str, Any]) -> dict[str, object]:
         or event.get("headers", {}).get("content-type", "").split(";")[0] != "application/json"
     ):
         raise Failure(400)
+    if route == "POST /activity/api/token":
+        # A cached client must reopen the Activity. Never exchange or return a bearer.
+        raise Failure(410)
     try:
         data = json.loads(body, object_pairs_hook=_unique)
-        request: Exchange | Join | Session
-        if route == "POST /activity/api/token":
-            request = Exchange.model_validate(data)
-        elif route == "POST /activity/api/join":
+        request: Join | Session
+        if route == "POST /activity/api/join":
             request = Join.model_validate(data)
         elif route == "POST /activity/api/control":
             request = Control.model_validate(data)
@@ -117,8 +117,6 @@ def handle(event: dict[str, Any]) -> dict[str, object]:
     except ValidationError, ValueError, RecursionError:
         raise Failure(400) from None
     party = service()
-    if isinstance(request, Exchange):
-        return {"accessToken": party.discord.exchange(request)}
     if isinstance(request, Join):
         return party.join(request)
     return party.sync(request, leave=route == "POST /activity/api/leave")

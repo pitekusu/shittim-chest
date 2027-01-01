@@ -91,15 +91,8 @@ export async function embed(
         )
           throw new Error("Invalid OAuth configuration");
         child.postMessage([1, { cmd, evt: null, nonce, data: { code: viewer } }], location.origin);
-      } else if (cmd === "AUTHENTICATE" && args.access_token === viewer) {
-        const data = {
-          access_token: viewer,
-          user: { username: viewer, discriminator: "0", id: String(number), public_flags: 0 },
-          scopes: ["identify"],
-          expires: new Date(Date.now() + 60000).toISOString(),
-          application: { id: location.hostname.split(".")[0], name: "Local", description: "" },
-        };
-        child.postMessage([1, { cmd, evt: null, nonce, data }], location.origin);
+      } else if (cmd === "AUTHENTICATE") {
+        throw new Error("Discord bearer tokens must stay on the server");
       }
     });
   }, index);
