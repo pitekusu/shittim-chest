@@ -8,6 +8,12 @@ import { type Action, correction, formatTime, targetMs } from "./sync";
 
 export const channel = "アロプラ安倍ちゃんねる";
 
+export const denialMessages = {
+  auth: "Discordの認証が完了しませんでした。もう一度接続し、確認画面が出たら許可してください。",
+  voice: "一緒に見る人と同じボイスチャンネルに参加してください。",
+  denied: "この視聴に参加できません。指定サーバーで開き直してください。",
+};
+
 export function Notice({
   message,
   retry = false,
@@ -167,8 +173,8 @@ export function Player({ party }: { readonly party: Party }) {
     if (preview !== null) void control("seek", preview);
   }
 
-  if (status === "denied")
-    return <Notice message="一緒に見ている人と同じボイスチャンネルに戻ってください。" retry />;
+  if (status === "denied" || status === "voice" || status === "auth")
+    return <Notice message={denialMessages[status]} retry />;
   if (status === "expired")
     return <Notice message="視聴の接続が切れました。もう一度参加してください。" retry />;
 

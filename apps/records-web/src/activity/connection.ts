@@ -1,13 +1,20 @@
 import { DiscordSDK } from "@discord/embedded-app-sdk";
 import { type Action, type Episode, type Timeline, newer, ServerClock } from "./sync";
 
+type Denial = "auth" | "voice" | "denied";
+
 export class RequestFailure extends Error {
   constructor(
     readonly status: number,
     readonly retryMs = 0,
+    readonly reason: Denial = "denied",
   ) {
     super("Activity unavailable");
   }
+}
+
+export function denial(error: unknown) {
+  return error instanceof RequestFailure && error.status === 403 ? error.reason : undefined;
 }
 
 async function post(path: string, data: object, timeout = 6_000) {
@@ -22,6 +29,19 @@ async function post(path: string, data: object, timeout = 6_000) {
   });
   if (!response.ok) {
     const seconds = Number(response.headers.get("retry-after"));
+    // Older token endpoints return an empty denial before any voice check.
+    if (path === "token" && [400, 401, 403].includes(response.status))
+      throw new RequestFailure(403, 0, "auth");
+    if (response.status === 403) {
+      const body: unknown = await response.json().catch(() => null);
+      if (
+        body &&
+        typeof body === "object" &&
+        "reason" in body &&
+        (body.reason === "auth" || body.reason === "voice")
+      )
+        throw new RequestFailure(403, 0, body.reason);
+    }
     throw new RequestFailure(
       response.status,
       Number.isSafeInteger(seconds) && seconds > 0 ? seconds * 1000 : 0,
@@ -39,22 +59,31 @@ function base64url(bytes: Uint8Array) {
     .replaceAll("=", "");
 }
 
+function authorizationFailed(): never {
+  throw new RequestFailure(403, 0, "auth");
+}
+
 async function authenticate(sdk: DiscordSDK) {
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-  const { code } = await sdk.commands.authorize({
-    client_id: sdk.clientId,
-    response_type: "code",
-    prompt: "none",
-    scope: ["identify"],
-    code_challenge_method: "S256",
-    code_challenge: base64url(new Uint8Array(hash)),
-  });
+  const { code } = await sdk.commands
+    .authorize({
+      client_id: sdk.clientId,
+      response_type: "code",
+      prompt: "none",
+      scope: ["identify"],
+      code_challenge_method: "S256",
+      code_challenge: base64url(new Uint8Array(hash)),
+    })
+    .catch(authorizationFailed);
+  if (!code) return authorizationFailed();
   // The first exchange can include a cold Lambda start. Keep normal state polls short.
   const { accessToken } = await post("token", { code, verifier }, 12_000);
-  if (typeof accessToken !== "string") throw new RequestFailure(403);
-  const auth = await sdk.commands.authenticate({ access_token: accessToken });
-  if (auth.application.id !== sdk.clientId) throw new RequestFailure(403);
+  if (typeof accessToken !== "string" || !accessToken) return authorizationFailed();
+  const auth = await sdk.commands
+    .authenticate({ access_token: accessToken })
+    .catch(authorizationFailed);
+  if (auth.application.id !== sdk.clientId) return authorizationFailed();
   return accessToken;
 }
 
@@ -132,7 +161,7 @@ export async function connect() {
   return new Party(sdk, session, episode, clock, state);
 }
 
-export type ConnectionStatus = "online" | "reconnecting" | "denied" | "expired";
+export type ConnectionStatus = "online" | "reconnecting" | Denial | "expired";
 
 // Poll and control responses may cross in flight. Never optimistically advance
 // a revision and never replay a command after an ambiguous network failure.
@@ -257,10 +286,7 @@ export class Party {
     } catch (error) {
       if (this.stopped) return;
       this.stop();
-      this.report(
-        this.state,
-        error instanceof RequestFailure && error.status === 403 ? "denied" : "expired",
-      );
+      this.report(this.state, denial(error) ?? "expired");
     } finally {
       this.renewing = false;
     }
@@ -294,7 +320,7 @@ export class Party {
         await this.renew();
       } else if (code === 401 || code === 403 || code === 410) {
         this.stop();
-        this.report(this.state, code === 403 ? "denied" : "expired");
+        this.report(this.state, denial(error) ?? "expired");
       } else if (code === 409 || (path === "control" && code === 429)) {
         this.schedule(0);
       } else {

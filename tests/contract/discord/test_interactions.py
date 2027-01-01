@@ -361,9 +361,18 @@ async def test_tv_launch_from_main_chat_or_current_voice_only() -> None:
     main.type = discord.ChannelType.text
     request.channel = main
     request.response.reset_mock()
+    request.user.fetch_voice.reset_mock()
     await command.callback(command.binding, request)
-    request.response.launch_activity.assert_awaited_once_with()
-    request.response.send_message.assert_not_awaited()
+    request.response.launch_activity.assert_not_awaited()
+    request.user.fetch_voice.assert_not_awaited()
+    request.response.send_message.assert_awaited_once()
+    invite = request.response.send_message.await_args
+    assert "「参加」" in invite.args[0] and "`/tv`" in invite.args[0]
+    assert not invite.kwargs.get("ephemeral")
+    assert invite.kwargs["allowed_mentions"].to_dict() == discord.AllowedMentions.none().to_dict()
+    (row,) = invite.kwargs["view"].to_components()
+    (button,) = row["components"]
+    assert button["label"] == "参加" and button["custom_id"] == "shittim:tv:v1:join"
     for name in ("Launch", "launch"):
         request.data = {"type": 4, "name": name}
         request.response.reset_mock()
@@ -377,6 +386,67 @@ async def test_tv_launch_from_main_chat_or_current_voice_only() -> None:
     assert not await controller.command_tree.interaction_check(request)
     request.response.launch_activity.assert_not_awaited()
     assert request.response.send_message.await_args.kwargs["ephemeral"]
+    await controller.close()
+
+
+@pytest.mark.asyncio
+async def test_tv_join_after_gateway_restart_uses_clicking_members_current_voice() -> None:
+    bots = clients()
+    controller = DiscordInteractionController(
+        clients=bots, config=config(), application=FakeApplication(snapshot())
+    )
+    moderator = cast(Any, bots[DiscordBotSlot.MODERATOR])
+    main = MagicMock(spec=discord.TextChannel)
+    main.id = int(CHANNEL_ID)
+    main.type = discord.ChannelType.text
+    main.guild = SimpleNamespace(id=int(GUILD_ID))
+    voice = MagicMock(spec=discord.VoiceChannel)
+    voice.id = 108
+    voice.guild = main.guild
+    request = MagicMock(spec=discord.Interaction)
+    request.type = discord.InteractionType.component
+    request.guild_id = int(GUILD_ID)
+    request.application_id = MODERATOR_APPLICATION_ID
+    request.channel = main
+    request.client = SimpleNamespace(application_flags=SimpleNamespace(embedded=True))
+    request.user = MagicMock(spec=discord.Member)
+    request.user.fetch_voice.return_value = SimpleNamespace(channel=voice)
+    request.response = MagicMock(spec=discord.InteractionResponse)
+    request.data = {"component_type": 2, "custom_id": "shittim:tv:v1:join"}
+    button = {"type": 2, "style": 1, "custom_id": request.data["custom_id"], "label": "参加"}
+    request.message = SimpleNamespace(
+        channel=main,
+        guild=main.guild,
+        author=SimpleNamespace(id=MODERATOR_APPLICATION_ID, bot=True),
+        application_id=None,
+        webhook_id=None,
+        interaction_metadata=None,
+        flags=discord.MessageFlags(),
+        components=[discord.ActionRow(cast(Any, {"type": 1, "components": [button]}))],
+    )
+    await moderator.on_interaction(request)
+    request.response.launch_activity.assert_awaited_once_with()
+    request.response.send_message.assert_not_awaited()
+
+    request.response.reset_mock()
+    request.user.fetch_voice.return_value = SimpleNamespace(channel=None)
+    await moderator.on_interaction(request)
+    request.response.launch_activity.assert_not_awaited()
+    assert request.response.send_message.await_args.kwargs["ephemeral"]
+
+    request.response.reset_mock()
+    request.user.fetch_voice.reset_mock()
+    request.message.application_id = 202
+    await moderator.on_interaction(request)
+    request.user.fetch_voice.assert_not_awaited()
+    request.response.launch_activity.assert_not_awaited()
+    assert request.response.send_message.await_args.kwargs["ephemeral"]
+
+    request.response.reset_mock()
+    request.data["custom_id"] = "shittim:f1:other"
+    await moderator.on_interaction(request)
+    request.response.launch_activity.assert_not_awaited()
+    request.response.send_message.assert_not_awaited()
     await controller.close()
 
 

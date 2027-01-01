@@ -12,9 +12,9 @@ updated: 2027-01-01
 
 ## 参加する人の操作
 
-指定サーバーのボイスチャンネル（VC）に参加し、いつものメインチャットで `/tv` を実行する。説明は「アロプラ安倍ちゃんねるを視聴します。」。
+指定サーバーで一人がいつものメインチャットで `/tv` を実行すると、「参加」ボタン付きの招待が1件表示される。招待した人もほかの人も、同じボイスチャンネル（VC）に入って「参加」を押す。参加者がコマンドを打ち直す必要はない。
 通話のアプリランチャーで「シッテムの箱」を選ぶ方法と、参加中のVCのチャットから `/tv` を実行する方法も使える。
-他の人は同じVCに入り、進行中の同じアクティビティに参加する。Discordで初めて開くときは本人確認を許可する。通話に入る前に画面を開いた場合は、同じVCに参加してから「もう一度接続」を押す。
+直接起動した場合は同じVCで進行中のアクティビティに参加する。Discordで初めて開くときは本人確認を許可する。通話に入る前に画面を開いた場合は、同じVCに参加してから「もう一度接続」を押す。
 音声付きの自動再生が制限されたら「視聴を開始」を押す。ほかの人の再生位置は変わらない。
 
 1. 最初に参加確認が完了した人がホスト。待機中のポスターと「クリスマス特別編」「枕元に置けないプレゼント」「4:06」を確認し「みんなで再生」を押す。
@@ -73,14 +73,18 @@ SDKのクライアントIDにはDiscordの配信ホストの先頭部分を使�
 
 - `/tv` は司会のGuild専用チャットコマンド。討論受付と同じ未加工本文の署名・時刻検証を通し、司会アプリ、Guild、起動元チャンネルを確認する。
   [通常のテキスト（0）とVC（2）](https://docs.discord.com/developers/resources/channel#channel-object-channel-types)を区別し、テキストからの起動は `/shittim` の許可先 `allowed_channel_ids` に限る。VCのチャットなら入室時に通話先との一致が必要。スレッド、ステージ、DMからの起動は受け付けない。
-  本番の署名付きHTTP受付では、許可された起動元にだけ `LAUNCH_ACTIVITY`（12）を返す。この応答は画面を開くためのもので、視聴用の鍵やホスト権限は発行しない。
+  メインチャットの `/tv` は初回応答 `CHANNEL_MESSAGE_WITH_SOURCE`（4）で「参加」ボタンを1個付けた公開メッセージを返す。メンション、招待URL、通話先や参加者名を含めない。
+  「参加」は署名付きのボタン操作（3）として、許可先と現在のアプリ、元のBot投稿、ボタンの種類と有効性を確認し、`LAUNCH_ACTIVITY`（12）だけを返す。実行者との一致やプロセス内の登録状態には依存しない。VCチャットとEntry Pointは直接（12）を返す。
+  全経路で追加の招待を送らない。Entry Point はメッセージを自動投稿しない `APP_HANDLER`（1）を維持する。Discordの利用中表示は別に扱う。どの起動応答も視聴用の鍵やホスト権限を発行しない。
   [初回応答の期限](https://docs.discord.com/developers/interactions/receiving-and-responding#interaction-response-object)は3秒。専用Lambdaの初期化だけで2.81〜3.53秒かかる例があったため、受付はこの関数やDiscord RESTの応答を待たない。通話先は専用APIで確認する。
   [discord.pyの起動API](https://discordpy.readthedocs.io/en/stable/interactions/api.html#discord.InteractionResponse.launch_activity)はGateway側で使う。同一Interactionに両方から応答しない。
-  HTTP受付で許可外の起動元には本人だけに案内を返す。視聴室に入るときに通話参加を確認できなければ、映像を取得せず画面で再接続を案内する。Gatewayの場合は接続中のBotが起動前にも通話を確認する。BotはVCに入らず、討論、課金処理、チャンネルへの投稿を起こさない。
-- [起動応答](https://docs.discord.com/developers/activities/how-activities-work#interaction-response)では通話先を指定できない。Discordは[テキスト内で開いたまま通話に参加](https://support-apps.discord.com/hc/en-us/articles/26593412574359-How-to-Use-Apps)できる。テキスト起動で招待の作成、リンク共有、自動転送を行わない。
+  HTTP受付で許可外の起動元には本人だけに案内を返す。視聴室に入るときに通話参加を確認できなければ、映像を取得せず画面で再接続を案内する。Gatewayの場合は接続中のBotが起動前にも通話を確認する。BotはVCに入らず、討論や課金処理を起こさない。
+- [起動応答](https://docs.discord.com/developers/activities/how-activities-work#interaction-response)では通話先を指定できない。Discordは[テキスト内で開いたまま通話に参加](https://support-apps.discord.com/hc/en-us/articles/26593412574359-How-to-Use-Apps)できる。招待ボタンは通話を移動させない。特定のVC名やIDは設定しない。
 - アクティビティは[公式SDK](https://github.com/discord/embedded-app-sdk)で `ready` を待ち、[authorize](https://docs.discord.com/developers/developer-tools/embedded-app-sdk#authorize) を `identify` とPKCE S256で実行する。
-  `POST token` で認可コードと検証子を受け、サーバーから[OAuth2](https://docs.discord.com/developers/topics/oauth2)のコード交換を行う。リフレッシュトークンやクライアントシークレットを渡さない。
+  `POST token` で認可コードと検証子を受け、サーバーから[PKCEでコード交換](https://docs.discord.com/developers/topics/oauth2#pkce)を行う。`client_id`、`grant_type`、`code`、`code_verifier` のみを送り、通常Webのクライアントシークレットとリダイレクト先は使わない。リフレッシュトークンを渡さない。
+  [RFC 6749 §5.1](https://www.rfc-editor.org/rfc/rfc6749#section-5.1)に従い `Bearer` の大文字と小文字を区別せず、`scope` が省略されたら返却前に `/oauth2/@me` でアプリ・本人・`identify` 単独の許可を検証する。
   認可コード交換の初回リクエストはコールド起動を考慮して最大12秒待つ。SDKの `authenticate` 完了後、`POST join` でアクセストークンと `instanceId` を照合する。
+  認証が拒否された場合のログは固定の原因区分とHTTP状態に限る。Discordのエラー本文や識別子、認可情報は残さない。画面では認証の拒否（`auth`）、通話不在や不一致（`voice`）、それ以外の参加拒否を区別する。
 - サーバーは `/oauth2/@me` で対象アプリ・本人・スコープを確認する。有効フラグを確認し、Botで[Activity Instance](https://docs.discord.com/developers/resources/application#get-application-activity-instance)のアプリ・インスタンス・場所（`gc`）・対象Guild・参加者一覧を取り、[Voice State](https://docs.discord.com/developers/resources/voice#get-user-voice-state)の本人と通話先を照合する。
   Instanceの場所が許可済みのメインチャットなら、本人が参加する通常VCを別に取得する。ほかの場所ならInstanceのチャンネルと通話先の一致が必要。Botで確認したチャンネルの種別だけを最大60秒再利用し、誰がどの通話に参加しているかは毎回照合する。
   DM、他サーバー、他VC、参加していない人、偽装したフィールドを拒否。Discord上の個別チャンネルの権限を尊重する。Botには対象VCの閲覧・接続権限が必要。
@@ -88,7 +92,7 @@ SDKのクライアントIDにはDiscordの配信ホストの先頭部分を使�
   アプリ認証やプロキシ到達だけでは同期の権限を付与しない。Discordの認可情報はメモリ内で扱う。議事録のCookie、モバイルの認証情報、ブラウザーの永続ストレージを使わない。
 - `POST state` は正本の取得、`POST control` はホストの操作、`POST leave` は自分の参加の失効に限る。
   JSONのサイズは2,048文字以内。追加フィールド、重複キー、不正な型や位置を拒否する。API Gatewayの秒間上限／バーストは `state` 120/60、`token` 3/10、`join` 5/10、`control` 5/5、`leave` は既定の10/20。ホスト操作は200ms以上空ける。Discordの429は待ち時間を引き継ぎ、結果不明の操作を再送しない。
-- 実行ロールは既存SSMのOAuth設定、クライアントシークレット、司会Bot用トークン、許可先を持つ版指定のRuntime設定の4件と、Sessionテーブルの `ACTIVITY#*` への GetItem、PutItem、DeleteItem に限定する。受付Lambdaには視聴用Lambdaの呼び出し権限やBotトークンの読み取り権限を与えない。Recordsを先に配信する間と旧版への復元に備えて、専用APIは直前の受付だけが使う内部照会にも対応する。API Gatewayからその処理は選択できない。APIログはリクエストID・経路・結果・所要時間・応答サイズに限定する。
+- 実行ロールは既存SSMのOAuth設定、司会Bot用トークン、許可先を持つ版指定のRuntime設定の3件と、Sessionテーブルの `ACTIVITY#*` への GetItem、PutItem、DeleteItem に限定する。受付Lambdaには視聴用Lambdaの呼び出し権限やBotトークンの読み取り権限を与えない。Recordsを先に配信する間と旧版への復元に備えて、専用APIは直前の受付だけが使う内部照会にも対応する。API Gatewayからその処理は選択できない。APIログはリクエストID・経路・結果・所要時間・応答サイズに限定する。
   [規約](https://shittim.pitekusu.dev/terms)、[ポリシー](https://shittim.pitekusu.dev/privacy-policy)と[削除窓口](https://shittim.pitekusu.dev/data-deletion)を維持する。
   個人の視聴履歴は作らず、通話内容を取得しない。参加情報をAIへ送らない。処理ログの保持は90日、バックアップは最長35日分。Discord側の利用中表示・履歴の公開範囲は本人の設定にも依存する。
 
@@ -186,7 +190,7 @@ WebSocketは使わないため0ドル。比較用の東京単価は100万接続�
 3. 司会の既存アプリ・対象サーバーのコマンドを読み出し、`/shittim` を保ったまま `/tv` を確認する。常駐しない実行環境で同期前なら、対象Guildで個別に作成して読み直す。種類は `CHAT_INPUT`（1）、名前は `tv`、引数なし。次の通常起動から既存のGuild同期対象になる。
 4. 上記が成功してから[Developer Portal](https://discord.com/developers/applications)で「シッテムの箱」を選び、下表を設定する。変更前後で対象アプリ、既存の認証・公開設定を照合する。
 5. 有効化直後に[グローバルのEntry Point](https://docs.discord.com/developers/activities/development-guides/user-actions)を再取得する。自動作成される `Launch`（type 4）の既定のhandler 2はDiscordが起動とメッセージ投稿を行う。一般利用の前にこのコマンドだけを `APP_HANDLER`（1）へ変更し、下表の値で読み返す。Guildコマンドの一括更新や別のEntry Pointの追加を避ける。
-6. Discordプロキシ経由の `/`・`/assets/…`・`/api/state` を確認する。Rangeの先頭・途中・末尾、Content-Rangeと総サイズ、MIME、再取得時のキャッシュ、シーク、字幕の読み込みを記録する。実際のVCで本人の操作によるメインチャットとVCチャットの `/tv`、アプリランチャーからの起動、再生・参加と退出、許可外からの拒否を確認する。利用者アカウントの自動操作や試験目的の投稿は行わない。
+6. Discordプロキシ経由の `/`・`/assets/…`・`/api/state` を確認する。Rangeの先頭・途中・末尾、Content-Rangeと総サイズ、MIME、再取得時のキャッシュ、シーク、字幕の読み込みを記録する。実際のVCで本人がメインチャットで `/tv` を実行し、公開招待が1件であること、本人と同じ通話の別の人が「参加」で追加投稿なく開けることを確認する。VCチャットの `/tv`、アプリランチャーからの起動、再生・参加と退出、許可外からの拒否を確認する。利用者アカウントの自動操作や試験目的の投稿は行わない。
 
 | 設定 | 値 |
 |---|---|
@@ -210,7 +214,7 @@ AWSの本番SSOと、既存の運用ツールと同じ環境変数 `SHITTIM_EXPE
 
 - まずPortalでActivitiesを無効化し、Entry Pointの状態を読み直す。無効中はDiscordで起動できない。視聴APIはDiscordの有効フラグを最長30秒だけ再利用し、入室と再照合時に無効なアプリを拒否する。新規起動の停止後、既存室の照合失敗・失効を確認する。緊急時に既存室も止める場合は専用Lambdaの予約同時実行を0にし、再開時に8へ戻す。
 - 入口の問題はS3の `activity/index.html` の直前の正常版を復元し、3経路を無効化する。初回公開で前版がなければ配信処理の静的な準備中HTMLを使う。ハッシュ付き動画や共有アセットを削除しない。
-- APIの問題は対応する番組版と専用Lambdaの `live` の前版を照合して戻す。初版や構成変更は該当差分だけを取り消すPRから同じゲートで再配信する。テーブル全体を復元しない。長期撤去時はGuild同期の定義を取り除いた後に対象の `/tv` だけを削除し、必要に応じて今回のマッピングを外す。
+- APIの問題は対応する番組版と専用Lambdaの `live` の前版を照合して戻す。クライアントシークレットを必要とする旧版に戻す場合は専用ロールのSSM許可も同時に戻す。初版や構成変更は該当差分だけを取り消すPRから同じゲートで再配信する。招待の取り消しはCoreの受付を戻し、必要なら対象の投稿だけを管理者が削除する。テーブル全体を復元しない。長期撤去時はGuild同期の定義を取り除いた後に対象の `/tv` だけを削除し、必要に応じて今回のマッピングを外す。
 - 変更後は通常Web、`/arona`、`/arona?movie=opening`、既存の受付とログインを照合する。失敗時はログ・実際の反映状態・後片付けを照合し、原因を直してから再試行する。
 
 ## 制作側からの受け渡しと次の放送

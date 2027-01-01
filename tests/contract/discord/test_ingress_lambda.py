@@ -118,12 +118,15 @@ def _activity_handler(key: SigningKey) -> DiscordIngressLambda:
     )
 
 
-@pytest.mark.parametrize(("command_type", "name"), [(1, "tv"), (4, "Launch"), (4, "launch")])
-@pytest.mark.parametrize(("channel_type", "channel_id"), [(0, "102"), (2, "106")])
+@pytest.mark.parametrize(
+    ("command_type", "name", "channel_type"),
+    [(1, "tv", 2), (4, "Launch", 0), (4, "Launch", 2), (4, "launch", 0), (4, "launch", 2)],
+)
 def test_signed_activity_launch_has_no_durable_or_remote_acceptance(
-    command_type: int, name: str, channel_type: int, channel_id: str
+    command_type: int, name: str, channel_type: int
 ) -> None:
     key = SigningKey.generate()
+    channel_id = "102" if channel_type == 0 else "106"
     event = _signed_event(
         key,
         data={"type": command_type, "name": name},
@@ -133,6 +136,102 @@ def test_signed_activity_launch_has_no_durable_or_remote_acceptance(
     response = _activity_handler(key).handle(event)
     assert response["statusCode"] == 200
     assert json.loads(str(response["body"])) == {"type": 12}
+
+
+def _tv_invitation(key: SigningKey) -> dict[str, object]:
+    response = _activity_handler(key).handle(_signed_event(key, data={"type": 1, "name": "tv"}))
+    assert response["statusCode"] == 200
+    body = json.loads(str(response["body"]))
+    assert body["type"] == 4
+    data = body["data"]
+    assert data.get("flags", 0) == 0
+    assert data["allowed_mentions"] == {"parse": []}
+    assert data["content"] == (
+        "**アロプラ安倍ちゃんねる**\n"
+        "同じボイスチャンネルに入って「参加」を押してください。\n"
+        "`/tv` を実行した人もここから参加できます。"
+    )
+    (row,) = data["components"]
+    assert row["type"] == 1
+    (button,) = row["components"]
+    assert button["type"] == 2 and button["style"] == 1 and button["label"] == "参加"
+    assert not button.get("disabled") and button["custom_id"] == "shittim:tv:v1:join"
+    return {
+        "type": 3,
+        "data": {"component_type": 2, "custom_id": button["custom_id"]},
+        "message": {
+            "id": "333",
+            "channel_id": "102",
+            "author": {"id": "201", "bot": True},
+            "components": [row],
+        },
+    }
+
+
+def test_main_chat_tv_invites_once_and_launches_for_each_click_after_restart() -> None:
+    key = SigningKey.generate()
+    click = _tv_invitation(key)
+    # A new handler has no in-memory state. Optional message metadata can be absent.
+    handler = _activity_handler(key)
+    response = handler.handle(_signed_event(key, **click))
+    assert json.loads(str(response["body"])) == {"type": 12}
+    message = cast(dict[str, object], click["message"])
+    message.update(
+        application_id="201",
+        webhook_id="201",
+        author={"id": "211", "bot": True},
+        interaction_metadata={"id": "301", "type": 2, "user": {"id": "105"}},
+    )
+    click["member"] = {"user": {"id": "109", "username": "viewer"}, "permissions": "0"}
+    response = handler.handle(_signed_event(key, **click))
+    assert json.loads(str(response["body"])) == {"type": 12}
+
+
+def test_tv_join_requires_signed_button_on_our_public_invitation_in_allowed_chat() -> None:
+    key = SigningKey.generate()
+    handler = _activity_handler(key)
+    click = _tv_invitation(key)
+    message = cast(dict[str, object], click["message"])
+    button = {"type": 2, "custom_id": "shittim:tv:v1:join"}
+    for denied in (
+        {"application_id": "202", "message": {**message, "author": {"id": "202", "bot": True}}},
+        {"guild_id": "201"},
+        {
+            "channel_id": "109",
+            "channel": {"id": "109", "type": 0},
+            "message": {**message, "channel_id": "109"},
+        },
+        {"channel": {"id": "102", "type": 2}},
+        {"context": 1},
+        {"member": None},
+        {"message": None},
+        {"data": {"component_type": 3, "custom_id": button["custom_id"]}},
+        *(
+            {"message": {**message, **changes}}
+            for changes in (
+                {"author": {"id": "202", "bot": True}},
+                {"author": {"id": "201", "bot": False}},
+                {"application_id": "202"},
+                {"webhook_id": "202"},
+                {"flags": 64},
+                {"guild_id": "201"},
+                {"channel_id": "103"},
+                {"interaction_metadata": {"type": 3}},
+                {"components": []},
+                {"components": [{"type": 1, "components": [{**button, "disabled": True}]}]},
+                {"components": [{"type": 1, "components": [button, button]}]},
+            )
+        ),
+    ):
+        response = handler.handle(_signed_event(key, **{**click, **denied}))
+        assert response["statusCode"] == 200
+        body = json.loads(str(response["body"]))
+        assert body["type"] == 4 and body["data"]["flags"] == 64
+        assert body["data"]["allowed_mentions"] == {"parse": []}
+        assert "components" not in body["data"]
+    modified = _signed_event(key, **click)
+    modified["body"] = str(modified["body"]).replace('"id":"333"', '"id":"334"')
+    assert handler.handle(modified)["statusCode"] == 401
 
 
 @pytest.mark.parametrize("command", [{"type": 1, "name": "tv"}, {"type": 4, "name": "Launch"}])

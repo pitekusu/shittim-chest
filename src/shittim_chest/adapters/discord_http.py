@@ -13,7 +13,7 @@ from typing import cast
 from urllib.parse import urlsplit
 from uuid import NAMESPACE_URL, uuid5
 
-from discord import InteractionResponseType
+from discord import ButtonStyle, InteractionResponseType, ui
 from nacl.exceptions import BadSignatureError
 from nacl.signing import VerifyKey
 
@@ -24,6 +24,8 @@ from shittim_chest.application.discord_http import (
     SHITTIM_COMMAND_NAME,
     TV_COMMAND_NAME,
     TV_ENTRY_NAMES,
+    TV_INVITATION,
+    TV_JOIN_BUTTON,
     TV_VOICE_GUIDE,
     ActivityLaunch,
     DiscordFollowUpOperation,
@@ -125,6 +127,10 @@ class DiscordHttpPayloadError(DiscordHttpBoundaryError):
 
 class _DiscordHttpAttachmentMetadataError(DiscordHttpPayloadError):
     """A resolved attachment outside the supported image limits."""
+
+
+class _InvalidTvInvitation(DiscordHttpPayloadError):
+    """A signed click that cannot be bound to our public invitation."""
 
 
 class DiscordHttpPayloadTooLargeError(DiscordHttpPayloadError):
@@ -377,7 +383,33 @@ def parse_verified_interaction(
                 _snowflake(_mapping(payload.get("user")).get("id"))
             else:
                 raise DiscordHttpPayloadError
-            return ActivityLaunch(application_id, launch_guild, channel_id, channel_type)
+            return ActivityLaunch(
+                application_id,
+                launch_guild,
+                channel_id,
+                channel_type,
+                invite=kind == _CHAT_INPUT_COMMAND and channel_type == 0,
+            )
+
+    if interaction_type == _MESSAGE_COMPONENT and data.get("custom_id") == TV_JOIN_BUTTON:
+        try:
+            if (
+                channel_type != 0
+                or _integer(payload.get("context", 0)) != 0
+                or _integer(data.get("component_type")) != _BUTTON_COMPONENT
+            ):
+                raise DiscordHttpPayloadError
+            _requester(payload)
+            guild_id = _snowflake(payload.get("guild_id"))
+            _require_tv_invitation(
+                _mapping(payload.get("message")),
+                application_id=application_id,
+                guild_id=guild_id,
+                channel_id=channel_id,
+            )
+        except DiscordHttpPayloadError:
+            raise _InvalidTvInvitation from None
+        return ActivityLaunch(application_id, guild_id, channel_id, channel_type)
 
     guild_id = _snowflake(payload.get("guild_id"))
     requester_id, username, display_name, permissions = _requester(payload)
@@ -433,6 +465,40 @@ def parse_verified_interaction(
     )
 
 
+def is_tv_publisher(app: str, *, author: str, application: str | None, webhook: str | None) -> bool:
+    # Interaction responses can have a webhook ID. The Bot user ID may differ
+    # from its application ID, so use it only when both optional IDs are absent.
+    if application is None and webhook is None:
+        return author == app
+    return application in (None, app) and webhook in (None, app)
+
+
+def _require_tv_invitation(
+    message: Mapping[str, object], *, application_id: str, guild_id: str, channel_id: str
+) -> None:
+    _snowflake(message.get("id"))
+    author = _mapping(message.get("author"))
+    metadata = message.get("interaction_metadata")
+    if (
+        _snowflake(message.get("channel_id")) != channel_id
+        or _optional_snowflake(message.get("guild_id")) not in (None, guild_id)
+        or author.get("bot") is not True
+        or not is_tv_publisher(
+            application_id,
+            author=_snowflake(author.get("id")),
+            application=_optional_snowflake(message.get("application_id")),
+            webhook=_optional_snowflake(message.get("webhook_id")),
+        )
+        or _integer(message.get("flags", 0)) & 64
+        or (
+            metadata is not None
+            and _integer(_mapping(metadata).get("type")) != _APPLICATION_COMMAND
+        )
+        or not _has_enabled_button(message, TV_JOIN_BUTTON)
+    ):
+        raise DiscordHttpPayloadError
+
+
 def _parse_follow_up(
     data: Mapping[str, object],
     message: Mapping[str, object],
@@ -463,7 +529,7 @@ def _parse_follow_up(
         or _snowflake(author.get("id")) != binding.author_id
         or author.get("bot") is not True
         or message.get("webhook_id") is not None
-        or not _has_follow_up_button(message, binding.encode())
+        or not _has_enabled_button(message, binding.encode())
     ):
         raise DiscordHttpPayloadError
     if not is_modal and _integer(data.get("component_type")) != _BUTTON_COMPONENT:
@@ -525,7 +591,7 @@ def _parse_follow_up_modal(
         return question, None
 
 
-def _has_follow_up_button(message: Mapping[str, object], custom_id: str) -> bool:
+def _has_enabled_button(message: Mapping[str, object], custom_id: str) -> bool:
     count = 0
     for raw_row in _sequence(message.get("components")):
         row = _mapping(raw_row)
@@ -845,6 +911,8 @@ def pong_response() -> ApiGatewayV2Response:
 def error_response(error: DiscordHttpBoundaryError) -> ApiGatewayV2Response:
     """Map a content-free boundary error to its stable public status code."""
 
+    if isinstance(error, _InvalidTvInvitation):
+        return _ephemeral_response(TV_VOICE_GUIDE)
     if isinstance(error, DiscordHttpAuthenticationError):
         public_code = "invalid_request_signature"
     elif isinstance(error, DiscordHttpPayloadTooLargeError):
@@ -902,11 +970,29 @@ def ingress_response(outcome: IngressOutcome, *, received_at: datetime) -> ApiGa
     return _ephemeral_response(content)
 
 
-def activity_response(*, allowed: bool) -> ApiGatewayV2Response:
-    """Inline HTTP equivalent of discord.py InteractionResponse.launch_activity()."""
-    if allowed:
-        return _json_response(200, {"type": InteractionResponseType.launch_activity.value})
-    return _ephemeral_response(TV_VOICE_GUIDE)
+def tv_invite_view() -> ui.View:
+    view = ui.View()
+    view.add_item(ui.Button(label="参加", style=ButtonStyle.primary, custom_id=TV_JOIN_BUTTON))
+    return view
+
+
+def activity_response(*, allowed: bool, invite: bool) -> ApiGatewayV2Response:
+    """One initial response per interaction. Only the button launches from a chat invite."""
+    if not allowed:
+        return _ephemeral_response(TV_VOICE_GUIDE)
+    if invite:
+        return _json_response(
+            200,
+            {
+                "type": InteractionResponseType.channel_message.value,
+                "data": {
+                    "content": TV_INVITATION,
+                    "allowed_mentions": {"parse": []},
+                    "components": tv_invite_view().to_components(),
+                },
+            },
+        )
+    return _json_response(200, {"type": InteractionResponseType.launch_activity.value})
 
 
 def _ephemeral_response(content: str) -> ApiGatewayV2Response:
@@ -1246,11 +1332,14 @@ __all__ = (
     "DiscordPublicKeyError",
     "DiscordRequestVerifier",
     "DiscordSignedHttpRequest",
+    "activity_response",
     "error_response",
     "extract_api_gateway_v2_request",
     "ingress_response",
     "ingress_unavailable_response",
+    "is_tv_publisher",
     "parse_verified_interaction",
     "pong_response",
+    "tv_invite_view",
     "verified_ingress_unavailable_response",
 )

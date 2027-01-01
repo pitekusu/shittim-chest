@@ -13,6 +13,7 @@ from discord import app_commands
 
 from shittim_chest.adapters.discord.errors import DiscordAdapterError
 from shittim_chest.adapters.discord.gateway import DiscordModeratorClient, InteractionHandler
+from shittim_chest.adapters.discord_http import is_tv_publisher, tv_invite_view
 from shittim_chest.application import (
     SHITTIM_COMMAND_NAME,
     AcceptDebateRequest,
@@ -32,6 +33,8 @@ from shittim_chest.application.discord_http import (
     TV_COMMAND_NAME,
     TV_DISABLED,
     TV_ENTRY_NAMES,
+    TV_INVITATION,
+    TV_JOIN_BUTTON,
     TV_UNAVAILABLE,
     TV_VOICE_GUIDE,
 )
@@ -95,6 +98,7 @@ class DiscordInteractionController:
         self._tasks: dict[DebateId, asyncio.Task[None]] = {}
         self._shutting_down = False
         self._register_command()
+        self._moderator.set_interaction_handler(self._on_tv_join)
 
     @property
     def command_tree(self) -> app_commands.CommandTree[discord.Client]:
@@ -165,6 +169,10 @@ class DiscordInteractionController:
             guild=self._guild,
         )
 
+    async def _on_tv_join(self, interaction: discord.Interaction[discord.Client]) -> None:
+        if _component_custom_id(interaction) == TV_JOIN_BUTTON:
+            await self._tv_callback(interaction)
+
     async def _tv_callback(self, interaction: discord.Interaction[discord.Client]) -> None:
         """Discord delivers to exactly one transport. Production uses signed HTTP."""
         message = TV_VOICE_GUIDE
@@ -180,7 +188,25 @@ class DiscordInteractionController:
                 channel_type=channel.type.value,
             )
             and isinstance(interaction.user, discord.Member)
+            and (
+                interaction.type is not discord.InteractionType.component
+                or _valid_tv_join(interaction)
+            )
         ):
+            if (
+                isinstance(channel, discord.TextChannel)
+                and interaction.type is discord.InteractionType.application_command
+                and interaction.data
+                and interaction.data.get("type") == 1
+                and interaction.client.application_flags.embedded
+            ):
+                view = tv_invite_view()
+                # Skip discord.py's per-message view cache. The gateway routes every click.
+                view.stop()
+                await interaction.response.send_message(
+                    TV_INVITATION, view=view, allowed_mentions=discord.AllowedMentions.none()
+                )
+                return
             try:
                 async with asyncio.timeout(1.6):
                     state = await interaction.user.fetch_voice()
@@ -223,9 +249,6 @@ class DiscordInteractionController:
             ephemeral=True,
             allowed_mentions=discord.AllowedMentions.none(),
         )
-
-    def _register_component_listener(self) -> None:
-        self._moderator.set_interaction_handler(self._on_interaction)
 
     @app_commands.describe(question=QUESTION_DESCRIPTION)
     async def _command_callback(
@@ -629,6 +652,39 @@ def _component_custom_id(interaction: discord.Interaction[discord.Client]) -> st
         return None
     value = interaction.data.get("custom_id")
     return value if isinstance(value, str) else None
+
+
+def _valid_tv_join(interaction: discord.Interaction[discord.Client]) -> bool:
+    message = interaction.message
+    return (
+        isinstance(interaction.channel, discord.TextChannel)
+        and interaction.data is not None
+        and interaction.data.get("component_type") == discord.ComponentType.button.value
+        and message is not None
+        and message.channel.id == interaction.channel.id
+        and (message.guild is None or message.guild.id == interaction.guild_id)
+        and not message.flags.ephemeral
+        and message.author.bot
+        and is_tv_publisher(
+            str(interaction.application_id),
+            author=str(message.author.id),
+            application=str(message.application_id) if message.application_id is not None else None,
+            webhook=str(message.webhook_id) if message.webhook_id is not None else None,
+        )
+        and (
+            message.interaction_metadata is None
+            or message.interaction_metadata.type is discord.InteractionType.application_command
+        )
+        and sum(
+            isinstance(button, discord.Button)
+            and button.custom_id == TV_JOIN_BUTTON
+            and not button.disabled
+            for row in message.components
+            if isinstance(row, discord.ActionRow)
+            for button in row.children
+        )
+        == 1
+    )
 
 
 def _has_bound_context(snapshot: DebateSnapshot) -> bool:

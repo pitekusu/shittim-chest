@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import secrets
 import time
@@ -32,6 +33,18 @@ _GUILD_TEXT = 0
 _GUILD_VOICE = 2
 # Versions without voice binding must never supply a host or token to this room.
 _ROOM_SORT_KEY = "WATCH_PARTY#2"
+_LOGGER = logging.getLogger(__name__)
+_OAUTH_ERRORS = frozenset(
+    {
+        "invalid_grant",
+        "invalid_client",
+        "invalid_request",
+        "unauthorized_client",
+        "unsupported_grant_type",
+        "invalid_scope",
+        "access_denied",
+    }
+)
 
 
 class VoiceCheck(Strict):
@@ -72,14 +85,12 @@ class DiscordAPI:
         self,
         http: httpx2.Client,
         oauth: RecordsOAuthConfig,
-        secret: str,
         bot_token: str,
         *,
         text_channels: frozenset[str],
     ) -> None:
         self.http = http
         self.oauth = oauth
-        self.secret = secret
         self._bot_token = bot_token
         self._text_channels = text_channels
         self._channel_types: dict[str, tuple[int, float]] = {}
@@ -101,24 +112,51 @@ class DiscordAPI:
         from authlib.integrations.httpx_client import OAuth2ClientAuth
         from authlib.oauth2.client import OAuth2Client
 
-        # Embedded OAuth has no web redirect. Never return a refresh token or broader scope.
+        # Embedded authorization uses S256 PKCE, without the separate web login's
+        # redirect URI or client secret. Never expose a refresh token or broader scope.
         client = OAuth2Client(session=self.http, client_id=self.oauth.client_id)
-        client.register_compliance_hook("access_token_response", self._success)
+        client.register_compliance_hook("access_token_response", self._token_response)
         payload = client.fetch_token(
             DISCORD_TOKEN_URL,
             grant_type="authorization_code",
             code=request.code,
             code_verifier=request.verifier,
-            auth=OAuth2ClientAuth(self.oauth.client_id, self.secret, "client_secret_post"),
+            auth=OAuth2ClientAuth(self.oauth.client_id, None, "none"),
         )
+        token_type = payload.get("token_type")
+        token = payload.get("access_token")
         if (
-            payload.get("token_type") != "Bearer"
-            or payload.get("scope") != "identify"
-            or not isinstance(payload.get("access_token"), str)
-            or not payload["access_token"]
+            not isinstance(token_type, str)
+            or token_type.lower() != "bearer"
+            or not isinstance(token, str)
+            or not token
         ):
-            raise Failure(403)
-        return payload["access_token"]
+            _LOGGER.warning("activity_oauth_denied cause=invalid_response")
+            raise Failure(403, reason="auth")
+        # RFC 6749 section 5.1 permits omitting unchanged scopes. The SDK request
+        # is untrusted, so verify the grant with Discord before handing out this token.
+        if "scope" not in payload:
+            self.identify(token)
+        elif payload["scope"] != "identify":
+            _LOGGER.warning("activity_oauth_denied cause=scope_mismatch")
+            raise Failure(403, reason="auth")
+        return token
+
+    @classmethod
+    def _token_response(cls, response: httpx2.Response) -> httpx2.Response:
+        if 400 <= response.status_code < 500 and response.status_code != 429:
+            try:
+                body = response.json()
+            except ValueError:
+                body = None
+            error = body.get("error") if isinstance(body, dict) else None
+            # Provider diagnostics can contain request values. Log fixed categories only.
+            cause = (
+                error if isinstance(error, str) and error in _OAUTH_ERRORS else "provider_rejected"
+            )
+            _LOGGER.warning("activity_oauth_denied cause=%s status=%d", cause, response.status_code)
+            raise Failure(403, reason="auth")
+        return cls._success(response)
 
     @staticmethod
     def _success(response: httpx2.Response) -> httpx2.Response:
@@ -139,6 +177,11 @@ class DiscordAPI:
         if response.status_code in (401, 403) and not bearer:
             # A Bot permission failure is different from a missing voice state (404).
             raise Failure(503)
+        if response.status_code == 404 and "/voice-states/" in path:
+            raise Failure(403, reason="voice")
+        if bearer and response.status_code in (400, 401, 403):
+            _LOGGER.warning("activity_oauth_denied cause=authorization_rejected")
+            raise Failure(403, reason="auth")
         payload = self._success(response).json()
         if not isinstance(payload, dict):
             raise Failure(503)
@@ -149,7 +192,8 @@ class DiscordAPI:
         if auth.get("application", {}).get("id") != self.oauth.client_id or auth.get("scopes") != [
             "identify"
         ]:
-            raise Failure(403)
+            _LOGGER.warning("activity_oauth_denied cause=authorization_mismatch")
+            raise Failure(403, reason="auth")
         return _SNOWFLAKE.validate_python(auth["user"]["id"], strict=True)
 
     def _channel_type(self, channel: str) -> int:
@@ -213,7 +257,7 @@ class DiscordAPI:
             )
         )
         if voice is None:
-            raise Failure(403)
+            raise Failure(403, reason="voice")
         return Presence.in_voice(instance, voice, frozenset(users))
 
 

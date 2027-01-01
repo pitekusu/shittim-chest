@@ -22,10 +22,50 @@ test("Activity only admits authorized Discord viewers @desktop", async ({ page }
   const api = await backend();
   try {
     const outside = await embed(page, api, 0, "outside");
-    await expect(outside.frame.getByText(/指定サーバーで同じボイスチャンネル/)).toBeVisible();
+    await expect(outside.frame.getByText(/この視聴に参加できません/)).toBeVisible();
     await expect(outside.video).toHaveCount(0);
     expect(outside.errors).toEqual([]);
     await capture(outside, "denied");
+  } finally {
+    api.close();
+  }
+});
+
+test("An OAuth failure before join never tells a caller to change channels @desktop", async ({
+  page,
+}) => {
+  const api = await backend();
+  const calls: string[] = [];
+  let rejected = true;
+  try {
+    const viewer = await embed(
+      page,
+      {
+        ...api,
+        async send(path, body) {
+          calls.push(path);
+          if (rejected && path === "token") return { statusCode: 403, headers: {}, body: "{}" };
+          return api.send(path, body);
+        },
+      },
+      0,
+      "retry-auth",
+    );
+    const alert = viewer.frame.getByRole("alert");
+    await expect(alert).toContainText("Discordの認証");
+    await expect(alert).not.toContainText("ボイスチャンネル");
+    await expect(viewer.video).toHaveCount(0);
+    expect(calls).toEqual(["token"]);
+    await capture(viewer, "retry-auth");
+    rejected = false;
+    await viewer.button("もう一度接続").click();
+    await expect(viewer.button("みんなで再生")).toBeVisible();
+    expect(calls.slice(0, 3)).toEqual(["token", "token", "join"]);
+    rejected = true;
+    viewer.network.expire = true;
+    await expect(alert).toContainText("Discordの認証");
+    await expect(viewer.video).toHaveCount(0);
+    expect(viewer.errors).toEqual([]);
   } finally {
     api.close();
   }
@@ -48,7 +88,8 @@ test("A viewer can join the call after /tv and reconnect from the same screen @d
         ...api,
         async send(path, body) {
           calls.push(path);
-          if (!inCall && path === "join") return { statusCode: 403, headers: {}, body: "{}" };
+          if (!inCall && path === "join")
+            return { statusCode: 403, headers: {}, body: JSON.stringify({ reason: "voice" }) };
           return api.send(path, body);
         },
       },

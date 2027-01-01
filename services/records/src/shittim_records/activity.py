@@ -22,9 +22,10 @@ Position = Annotated[int, Field(ge=0, le=1_200_000)]
 
 
 class Failure(Exception):
-    def __init__(self, status: int) -> None:
+    def __init__(self, status: int, *, reason: Literal["auth", "voice"] | None = None) -> None:
         super().__init__("activity_unavailable")
         self.status = status
+        self.reason = reason
 
 
 class Strict(BaseModel):
@@ -211,7 +212,7 @@ class WatchParty:
                 # One text channel can have people in different calls. The first
                 # successful conditional join binds the room until everyone leaves.
                 if room.voice_digest != presence.voice_digest:
-                    raise Failure(403)
+                    raise Failure(403, reason="voice")
                 self._check_episode(room)
             current = next((v for v in viewers if v.member == member), None)
             viewer = Viewer(
@@ -273,11 +274,10 @@ class WatchParty:
                 if departed is None:
                     try:
                         presence = self.discord.connected(request.instanceId, viewer.member)
-                        if (
-                            viewer.member not in presence.members
-                            or presence.voice_digest != room.voice_digest
-                        ):
+                        if viewer.member not in presence.members:
                             raise Failure(403)
+                        if presence.voice_digest != room.voice_digest:
+                            raise Failure(403, reason="voice")
                     except Failure as error:
                         if error.status != 403:
                             raise

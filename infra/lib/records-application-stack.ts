@@ -2294,7 +2294,6 @@ export class RecordsApplicationStack extends Stack {
       environment: {
         SESSION_TABLE_NAME: sessionTable.tableName,
         OAUTH_CONFIG_PARAMETER_NAME: oauthConfigParameter.parameterName,
-        OAUTH_CLIENT_SECRET_PARAMETER_NAME: oauthClientSecretParameter.parameterName,
         RUNTIME_CONFIG_PARAMETER_NAME: runtimeParameterName,
         MODERATOR_TOKEN_PARAMETER_NAME,
       },
@@ -2310,7 +2309,7 @@ export class RecordsApplicationStack extends Stack {
         new iam.PolicyStatement({
           actions: ["ssm:GetParameters"],
           resources: [
-            oauthConfigParameter.parameterArn, oauthClientSecretParameter.parameterArn,
+            oauthConfigParameter.parameterArn,
             this.formatArn({ service: "ssm", resource: "parameter", resourceName: runtimeParameterName.slice(1) }),
             this.formatArn({ service: "ssm", resource: "parameter",
               resourceName: MODERATOR_TOKEN_PARAMETER_NAME.slice(1) }),

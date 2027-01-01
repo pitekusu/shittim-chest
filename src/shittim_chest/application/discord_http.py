@@ -15,6 +15,12 @@ SHITTIM_COMMAND_NAME = "shittim"
 TV_COMMAND_NAME = "tv"
 TV_COMMAND_DESCRIPTION = "アロプラ安倍ちゃんねるを視聴します。"
 TV_ENTRY_NAMES = ("Launch", "launch")
+TV_INVITATION = (
+    "**アロプラ安倍ちゃんねる**\n"
+    "同じボイスチャンネルに入って「参加」を押してください。\n"
+    "`/tv` を実行した人もここから参加できます。"
+)
+TV_JOIN_BUTTON = "shittim:tv:v1:join"
 TV_VOICE_GUIDE = (
     "ボイスチャンネルに参加して、メインチャットか通話中のチャットで /tv を実行してください。"
 )
@@ -233,6 +239,7 @@ class ActivityLaunch:
     guild_id: str | None
     channel_id: str
     channel_type: int | None
+    invite: bool = False
 
 
 type DiscordHttpInput = (
@@ -246,6 +253,8 @@ __all__ = (
     "TV_COMMAND_NAME",
     "TV_DISABLED",
     "TV_ENTRY_NAMES",
+    "TV_INVITATION",
+    "TV_JOIN_BUTTON",
     "TV_UNAVAILABLE",
     "TV_VOICE_GUIDE",
     "ActivityLaunch",
