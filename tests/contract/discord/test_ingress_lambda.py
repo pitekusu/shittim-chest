@@ -101,27 +101,30 @@ def test_tv_uses_signed_voice_check_and_inline_launch_only() -> None:
         clock=cast(Clock, FixedClock()),
         voice_check=check,
     )
-    event = _signed_event(key, tv=True)
-    assert json.loads(str(handler.handle(event)["body"])) == {"type": 12}
-    assert check.await_args is not None
-    assert check.await_args.args[0].channel_type == 2
-    for name in ("Launch", "launch"):
-        signed = _signed_event(key, entry=name)
-        assert json.loads(str(handler.handle(signed)["body"])) == {"type": 12}
+    for channel_type in (0, 2):
+        for name in ("tv", "Launch", "launch"):
+            signed = _signed_event(key, activity=name, channel_type=channel_type)
+            assert json.loads(str(handler.handle(signed)["body"])) == {"type": 12}
+            assert check.await_args is not None
+            assert check.await_args.args[0].channel_type == channel_type
+            assert check.await_args.args[0].channel_id == "102"
+    event = _signed_event(key, activity="tv", channel_type=0)
     check.return_value = ActivityStatus.DISABLED
     assert "準備中" in json.loads(str(handler.handle(event)["body"]))["data"]["content"]
     check.return_value = ActivityStatus.WRONG_VOICE
     guide = json.loads(str(handler.handle(event)["body"]))
     assert guide["type"] == 4 and guide["data"]["flags"] == 64
     assert "ボイスチャンネル" in guide["data"]["content"]
+    assert "メインチャット" in guide["data"]["content"] and "/tv" in guide["data"]["content"]
+    check.reset_mock()
     event["body"] = str(event["body"]).replace("tv", "shittim")
     assert handler.handle(event)["statusCode"] == 401
-    assert check.await_count == 5
+    check.assert_not_awaited()
     assert not application.operations
 
 
 def _signed_event(
-    signing_key: SigningKey, *, tv: bool = False, entry: str = ""
+    signing_key: SigningKey, *, activity: str = "", channel_type: int = 2
 ) -> dict[str, object]:
     payload = {
         "version": 1,
@@ -142,10 +145,11 @@ def _signed_event(
             "options": [{"name": "question", "type": 3, "value": "question"}],
         },
     }
-    if entry:
-        payload.update(data={"type": 4, "name": entry}, channel={"id": "102", "type": 2})
-    if tv:
-        payload.update(data={"type": 1, "name": "tv"}, channel={"id": "102", "type": 2})
+    if activity:
+        payload.update(
+            data={"type": 1 if activity == "tv" else 4, "name": activity},
+            channel={"id": "102", "type": channel_type},
+        )
     body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     timestamp = str(int(NOW.timestamp()))
     signature = signing_key.sign(timestamp.encode("ascii") + body.encode("utf-8")).signature

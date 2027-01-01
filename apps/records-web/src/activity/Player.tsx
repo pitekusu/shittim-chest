@@ -168,7 +168,7 @@ export function Player({ party }: { readonly party: Party }) {
   }
 
   if (status === "denied")
-    return <Notice message="参加中のボイスチャンネルから開き直してください。" retry />;
+    return <Notice message="一緒に見ている人と同じボイスチャンネルに戻ってください。" retry />;
   if (status === "expired")
     return <Notice message="視聴の接続が切れました。もう一度参加してください。" retry />;
 

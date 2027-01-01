@@ -11,6 +11,7 @@ from shittim_records import activity_handler
 from shittim_records.activity import (
     Exchange,
     Failure,
+    Presence,
     Room,
     WatchParty,
     load_episode,
@@ -40,6 +41,7 @@ class Rooms:
 class Participants:
     def __init__(self) -> None:
         self.users = {f"viewer{i}" for i in range(12)}
+        self.voices: dict[str, str] = {}
 
     def exchange(self, request: Exchange) -> str:
         return request.code
@@ -47,11 +49,11 @@ class Participants:
     def identify(self, access_token: str) -> str:
         return access_token
 
-    def connected(self, instance: str, member: str) -> set[str]:
-        present = {participant(instance, u) for u in self.users}
+    def connected(self, instance: str, member: str) -> Presence:
+        present = frozenset(participant(instance, u) for u in self.users)
         if member not in present or instance == "outside":
             raise Failure(403)
-        return present
+        return Presence.in_voice(instance, self.voices.get(member, "call"), present)
 
 
 def event(path: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -66,7 +68,9 @@ def event(path: str, body: dict[str, Any]) -> dict[str, Any]:
 if __name__ == "__main__":
     from unittest.mock import patch
 
-    party = WatchParty(Rooms(), Participants(), load_episode(), lambda: time.time_ns() // 1_000_000)
+    participants = Participants()
+    participants.voices[participant("main-chat", "viewer1")] = "other-call"
+    party = WatchParty(Rooms(), participants, load_episode(), lambda: time.time_ns() // 1_000_000)
     with patch.object(activity_handler, "service", return_value=party):
         print("ready", flush=True)
         for line in sys.stdin:

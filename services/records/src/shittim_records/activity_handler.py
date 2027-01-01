@@ -13,7 +13,9 @@ import httpx2
 from botocore.config import Config
 from pydantic import ValidationError
 from shittim_chest.adapters.tls import create_public_tls_context
+from shittim_chest.application.discord import DiscordBotSlot
 from shittim_chest.application.discord_http import ActivityStatus
+from shittim_chest.config import parse_discord_runtime_config
 
 from shittim_records.activity import (
     Control,
@@ -44,11 +46,20 @@ def service() -> WatchParty:
             "OAUTH_CONFIG_PARAMETER_NAME",
             "OAUTH_CLIENT_SECRET_PARAMETER_NAME",
             "MODERATOR_TOKEN_PARAMETER_NAME",
+            "RUNTIME_CONFIG_PARAMETER_NAME",
         )
     ]
     response = boto3.client("ssm", config=config).get_parameters(Names=names, WithDecryption=True)
     values = {p["Name"]: p["Value"] for p in response["Parameters"]}
     if not all(values.get(name) for name in names):
+        raise Failure(503)
+    oauth = RecordsOAuthConfig.model_validate_json(values[names[0]])
+    runtime, version = parse_discord_runtime_config(values[names[3]])
+    if (
+        not names[3].endswith(f"/{version}")
+        or oauth.guild_id != runtime.guild_id
+        or oauth.client_id != runtime.application_id_for(DiscordBotSlot.MODERATOR)
+    ):
         raise Failure(503)
     return WatchParty(
         DynamoRooms(boto3.client("dynamodb", config=config), environment("SESSION_TABLE_NAME")),
@@ -62,9 +73,10 @@ def service() -> WatchParty:
                 trust_env=False,
                 verify=create_public_tls_context(),
             ),
-            RecordsOAuthConfig.model_validate_json(values[names[0]]),
+            oauth,
             values[names[1]],
             values[names[2]],
+            text_channels=runtime.allowed_channel_ids,
         ),
         load_episode(),
         _now,
@@ -120,7 +132,7 @@ def handler(event: dict[str, Any], _context: object) -> dict[str, Any]:
         try:
             check = VoiceCheck.model_validate(event["voice"])
             discord = service().discord
-            if not isinstance(discord, DiscordAPI) or not discord.in_voice(check):
+            if not isinstance(discord, DiscordAPI) or discord.voice_channel(check) is None:
                 return {"status": ActivityStatus.WRONG_VOICE}
             return {
                 "status": ActivityStatus.READY if discord.enabled() else ActivityStatus.DISABLED

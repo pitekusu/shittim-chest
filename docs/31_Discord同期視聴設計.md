@@ -12,9 +12,9 @@ updated: 2027-01-01
 
 ## 参加する人の操作
 
-指定サーバーのボイスチャンネル（VC）に参加し、通話のアプリランチャーで「シッテムの箱」を選ぶ。
-同じVCのチャットで `/tv` を実行してもよい。説明は「アロプラ安倍ちゃんねるを視聴します。」。
-他の人は通話上の同じアクティビティに参加する。Discordで初めて開くときは本人確認を許可する。
+指定サーバーのボイスチャンネル（VC）に参加し、いつものメインチャットで `/tv` を実行する。説明は「アロプラ安倍ちゃんねるを視聴します。」。
+通話のアプリランチャーで「シッテムの箱」を選ぶ方法と、参加中のVCのチャットから `/tv` を実行する方法も使える。
+他の人は同じVCに入り、進行中の同じアクティビティに参加する。Discordで初めて開くときは本人確認を許可する。
 音声付きの自動再生が制限されたら「視聴を開始」を押す。ほかの人の再生位置は変わらない。
 
 1. 最初に参加確認が完了した人がホスト。待機中のポスターと「クリスマス特別編」「枕元に置けないプレゼント」「4:06」を確認し「みんなで再生」を押す。
@@ -68,31 +68,36 @@ SDKのクライアントIDにはDiscordの配信ホストの先頭部分を使�
 
 ## 認証と信頼境界
 
-- `/tv` は司会のGuild専用チャットコマンド。討論受付と同じ未加工本文の署名・時刻検証を通し、アプリ、Guild、VC種別と現在の参加先を確認する。
+- `/tv` は司会のGuild専用チャットコマンド。討論受付と同じ未加工本文の署名・時刻検証を通し、アプリ、Guild、起動元チャンネルと現在の通話先を確認する。
+  [通常のテキスト（0）とVC（2）](https://docs.discord.com/developers/resources/channel#channel-object-channel-types)を区別し、テキストからの起動は `/shittim` の許可先 `allowed_channel_ids` に限る。VCのチャットなら通話先との一致が必要。スレッド、ステージ、DMからの起動は受け付けない。
   本番のHTTP受付は専用Lambdaのエイリアスだけを同期呼び出しし、許可時だけ `LAUNCH_ACTIVITY`（12）を返す。
   [discord.pyの起動API](https://discordpy.readthedocs.io/en/stable/interactions/api.html#discord.InteractionResponse.launch_activity)はGateway側で使う。同一Interactionに両方から応答しない。
-  VCのチャット以外では参加先を案内し、Activityが無効のときは準備中、照会失敗時は再試行の案内を本人だけに返す。BotはVCに入らず、討論、課金処理、チャンネルへの投稿を起こさない。
+  通話に未参加、または起動元が許可されない場合はメインチャットと参加先を案内し、Activityが無効のときは準備中、照会失敗時は再試行の案内を本人だけに返す。BotはVCに入らず、討論、課金処理、チャンネルへの投稿を起こさない。
+- [起動応答](https://docs.discord.com/developers/activities/how-activities-work#interaction-response)では通話先を指定できない。Discordは[テキスト内で開いたまま通話に参加](https://support-apps.discord.com/hc/en-us/articles/26593412574359-How-to-Use-Apps)できる。テキスト起動で招待の作成、リンク共有、自動転送を行わない。
 - アクティビティは[公式SDK](https://github.com/discord/embedded-app-sdk)で `ready` を待ち、[authorize](https://docs.discord.com/developers/developer-tools/embedded-app-sdk#authorize) を `identify` とPKCE S256で実行する。
   `POST token` で認可コードと検証子を受け、サーバーから[OAuth2](https://docs.discord.com/developers/topics/oauth2)のコード交換を行う。リフレッシュトークンやクライアントシークレットを渡さない。
   SDKの `authenticate` 完了後、`POST join` でアクセストークンと `instanceId` を照合する。
-- サーバーは `/oauth2/@me` で対象アプリ・本人・スコープを確認する。Botで[Activity Instance](https://docs.discord.com/developers/resources/application#get-application-activity-instance)のアプリ・インスタンス・場所（`gc`）・対象Guild・参加者一覧を取り、[Voice State](https://docs.discord.com/developers/resources/voice#get-user-voice-state)の本人とチャンネルを照合する。
+- サーバーは `/oauth2/@me` で対象アプリ・本人・スコープを確認する。Botで[Activity Instance](https://docs.discord.com/developers/resources/application#get-application-activity-instance)のアプリ・インスタンス・場所（`gc`）・対象Guild・参加者一覧を取り、[Voice State](https://docs.discord.com/developers/resources/voice#get-user-voice-state)の本人と通話先を照合する。
+  Instanceの場所が許可済みのメインチャットなら、本人が参加する通常VCを別に取得する。ほかの場所ならInstanceのチャンネルと通話先の一致が必要。Botで確認したチャンネルの種別だけを最大60秒再利用し、誰がどの通話に参加しているかは毎回照合する。
   DM、他サーバー、他VC、参加していない人、偽装したフィールドを拒否。Discord上の個別チャンネルの権限を尊重する。Botには対象VCの閲覧・接続権限が必要。
 - [Proxy Authentication](https://docs.discord.com/developers/activities/development-guides/multiplayer-experience)はベータのため使用しない。公式OAuthとBotのREST照合ならプロキシの署名ヘッダーの転送や専用鍵の管理が不要で、VCと現在の参加状態も確認できる。
   アプリ認証やプロキシ到達だけでは同期の権限を付与しない。Discordの認可情報はメモリ内で扱う。議事録のCookie、モバイルの認証情報、ブラウザーの永続ストレージを使わない。
 - `POST state` は正本の取得、`POST control` はホストの操作、`POST leave` は自分の参加の失効に限る。
   JSONのサイズは2,048文字以内。追加フィールド、重複キー、不正な型や位置を拒否する。API Gatewayの秒間上限／バーストは `state` 120/60、`token` 3/10、`join` 5/10、`control` 5/5、`leave` は既定の10/20。ホスト操作は200ms以上空ける。Discordの429は待ち時間を引き継ぎ、結果不明の操作を再送しない。
-- 実行ロールは既存SSMのOAuth設定、クライアントシークレット、司会Bot用トークンの3件と、Sessionテーブルの `ACTIVITY#*` への GetItem、PutItem、DeleteItem に限定する。受付LambdaにはActivityの `live` 呼び出しだけを追加する。APIログはリクエストID・経路・結果・所要時間・応答サイズに限定する。
+- 実行ロールは既存SSMのOAuth設定、クライアントシークレット、司会Bot用トークン、許可先を持つ版指定のRuntime設定の4件と、Sessionテーブルの `ACTIVITY#*` への GetItem、PutItem、DeleteItem に限定する。受付LambdaにはActivityの `live` 呼び出しだけを追加する。APIログはリクエストID・経路・結果・所要時間・応答サイズに限定する。
   [規約](https://shittim.pitekusu.dev/terms)、[ポリシー](https://shittim.pitekusu.dev/privacy-policy)と[削除窓口](https://shittim.pitekusu.dev/data-deletion)を維持する。
   個人の視聴履歴は作らず、通話内容を取得しない。参加情報をAIへ送らない。処理ログの保持は90日、バックアップは最長35日分。Discord側の利用中表示・履歴の公開範囲は本人の設定にも依存する。
 
 ## 同期と退出
 
 `WATCH_PARTY` の単位は[Discordのインスタンス](https://docs.discord.com/developers/activities/development-guides/multiplayer-experience)。
-Sessionテーブルの `PK=ACTIVITY#` とインスタンスのダイジェスト、`SK=WATCH_PARTY` の1項目に状態をまとめる。
+Sessionテーブルの `PK=ACTIVITY#` とインスタンスのダイジェスト、`SK=WATCH_PARTY#2` の1項目に状態をまとめる。
+VCを照合できない旧形式（`SK=WATCH_PARTY`）の権限や再生位置を引き継がず、旧項目は既存のTTLに任せる。形式を切り替えるときは再入室で本人と現在のVCを確認する。
 番組ID・版、再生状態、基準位置・基準時刻、revision、直近操作時刻、参加順、確認時刻・失効時刻を正本にする。
 Discordの識別子はその回に限定したダイジェスト、視聴用の256ビット乱数はハッシュ値で保存する。クライアントに返すのは自分の鍵と番号、ホスト番号、人数、番組と同期に必要な値だけ。
 
-- 参加時と操作時、視聴中は参加者ごとに15秒間隔で再照合する。再参加は以前の鍵を取り替える。期限は発行から1時間、最終確認から45秒の早い方。失効後の復帰には再認証が必要。
+- 最初の参加を確定するときに、実際のVCの識別子をインスタンスごとに変換して同じ項目に記録する。参加者のいる室に別のVCから合流することはできない。メインチャットが共通でも別の通話の状態を共有しない。全員が退室・失効したあとは次の最初の参加者が通話先を決める。
+- 参加時と操作時、視聴中は参加者ごとに15秒間隔で再照合する。通話先の変更を検出したら、その参加を取り消す。再参加は以前の鍵を取り替える。期限は発行から1時間、最終確認から45秒の早い方。失効後の復帰には再認証が必要。
 - 確認できた退出時にその参加を除き、残る人の先頭をホストとする。終了通知が届かなくても照合と期限で引き継ぐ。最後の退出時は条件付き削除。DynamoDBのTTLによる物理削除を待たず、全員が失効した項目は新規参加時に初期化する。
 - 強い整合性の読み取りとランダムな更新タグの条件付き書き込みを使う。同じタグに複数の書き込みは成功しない。
   操作は現在のホスト、revision、有効期限、Discordの参加状態を確認し、古い操作は409で拒否する。古い参加者一覧で新規・更新済みの参加を消さない。書き込みは参加、退出、再照合、状態変更時に限る。通常の取得では書き込まない。
@@ -175,7 +180,7 @@ WebSocketは使わないため0ドル。比較用の東京単価は100万接続�
 3. 司会の既存アプリ・対象サーバーのコマンドを読み出し、`/shittim` を保ったまま `/tv` を確認する。常駐しない実行環境で同期前なら、対象Guildで個別に作成して読み直す。種類は `CHAT_INPUT`（1）、名前は `tv`、引数なし。次の通常起動から既存のGuild同期対象になる。
 4. 上記が成功してから[Developer Portal](https://discord.com/developers/applications)で「シッテムの箱」を選び、下表を設定する。変更前後で対象アプリ、既存の認証・公開設定を照合する。
 5. 有効化直後に[グローバルのEntry Point](https://docs.discord.com/developers/activities/development-guides/user-actions)を再取得する。自動作成される `Launch`（type 4）の既定のhandler 2はDiscordが起動とメッセージ投稿を行う。一般利用の前にこのコマンドだけを `APP_HANDLER`（1）へ変更し、下表の値で読み返す。Guildコマンドの一括更新や別のEntry Pointの追加を避ける。
-6. Discordプロキシ経由の `/`・`/assets/…`・`/api/state` を確認する。Rangeの先頭・途中・末尾、Content-Rangeと総サイズ、MIME、再取得時のキャッシュ、シーク、字幕の読み込みを記録する。実際のVCで本人の操作による両方の起動、再生・参加と退出、許可外からの拒否を確認する。利用者アカウントの自動操作や試験目的の投稿は行わない。
+6. Discordプロキシ経由の `/`・`/assets/…`・`/api/state` を確認する。Rangeの先頭・途中・末尾、Content-Rangeと総サイズ、MIME、再取得時のキャッシュ、シーク、字幕の読み込みを記録する。実際のVCで本人の操作によるメインチャットとVCチャットの `/tv`、アプリランチャーからの起動、再生・参加と退出、許可外からの拒否を確認する。利用者アカウントの自動操作や試験目的の投稿は行わない。
 
 | 設定 | 値 |
 |---|---|
