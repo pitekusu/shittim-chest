@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { correction, formatTime, newer, ServerClock, targetMs, type Timeline } from "./sync";
+import {
+  catchUpMs,
+  correction,
+  formatTime,
+  newer,
+  ServerClock,
+  targetMs,
+  type Timeline,
+} from "./sync";
 
 const playing: Timeline = {
   playbackState: "playing",
@@ -56,5 +64,15 @@ describe("Activity playback", () => {
     expect(correction(900, true, false, 1500)).toEqual({ seek: true, speed: 1 });
     expect(correction(900, true, true, 50)).toEqual({ seek: true, speed: 1 });
     expect(correction(-900, false, false, 50)).toEqual({ seek: true, speed: 1 });
+  });
+
+  it("allows for decoding on automatic catch-up without skipping the end or jumping back", () => {
+    expect(catchUpMs(5000, 9000, 0)).toBe(5000);
+    expect(catchUpMs(5000, 9000, 150)).toBe(5150);
+    const target = catchUpMs(5000, 9000, 900);
+    expect(target).toBe(5360);
+    expect(correction(5000 - target, true, false).seek).toBe(false);
+    expect(correction(5600 - target, true, false).seek).toBe(false);
+    expect(catchUpMs(8990, 9000, 900)).toBe(8995);
   });
 });

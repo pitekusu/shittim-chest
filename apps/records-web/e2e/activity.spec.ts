@@ -249,6 +249,14 @@ test("Watch party syncs six viewers, survives interruptions and transfers contro
     await expect(separate.frame.locator(".count")).toHaveText("1人");
     await separate.leave();
     await expect(host.frame.locator(".bar")).toHaveCSS("opacity", "0", { timeout: 9000 });
+    // A decoder resumes after buffering or a corrective seek without user input.
+    // Repeated "playing" events must not bring the controls back over the movie.
+    const stillHidden = await host.video.evaluate(async (media) => {
+      media.dispatchEvent(new Event("playing"));
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return media.closest("main")?.dataset.controls;
+    });
+    expect(stillHidden).toBe("false");
     await capture(host, "movie");
     await host.wake();
     await capture(host, "playing");

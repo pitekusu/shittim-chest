@@ -4,7 +4,7 @@ import { Icon, IconButton } from "../arona/Icon";
 import seal from "../assets/shittim-s/seal-navy.svg";
 import { play, setCaptions, setSound } from "../video/playback";
 import { type ConnectionStatus, type Party } from "./connection";
-import { type Action, correction, formatTime, targetMs } from "./sync";
+import { type Action, catchUpMs, correction, formatTime, targetMs } from "./sync";
 
 export const channel = "アロプラ安倍ちゃんねる";
 
@@ -39,7 +39,7 @@ export function Player({ party }: { readonly party: Party }) {
   const { episode, clock } = party;
   const video = useRef<HTMLVideoElement>(null);
   const screen = useRef<HTMLElement>(null);
-  const lastSeek = useRef(-Infinity);
+  const seekTiming = useRef({ started: 0, finished: -Infinity, duration: 0 });
   const hide = useRef(0);
   const [state, setState] = useState(party.current);
   const [status, setStatus] = useState<ConnectionStatus>("online");
@@ -86,14 +86,23 @@ export function Player({ party }: { readonly party: Party }) {
     const target = targetMs(state, clock.now(), duration);
     // A data-saving browser may ignore preload until play() or a user gesture.
     if (media.readyState >= (force ? media.HAVE_METADATA : media.HAVE_FUTURE_DATA)) {
+      const difference = target - media.currentTime * 1000;
+      const timing = seekTiming.current;
       const { speed, seek } = correction(
-        target - media.currentTime * 1000,
+        difference,
         running,
         force,
-        performance.now() - lastSeek.current,
+        performance.now() - timing.finished,
       );
       if (media.playbackRate !== speed) media.playbackRate = speed;
-      if (seek) media.currentTime = target / 1000;
+      if (seek) {
+        timing.started = running ? performance.now() : 0;
+        const position =
+          running && !force && difference > 0
+            ? catchUpMs(target, duration, timing.duration)
+            : target;
+        media.currentTime = position / 1000;
+      }
     }
     if (running && target < duration && media.paused && !blocked) {
       play(media, () => setBlocked(true));
@@ -226,14 +235,17 @@ export function Player({ party }: { readonly party: Party }) {
           src={"/" + episode.videoObjectKey}
           onSeeking={(event) => setTime(Math.round(event.currentTarget.currentTime * 1000))}
           onSeeked={() => {
-            lastSeek.current = performance.now();
+            const timing = seekTiming.current;
+            timing.finished = performance.now();
+            timing.duration = timing.started ? timing.finished - timing.started : 0;
+            timing.started = 0;
           }}
           onTimeUpdate={(event) => setTime(Math.round(event.currentTarget.currentTime * 1000))}
           onWaiting={() => setWaiting(true)}
+          onPlay={wake}
           onPlaying={() => {
             setBlocked(false);
             setWaiting(false);
-            wake();
           }}
           onCanPlay={() => {
             setWaiting(false);
