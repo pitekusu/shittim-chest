@@ -84,7 +84,7 @@ class DiscordIngressApplication:
         self._debates = debates
 
     def can_launch_activity(self, operation: ActivityLaunch) -> bool:
-        """Authorize the launch origin. Room admission requires a separate live voice check."""
+        """Authorize the launch origin. Records handles viewer admission separately."""
 
         return (
             operation.application_id == self._moderator_application_id

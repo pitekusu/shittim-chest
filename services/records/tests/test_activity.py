@@ -1,4 +1,4 @@
-"""WATCH_PARTY authorization, real timeline and write-fence contracts."""
+"""Broadcast windows, private session leases and Discord authorization."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import httpx2
 import pytest
 from pydantic import ValidationError
 from shittim_chest.application.discord import DiscordBotSlot
-from tests.activity_fixture import Participants, Rooms, event
+from tests.activity_fixture import Participants, Sessions, archive_only, event
 from tests.test_auth_adapters import CLIENT_ID, GUILD_ID, USER_ID, oauth_config
 from tests.test_dynamodb_integration import dynamodb_client as dynamodb_client
 from tests.test_dynamodb_integration import table_names as table_names
@@ -23,18 +23,17 @@ from shittim_records.activity import (
     LEASE_MS,
     MAX_SESSION_MS,
     RECHECK_MS,
-    Control,
+    Broadcast,
+    Catalog,
     Episode,
     Failure,
     Join,
-    Presence,
     Session,
-    WatchParty,
     digest,
-    load_episode,
+    load_catalog,
     participant,
 )
-from shittim_records.activity_adapters import DiscordAPI, DynamoRooms, VoiceCheck
+from shittim_records.activity_adapters import DiscordAPI, DynamoSessions
 
 CHANNEL = "4" * 18
 MAIN = "5" * 18
@@ -42,20 +41,32 @@ OTHER_VOICE = "6" * 18
 INSTANCE = "i-example"
 GRANT = {"code": "offline", "verifier": "v" * 43, "instanceId": INSTANCE}
 START = 1_800_000_000_000
+END = START + 246_000
+START_ISO = "2027-01-15T17:00:00+09:00"
 
 
 @pytest.fixture
-def party():
-    return WatchParty(Rooms(), Participants(), load_episode(), lambda: START)
+def broadcast():
+    return Broadcast(Sessions(), Participants(), archive_only(), lambda: START)
 
 
-def enter(party: WatchParty, seat: int, room: str = INSTANCE) -> Session:
-    result = party.join(Join(instanceId=room, code=f"viewer{seat}", verifier="v" * 43))
-    return Session(instanceId=room, token=cast(str, result["token"]))
+def enter(broadcast: Broadcast, viewer: int, instance: str = INSTANCE) -> Session:
+    result = broadcast.join(Join(instanceId=instance, code=f"viewer{viewer}", verifier="v" * 43))
+    return Session(instanceId=instance, token=cast(str, result["token"]))
+
+
+def premiere(*dates: object) -> Catalog:
+    data = archive_only().model_dump(mode="json")
+    ref = data["archives"].pop()
+    data["schedule"] = [{**ref, "scheduledAt": date} for date in dates]
+    return Catalog.model_validate_json(json.dumps(data))
 
 
 def test_program_only_accepts_published_versioned_media():
-    episode = load_episode()
+    catalog = load_catalog()
+    ref = archive_only().archives[0]
+    assert ref in catalog.archives
+    episode = catalog.episode(ref)
     assert episode.durationMs == 246_000
     for key, invalid in (
         ("videoObjectKey", "https://example.org/movie.mp4"),
@@ -68,195 +79,189 @@ def test_program_only_accepts_published_versioned_media():
             Episode.model_validate({**episode.model_dump(), key: invalid})
 
 
-def test_host_timeline_late_join_reconnect_isolation_and_end(party):
-    first = enter(party, 0)
-    assert party.sync(first)["playbackState"] == "waiting"
-    command = Control(**first.model_dump(), revision=1, action="play")
-    assert party.sync(command)["anchorServerTime"] == START
-    party.clock = lambda: START + 2000
-    late = enter(party, 1)
-    other = enter(party, 2, "other")
-    assert party.sync(other)["viewerCount"] == 1
-    assert party.sync(other)["playbackState"] == "waiting"
-    assert party.sync(late)["anchorServerTime"] == START
-    with pytest.raises(Failure) as denied:
-        party.sync(Control(**late.model_dump(), revision=3, action="pause"))
-    assert denied.value.status == 403
-    with pytest.raises(Failure) as stale:
-        party.sync(command)
-    assert stale.value.status == 409
-    paused = party.sync(Control(**first.model_dump(), revision=3, action="pause"))
-    assert paused["anchorPosition"] == 2000
-    new = enter(party, 0)
-    assert party.sync(new)["hostSeat"] == party.sync(new)["seat"] == 1
-    with pytest.raises(Failure):
-        party.sync(first)
-    party.clock = lambda: START + 3000
-    party.sync(Control(**new.model_dump(), revision=5, action="seek", positionMs=245_500))
-    party.clock = lambda: START + 4000
-    assert party.sync(new)["playbackState"] == "paused"
-    party.sync(Control(**new.model_dump(), revision=6, action="play"))
-    party.clock = lambda: START + 5000
-    assert party.sync(late)["playbackState"] == "ended"
-    assert party.sync(late)["anchorPosition"] == 246_000
-    assert (
-        party.sync(Control(**new.model_dump(), revision=7, action="restart"))["anchorPosition"] == 0
-    )
+def test_broadcast_windows_and_automatic_archives_are_independent_of_viewers():
+    catalog = premiere(START_ISO, "2027-01-15T08:13:00Z")
+    first, second = catalog.schedule
+    episode = catalog.episode(first).model_dump(mode="json")
+    assert first.starts_at_ms == START
+    assert second.starts_at_ms == START + 780_000
+    assert catalog.snapshot(START - 1) == {
+        "serverTime": START - 1,
+        "live": None,
+        "thanksUntil": None,
+        "next": {
+            "startsAt": START,
+            "title": episode["title"],
+            "description": episode["description"],
+            "durationMs": 246_000,
+            "posterObjectKey": episode["posterObjectKey"],
+        },
+        "archives": [],
+    }
+    for now in (START, END - 1):
+        live = catalog.snapshot(now)
+        assert live["live"] == {"startsAt": START, "episode": episode}
+        preview = live["next"]
+        assert isinstance(preview, dict) and preview["startsAt"] == second.starts_at_ms
+        assert live["thanksUntil"] is None
+        assert live["archives"] == []
+    for now in (END, END + 299_999):
+        thanks = catalog.snapshot(now)
+        assert thanks["live"] is None
+        assert thanks["thanksUntil"] == END + 300_000
+        assert thanks["archives"] == [episode]
+    waiting = catalog.snapshot(END + 300_000)
+    assert waiting["thanksUntil"] is None and waiting["live"] is None
+    preview = waiting["next"]
+    assert isinstance(preview, dict) and preview["startsAt"] == second.starts_at_ms
+    again = catalog.snapshot(second.starts_at_ms)
+    assert again["live"] == {"startsAt": second.starts_at_ms, "episode": episode}
+    assert again["archives"] == [episode]
+    assert again["next"] is None
+    assert catalog.snapshot(second.starts_at_ms + 246_000)["archives"] == [episode]
 
 
-def test_lease_heartbeat_and_leave(party):
-    first, second = enter(party, 0), enter(party, 1)
+def test_archive_only_catalog_has_no_fake_schedule_and_hides_unpublished_titles():
+    catalog = archive_only()
+    episode = catalog.episodes[0]
+    assert catalog.snapshot(START) == {
+        "serverTime": START,
+        "next": None,
+        "live": None,
+        "thanksUntil": None,
+        "archives": [episode.model_dump(mode="json")],
+    }
+    assert catalog.snapshot(int(episode.publishedAt.timestamp()) * 1000 - 1)["archives"] == []
+
+
+def test_archive_does_not_disclose_the_next_edition_and_repeats_are_deduplicated():
+    data = archive_only().model_dump(mode="json")
+    first = data["episodes"][0]
+    second = {**first, "version": 2, "videoObjectKey": "assets/second.mp4"}
+    data["episodes"].append(second)
+    ref = data["archives"][0]
+    data["schedule"] = [
+        {**ref, "version": 2, "scheduledAt": "2027-01-15T08:00:00.000Z"},
+        {**ref, "scheduledAt": "2027-01-15T08:13Z"},
+    ]
+    catalog = Catalog.model_validate_json(json.dumps(data))
+    assert second["videoObjectKey"] not in json.dumps(catalog.snapshot(START - 1))
+    assert catalog.snapshot(END - 1)["archives"] == [first]
+    assert catalog.snapshot(END)["archives"] == [second, first]
+    assert catalog.snapshot(END + 780_000)["archives"] == [first, second]
+
+
+def test_invalid_schedules_and_ambiguous_references_fail_closed():
+    for date in (
+        "2026-12-25T08:00Z",
+        "2027-01-15T08:00:00",
+        "2027-01-15T08:00:01Z",
+        "2027-01-15T08:00:00.001Z",
+        str(START),
+        START,
+    ):
+        with pytest.raises(ValidationError):
+            premiere(date)
+    for second in (
+        "2027-01-15T07:00Z",
+        "2027-01-15T08:00Z",
+        "2027-01-15T08:04Z",
+        "2027-01-15T08:12Z",  # Its notice would interrupt the closing card.
+    ):
+        with pytest.raises(ValidationError):
+            premiere(START_ISO, second)
+    data = archive_only().model_dump(mode="json")
+    bad_ref = {**data["archives"][0], "version": 2}
+    for change in (
+        {"archives": [bad_ref]},
+        {"schedule": [{**bad_ref, "scheduledAt": START_ISO}]},
+        {"episodes": data["episodes"] * 2},
+        {"archives": data["archives"] * 2},
+    ):
+        with pytest.raises(ValidationError):
+            Catalog.model_validate_json(json.dumps({**data, **change}))
+
+
+def test_late_joiners_get_the_same_program_without_a_host_or_controls(broadcast, monkeypatch):
+    broadcast.catalog = premiere(START_ISO)
+    first = enter(broadcast, 0)
+    broadcast.sync(first, leave=True)
+    broadcast.clock = lambda: START + 120_000
+    late = enter(broadcast, 1)
+    other = enter(broadcast, 2, "another")
+    assert broadcast.sync(late) == broadcast.sync(other)
+    state = broadcast.sync(late)
+    assert state["serverTime"] - state["live"]["startsAt"] == 120_000
+    assert state.keys() == {"serverTime", "live", "next", "thanksUntil", "archives"}
+    monkeypatch.setattr(activity_handler, "service", lambda: broadcast)
+    for action in ("play", "pause", "seek", "restart"):
+        payload = event("control", {**late.model_dump(), "action": action, "revision": 1})
+        response = activity_handler.handler(payload, None)
+        assert response["statusCode"] == 410 and response["body"] == "{}"
+    assert broadcast.sync(late) == state
+    assert broadcast.store.writes == 4
+
+
+def test_lease_heartbeat_and_leave(broadcast):
+    first, second = enter(broadcast, 0), enter(broadcast, 1)
     for _ in range(50):
-        assert party.sync(second)["viewerCount"] == 2
-    assert party.store.writes == 2
-    party.clock = lambda: START + RECHECK_MS
-    party.sync(second)
-    assert party.store.writes == 3
-    party.clock = lambda: START + LEASE_MS
+        broadcast.sync(second)
+    assert broadcast.store.writes == 2
+    broadcast.clock = lambda: START + RECHECK_MS
+    broadcast.sync(second)
+    assert broadcast.store.writes == 3
+    broadcast.clock = lambda: START + LEASE_MS
     with pytest.raises(Failure) as expired:
-        party.sync(first)
+        broadcast.sync(first)
     assert expired.value.status == 401
-    assert party.sync(second)["hostSeat"] == 2
-    party.sync(second, leave=True)
-    assert not party.store.items
-    assert party.sync(enter(party, 3))["revision"] == 1
+    broadcast.sync(second, leave=True)
+    assert broadcast.store.read(second.key) is None
+    with pytest.raises(Failure):
+        broadcast.sync(second)
 
 
-def test_heartbeats_do_not_extend_the_session_deadline(party):
-    first = enter(party, 0)
+def test_heartbeats_do_not_extend_the_session_deadline(broadcast):
+    first = enter(broadcast, 0)
     now = START
-    party.clock = lambda: now
+    broadcast.clock = lambda: now
     while now + RECHECK_MS < START + MAX_SESSION_MS:
         now += RECHECK_MS
-        party.sync(first)
+        broadcast.sync(first)
     now = START + MAX_SESSION_MS
     with pytest.raises(Failure) as expired:
-        party.sync(first)
+        broadcast.sync(first)
     assert expired.value.status == 401
-    assert party.sync(enter(party, 1))["seat"] == 1
+    broadcast.sync(enter(broadcast, 1))
 
 
-def test_host_cannot_revive_an_expired_lease_during_a_control(party, monkeypatch):
-    first = enter(party, 0)
-    connected = party.discord.connected
-
-    def delayed_check(instance, member):
-        party.clock = lambda: START + LEASE_MS
-        return connected(instance, member)
-
-    monkeypatch.setattr(party.discord, "connected", delayed_check)
-    with pytest.raises(Failure) as expired:
-        party.sync(Control(**first.model_dump(), revision=1, action="play"))
-    assert expired.value.status == 401
-    assert party.store.writes == 1
-
-
-def test_revocation_and_immediate_handover(party):
-    first, second, third = (enter(party, i) for i in range(3))
-    party.discord.users.remove("viewer0")
+def test_participant_loss_revokes_only_that_session(broadcast):
+    first, second = enter(broadcast, 0), enter(broadcast, 1)
+    broadcast.discord.users.remove("viewer0")
+    broadcast.clock = lambda: START + RECHECK_MS
     with pytest.raises(Failure) as revoked:
-        party.sync(Control(**first.model_dump(), revision=3, action="play"))
-    assert revoked.value.status == 403
-    assert party.sync(second)["hostSeat"] == 2
-    party.sync(second, leave=True)
-    assert party.sync(third)["hostSeat"] == 3
+        broadcast.sync(first)
+    assert revoked.value.status == 403 and broadcast.store.read(first.key) is None
+    broadcast.sync(second)
     with pytest.raises(Failure):
-        party.sync(second)
-    with pytest.raises(Failure):
-        party.sync(third.model_copy(update={"instanceId": "other"}))
+        broadcast.sync(second.model_copy(update={"instanceId": "other"}))
 
 
-def test_text_activity_stays_bound_to_one_call_until_empty(party):
-    host, guest = enter(party, 0), enter(party, 1)
-    party.discord.voices[participant(INSTANCE, "viewer2")] = OTHER_VOICE
-    with pytest.raises(Failure) as denied:
-        enter(party, 2)
-    assert denied.value.status == 403
-    assert denied.value.reason == "voice"
-    assert party.sync(host)["viewerCount"] == 2
+@pytest.mark.parametrize("leave", [True, False])
+def test_rechecking_membership_cannot_undo_departure_or_expiry(broadcast, monkeypatch, leave):
+    first = enter(broadcast, 0)
+    broadcast.clock = lambda: START + RECHECK_MS
 
-    # An Activity can stay visible in the same text chat after changing calls.
-    party.discord.voices[participant(INSTANCE, "viewer0")] = OTHER_VOICE
-    with pytest.raises(Failure) as moved:
-        party.sync(Control(**host.model_dump(), revision=2, action="play"))
-    assert moved.value.status == 403
-    assert moved.value.reason == "voice"
-    assert party.sync(guest)["hostSeat"] == 2
-    assert party.sync(guest)["playbackState"] == "waiting"
-    party.discord.voices[participant(INSTANCE, "viewer1")] = OTHER_VOICE
-    party.clock = lambda: START + RECHECK_MS
-    with pytest.raises(Failure) as disconnected:
-        party.sync(guest)
-    assert disconnected.value.status == 403
-    assert disconnected.value.reason == "voice"
-    assert not party.store.items
-    new = enter(party, 2)
-    assert party.sync(new)["hostSeat"] == 1
-    assert OTHER_VOICE not in party.store.read(digest(INSTANCE))[1].model_dump_json()
-    assert "voice_digest" not in party.sync(new)
+    def delayed_check(*_):
+        if leave:
+            broadcast.sync(first, leave=True)
+        else:
+            broadcast.clock = lambda: START + LEASE_MS
 
-
-def test_late_participant_snapshot_cannot_evict_new_or_rejoined_viewers(party, monkeypatch):
-    old, second, gone = (enter(party, i) for i in range(3))
-    party.clock = lambda: START + RECHECK_MS
-    party.discord.users.difference_update({"viewer0", "viewer2", "viewer3"})
-    connected = party.discord.connected
-    joined = []
-
-    def overlapping_join(instance, member):
-        snapshot = connected(instance, member)
-        monkeypatch.setattr(party.discord, "connected", connected)
-        party.discord.users.update({"viewer0", "viewer3"})
-        joined.extend((enter(party, 0), enter(party, 3)))
-        return snapshot
-
-    monkeypatch.setattr(party.discord, "connected", overlapping_join)
-    state = party.sync(second)
-    assert (state["hostSeat"], state["viewerCount"]) == (1, 3)
-    assert [party.sync(s)["seat"] for s in joined] == [1, 4]
-    for session in (old, gone):
-        with pytest.raises(Failure):
-            party.sync(session)
-
-
-@pytest.mark.parametrize("rejoin", [False, True])
-def test_revocation_follows_the_original_seat_during_a_race(party, monkeypatch, rejoin):
-    host, second = enter(party, 0), enter(party, 1)
-    connected = party.discord.connected
-    joined = []
-
-    def revoke_during_join(*_):
-        monkeypatch.setattr(party.discord, "connected", connected)
-        joined.append(enter(party, 0 if rejoin else 2))
-        raise Failure(403)
-
-    monkeypatch.setattr(party.discord, "connected", revoke_during_join)
-    with pytest.raises(Failure) as denied:
-        party.sync(Control(**host.model_dump(), revision=2, action="play"))
-    assert denied.value.status == 403
-    assert party.sync(second)["hostSeat"] == (1 if rejoin else 2)
-    assert party.sync(joined[0])["viewerCount"] == 2
-
-
-def test_control_removing_a_departed_guest_is_one_conditional_update(party):
-    host = enter(party, 0)
-    enter(party, 1)
-    party.discord.users.remove("viewer1")
-    result = party.sync(Control(**host.model_dump(), revision=2, action="play"))
-    assert result["playbackState"] == "playing"
-    assert (result["revision"], result["viewerCount"]) == (3, 1)
-    assert party.store.writes == 3
-
-
-def test_rate_limit_and_invalid_seek(party):
-    first = enter(party, 0)
-    with pytest.raises(Failure) as bad:
-        party.sync(Control(**first.model_dump(), action="seek", revision=1, positionMs=246_001))
-    assert bad.value.status == 400
-    party.sync(Control(**first.model_dump(), revision=1, action="play"))
-    with pytest.raises(Failure) as limited:
-        party.sync(Control(**first.model_dump(), revision=2, action="pause"))
-    assert limited.value.status == 429
+    monkeypatch.setattr(broadcast.discord, "require_connected", delayed_check)
+    with pytest.raises(Failure) as expired:
+        broadcast.sync(first)
+    assert expired.value.status == 401
+    assert broadcast.store.writes == (2 if leave else 1)
 
 
 def test_cold_start_uses_only_expected_parameters_and_reads_activity_partition(monkeypatch):
@@ -299,7 +304,10 @@ def test_cold_start_uses_only_expected_parameters_and_reads_activity_partition(m
         dynamo.get_item.assert_called_once_with(
             TableName="sessions",
             ConsistentRead=True,
-            Key={"PK": {"S": f"ACTIVITY#{digest(INSTANCE)}"}, "SK": {"S": "WATCH_PARTY#2"}},
+            Key={
+                "PK": {"S": f"ACTIVITY#{digest(INSTANCE + ':' + '0' * 43)}"},
+                "SK": {"S": "BROADCAST#1"},
+            },
         )
         for invalid in ({"config_version": "v0005"}, {"guild_id": MAIN}):
             activity_handler.service.cache_clear()
@@ -315,8 +323,8 @@ def test_cold_start_uses_only_expected_parameters_and_reads_activity_partition(m
         activity_handler.service.cache_clear()
 
 
-def test_no_records_credential_or_claimed_identity(monkeypatch, party):
-    monkeypatch.setattr(activity_handler, "service", lambda: party)
+def test_no_records_credential_or_claimed_identity(monkeypatch, broadcast):
+    monkeypatch.setattr(activity_handler, "service", lambda: broadcast)
     removed = activity_handler.handler(
         event("token", {"code": "offline", "verifier": "v" * 43}), None
     )
@@ -330,7 +338,9 @@ def test_no_records_credential_or_claimed_identity(monkeypatch, party):
         ("join", {**GRANT, "instanceId": "../x"}),
         ("join", {**GRANT, "code": ""}),
         ("join", {**GRANT, "verifier": "v" * 42}),
-        ("control", {"revision": True, "action": "seek"}),
+        ("state", {"instanceId": INSTANCE, "token": "a" * 43, "positionMs": 0}),
+        ("state", {"instanceId": INSTANCE, "token": "a" * 43, "action": "play"}),
+        ("state", {"instanceId": INSTANCE, "token": "a" * 43, "serverTime": START}),
         ("state", {"userId": "x"}),
         ("state", {"voice": {}}),
     ]:
@@ -344,7 +354,7 @@ def test_no_records_credential_or_claimed_identity(monkeypatch, party):
     assert activity_handler.handler(payload, None)["statusCode"] == 403
     payload["body"] = '{"instanceId":"a",' + json.dumps(GRANT)[1:]
     assert activity_handler.handler(payload, None)["statusCode"] == 400
-    assert party.store.writes == 0
+    assert broadcast.store.writes == 0
 
 
 def discord(payload: dict[str, Any], *, status=200, authorization=None):
@@ -414,10 +424,10 @@ def test_embedded_oauth_checks_the_effective_grant():
     ],
 )
 def test_token_denials_do_not_disclose_provider_details(
-    monkeypatch, party, caplog, error, category
+    monkeypatch, broadcast, caplog, error, category
 ):
-    party.discord = discord({"error": error, "error_description": "sensitive"}, status=400)
-    monkeypatch.setattr(activity_handler, "service", lambda: party)
+    broadcast.discord = discord({"error": error, "error_description": "sensitive"}, status=400)
+    monkeypatch.setattr(activity_handler, "service", lambda: broadcast)
     response = activity_handler.handler(event("join", GRANT), None)
     assert response["statusCode"] == 403
     assert json.loads(response["body"]) == {"reason": "auth"}
@@ -426,8 +436,8 @@ def test_token_denials_do_not_disclose_provider_details(
         assert value not in caplog.text
 
 
-def test_join_requires_identify_before_accessing_the_room(monkeypatch, party, caplog):
-    party.discord = discord(
+def test_join_requires_identify_before_creating_a_session(monkeypatch, broadcast, caplog):
+    broadcast.discord = discord(
         {"token_type": "bearer", "scope": "identify", "access_token": "local"},
         authorization={
             "application": {"id": CLIENT_ID},
@@ -435,19 +445,19 @@ def test_join_requires_identify_before_accessing_the_room(monkeypatch, party, ca
             "scopes": ["other-scope"],
         },
     )
-    monkeypatch.setattr(activity_handler, "service", lambda: party)
+    monkeypatch.setattr(activity_handler, "service", lambda: broadcast)
     response = activity_handler.handler(event("join", GRANT), None)
     assert response["statusCode"] == 403
     assert json.loads(response["body"]) == {"reason": "auth"}
     assert response["headers"]["cache-control"] == "private, no-store"
-    assert party.store.writes == 0
+    assert broadcast.store.writes == 0
     assert "activity_oauth_denied cause=identify_missing" in caplog.text
     for value in ("local", "other-scope", CLIENT_ID, USER_ID, GRANT["code"], GRANT["verifier"]):
         assert value not in caplog.text
 
 
 def test_verify_origin_and_actual_participant(monkeypatch):
-    location = {"guild_id": GUILD_ID, "channel_id": CHANNEL, "kind": "gc"}
+    location = {"guild_id": GUILD_ID, "channel_id": MAIN, "kind": "gc"}
     instance = {
         "application_id": CLIENT_ID,
         "instance_id": INSTANCE,
@@ -455,11 +465,9 @@ def test_verify_origin_and_actual_participant(monkeypatch):
         "users": [USER_ID],
     }
     member = participant(INSTANCE, USER_ID)
-    monkeypatch.setattr(DiscordAPI, "voice_channel", lambda *_: CHANNEL)
+    monkeypatch.setattr(DiscordAPI, "_channel_type", lambda *_: 0)
     monkeypatch.setattr(DiscordAPI, "enabled", lambda _: True)
-    assert discord(instance).connected(INSTANCE, member) == Presence.in_voice(
-        INSTANCE, CHANNEL, frozenset({member})
-    )
+    discord(instance).require_connected(INSTANCE, member)
     for mismatch in [
         {"application_id": CHANNEL},
         {"instance_id": "different"},
@@ -468,25 +476,24 @@ def test_verify_origin_and_actual_participant(monkeypatch):
         {"location": {"channel_id": CHANNEL, "kind": "pc"}},
     ]:
         with pytest.raises(Failure) as denied:
-            discord({**instance, **mismatch}).connected(INSTANCE, member)
+            discord({**instance, **mismatch}).require_connected(INSTANCE, member)
         assert denied.value.status == 403
-    monkeypatch.setattr(DiscordAPI, "voice_channel", lambda *_: None)
-    with pytest.raises(Failure):
-        discord(instance).connected(INSTANCE, member)
 
 
 def test_disabling_activities_blocks_membership_before_reading_an_instance():
     api = discord({"id": CLIENT_ID, "flags_new": "0"})
     with pytest.raises(Failure) as denied:
-        api.connected(INSTANCE, participant(INSTANCE, USER_ID))
+        api.require_connected(INSTANCE, participant(INSTANCE, USER_ID))
     assert denied.value.status == 403
 
 
-def test_main_chat_and_voice_launch_use_independent_discord_evidence(monkeypatch, party, caplog):
+def test_main_chat_and_voice_launch_use_independent_discord_evidence(
+    monkeypatch, broadcast, caplog
+):
     voice = {"guild_id": GUILD_ID, "user_id": USER_ID, "channel_id": CHANNEL}
     source = {"kind": "gc", "guild_id": GUILD_ID, "channel_id": MAIN}
-    types = {MAIN: 0, CHANNEL: 2, OTHER_VOICE: 13}
-    lookups = []
+    types = {MAIN: 0, CHANNEL: 2, USER_ID: 0, OTHER_VOICE: 13}
+    voice_lookups = []
 
     def respond(request: httpx2.Request):
         path = request.url.path
@@ -504,6 +511,7 @@ def test_main_chat_and_voice_launch_use_independent_discord_evidence(monkeypatch
         expected = "Bearer local" if path.endswith("/oauth2/@me") else "Bot local"
         assert request.headers["authorization"] == expected
         if path.endswith(f"/guilds/{GUILD_ID}/voice-states/{USER_ID}"):
+            voice_lookups.append(1)
             if not voice:
                 return httpx2.Response(404)
             return httpx2.Response(200, json=voice)
@@ -530,7 +538,6 @@ def test_main_chat_and_voice_launch_use_independent_discord_evidence(monkeypatch
             return httpx2.Response(200, json={"id": CLIENT_ID, "flags_new": str(1 << 17)})
         channel = path.rsplit("/", 1)[-1]
         assert path.endswith(f"/channels/{channel}")
-        lookups.append(channel)
         return httpx2.Response(
             200, json={"id": channel, "guild_id": GUILD_ID, "type": types[channel]}
         )
@@ -541,43 +548,32 @@ def test_main_chat_and_voice_launch_use_independent_discord_evidence(monkeypatch
         "local",
         text_channels=frozenset({MAIN}),
     )
-    party.discord = api
-    monkeypatch.setattr(activity_handler, "service", lambda: party)
-    check = VoiceCheck(application=CLIENT_ID, guild=GUILD_ID, user=USER_ID, channel=MAIN)
-    direct = {"voice": check.model_dump()}
+    broadcast.discord = api
+    monkeypatch.setattr(activity_handler, "service", lambda: broadcast)
     member = participant(INSTANCE, USER_ID)
-    verified = Presence.in_voice(INSTANCE, CHANNEL, frozenset({member}))
-    assert activity_handler.handler(direct, None) == {"status": "ready"}
-    assert api.connected(INSTANCE, member) == verified
-    assert api.voice_channel(check.model_copy(update={"channel": CHANNEL})) == CHANNEL
-    assert sorted(lookups) == sorted([CHANNEL, MAIN])
-    for bad_origin in (USER_ID, OTHER_VOICE):
-        source["channel_id"] = bad_origin
-        with pytest.raises(Failure) as error:
-            api.connected(INSTANCE, member)
-        assert error.value.status == 403
-    source["channel_id"] = CHANNEL
-    assert api.connected(INSTANCE, member) == verified
-    source["channel_id"] = MAIN
-    for change in (
-        {"guild_id": MAIN},
-        {"user_id": CHANNEL},
-        {"channel_id": None},
-        {"channel_id": OTHER_VOICE},
-    ):
-        previous = voice.copy()
-        voice.update(change)
-        assert activity_handler.handler(direct, None) == {"status": "wrong_voice"}
-        with pytest.raises(Failure) as error:
-            api.connected(INSTANCE, member)
-        assert error.value.status == 403
-        voice.update(previous)
+    # An allowed text channel never requires, looks up, or binds the current call.
+    api.require_connected(INSTANCE, member)
+    voice.clear()
     reply = activity_handler.handler(event("join", GRANT), None)
     assert reply["statusCode"] == 200
     assert reply["headers"]["cache-control"] == "private, no-store"
-    assert len(json.loads(reply["body"])["token"]) == 43
-    assert party.store.writes == 1
-    stored = party.store.read(digest(INSTANCE))[1].model_dump_json()
+    body = json.loads(reply["body"])
+    assert body.keys() == {
+        "serverTime",
+        "processingMs",
+        "token",
+        "next",
+        "live",
+        "thanksUntil",
+        "archives",
+    }
+    assert len(body["token"]) == 43
+    session = Session(instanceId=INSTANCE, token=body["token"])
+    voice.update(user_id=USER_ID, channel_id=OTHER_VOICE)
+    broadcast.clock = lambda: START + RECHECK_MS
+    broadcast.sync(session)
+    assert not voice_lookups
+    stored = broadcast.store.read(session.key).model_dump_json()
     for value in (
         "accessToken",
         "local",
@@ -589,139 +585,117 @@ def test_main_chat_and_voice_launch_use_independent_discord_evidence(monkeypatch
         GRANT["verifier"],
     ):
         assert value not in reply["body"] + caplog.text + stored
+    for bad_origin in (USER_ID, OTHER_VOICE):
+        source["channel_id"] = bad_origin
+        with pytest.raises(Failure) as error:
+            api.require_connected(INSTANCE, member)
+        assert error.value.status == 403
+    source["channel_id"] = CHANNEL
+    # A stale text allowlist must not exempt a voice origin from the call check.
+    monkeypatch.setattr(api, "_text_channels", frozenset({CHANNEL}))
+    for change in (
+        {"guild_id": MAIN},
+        {"user_id": CHANNEL},
+        {"channel_id": None},
+        {"channel_id": OTHER_VOICE},
+    ):
+        voice.update({"guild_id": GUILD_ID, "user_id": USER_ID, "channel_id": CHANNEL, **change})
+        with pytest.raises(Failure) as error:
+            api.require_connected(INSTANCE, member)
+        assert error.value.status == 403 and error.value.reason == "voice"
+    voice.update(channel_id=CHANNEL)
+    api.require_connected(INSTANCE, member)
     voice.clear()
     reply = activity_handler.handler(event("join", GRANT), None)
     assert reply["statusCode"] == 403 and json.loads(reply["body"]) == {"reason": "voice"}
-    assert party.store.writes == 1
-    # A new call can be in any ordinary guild VC, including a previously unseen one.
+    # A different ordinary VC also works, only while the viewer is in that VC.
     another = "8" * 18
     types[another] = 2
+    source["channel_id"] = another
     voice.update(user_id=USER_ID, channel_id=another)
-    assert api.connected(INSTANCE, member) == Presence.in_voice(
-        INSTANCE, another, frozenset({member})
-    )
-    # A stale allowlist must not let a voice channel stand in for a text channel.
-    monkeypatch.setattr(api, "_text_channels", frozenset({CHANNEL}))
-    voice["channel_id"] = OTHER_VOICE
-    assert api.voice_channel(check.model_copy(update={"channel": CHANNEL})) is None
+    reply = activity_handler.handler(event("join", GRANT), None)
+    assert reply["statusCode"] == 200
+    current = Session(instanceId=INSTANCE, token=json.loads(reply["body"])["token"])
+    broadcast.clock = lambda: START + 2 * RECHECK_MS
+    voice.update(channel_id=CHANNEL)
+    with pytest.raises(Failure) as denied:
+        broadcast.sync(current)
+    assert denied.value.status == 403 and denied.value.reason == "voice"
+    assert broadcast.store.read(current.key) is None
 
 
-def test_voice_internal_only(monkeypatch, party):
-    check = VoiceCheck(application=CLIENT_ID, guild=GUILD_ID, user=USER_ID, channel=CHANNEL)
-    payload = {"channel_id": CHANNEL, "user_id": USER_ID, "id": CLIENT_ID}
-    api = discord({**payload, "flags_new": str(1 << 17)})
-    monkeypatch.setattr(DiscordAPI, "_channel_type", lambda *_: 2)
-    assert api.voice_channel(check) == CHANNEL
-    assert api.voice_channel(check.model_copy(update={"channel": GUILD_ID})) is None
-    monkeypatch.setattr(activity_handler, "service", lambda: party)
-    party.discord = api
-    direct = {"voice": check.model_dump()}
-    assert activity_handler.handler(direct, None) == {"status": "ready"}
-    party.discord = discord({**payload, "flags": 0})
-    assert activity_handler.handler(direct, None) == {"status": "disabled"}
-    party.discord = discord({}, status=404)
-    assert activity_handler.handler(direct, None) == {"status": "wrong_voice"}
-    party.discord = discord({}, status=403)
-    assert activity_handler.handler(direct, None) == {"status": "unavailable"}
-    assert "status" not in activity_handler.handler(
-        event("state", {"voice": check.model_dump()}), None
-    )
-
-
-def test_discord_rate_limit_forwards_only_wait_time(monkeypatch, party):
-    monkeypatch.setattr(activity_handler, "service", lambda: party)
-    party.discord = discord({}, status=429)
+def test_discord_rate_limit_forwards_only_wait_time(monkeypatch, broadcast):
+    monkeypatch.setattr(activity_handler, "service", lambda: broadcast)
+    broadcast.discord = discord({}, status=429)
     response = activity_handler.handler(event("join", GRANT), None)
     assert response["statusCode"] == 429 and response["body"] == "{}"
     assert response["headers"]["retry-after"] == "5"
 
 
-def test_room_without_voice_binding_is_isolated_until_ttl(party, dynamodb_client, table_names):
-    old_session = enter(party, 0)
-    _, old = party.store.read(digest(INSTANCE))
-    assert old
-    key = {"PK": {"S": f"ACTIVITY#{digest(INSTANCE)}"}, "SK": {"S": "WATCH_PARTY"}}
+def test_retired_rooms_and_controls_are_never_reused(broadcast, dynamodb_client, table_names):
+    old_session = enter(broadcast, 0)
+    key = {"PK": {"S": f"ACTIVITY#{digest(INSTANCE)}"}, "SK": {"S": "WATCH_PARTY#2"}}
     legacy = {
         **key,
         "etag": {"S": "legacy"},
-        "room": {"S": old.model_dump_json(exclude={"voice_digest"})},
+        "room": {"S": "legacy"},
         "expiresAt": {"N": str((START + LEASE_MS) // 1000)},
     }
     dynamodb_client.put_item(TableName=table_names[0], Item=legacy)
-    party.store = DynamoRooms(dynamodb_client, table_names[0])
+    broadcast.store = DynamoSessions(dynamodb_client, table_names[0])
     with pytest.raises(Failure) as stale:
-        party.sync(old_session)
+        broadcast.sync(old_session)
     assert stale.value.status == 401
-    current = enter(party, 1)
-    state = party.sync(current)
-    assert state["viewerCount"] == 1 and state["seat"] == state["hostSeat"] == 1
-    party.sync(current, leave=True)
+    current = enter(broadcast, 1)
+    broadcast.sync(current, leave=True)
     assert dynamodb_client.get_item(TableName=table_names[0], Key=key)["Item"] == legacy
 
 
-def test_real_dynamo_compare_and_swap(dynamodb_client, table_names):
-    store = DynamoRooms(dynamodb_client, table_names[0])
-    party = WatchParty(store, Participants(), load_episode(), lambda: START)
-    first = enter(party, 0)
-    tag, room = store.read(digest(INSTANCE))
-    assert tag and room
-    assert INSTANCE not in room.model_dump_json()
-    assert first.token not in room.model_dump_json()
-    assert json.loads(room.model_dump_json())["viewers"][0]["seat"] == 1
-    cmd = Control(**first.model_dump(), revision=1, action="play")
+def test_real_dynamo_lease_compare_and_swap(broadcast, dynamodb_client, table_names):
+    store = DynamoSessions(dynamodb_client, table_names[0])
+    broadcast.store = store
+    first = enter(broadcast, 0)
+    lease = store.read(first.key)
+    assert lease and not store.save(first.key, lease)
+    key = {"PK": {"S": f"ACTIVITY#{first.key}"}, "SK": {"S": "BROADCAST#1"}}
+    item = dynamodb_client.get_item(TableName=table_names[0], Key=key)["Item"]
+    assert item["expiresAt"] == {"N": str((START + LEASE_MS) // 1000)}
+    assert json.loads(item["lease"]["S"]).keys() == {"member", "checked", "deadline"}
+    for sensitive in (INSTANCE, first.token, "viewer0", "christmas"):
+        assert sensitive not in json.dumps(item)
+    barrier = Barrier(2, timeout=10)
 
-    def race(_):
-        try:
-            party.sync(cmd)
-            return 200
-        except Failure as err:
-            return err.status
+    def renew(i):
+        barrier.wait()
+        updated = lease.model_copy(update={"checked": START + RECHECK_MS + i})
+        return store.save(first.key, updated, previous=lease)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        assert sorted(pool.map(race, range(2))) == [200, 409]
-    assert not store.replace(digest(INSTANCE), tag, None)
-    party.sync(first, leave=True)
-    assert store.read(digest(INSTANCE)) == (None, None)
+        assert sorted(pool.map(renew, range(2))) == [False, True]
+    latest = store.read(first.key)
+    assert latest and latest != lease
+    broadcast.sync(first, leave=True)
+    assert not store.save(first.key, latest, previous=latest)
+    assert store.read(first.key) is None
 
 
-def test_real_dynamo_simultaneous_join_and_leave(dynamodb_client, table_names):
-    store = DynamoRooms(dynamodb_client, table_names[0])
-    party = WatchParty(store, Participants(), load_episode(), lambda: START)
+def test_real_dynamo_simultaneous_join_and_leave(broadcast, dynamodb_client, table_names):
+    store = DynamoSessions(dynamodb_client, table_names[0])
+    broadcast.store = store
+    broadcast.catalog = premiere(START_ISO)
     barrier = Barrier(6, timeout=10)
 
     def arrive(i):
         barrier.wait()
-        return enter(party, i)
+        return enter(broadcast, i)
 
     def leave(session):
         barrier.wait()
-        return party.sync(session, leave=True)
+        return broadcast.sync(session, leave=True)
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         sessions = list(pool.map(arrive, range(6)))
-        states = [party.sync(s) for s in sessions]
-        assert {s["seat"] for s in states} == {1, 2, 3, 4, 5, 6}
-        assert all((s["hostSeat"], s["viewerCount"]) == (1, 6) for s in states)
+        assert len({s.key for s in sessions}) == 6
+        assert all(broadcast.sync(s) == broadcast.catalog.snapshot(START) for s in sessions)
         assert list(pool.map(leave, sessions)) == [{}] * 6
-    assert store.read(digest(INSTANCE)) == (None, None)
-
-
-def test_real_dynamo_first_join_from_distinct_calls(dynamodb_client, table_names):
-    store = DynamoRooms(dynamodb_client, table_names[0])
-    discord = Participants()
-    discord.voices[participant(INSTANCE, "viewer1")] = OTHER_VOICE
-    party = WatchParty(store, discord, load_episode(), lambda: START)
-    barrier = Barrier(2, timeout=10)
-
-    def arrive(index):
-        barrier.wait()
-        try:
-            return enter(party, index)
-        except Failure as error:
-            assert error.status == 403
-            return None
-
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        sessions = [s for s in pool.map(arrive, [0, 1]) if s is not None]
-    assert len(sessions) == 1
-    assert party.sync(sessions[0])["viewerCount"] == 1
+    assert all(store.read(s.key) is None for s in sessions)

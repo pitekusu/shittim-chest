@@ -22,7 +22,6 @@ const initial = (): Settings => ({
   lighting: "studio",
   face: {},
   quality: "auto",
-  finish: "cel",
   weave: 1,
 });
 
@@ -75,10 +74,6 @@ export function useArona(suspended: boolean) {
         },
         failed() {
           setError(interrupted);
-        },
-        textureFailed() {
-          setSettings((s) => ({ ...s, finish: "cel" }));
-          setWarning("立体調の画像を読み込めなかったため、セル画調で表示しています。");
         },
       });
     } catch {

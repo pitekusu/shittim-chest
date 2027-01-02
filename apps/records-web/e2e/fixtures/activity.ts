@@ -47,6 +47,7 @@ export async function embed(
   page.on("pageerror", (error) => errors.push(error.name));
   await page.route("**/activity/api/*", async (route) => {
     const path = new URL(route.request().url()).pathname.split("/").pop()!;
+    if (path === "control" || path === "token") errors.push("Retired route " + path);
     if (network.offline) return route.abort("internetdisconnected");
     if (network.expire && path === "state") {
       network.expire = false;
@@ -123,12 +124,16 @@ export async function embed(
     await button(name).click();
   };
   const leave = async () => {
-    await video.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
+    await frame
+      .locator("body")
+      .evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
     await expect.poll(() => network.left).toBe(true);
     await page.close();
     expect(errors).toEqual([]);
   };
-  return { page, frame, video, button, status, network, errors, wake, click, leave };
+  const refresh = () =>
+    frame.locator("body").evaluate(() => window.dispatchEvent(new Event("online")));
+  return { page, frame, refresh, video, button, status, network, errors, wake, click, leave };
 }
 
 export async function seek(viewer: Viewer, positionMs: number) {
@@ -136,10 +141,8 @@ export async function seek(viewer: Viewer, positionMs: number) {
   const slider = viewer.frame.getByRole("slider", { name: "再生位置" });
   await expect(slider).toBeEnabled();
   await slider.fill(String(positionMs));
-  await expect(slider).toHaveValue(String(positionMs));
-  const accepted = viewer.page.waitForResponse("**/activity/api/control", { timeout: 5000 });
-  await slider.dispatchEvent("pointerup");
-  expect((await accepted).status()).toBe(200);
+  await expect.poll(() => mediaTime(viewer.video)).toBeCloseTo(positionMs / 1000, 1);
+  await expect(viewer.video).toHaveJSProperty("seeking", false);
 }
 
 export async function mediaTime(video: Locator) {

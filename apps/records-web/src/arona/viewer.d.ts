@@ -38,7 +38,6 @@ export interface Settings {
   readonly lighting: "studio" | "light" | "rim";
   readonly face: Readonly<Record<string, number>>;
   readonly quality: "auto" | "fine" | "low";
-  readonly finish: "cel" | "studio";
   readonly weave: number;
 }
 
@@ -72,6 +71,5 @@ export function createViewer(
     manual(): void;
     freeView(): void;
     failed(): void;
-    textureFailed(): void;
   },
 ): Viewer;

@@ -3,8 +3,8 @@ import { ReplaceStencilOp, NotEqualStencilFunc } from "three";
 
 // Optional render state only. Camera motion must never enter the skeleton,
 // morph weights, hair or facial geometry. The GLB is complete on its own.
-export function viewRig(scene, renderer, texture, plana) {
-  const lighting = portraitLight(scene, renderer, texture, plana);
+export function viewRig(scene, texture, plana) {
+  const lighting = portraitLight(scene, texture, plana);
   const bone = (name) => scene.getObjectByName(name);
   // In profile the cheeks can turn away before the far side of the nose.
   // Reserve a bit of the stencil so the two outline shells meet only on

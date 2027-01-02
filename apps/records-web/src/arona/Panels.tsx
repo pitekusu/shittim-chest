@@ -64,23 +64,6 @@ export function SettingsPanel({
           <option value="low">軽量</option>
         </select>
       </label>
-      {advanced && (
-        <>
-          <label>
-            質感
-            <select
-              aria-label="質感"
-              value={settings.finish}
-              onChange={(e) =>
-                patch({ finish: e.currentTarget.value === "studio" ? "studio" : "cel" })
-              }
-            >
-              <option value="cel">セル画調</option>
-              <option value="studio">立体調</option>
-            </select>
-          </label>
-        </>
-      )}
       {model === "abe" && (
         <>
           <label>

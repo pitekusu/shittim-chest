@@ -1,33 +1,49 @@
 import { describe, expect, it, vi } from "vitest";
-
 import {
   catchUpMs,
   correction,
   formatTime,
-  newer,
+  pollDelay,
   ServerClock,
   targetMs,
   type Timeline,
 } from "./sync";
 
+const episode = {
+  title: "Test",
+  description: "Example",
+  durationMs: 246_000,
+  episodeId: "test",
+  version: 1,
+  posterObjectKey: "assets/test.webp",
+  subtitleObjectKey: "assets/test.vtt",
+  videoObjectKey: "assets/test.mp4",
+};
+const live = { startsAt: 1_000, episode };
 const playing: Timeline = {
-  playbackState: "playing",
-  anchorPosition: 8_000,
-  anchorServerTime: 1_000,
   serverTime: 4_000,
   processingMs: 340,
-  revision: 5,
-  hostSeat: 1,
-  seat: 2,
-  viewerCount: 2,
+  live,
+  archives: [],
+  next: null,
+  thanksUntil: null,
 };
 
-describe("Activity playback", () => {
-  it("clamps to the anchor and the real end, with no drift during a pause", () => {
-    expect(targetMs(playing, 500, 246000)).toBe(8_000);
-    expect(targetMs(playing, 6_250, 246000)).toBe(13_250);
-    expect(targetMs({ ...playing, playbackState: "paused" }, 6_250, 246000)).toBe(8_000);
-    expect(formatTime(targetMs(playing, 500_000, 246000))).toBe("4:06");
+describe("Activity broadcast", () => {
+  it("derives position from a fixed start time and clamps at each edge", () => {
+    expect(targetMs(live, 500)).toBe(0);
+    expect(targetMs(live, 6250)).toBe(5250);
+    expect(formatTime(targetMs(live, 500_000))).toBe("4:06");
+  });
+
+  it("checks the timetable at the nearest boundary even if the API was a little early", () => {
+    const idle = { ...playing, live: null };
+    expect(pollDelay(idle, 4000)).toBe(8000);
+    expect(pollDelay({ ...idle, next: { ...episode, startsAt: 5021 } }, 4000)).toBe(1021);
+    expect(pollDelay(playing, 4000)).toBe(3000);
+    expect(pollDelay(playing, 246_677)).toBe(323);
+    expect(pollDelay(playing, 247_019)).toBe(100);
+    expect(pollDelay({ ...idle, thanksUntil: 547_000 }, 546_800)).toBe(200);
   });
 
   it("estimates network time independently of device epoch and request processing", () => {
@@ -42,28 +58,18 @@ describe("Activity playback", () => {
     expect(clock.now()).toBe(5050);
   });
 
-  it("prefers a new revision to timestamps, and ignores reordered replies and duplicates", () => {
-    expect(newer(playing, { ...playing, revision: 6, serverTime: 3990 })).toBe(true);
-    expect(newer(playing, { ...playing, revision: 4, serverTime: 4010 })).toBe(false);
-    expect(newer(playing, playing)).toBe(false);
-    expect(newer(playing, { ...playing, serverTime: 3999 })).toBe(false);
-    expect(newer(playing, { ...playing, serverTime: 4100 })).toBe(true);
-  });
-
   it("tolerates jitter and keeps natural-pitch corrections bounded before a hard resync", () => {
-    expect(correction(-50, true, false)).toEqual({ seek: false, speed: 1 });
-    expect(correction(100, true, false)).toEqual({ seek: false, speed: 1.02 });
-    expect(correction(-300, true, false)).toEqual({ seek: false, speed: 0.965 });
-    expect(correction(361, true, false)).toEqual({ seek: true, speed: 1 });
-    expect(correction(65, false, false)).toEqual({ seek: true, speed: 1 });
-    expect(correction(65, true, true)).toEqual({ seek: true, speed: 1 });
+    expect(correction(-50, false)).toEqual({ seek: false, speed: 1 });
+    expect(correction(100, false)).toEqual({ seek: false, speed: 1.02 });
+    expect(correction(-300, false)).toEqual({ seek: false, speed: 0.965 });
+    expect(correction(361, false)).toEqual({ seek: true, speed: 1 });
+    expect(correction(65, true)).toEqual({ seek: true, speed: 1 });
   });
 
-  it("lets a slow decoder render after a seek while accepting new user commands", () => {
-    expect(correction(900, true, false, 50)).toEqual({ seek: false, speed: 1 });
-    expect(correction(900, true, false, 1500)).toEqual({ seek: true, speed: 1 });
-    expect(correction(900, true, true, 50)).toEqual({ seek: true, speed: 1 });
-    expect(correction(-900, false, false, 50)).toEqual({ seek: true, speed: 1 });
+  it("lets a slow decoder render after a seek and realigns immediately after suspension", () => {
+    expect(correction(900, false, 50)).toEqual({ seek: false, speed: 1 });
+    expect(correction(900, false, 1500)).toEqual({ seek: true, speed: 1 });
+    expect(correction(900, true, 50)).toEqual({ seek: true, speed: 1 });
   });
 
   it("allows for decoding on automatic catch-up without skipping the end or jumping back", () => {
@@ -71,8 +77,8 @@ describe("Activity playback", () => {
     expect(catchUpMs(5000, 9000, 150)).toBe(5150);
     const target = catchUpMs(5000, 9000, 900);
     expect(target).toBe(5360);
-    expect(correction(5000 - target, true, false).seek).toBe(false);
-    expect(correction(5600 - target, true, false).seek).toBe(false);
+    expect(correction(5000 - target, false).seek).toBe(false);
+    expect(correction(5600 - target, false).seek).toBe(false);
     expect(catchUpMs(8990, 9000, 900)).toBe(8995);
   });
 });

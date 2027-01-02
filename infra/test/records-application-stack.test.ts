@@ -5,10 +5,12 @@ import { beforeAll, describe, expect, test } from "vitest";
 
 import { RecordsApplicationStack } from "../lib/records-application-stack";
 import { RecordsStatefulStack } from "../lib/records-stateful-stack";
+import { noticeSchedule } from "../lib/activity-schedule";
 
 const recordsFunctionNames = [
   "projector",
   "activity",
+  "tv-notice",
   "illustration-worker",
   "backfill",
   "auth",
@@ -645,7 +647,55 @@ describe("RecordsApplicationStack", () => {
     }
   });
 
-  test("limits Activity to voice, OAuth, the pinned channel configuration and expiring party items", () => {
+  test("prepares the notice and closing edit one minute early in UTC, even across a date boundary", () => {
+    const episode = { episodeId: "test", version: 1, durationMs: 246_000 };
+    const slot = { episodeId: "test", version: 1, scheduledAt: "2027-01-01T09:02:00+09:00" };
+    expect(noticeSchedule({ episodes: [episode], schedule: [] }).state).toBe("DISABLED");
+    expect(noticeSchedule({ episodes: [episode], schedule: [slot] })).toEqual({
+      state: "ENABLED", scheduleExpression: "cron(5,58 0,23 1,31 1,12 ? *)",
+    });
+    expect(() => noticeSchedule({ episodes: [], schedule: [slot] })).toThrow();
+  });
+
+  test("isolates scheduled TV notices from the viewing API and its sessions", () => {
+    const { template } = fixture;
+    template.hasResourceProperties("AWS::Scheduler::Schedule", {
+      FlexibleTimeWindow: { Mode: "OFF" }, ScheduleExpressionTimezone: "UTC",
+      Target: {
+        Input: JSON.stringify({ source: "aws.scheduler", time: "<aws.scheduler.scheduled-time>" }),
+        RetryPolicy: { MaximumEventAgeInSeconds: 120, MaximumRetryAttempts: 2 },
+      },
+    });
+    template.hasResourceProperties("AWS::Lambda::Function", {
+      Handler: "shittim_records.activity_announcements.handler",
+      Timeout: 180, ReservedConcurrentExecutions: 1,
+    });
+    const policies = Object.values(template.findResources("AWS::IAM::Policy")).filter(
+      resource => JSON.stringify(resource.Properties.Roles).includes("ActivityNoticeFunctionRole"),
+    );
+    expect(policies).toHaveLength(1);
+    const statements = policies[0]!.Properties.PolicyDocument.Statement as PolicyStatement[];
+    expect(statements.flatMap(actionsOf).sort()).toEqual([
+      "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem",
+      "logs:CreateLogStream", "logs:PutLogEvents", "ssm:GetParameter",
+    ]);
+    expect(statements.find(s => actionsOf(s).includes("dynamodb:PutItem"))?.Condition).toEqual({
+      "ForAllValues:StringEquals": { "dynamodb:LeadingKeys": ["TV#ANNOUNCEMENTS"] },
+      Null: { "dynamodb:LeadingKeys": "false" },
+    });
+    expect(JSON.stringify(statements)).not.toMatch(/oauth|participant|ACTIVITY#/i);
+    template.hasResourceProperties("AWS::IAM::Role", {
+      AssumeRolePolicyDocument: { Statement: Match.arrayWith([Match.objectLike({
+        Principal: { Service: "scheduler.amazonaws.com" },
+        Condition: {
+          ArnEquals: { "aws:SourceArn": Match.anyValue() },
+          StringEquals: { "aws:SourceAccount": Match.anyValue() },
+        },
+      })]) },
+    });
+  });
+
+  test("limits Activity to Discord identity, pinned channels and expiring viewer credentials", () => {
     const { template } = fixture;
     const runtimeVersion = { Ref: "LegacyRuntimeConfigVersion" };
     const runtimePath = "/shittim-chest/production/runtime/";
@@ -791,7 +841,7 @@ describe("RecordsApplicationStack", () => {
         },
       ],
     });
-    template.resourceCountIs("AWS::Lambda::EventInvokeConfig", 6);
+    template.resourceCountIs("AWS::Lambda::EventInvokeConfig", 7);
     template.hasResourceProperties("AWS::Lambda::EventInvokeConfig", {
       FunctionName: {
         Ref: Match.stringLikeRegexp("^RankingFunction"),
