@@ -216,6 +216,41 @@ footer {
 .listing {
   display: none;
 }
+@media (aspect-ratio > 5/4) {
+  .preview {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .preview .studio {
+    width: 100%;
+  }
+  .preview .studio img {
+    position: absolute;
+    height: 100%;
+    object-fit: contain;
+  }
+  .preview .listing {
+    display: flex;
+    align-items: center;
+    gap: 1.2rem;
+    max-width: 100%;
+    padding-block: 0.65rem;
+    padding-inline: max(var(--gutter), var(--safe-left)) max(var(--gutter), var(--safe-right));
+    color: #c8e5ef;
+    font-size: clamp(0.8rem, 1.4vw, 1rem);
+    white-space: nowrap;
+  }
+  .preview .listing p:nth-child(2) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #f6f1e5;
+    font-weight: 700;
+  }
+}
+@media (aspect-ratio > 5/4) and (max-width: 760px) {
+  .preview .listing span {
+    display: none;
+  }
+}
 .archives {
   overflow-y: auto;
   padding: clamp(16px, 4vw, 48px) max(var(--gutter), var(--safe-right))

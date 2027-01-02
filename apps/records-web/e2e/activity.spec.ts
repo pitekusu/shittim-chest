@@ -436,6 +436,28 @@ test("A wrong voice channel suggests the main chat without loading video @deskto
   }
 });
 
+test("The waiting room switches to the scheduled poster 30 minutes before airtime @desktop", async ({
+  page,
+}) => {
+  const api = await backend();
+  try {
+    const viewer = await embed(page, api, 0, "main-chat");
+    const art = viewer.frame.locator(".studio img");
+    await expect(viewer.frame.getByText("準備中です")).toBeVisible();
+    await api.send("fixture", { startsInMs: 30 * 60_000 + 2_000 });
+    await viewer.refresh();
+    await expect(viewer.frame.locator(".board time")).toBeVisible();
+    await expect(art).toHaveAttribute("src", /intermission/);
+    await expect(art).toHaveAttribute("src", /christmas-.+\.webp$/);
+    await expect(viewer.frame.locator(".board")).toHaveCount(0);
+    await expect(viewer.frame.locator(".listing time")).toBeVisible();
+    await expect(viewer.video).toHaveCount(0);
+    await viewer.leave();
+  } finally {
+    api.close();
+  }
+});
+
 test("A waiting screen goes on air automatically, thanks viewers and returns to the schedule @desktop", async ({
   page,
 }) => {
@@ -445,6 +467,7 @@ test("A waiting screen goes on air automatically, thanks viewers and returns to 
     await api.send("fixture", { startsInMs: 4_000 });
     const viewer = await embed(page, api, 0);
     await expect(viewer.frame.locator("time")).toHaveText(/月.+日.*\d\d:\d\d/);
+    await expect(viewer.frame.locator(".studio img")).toHaveAttribute("src", /christmas-.+\.webp$/);
     await expect(viewer.video).toHaveCount(0);
     await capture(viewer, "next");
     await expect(viewer.status).toHaveText("放送中", { timeout: 12_000 });

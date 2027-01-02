@@ -7,7 +7,13 @@ export interface SystemHistoryEntry {
 // 日本時間の新しい順。配信確認前は記入日時、確認後は deploy の完了日時と実行URLを載せる。
 export const systemHistory: readonly SystemHistoryEntry[] = [
   {
-    updatedAt: "2027-01-02T16:41:45+09:00",
+    updatedAt: "2027-01-03T00:05:26+09:00",
+    summary:
+      "Discordの /tv で、放送30分前になると待機画面に次の番組のサムネイルが表示されるようになりました。",
+  },
+  {
+    updatedAt: "2027-01-02T23:21:48+09:00",
+    sourceUrl: "https://github.com/pitekusu/shittim-chest/actions/runs/53308290703",
     summary:
       "Discordの /tv に「アロプラ安倍ちゃんねる」第1回を追加しました。放送中は途中から参加でき、終了後はアーカイブで最初から見られます。",
   },
