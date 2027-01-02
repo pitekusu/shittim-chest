@@ -5,7 +5,7 @@ import intermission from "../assets/activity/intermission.webp";
 import closing from "../assets/activity/closing.webp";
 import seal from "../assets/shittim-s/seal-navy.svg";
 import { type ConnectionStatus, type Connection } from "./connection";
-import { edition, formatTime, type Timeline } from "./sync";
+import { edition, formatTime, nextRegularStart, type Timeline } from "./sync";
 import { Theater } from "./Theater";
 
 export const channel = "アロプラ安倍ちゃんねる";
@@ -50,46 +50,73 @@ const timeFormat = new Intl.DateTimeFormat("ja-JP", {
   hourCycle: "h23",
 });
 
-function Studio({ next, thanks }: { readonly next: Timeline["next"]; readonly thanks: boolean }) {
+const previewWindowMs = 30 * 60_000;
+
+function Studio({
+  next,
+  startsAt,
+  thanks,
+  preview,
+}: {
+  readonly next: Timeline["next"];
+  readonly startsAt: number;
+  readonly thanks: boolean;
+  readonly preview: boolean;
+}) {
+  const [failedPoster, setFailedPoster] = useState<string>();
+  const poster =
+    preview && next && next.posterObjectKey !== failedPoster ? next.posterObjectKey : null;
+  const start = (
+    <>
+      {dateFormat.format(startsAt)} <strong>{timeFormat.format(startsAt)}</strong>
+    </>
+  );
+  const when = <time dateTime={new Date(startsAt).toISOString()}>{start}</time>;
   return (
-    <section className="screen" aria-live="polite">
+    <section className={poster ? "screen preview" : "screen"} aria-live="polite">
       <div className="studio">
-        <img src={thanks ? closing : intermission} alt="" width="1920" height="1080" />
-        <div className="board">
-          {thanks ? (
-            <h2 className="farewell">
-              ご視聴ありがとう
-              <br />
-              ございました
-            </h2>
-          ) : (
-            <>
-              <p className="eyebrow">次回放送</p>
-              {next ? (
-                <>
-                  <time dateTime={new Date(next.startsAt).toISOString()}>
-                    {dateFormat.format(next.startsAt)}{" "}
-                    <strong>{timeFormat.format(next.startsAt)}</strong>
-                  </time>
+        <img
+          src={poster ? "/" + poster : thanks ? closing : intermission}
+          alt=""
+          width="1920"
+          height="1080"
+          onError={poster ? () => setFailedPoster(poster) : undefined}
+        />
+        {!poster && (
+          <div className="board">
+            {thanks ? (
+              <h2 className="farewell">
+                ご視聴ありがとう
+                <br />
+                ございました
+              </h2>
+            ) : (
+              <>
+                <p className="eyebrow">{next ? "次回放送" : "次回放送予定"}</p>
+                {when}
+                {next && (
                   <h2 className="upcoming" title={next.title}>
                     {next.title}
                   </h2>
-                </>
-              ) : (
-                <h2>準備中です</h2>
-              )}
-            </>
-          )}
-        </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
       </div>
-      {next && !thanks && (
+      {!thanks && (
         <div className="listing">
-          <p>
-            {dateFormat.format(next.startsAt)} {timeFormat.format(next.startsAt)} から　
-            {formatTime(next.durationMs)}
-          </p>
-          <p>{next.title}</p>
-          <span>放送時刻に自動で始まります</span>
+          {next ? (
+            <>
+              <p>
+                {poster ? when : start} 開始　放送時間 {formatTime(next.durationMs)}
+              </p>
+              <p>{next.title}</p>
+              <span>放送時刻に自動で始まります</span>
+            </>
+          ) : (
+            <p>次回放送予定　{start}</p>
+          )}
         </div>
       )}
     </section>
@@ -124,12 +151,15 @@ export function Player({ connection }: { readonly connection: Connection }) {
   const end = state.live && state.live.startsAt + state.live.episode.durationMs;
   const until = end === null ? state.thanksUntil : end + 300_000;
   const live = end !== null && now < end ? state.live : null;
-  const boundary = live ? end : until;
+  const thanks = until !== null && now < until;
+  const startsAt = state.next?.startsAt ?? nextRegularStart(now);
+  const previewAt = state.next && state.next.startsAt - previewWindowMs;
+  const boundary = live ? end : thanks ? until : (previewAt ?? startsAt);
   useEffect(() => {
     if (boundary === null || now >= boundary) return;
     const timer = window.setTimeout(
       () => setNow(connection.clock.now()),
-      boundary - connection.clock.now() + 1,
+      Math.min(2_147_483_647, boundary - connection.clock.now() + 1),
     );
     return () => window.clearTimeout(timer);
   }, [boundary, connection, now]);
@@ -204,7 +234,12 @@ export function Player({ connection }: { readonly connection: Connection }) {
           </ul>
         </section>
       ) : (
-        <Studio next={state.next} thanks={until !== null && now < until} />
+        <Studio
+          next={state.next}
+          startsAt={startsAt}
+          thanks={thanks}
+          preview={!thanks && previewAt !== null && now >= previewAt}
+        />
       )}
     </main>
   );

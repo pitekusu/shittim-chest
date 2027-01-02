@@ -39,6 +39,15 @@ export function edition(episode: Episode) {
   return episode.episodeId + "/" + episode.version;
 }
 
+// Display only. Only the server's timetable can start a broadcast.
+const firstRegularStart = Date.parse("2027-01-09T22:30:00+09:00");
+const weekMs = 7 * 24 * 60 * 60_000;
+
+export function nextRegularStart(now: number) {
+  const elapsedWeeks = Math.floor((now - firstRegularStart) / weekMs);
+  return firstRegularStart + Math.max(0, elapsedWeeks + 1) * weekMs;
+}
+
 // Use monotonic time on this device. Subtract work at the server before halving the
 // remaining round trip. Keep the least congested sample in a small moving window.
 export class ServerClock {
