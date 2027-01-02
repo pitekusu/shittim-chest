@@ -152,6 +152,7 @@ export function Player({ connection }: { readonly connection: Connection }) {
       <Theater
         key={archive ? edition(archive) : String(live?.startsAt)}
         episode={episode}
+        connection={connection}
         broadcast={archive ? null : live}
         clock={connection.clock}
         online={online}

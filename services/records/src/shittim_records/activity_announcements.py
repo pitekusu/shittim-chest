@@ -64,10 +64,11 @@ def _wait_until(target_ms: int) -> None:
 class Notice:
     start: int
     episode: Episode
+    lead_in_ms: int = 0
 
     @property
     def end(self) -> int:
-        return self.start + self.episode.durationMs
+        return self.start + self.lead_in_ms + self.episode.durationMs
 
     @property
     def send_until(self) -> int:
@@ -127,7 +128,7 @@ def due_notice(event: Mapping[str, object]) -> tuple[Notice, bool] | None:
     minute = at // MINUTE + 1
     catalog = load_catalog()
     for slot in catalog.schedule:
-        notice = Notice(slot.starts_at_ms, catalog.episode(slot))
+        notice = Notice(slot.starts_at_ms, catalog.episode(slot), slot.leadInMs)
         if minute == (notice.start - NOTICE_MS) // MINUTE:
             return notice, False
         if minute == notice.end // MINUTE:

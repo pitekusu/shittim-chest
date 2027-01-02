@@ -965,6 +965,7 @@ jobs:
           [[ "${endpoint}" =~ ^https://[a-z0-9.-]+$ ]]
           headers="${RUNNER_TEMP}/records-activity.headers"
           grep -iq '^content-security-policy: .*frame-ancestors https://discord.com ' "${headers}"
+          grep -iq "^content-security-policy: .*media-src 'self' blob:;" "${headers}"
           ! grep -iq '^x-frame-options:' "${headers}" || exit 1
           grep -iq '^x-frame-options: DENY' "${RUNNER_TEMP}/records-terms.headers"
           manifest=services/records/src/shittim_records/assets/activity.json
@@ -972,6 +973,15 @@ jobs:
           for ((i=0; i<count; i++)); do
             for field in videoObjectKey subtitleObjectKey posterObjectKey; do
               asset=$(jq -er --argjson index "$i" --arg key "$field" '.episodes[$index][$key]' "$manifest")
+              if [[ "$asset" == activity-media/* ]]; then
+                [[ "$asset" =~ ^activity-media/[0-9a-f]{64}\.(mp4|vtt)$ ]]
+                test "$field" != posterObjectKey
+                test ! -e "${RUNNER_TEMP}/records-web-dist/$asset"
+                status=$(curl --silent --show-error --max-time 20 --range 0-31 --output /dev/null \
+                  --write-out '%{http_code}' "${endpoint}/activity/$asset")
+                test "$status" = 404
+                continue
+              fi
               [[ "$asset" =~ ^assets/[a-zA-Z0-9_-]+\.(mp4|webp|vtt)$ ]]
               case "$field" in
                 videoObjectKey) mime=video/mp4 ;;
@@ -1009,6 +1019,12 @@ jobs:
             curl --silent --show-error --max-time 20 -H 'Content-Type: application/json' \
             --data-binary @- --dump-header "$headers" --output /dev/null --write-out '%{http_code}' \
             "${endpoint}/activity/api/state")
+          test "$status" = 401
+          grep -iq '^cache-control: private, no-store' "$headers"
+          status=$(jq -nc '{instanceId:"release-health",token:("0"*43),edition:{episodeId:"release-health",version:1},part:"init"}' | \
+            curl --silent --show-error --max-time 20 -H 'Content-Type: application/json' \
+            --data-binary @- --dump-header "$headers" --output /dev/null --write-out '%{http_code}' \
+            "${endpoint}/activity/api/media")
           test "$status" = 401
           grep -iq '^cache-control: private, no-store' "$headers"
       - name: Verify anonymous and protected Records API boundaries

@@ -8,11 +8,14 @@ interface ApiResponse {
   statusCode: number;
   headers: Record<string, string>;
   body: string;
+  isBase64Encoded?: boolean;
 }
 
 // Drive the real Python handler over stdio. Only Discord and storage are fakes.
-export async function backend() {
-  const child = spawn("uv", ["run", "--frozen", "python", "tests/activity_fixture.py"], {
+export async function backend(mode?: "fragments" | "rehearsal") {
+  const args = ["run", "--frozen", "python", "tests/activity_fixture.py"];
+  if (mode) args.push("--" + mode);
+  const child = spawn("uv", args, {
     cwd: resolve("../../services/records"),
     stdio: ["pipe", "pipe", "inherit"],
   });
@@ -54,10 +57,17 @@ export async function embed(
       return route.fulfill({ status: 401, json: {} });
     }
     if (network.latency) await delay(network.latency);
-    const { statusCode, body, headers } = await api.send(path, route.request().postDataJSON());
+    const { statusCode, body, headers, isBase64Encoded } = await api.send(
+      path,
+      route.request().postDataJSON(),
+    );
     if (network.latency) await delay(network.latency);
     if (path === "leave" && statusCode === 200) network.left = true;
-    await route.fulfill({ status: statusCode, headers, body });
+    await route.fulfill({
+      status: statusCode,
+      headers,
+      body: isBase64Encoded ? Buffer.from(body, "base64") : body,
+    });
   });
   // Exercise the installed SDK's actual postMessage transport, not a test branch in the app.
   await page.addInitScript((number) => {

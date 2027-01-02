@@ -6,25 +6,38 @@ import { backend, embed, spread, synchronized, type Viewer } from "./fixtures/ac
 
 // Opt in locally for a full-length six-decoder run. Functional checks run in normal CI.
 const output = process.env.ACTIVITY_RESULTS;
+const privateRun = Boolean(process.env.ACTIVITY_MEDIA_DIR);
 const latency = [30, 20, 30, 40, 60, 80];
 
 if (output && process.env.ACTIVITY_BENCHMARK === "1") {
+  // A trace would contain the media responses. Retain numeric results only.
+  test.use({ trace: "off", screenshot: "off", video: "off" });
   test("Activity measures one scheduled broadcast across six screens @desktop", async ({
     browser,
     baseURL,
   }) => {
-    test.setTimeout(450_000);
-    const api = await backend();
+    test.setTimeout(1_350_000);
+    const api = await backend(privateRun ? "rehearsal" : undefined);
     const group: Viewer[] = [];
+    const received = latency.map(() => new Set<number>());
     try {
-      await api.send("fixture", { startsInMs: 12_000 });
+      const fixture = await api.send("fixture", { startsInMs: 12_000 });
+      const { durationMs, leadInMs, fragments } = JSON.parse(fixture.body) as {
+        durationMs: number;
+        leadInMs: number;
+        fragments: number;
+      };
+      expect(fragments > 0).toBe(privateRun);
       for (const [i, ms] of latency.entries()) {
-        const viewer = await embed(
-          await browser.newPage({ baseURL, viewport: { width: 960, height: 640 } }),
-          api,
-          i,
-          i < 3 ? "main-chat" : "another-instance",
-        );
+        const page = await browser.newPage({ baseURL, viewport: { width: 960, height: 640 } });
+        if (privateRun) {
+          page.on("response", (response) => {
+            if (!response.url().endsWith("/api/media") || !response.ok()) return;
+            const part = response.request().postDataJSON().part;
+            if (typeof part === "number") received[i].add(part);
+          });
+        }
+        const viewer = await embed(page, api, i, i < 3 ? "main-chat" : "another-instance");
         group.push(viewer);
         viewer.network.latency = ms;
         const when = viewer.frame.locator("time");
@@ -41,9 +54,13 @@ if (output && process.env.ACTIVITY_BENCHMARK === "1") {
           );
         });
       }
-      const start = Date.parse((await group[0].frame.locator("time").getAttribute("datetime"))!);
+      const start =
+        Date.parse((await group[0].frame.locator("time").getAttribute("datetime"))!) + leadInMs;
+      expect(received.every((parts) => parts.size === 0)).toBe(true);
       await Promise.all(
-        group.map((v) => expect(v.video).toHaveJSProperty("duration", 246, { timeout: 20_000 })),
+        group.map((v) =>
+          expect(v.video).toHaveJSProperty("duration", durationMs / 1000, { timeout: 25_000 }),
+        ),
       );
       await synchronized(group);
       const startDelay = await Promise.all(
@@ -57,7 +74,7 @@ if (output && process.env.ACTIVITY_BENCHMARK === "1") {
       const offset: number[] = [];
       let unavailable = 0;
       // Take quality counters before the server-directed end removes the video node.
-      while (Date.now() < start + 244_000) {
+      while (Date.now() < start + durationMs - 2_000) {
         const current = await spread(group);
         if (current.ready) {
           samples.push(current.ms);
@@ -83,10 +100,14 @@ if (output && process.env.ACTIVITY_BENCHMARK === "1") {
         ),
       );
       await writeFile(
-        join(output, "performance.json"),
+        join(output, privateRun ? "private-performance.json" : "performance.json"),
         JSON.stringify(
           {
             browser: browser.version(),
+            durationMs,
+            leadInMs,
+            fragments,
+            uniqueParts: received.map((parts) => parts.size),
             latency,
             startDelay,
             samples,
@@ -99,6 +120,7 @@ if (output && process.env.ACTIVITY_BENCHMARK === "1") {
         ),
       );
       expect(samples.length).toBeGreaterThan(0);
+      for (const parts of received) expect(parts.size).toBe(fragments);
       await Promise.all(group.map((v) => v.leave()));
     } finally {
       await Promise.all(group.filter((v) => !v.page.isClosed()).map((v) => v.page.close()));

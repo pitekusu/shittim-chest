@@ -162,7 +162,7 @@ export class RecordsEdgeStack extends Stack {
         contentSecurityPolicy: {
           contentSecurityPolicy: [
             "default-src 'none'", "base-uri 'none'", "form-action 'none'", "object-src 'none'",
-            "connect-src 'self'", "media-src 'self'", "font-src 'self'",
+            "connect-src 'self'", "media-src 'self' blob:", "font-src 'self'",
             "img-src 'self' data:", "script-src 'self'", "style-src 'self'",
             "frame-ancestors https://discord.com https://ptb.discord.com https://canary.discord.com https://discordapp.com https://ptb.discordapp.com https://canary.discordapp.com",
           ].join("; "),
