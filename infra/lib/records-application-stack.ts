@@ -23,7 +23,7 @@ import {
   aws_sqs as sqs,
 } from "aws-cdk-lib";
 import { Construct } from "constructs";
-import { scheduleActivityNotices } from "./activity-schedule";
+import { activityMediaKeys, scheduleActivityNotices } from "./activity-schedule";
 
 export interface RecordsApplicationStackProps extends StackProps {}
 
@@ -2317,17 +2317,23 @@ export class RecordsApplicationStack extends Stack {
     }
 
     // The player cannot read Records sessions, TV notice receipts or the Records archive.
+    const programFiles = activityMediaKeys();
     const activity = this.httpFunctionWithRole({
       id: "ActivityFunction", functionName: ACTIVITY_FUNCTION_NAME,
       handler: "shittim_records.activity_handler.handler", code,
       timeout: Duration.seconds(12), reservedConcurrentExecutions: 8, memorySize: 1024,
       environment: {
+        MEDIA_BUCKET_NAME: mediaBucket.bucketName,
         SESSION_TABLE_NAME: sessionTable.tableName,
         OAUTH_CONFIG_PARAMETER_NAME: oauthConfigParameter.parameterName,
         RUNTIME_CONFIG_PARAMETER_NAME: runtimeParameterName,
         MODERATOR_TOKEN_PARAMETER_NAME,
       },
       policyStatements: [
+        ...(programFiles.length ? [new iam.PolicyStatement({
+          actions: ["s3:GetObject"],
+          resources: programFiles.map(key => mediaBucket.arnForObjects(key)),
+        })] : []),
         new iam.PolicyStatement({
           actions: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem"],
           resources: [sessionTable.tableArn],
@@ -2625,7 +2631,7 @@ export class RecordsApplicationStack extends Stack {
     );
     // Records releases forbid route removal. Old clients get 410 on /token without
     // exchanging their code. All authentication now happens in /join.
-    const activityRoutes = ["token", "join", "state", "control", "leave"].flatMap((operation) =>
+    const activityRoutes = ["token", "join", "state", "control", "leave", "media"].flatMap((operation) =>
       api.addRoutes({
         path: `/activity/api/${operation}`, methods: [apigatewayv2.HttpMethod.POST],
         integration: activityIntegration,
@@ -2840,6 +2846,7 @@ export class RecordsApplicationStack extends Stack {
     // The L2 stage exposes default throttles only. Leave every Records route unchanged.
     (stage.node.defaultChild as apigatewayv2.CfnStage).routeSettings = {
       "POST /activity/api/state": { ThrottlingRateLimit: 120, ThrottlingBurstLimit: 60 },
+      "POST /activity/api/media": { ThrottlingRateLimit: 24, ThrottlingBurstLimit: 24 },
       "POST /activity/api/token": { ThrottlingRateLimit: 3, ThrottlingBurstLimit: 10 },
       "POST /activity/api/join": { ThrottlingRateLimit: 3, ThrottlingBurstLimit: 10 },
       "POST /activity/api/control": { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 5 },

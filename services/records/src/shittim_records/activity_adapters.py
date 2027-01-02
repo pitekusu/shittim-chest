@@ -2,22 +2,25 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
 import re
 import time
+from contextlib import closing
 from typing import TYPE_CHECKING, Annotated, Any
 
 import httpx2
 from botocore.exceptions import ClientError
 from pydantic import AliasPath, BaseModel, ConfigDict, Field, ValidationError
 
-from shittim_records.activity import Failure, Join, Lease, participant
+from shittim_records.activity import Failure, Join, Lease, Slice, participant
 from shittim_records.auth import RecordsOAuthConfig
 from shittim_records.auth_adapters import DISCORD_API_ROOT, DISCORD_TOKEN_URL
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
+    from mypy_boto3_s3.client import S3Client
 
 Snowflake = Annotated[str, Field(pattern=r"^[0-9]{17,20}$")]
 _GUILD_TEXT = 0
@@ -25,6 +28,30 @@ _GUILD_VOICE = 2
 # Keep retired room data and credentials isolated until their TTL elapses.
 _SESSION_SORT_KEY = "BROADCAST#1"
 _LOGGER = logging.getLogger(__name__)
+
+
+def read_media(s3: S3Client, bucket: str, part: Slice) -> bytes:
+    # Both endpoints are determined by the validated catalogue. Don't proxy a
+    # client-supplied key or Range, even when the caller has a valid session.
+    last = part.offset + part.length - 1
+    result = s3.get_object(Bucket=bucket, Key=part.object_key, Range=f"bytes={part.offset}-{last}")
+    with closing(result["Body"]) as body:
+        data = body.read(part.length + 1)
+    if not data or len(data) != result["ContentLength"] or len(data) > part.length:
+        raise Failure(503)
+    if part.total is None:
+        checksum = hashlib.sha256(data).hexdigest()
+        if not data.startswith(b"WEBVTT") or part.object_key != f"activity-media/{checksum}.vtt":
+            raise Failure(503)
+    elif (
+        len(data) != part.length
+        or result["ContentRange"] != f"bytes {part.offset}-{last}/{part.total}"
+        or data[4:8] != (b"ftyp" if part.offset == 0 else b"moof")
+    ):
+        raise Failure(503)
+    return data
+
+
 _OAUTH_ERRORS = frozenset(
     {
         "invalid_grant",

@@ -520,7 +520,9 @@ footer {
     height: 26px;
   }
 }
-@media (max-aspect-ratio: 4/5) and (min-height: 500px) {
+/* Move captions below the 16:9 picture only with 200px of letterbox for
+   two lines, the playback controls and the device's bottom inset. */
+@media (max-aspect-ratio: 4/5) and (min-height: calc(56.25vw + 400px)) {
   .theater[data-controls] .picture .cue {
     top: calc(50% + 28.125vw + 6px);
     bottom: auto;

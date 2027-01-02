@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import time
 from functools import lru_cache
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import boto3
 import httpx2
@@ -16,10 +17,20 @@ from shittim_chest.adapters.tls import create_public_tls_context
 from shittim_chest.application.discord import DiscordBotSlot
 from shittim_chest.config import parse_discord_runtime_config
 
-from shittim_records.activity import Broadcast, Failure, Join, Session, load_catalog
-from shittim_records.activity_adapters import DiscordAPI, DynamoSessions, RateLimit
+from shittim_records.activity import Broadcast, Failure, Join, Media, Session, Slice, load_catalog
+from shittim_records.activity_adapters import DiscordAPI, DynamoSessions, RateLimit, read_media
 from shittim_records.auth import RecordsOAuthConfig
 from shittim_records.lambda_support import environment
+
+if TYPE_CHECKING:
+    from mypy_boto3_s3.client import S3Client
+
+
+@lru_cache(maxsize=1)
+def _s3() -> S3Client:
+    return boto3.client(
+        "s3", config=Config(connect_timeout=1, read_timeout=3, retries={"total_max_attempts": 1})
+    )
 
 
 def _now() -> int:
@@ -80,7 +91,7 @@ def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return data
 
 
-def handle(event: dict[str, Any]) -> dict[str, object]:
+def handle(event: dict[str, Any]) -> dict[str, object] | Slice:
     route = event.get("routeKey")
     body = event.get("body")
     if (
@@ -100,6 +111,8 @@ def handle(event: dict[str, Any]) -> dict[str, object]:
         request: Join | Session
         if route == "POST /activity/api/join":
             request = Join.model_validate(data)
+        elif route == "POST /activity/api/media":
+            request = Media.model_validate(data)
         elif route in ("POST /activity/api/state", "POST /activity/api/leave"):
             request = Session.model_validate(data)
         else:
@@ -109,6 +122,8 @@ def handle(event: dict[str, Any]) -> dict[str, object]:
     broadcast = service()
     if isinstance(request, Join):
         return broadcast.join(request)
+    if isinstance(request, Media):
+        return broadcast.media(request)
     return broadcast.sync(request, leave=route == "POST /activity/api/leave")
 
 
@@ -117,6 +132,18 @@ def handler(event: dict[str, Any], _context: object) -> dict[str, Any]:
     started = time.monotonic_ns()
     try:
         result = handle(event)
+        if isinstance(result, Slice):
+            data = read_media(_s3(), environment("MEDIA_BUCKET_NAME"), result)
+            return {
+                "statusCode": 200,
+                "headers": {
+                    "content-type": "video/mp4" if result.total else "text/vtt; charset=utf-8",
+                    "cache-control": "private, no-store",
+                    "x-content-type-options": "nosniff",
+                },
+                "isBase64Encoded": True,
+                "body": base64.b64encode(data).decode("ascii"),
+            }
         result["processingMs"] = (time.monotonic_ns() - started) // 1_000_000
         status = 200
     except Failure as error:

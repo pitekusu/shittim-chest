@@ -21,7 +21,7 @@ from tests.test_dynamodb_integration import dynamodb_client as dynamodb_client
 from tests.test_dynamodb_integration import table_names as table_names
 
 from shittim_records import activity_announcements as notices
-from shittim_records.activity import Catalog, Scheduled
+from shittim_records.activity import Catalog, Scheduled, load_catalog
 
 SLOT = Scheduled(episodeId="show", version=1, scheduledAt=datetime(2027, 9, 12, 12, tzinfo=UTC))
 START = SLOT.starts_at_ms
@@ -45,7 +45,7 @@ def clock(monkeypatch):
         .model_copy(update={"episodeId": SLOT.episodeId, "version": 1, "durationMs": END - START})
     )
     catalog = Catalog(episodes=(episode,), archives=(), schedule=(SLOT,))
-    state = SimpleNamespace(now=OPEN_EVENT, waits=[], episode=episode)
+    state = SimpleNamespace(now=OPEN_EVENT, waits=[], episode=episode, start=START)
 
     def wait(seconds):
         state.waits.append(seconds)
@@ -83,7 +83,7 @@ def api(monkeypatch, clock, dynamodb_client, table_names):
     def receipt():
         item = dynamodb_client.get_item(
             TableName=table,
-            Key=marshal_item({"PK": "TV#ANNOUNCEMENTS", "SK": str(START)}),
+            Key=marshal_item({"PK": "TV#ANNOUNCEMENTS", "SK": str(clock.start)}),
             ConsistentRead=True,
         ).get("Item", {})
         return unmarshal_item(item)
@@ -145,6 +145,45 @@ def api(monkeypatch, clock, dynamodb_client, table_names):
 def invoke(at=OPEN_EVENT, *, remaining_ms=90_000):
     context = SimpleNamespace(get_remaining_time_in_millis=lambda: remaining_ms)
     return notices.handler(event(at), context)["state"]
+
+
+def test_shipping_timetable_agrees_with_player_button_and_end_edit(clock, api, monkeypatch):
+    catalog = load_catalog()
+    monkeypatch.setattr(notices, "load_catalog", lambda: catalog)
+    for slot in catalog.schedule:
+        episode = catalog.episode(slot)
+        start = clock.start = slot.starts_at_ms
+        end = start + slot.leadInMs + episode.durationMs
+        clock.now = start - 240_000
+        assert invoke(clock.now) == "posted_and_verified"
+        [(sent, message)] = api.posts
+        assert sent == start - 180_000
+        assert message["components"][0]["components"][0]["custom_id"] == (
+            f"shittim:tv:v2:join:{start}:{end}"
+        )
+        assert message["embeds"][0]["image"]["url"].endswith("/" + episode.posterObjectKey)
+        assert episode.title in message["content"]
+        assert "activity-media/" not in json.dumps(message)
+        assert catalog.snapshot(start - 1)["live"] is None
+        assert catalog.snapshot(end - 1)["live"] == {
+            "startsAt": start + slot.leadInMs,
+            "episode": episode.playback(),
+        }
+
+        clock.now = edit_event = end // 60_000 * 60_000 - 60_000
+        assert invoke(edit_event, remaining_ms=180_000) == "closed"
+        assert invoke(edit_event) == "already_closed"
+        [(edited, update)] = api.patches
+        assert edited == end and not update["components"] and "/tv" in update["content"]
+        assert len(api.posts) == len(api.messages) == 1
+        after = catalog.snapshot(end)
+        assert after["live"] is None
+        assert after["thanksUntil"] == end + 300_000
+        archives = after["archives"]
+        assert isinstance(archives, list) and archives[0] == episode.playback()
+        api.posts.clear()
+        api.patches.clear()
+        api.messages.clear()
 
 
 def test_full_broadcast_invite_matches_signed_button_window_and_is_retired(clock, api):

@@ -5,12 +5,21 @@ export interface Program {
   readonly posterObjectKey: string;
 }
 
-export interface Episode extends Program {
+export interface Edition {
   readonly episodeId: string;
   readonly version: number;
-  readonly videoObjectKey: string;
-  readonly subtitleObjectKey: string;
 }
+
+export type Episode = Program &
+  Edition &
+  (
+    | {
+        readonly delivery?: never;
+        readonly videoObjectKey: string;
+        readonly subtitleObjectKey: string;
+      }
+    | { readonly delivery: "fmp4-v1" }
+  );
 
 export interface Broadcast {
   readonly startsAt: number;

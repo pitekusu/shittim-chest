@@ -133,7 +133,8 @@ describe("RecordsEdgeStack", () => {
     for (const uri of ["/activity", "/activity/", "/activity/index.html"]) {
       expect(handler({ request: { uri } }).uri).toBe("/activity/index.html");
     }
-    for (const uri of ["/activity/admin", "/activity/assets/../index.html", "/activity/api/state", "/index.html"]) {
+    for (const uri of ["/activity/admin", "/activity/assets/../index.html", "/activity/api/state",
+      "/activity/activity-media/index.mp4", "/index.html"]) {
       expect(handler({ request: { uri } }).statusCode).toBe(404);
     }
     for (const file of ["a-B.mp4", "a.vtt", "a.js", "a.woff2", "a.css", "a.webp"]) {
@@ -153,6 +154,7 @@ describe("RecordsEdgeStack", () => {
       .find((policy) => policy.Name.endsWith("-activity")).SecurityHeadersConfig;
     expect(headers.FrameOptions).toBeUndefined();
     expect(headers.ContentSecurityPolicy.ContentSecurityPolicy).toContain("frame-ancestors https://discord.com ");
+    expect(headers.ContentSecurityPolicy.ContentSecurityPolicy).toContain("media-src 'self' blob:;");
     expect(headers.ContentSecurityPolicy.ContentSecurityPolicy).not.toMatch(/unsafe-|\*/);
     template.hasResourceProperties("AWS::CloudFront::OriginRequestPolicy", {
       OriginRequestPolicyConfig: Match.objectLike({

@@ -5,6 +5,281 @@ import { backend, embed, mediaTime, seek, synchronized, type Viewer } from "./fi
 test.describe.configure({ mode: "default" });
 test.use({ reducedMotion: "reduce" });
 
+test("Private broadcasts join in progress and allow archive seeking without public URLs", async ({
+  page,
+}) => {
+  const api = await backend("fragments");
+  const parts: (number | string)[] = [];
+  const exposed: string[] = [];
+  page.on("request", (req) => {
+    const url = new URL(req.url());
+    if (url.pathname.includes("activity-media") || /\.(vtt|mp4)$/.test(url.pathname))
+      exposed.push(req.resourceType());
+    if (url.pathname.endsWith("/api/media")) {
+      expect(req.method()).toBe("POST");
+      expect(url.search).toBe("");
+      parts.push(req.postDataJSON().part);
+    }
+  });
+  try {
+    await api.send("fixture", { startsInMs: 60_000 });
+    const viewer = await embed(page, api, 0, "main-chat");
+    await expect(viewer.frame.locator("time")).toBeVisible();
+    expect(parts).toEqual([]);
+    await api.send("fixture", { startsInMs: -13_000 });
+    await viewer.refresh();
+    await synchronized([viewer]);
+    await expect.poll(() => mediaTime(viewer.video)).toBeGreaterThan(13);
+    expect(parts[0]).toBe("init");
+    expect(parts).not.toContain(0);
+    await expect(viewer.video).toHaveAttribute("src", /^blob:/);
+    expect(parts).not.toContain("captions");
+    expect(await viewer.video.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.kind)).toBe(
+      "captions",
+    );
+    await viewer.click("日本語字幕");
+    await expect(viewer.frame.locator(".cue")).toHaveText("Test CC");
+    expect(await viewer.video.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.language)).toBe(
+      "ja",
+    );
+    await viewer.click("日本語字幕");
+    await expect(viewer.frame.locator(".cue")).toHaveCount(0);
+    await viewer.click("日本語字幕");
+    await expect(viewer.frame.locator(".cue")).toHaveText("Test CC");
+    await viewer.click("アーカイブ");
+    await viewer.frame.locator(".thumb").click();
+    await expect.poll(() => mediaTime(viewer.video)).toBeGreaterThan(0.2);
+    await viewer.click("一時停止");
+    // A short rewind evicts the end of the old window. Seek back into the
+    // very fragment that straddled the eviction threshold (8.9 + 16 seconds).
+    await seek(viewer, 20_000);
+    const bufferedEnd = () =>
+      viewer.video.evaluate((v: HTMLVideoElement) =>
+        v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0,
+      );
+    await expect.poll(bufferedEnd).toBeGreaterThan(31);
+    await seek(viewer, 8_900);
+    await expect.poll(bufferedEnd).toBeLessThan(31);
+    await seek(viewer, 25_600);
+    await seek(viewer, 32_000);
+    await seek(viewer, 2_400);
+    await viewer.click("再生");
+    await expect.poll(() => mediaTime(viewer.video)).toBeGreaterThan(2.6);
+    expect(parts).toContain(0);
+    expect(parts).toContain(16);
+    expect(exposed).toEqual([]);
+    await viewer.leave();
+  } finally {
+    api.close();
+  }
+});
+
+test("The live poster buffers without playing the opening early @desktop", async ({ page }) => {
+  const api = await backend("fragments");
+  try {
+    await api.send("fixture", { startsInMs: 60_000 });
+    const viewer = await embed(page, api, 0, "main-chat");
+    await expect(viewer.frame.locator("time")).toBeVisible();
+    const start = Date.now();
+    await api.send("fixture", { startsInMs: 0, leadInMs: 4_000 });
+    await viewer.refresh();
+    await expect
+      .poll(() => viewer.video.evaluate((v: HTMLVideoElement) => v.buffered.length))
+      .toBeGreaterThan(0);
+    expect(await mediaTime(viewer.video)).toBe(0);
+    await expect(viewer.frame.locator(".theater")).toHaveAttribute("data-controls", "false");
+    await expect(viewer.frame.locator("footer")).toHaveCSS("opacity", "0");
+    await viewer.click("消音");
+    await expect(viewer.frame.locator("footer")).toHaveCSS("opacity", "1");
+    expect(await viewer.video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+    await expect.poll(() => mediaTime(viewer.video)).toBeGreaterThan(0);
+    expect(Date.now() - start).toBeGreaterThan(3_900);
+    await synchronized([viewer]);
+    await viewer.leave();
+  } finally {
+    api.close();
+  }
+});
+
+test("A private stream respects Retry-After and closes if access is revoked @desktop", async ({
+  page,
+}) => {
+  const api = await backend("fragments");
+  try {
+    await api.send("fixture", { startsInMs: 60_000 });
+    const viewer = await embed(page, api, 0, "main-chat");
+    await expect(viewer.frame.locator("time")).toBeVisible();
+    const attempts: number[] = [];
+    let denied = 0;
+    await page.route("**/activity/api/*", async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith("/media")) {
+        const { part } = route.request().postDataJSON();
+        if (part === "init" && attempts.push(Date.now()) === 1)
+          return route.fulfill({ status: 429, headers: { "Retry-After": "1" } });
+        if (part === "captions") denied++;
+      }
+      if (denied && (path.endsWith("/state") || path.endsWith("/media")))
+        return route.fulfill({ status: 403, json: { reason: "voice" } });
+      return route.fallback();
+    });
+    await api.send("fixture", { startsInMs: -5_000 });
+    await viewer.refresh();
+    await synchronized([viewer]);
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1] - attempts[0]).toBeGreaterThanOrEqual(990);
+    await viewer.click("日本語字幕");
+    await expect(viewer.frame.getByText(/その通話に参加してください/)).toBeVisible();
+    await expect(viewer.video).toHaveCount(0);
+    expect(denied).toBe(1);
+    expect(viewer.errors).toEqual([]);
+  } finally {
+    api.close();
+  }
+});
+
+test("A private broadcast catches up after a connection loss during startup @desktop", async ({
+  page,
+}) => {
+  const api = await backend("fragments");
+  try {
+    await api.send("fixture", { startsInMs: 60_000 });
+    const viewer = await embed(page, api, 0, "main-chat");
+    await expect(viewer.frame.locator("time")).toBeVisible();
+    let interrupted = false;
+    const resumed: number[] = [];
+    await page.route("**/activity/api/media", async (route) => {
+      const part = route.request().postDataJSON().part;
+      if (typeof part === "number") {
+        if (!interrupted) {
+          interrupted = true;
+          viewer.network.offline = true;
+        } else if (!viewer.network.offline) resumed.push(part);
+      }
+      return route.fallback();
+    });
+    await api.send("fixture", { startsInMs: -3_000 });
+    await viewer.refresh();
+    await expect.poll(() => interrupted).toBe(true);
+    await expect(viewer.status).toHaveText("再接続中");
+    // Outlast the per-fragment retries. The viewer never clicks reload.
+    await delay(3300);
+    viewer.network.offline = false;
+    await viewer.refresh();
+    await expect(viewer.status).toHaveText("放送中");
+    await expect.poll(() => resumed.length).toBeGreaterThan(0);
+    expect(resumed[0]).toBeGreaterThanOrEqual(3);
+    await synchronized([viewer]);
+    expect(await mediaTime(viewer.video)).toBeGreaterThan(6);
+    await expect(viewer.button("映像を読み直す")).toHaveCount(0);
+    await viewer.leave();
+  } finally {
+    api.close();
+  }
+});
+
+test("Joining late can skip a fragment that arrives after its airtime @desktop", async ({
+  page,
+}) => {
+  const api = await backend("fragments");
+  try {
+    await api.send("fixture", { startsInMs: 60_000 });
+    const viewer = await embed(page, api, 0, "main-chat");
+    await expect(viewer.frame.locator("time")).toBeVisible();
+    let delayed = false;
+    await page.route("**/activity/api/media", async (route) => {
+      if (!delayed && typeof route.request().postDataJSON().part === "number") {
+        delayed = true;
+        await delay(2500);
+      }
+      return route.fallback();
+    });
+    await api.send("fixture", { startsInMs: -9_000 });
+    await viewer.refresh();
+    await synchronized([viewer]);
+    expect(delayed).toBe(true);
+    await expect.poll(() => mediaTime(viewer.video)).toBeGreaterThan(12);
+    await viewer.leave();
+  } finally {
+    api.close();
+  }
+});
+
+test("A paused private archive keeps the seek and captions after reconnection @desktop", async ({
+  page,
+}) => {
+  const api = await backend("fragments");
+  try {
+    const viewer = await embed(page, api, 0, "main-chat");
+    await viewer.button("アーカイブ").click();
+    await viewer.frame.locator(".thumb").click();
+    await expect.poll(() => mediaTime(viewer.video)).toBeGreaterThan(0.2);
+    await viewer.click("一時停止");
+    await viewer.click("消音");
+    await viewer.click("日本語字幕");
+    await expect(viewer.frame.locator(".cue")).toHaveText("Test CC");
+    let interrupted = false;
+    await page.route("**/activity/api/media", async (route) => {
+      if (!interrupted && route.request().postDataJSON().part === 15) {
+        interrupted = true;
+        viewer.network.offline = true;
+      }
+      return route.fallback();
+    });
+    await viewer.frame.getByRole("slider", { name: "再生位置" }).fill("30700");
+    await expect.poll(() => viewer.network.offline).toBe(true);
+    await expect(viewer.status).toHaveText("再接続中");
+    await delay(3300);
+    viewer.network.offline = false;
+    await viewer.refresh();
+    await expect(viewer.status).toHaveText("アーカイブ");
+    await expect(viewer.video).toHaveJSProperty("readyState", 4);
+    await expect(viewer.video).toHaveJSProperty("paused", true);
+    await expect(viewer.video).toHaveJSProperty("muted", true);
+    await expect(viewer.frame.locator(".cue")).toHaveText("Test CC");
+    expect(await mediaTime(viewer.video)).toBeCloseTo(30.7, 1);
+    await viewer.click("再生");
+    await expect.poll(() => mediaTime(viewer.video)).toBeGreaterThan(31);
+    await viewer.frame.getByRole("slider", { name: "再生位置" }).fill("35400");
+    await viewer.button("もう一度見る").click();
+    await expect.poll(() => mediaTime(viewer.video)).toBeLessThan(2);
+    await synchronized([viewer]);
+    await expect(viewer.frame.locator(".cue")).toHaveText("Test CC");
+    await viewer.leave();
+  } finally {
+    api.close();
+  }
+});
+
+test("A failed private archive seek retries from the same position @desktop", async ({ page }) => {
+  const api = await backend("fragments");
+  try {
+    const viewer = await embed(page, api, 0, "main-chat");
+    await viewer.button("アーカイブ").click();
+    await viewer.frame.locator(".thumb").click();
+    await expect.poll(() => mediaTime(viewer.video)).toBeGreaterThan(0.2);
+    await viewer.click("一時停止");
+    let failed = false;
+    await page.route("**/activity/api/media", async (route) => {
+      if (!failed && route.request().postDataJSON().part === 15) {
+        failed = true;
+        return route.fulfill({ status: 404, json: {} });
+      }
+      return route.fallback();
+    });
+    await viewer.frame.getByRole("slider", { name: "再生位置" }).fill("30700");
+    await viewer.button("映像を読み直す").click();
+    await expect(viewer.video).toHaveJSProperty("readyState", 4);
+    await expect(viewer.video).toHaveJSProperty("paused", true);
+    expect(await mediaTime(viewer.video)).toBeCloseTo(30.7, 1);
+    await viewer.click("再生");
+    await expect.poll(() => mediaTime(viewer.video)).toBeGreaterThan(31);
+    await viewer.leave();
+  } finally {
+    api.close();
+  }
+});
+
 async function capture(viewer: Viewer, name: string) {
   if (process.env.ACTIVITY_RESULTS) {
     const art = viewer.frame.locator(".studio img, .thumb img");
@@ -187,6 +462,39 @@ test("A waiting screen goes on air automatically, thanks viewers and returns to 
     await expect(viewer.frame.getByRole("heading", { name: "準備中です" })).toBeVisible({
       timeout: 9_000,
     });
+    await viewer.leave();
+  } finally {
+    api.close();
+  }
+});
+
+test("Captions clear the controls in a compact Activity with a bottom inset @mobile", async ({
+  page,
+}) => {
+  const api = await backend("fragments");
+  try {
+    await page.setViewportSize({ width: 400, height: 500 });
+    const viewer = await embed(page, api, 0, "main-chat", true);
+    await viewer.button("アーカイブ").click();
+    await viewer.frame.locator(".thumb").click();
+    await viewer.frame.locator("html").evaluate((root) => {
+      root.style.setProperty("--discord-safe-area-inset-bottom", "34px");
+    });
+    await viewer.click("日本語字幕");
+    const cue = viewer.frame.locator(".cue");
+    await expect(cue).toHaveText("Test CC");
+    const clearance = () =>
+      cue.evaluate((label) => {
+        const controls = document.querySelector("footer")!.getBoundingClientRect();
+        return controls.top - label.getBoundingClientRect().bottom;
+      });
+    expect(await clearance()).toBeGreaterThan(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(clearance).toBeGreaterThan(0);
+    // With sufficient space, keep the caption in the margin below the movie.
+    await expect
+      .poll(() => cue.evaluate((label) => label.getBoundingClientRect().top))
+      .toBeGreaterThan(844 / 2 + (390 * 9) / 32);
     await viewer.leave();
   } finally {
     api.close();

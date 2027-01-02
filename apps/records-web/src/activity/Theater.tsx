@@ -1,6 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Icon, IconButton } from "../arona/Icon";
 import { play, setCaptions, setSound } from "../video/playback";
+import type { Connection } from "./connection";
+import { bufferedAt, loadCaptions, openStream, supportsStream } from "./stream";
 import {
   type Broadcast,
   type Episode,
@@ -13,6 +15,7 @@ import {
 
 interface Props {
   readonly episode: Episode;
+  readonly connection: Connection;
   readonly broadcast: Broadcast | null;
   readonly clock: ServerClock;
   readonly online: boolean;
@@ -23,6 +26,7 @@ interface Props {
 
 export function Theater({
   episode,
+  connection,
   broadcast,
   clock,
   online,
@@ -34,9 +38,14 @@ export function Theater({
   const screen = useRef<HTMLElement>(null);
   const seekTiming = useRef({ started: 0, finished: -Infinity, duration: 0 });
   const hide = useRef(0);
-  const [visible, setVisible] = useState(true);
+  // Let viewers see the entire on-air poster, including the title and credits.
+  // Volume, captions and navigation are still available on the first input.
+  const [visible, setVisible] = useState(
+    () => !broadcast || broadcast.startsAt <= connection.current.serverTime,
+  );
   const [blocked, setBlocked] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [generation, reload] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
@@ -52,6 +61,9 @@ export function Theater({
   const [quiet, setQuiet] = useState(false);
   const controls = visible || blocked || failed || !online || (paused && !broadcast);
   const duration = episode.durationMs;
+  const { episodeId, version, delivery } = episode;
+  const startsAt = broadcast?.startsAt;
+  const unsupported = delivery && !supportsStream();
   function wake() {
     setVisible(true);
     clearTimeout(hide.current);
@@ -66,6 +78,7 @@ export function Theater({
 
   function resume(media: HTMLVideoElement) {
     if (!online || media.error || !media.paused) return;
+    if (startsAt !== undefined && clock.now() < startsAt) return;
     play(media, () => {
       // A browser may require muted autoplay. Sound is a local preference.
       if (!broadcast || media.muted) {
@@ -81,13 +94,24 @@ export function Theater({
 
   function align(force: boolean) {
     const media = video.current;
-    if (!media || !broadcast || !online || media.error || blocked || (media.seeking && !force))
-      return;
-    const target = targetMs(broadcast, clock.now());
+    if (!media || !broadcast || !online || media.error || blocked || failed) return;
+    const now = clock.now();
+    if (now < broadcast.startsAt) return;
+    const target = targetMs(broadcast, now);
     if (target >= duration) {
       media.pause();
       return;
     }
+    // A slow join can leave a seek waiting for a fragment that the live
+    // window has skipped. Resume as soon as the current broadcast is playable.
+    if (
+      media.seeking &&
+      !force &&
+      (!delivery ||
+        bufferedAt(media.buffered, media.currentTime) ||
+        !bufferedAt(media.buffered, target / 1000))
+    )
+      return;
     const timing = seekTiming.current;
     const diff = target - media.currentTime * 1000;
     if (media.readyState >= media.HAVE_METADATA) {
@@ -95,7 +119,10 @@ export function Theater({
       if (media.playbackRate !== speed) media.playbackRate = speed;
       if (seek) {
         timing.started = performance.now();
-        const position = !force && diff > 0 ? catchUpMs(target, duration, timing.duration) : target;
+        const position =
+          !force && !media.seeking && diff > 0
+            ? catchUpMs(target, duration, timing.duration)
+            : target;
         media.currentTime = position / 1000;
       }
     } else if (force && target > 0) {
@@ -106,15 +133,65 @@ export function Theater({
   }
 
   const archivePaused = useRef(false);
+  const retryPosition = useRef(0);
   const synchronize = useEffectEvent(align);
   const start = useEffectEvent(() => {
     const media = video.current;
     if (!media) return;
-    if (!online) media.pause();
-    else if (broadcast) align(true);
+    if (!online) {
+      media.pause();
+      return;
+    }
+    if (broadcast) align(true);
     else if (!archivePaused.current) resume(media);
   });
-  useEffect(() => start(), [online]);
+  const notifyFailure = useEffectEvent(() => {
+    video.current?.pause();
+    setFailed(true);
+  });
+  const notifyCaptionFailure = useEffectEvent(() => notify("字幕を読み込めませんでした"));
+  // Clock samples replace the episode metadata on every poll. Keep one
+  // decoder until a disconnect or an explicit retry. A successful state
+  // check then opens a new live window or restores the personal archive.
+  useEffect(() => {
+    const media = video.current;
+    if (!delivery || !media || !online) return;
+    const close = openStream(
+      media,
+      connection,
+      { episodeId, version },
+      duration,
+      startsAt,
+      notifyFailure,
+    );
+    // Keep the archive position and pause preference across decoder retries.
+    if (startsAt === undefined && retryPosition.current > 0) {
+      media.currentTime = retryPosition.current;
+      retryPosition.current = 0;
+    }
+    return () => {
+      if (startsAt === undefined) retryPosition.current = media.currentTime;
+      close?.();
+    };
+  }, [connection, episodeId, version, duration, startsAt, delivery, online, generation]);
+  useEffect(() => {
+    const media = video.current;
+    if (!delivery || !media) return;
+    const track = media.textTracks[0] ?? media.addTextTrack("captions", "日本語", "ja");
+    if (!captions || !online) return;
+    return loadCaptions(track, connection, { episodeId, version }, notifyCaptionFailure);
+  }, [connection, episodeId, version, delivery, captions, online, generation]);
+  useEffect(() => start(), [online, generation]);
+  useEffect(() => {
+    if (startsAt === undefined) return;
+    // Keep the native poster on air while the first media samples arrive.
+    // Use the same server clock as late joins, independent of download speed.
+    const remaining = startsAt - clock.now();
+    if (remaining > 0) {
+      const cue = window.setTimeout(() => synchronize(false), remaining + 1);
+      return () => clearTimeout(cue);
+    }
+  }, [clock, startsAt]);
   useEffect(() => {
     const events = ["pointermove", "pointerdown", "focusin", "keydown"] as const;
     for (const event of events) window.addEventListener(event, wake);
@@ -147,7 +224,7 @@ export function Theater({
     track.addEventListener("cuechange", update);
     update();
     return () => track.removeEventListener("cuechange", update);
-  }, [captions, failed]);
+  }, [captions, failed, online, generation]);
 
   function readSound(media: HTMLMediaElement) {
     // The device can supply an initial gain other than 1. Match the slider's 1% steps.
@@ -200,6 +277,7 @@ export function Theater({
         )}
       </header>
       <div className="picture">
+        {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- Public videos use the track below. Private videos use addTextTrack with authenticated WebVTT. */}
         <video
           ref={video}
           aria-label={episode.title}
@@ -208,7 +286,8 @@ export function Theater({
           disablePictureInPicture
           disableRemotePlayback
           poster={"/" + episode.posterObjectKey}
-          src={"/" + episode.videoObjectKey}
+          src={episode.delivery ? undefined : "/" + episode.videoObjectKey}
+          onLoadStart={() => setFailed(false)}
           onSeeked={() => {
             const timing = seekTiming.current;
             const automatic = timing.started !== 0;
@@ -226,10 +305,10 @@ export function Theater({
           }}
           onTimeUpdate={(event) => setTime(Math.round(event.currentTarget.currentTime * 1000))}
           onWaiting={() => setWaiting(true)}
-          onPlay={() => {
+          onPlay={(event) => {
             setPaused(false);
             setEnded(false);
-            wake();
+            if (visible || !broadcast || event.currentTarget.muted) wake();
           }}
           onPause={() => setPaused(true)}
           onEnded={() => {
@@ -249,13 +328,15 @@ export function Theater({
           onLoadedMetadata={() => align(true)}
           onError={() => setFailed(true)}
         >
-          <track
-            kind="captions"
-            label="日本語"
-            srcLang="ja"
-            src={"/" + episode.subtitleObjectKey}
-            onError={() => notify("字幕を読み込めませんでした")}
-          />
+          {!episode.delivery && (
+            <track
+              kind="captions"
+              label="日本語"
+              srcLang="ja"
+              src={"/" + episode.subtitleObjectKey}
+              onError={() => notify("字幕を読み込めませんでした")}
+            />
+          )}
         </video>
         {captions && cue && (
           <div className="cue">
@@ -264,6 +345,10 @@ export function Theater({
         )}
         {!online || feedback ? (
           <output className="overlay message">{!online ? statusText : feedback}</output>
+        ) : unsupported ? (
+          <output className="overlay message">
+            この端末では再生できません。PC版のDiscordでお試しください。
+          </output>
         ) : failed || (blocked && broadcast) ? (
           <button
             type="button"
@@ -273,6 +358,10 @@ export function Theater({
               if (!media) return;
               setFailed(false);
               setBlocked(false);
+              if (failed && delivery) {
+                reload((value) => value + 1);
+                return;
+              }
               if (failed) media.load();
               if (broadcast) media.currentTime = targetMs(broadcast, clock.now()) / 1000;
               resume(media);

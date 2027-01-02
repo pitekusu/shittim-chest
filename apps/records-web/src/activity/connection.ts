@@ -1,5 +1,12 @@
 import { DiscordSDK } from "@discord/embedded-app-sdk";
-import { type Episode, type Program, type Timeline, pollDelay, ServerClock } from "./sync";
+import {
+  type Edition,
+  type Episode,
+  type Program,
+  type Timeline,
+  pollDelay,
+  ServerClock,
+} from "./sync";
 
 type Denial = "auth" | "voice" | "denied";
 
@@ -17,14 +24,14 @@ export function denial(error: unknown) {
   return error instanceof RequestFailure && error.status === 403 ? error.reason : undefined;
 }
 
-async function post(path: string, data: object, timeout = 6_000) {
+async function request(path: string, data: object, signal: AbortSignal) {
   const response = await fetch("./api/" + path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "omit",
     cache: "no-store",
     redirect: "error",
-    signal: AbortSignal.timeout(timeout),
+    signal,
     body: JSON.stringify(data),
   });
   if (!response.ok) {
@@ -44,6 +51,11 @@ async function post(path: string, data: object, timeout = 6_000) {
       Number.isSafeInteger(seconds) && seconds > 0 ? seconds * 1000 : 0,
     );
   }
+  return response;
+}
+
+async function post(path: string, data: object, timeout = 6_000) {
+  const response = await request(path, data, AbortSignal.timeout(timeout));
   const value: unknown = await response.json();
   if (!value || typeof value !== "object") throw new Error("Invalid response");
   return value as Record<string, unknown>;
@@ -98,11 +110,17 @@ function validProgram(value: unknown): value is Program {
 function validEpisode(value: unknown): value is Episode {
   if (!validProgram(value)) return false;
   const item = value as Episode;
+  if (
+    typeof item.episodeId !== "string" ||
+    !/^[a-z0-9-]{1,64}$/.test(item.episodeId) ||
+    !Number.isSafeInteger(item.version) ||
+    item.version < 1
+  )
+    return false;
+  if (item.delivery === "fmp4-v1")
+    return !("videoObjectKey" in item) && !("subtitleObjectKey" in item);
   return (
-    typeof item.episodeId === "string" &&
-    /^[a-z0-9-]{1,64}$/.test(item.episodeId) &&
-    Number.isSafeInteger(item.version) &&
-    item.version > 0 &&
+    item.delivery === undefined &&
     typeof item.videoObjectKey === "string" &&
     /^assets\/[\w-]+\.mp4$/.test(item.videoObjectKey) &&
     typeof item.subtitleObjectKey === "string" &&
@@ -122,7 +140,8 @@ export function timeline(response: Record<string, unknown>) {
       (!live ||
         !Number.isSafeInteger(live.startsAt) ||
         !validEpisode(live.episode) ||
-        live.startsAt > serverTime ||
+        // A live private programme can open with a short, timed poster.
+        live.startsAt - serverTime > (live.episode.delivery ? 4_000 : 0) ||
         serverTime >= live.startsAt + live.episode.durationMs)) ||
     (next !== null &&
       (!validProgram(next) ||
@@ -177,7 +196,7 @@ export async function connect() {
 
 export type ConnectionStatus = "online" | "reconnecting" | Denial | "expired";
 
-// Only one read in flight. The client never submits playback state.
+// Only one clock read in flight. A media read cannot change the broadcast clock.
 export class Connection {
   private timer = 0;
   private stopped = false;
@@ -199,6 +218,18 @@ export class Connection {
 
   get current() {
     return this.state;
+  }
+
+  async media(edition: Edition, part: number | "init" | "captions", signal: AbortSignal) {
+    const response = await request(
+      "media",
+      { ...this.session, edition, part },
+      AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+    );
+    const type = part === "captions" ? "text/vtt" : "video/mp4";
+    if (response.headers.get("content-type")?.split(";")[0] !== type)
+      throw new Error("Unexpected TV media");
+    return response.arrayBuffer();
   }
 
   start(report: typeof this.report) {

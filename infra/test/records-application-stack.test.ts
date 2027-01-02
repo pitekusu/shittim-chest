@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 
 import { RecordsApplicationStack } from "../lib/records-application-stack";
 import { RecordsStatefulStack } from "../lib/records-stateful-stack";
-import { noticeSchedule } from "../lib/activity-schedule";
+import { activityMediaKeys, noticeSchedule } from "../lib/activity-schedule";
 
 const recordsFunctionNames = [
   "projector",
@@ -655,6 +655,12 @@ describe("RecordsApplicationStack", () => {
       state: "ENABLED", scheduleExpression: "cron(5,58 0,23 1,31 1,12 ? *)",
     });
     expect(() => noticeSchedule({ episodes: [], schedule: [slot] })).toThrow();
+    expect(noticeSchedule({
+      episodes: [{ ...episode, durationMs: 238_000 }], schedule: [{ ...slot, leadInMs: 4_000 }],
+    }).scheduleExpression).toBe("cron(5,58 0,23 1,31 1,12 ? *)");
+    expect(() => noticeSchedule({
+      episodes: [{ ...episode, durationMs: 1_200_000 }], schedule: [{ ...slot, leadInMs: 4_000 }],
+    })).toThrow();
   });
 
   test("isolates scheduled TV notices from the viewing API and its sessions", () => {
@@ -695,7 +701,23 @@ describe("RecordsApplicationStack", () => {
     });
   });
 
-  test("limits Activity to Discord identity, pinned channels and expiring viewer credentials", () => {
+  test("never turns catalogue text into arbitrary bucket grants", () => {
+    const checksum = "a".repeat(64);
+    const entry = {
+      checksum, fragmentSizes: [12, 300],
+      videoObjectKey: `activity-media/${checksum}.mp4`,
+      subtitleObjectKey: `activity-media/${"b".repeat(64)}.vtt`,
+    };
+    expect(activityMediaKeys([entry, entry])).toEqual([entry.videoObjectKey, entry.subtitleObjectKey]);
+    for (const invalid of [
+      { checksum: "*" }, { videoObjectKey: "activity-media/*.mp4" },
+      { subtitleObjectKey: "debate-images/x.vtt" }, { fragmentSizes: [] },
+    ]) {
+      expect(() => activityMediaKeys([{ ...entry, ...invalid }])).toThrow();
+    }
+  });
+
+  test("limits Activity to Discord admission, expiring viewers and exact programme objects", () => {
     const { template } = fixture;
     const runtimeVersion = { Ref: "LegacyRuntimeConfigVersion" };
     const runtimePath = "/shittim-chest/production/runtime/";
@@ -703,6 +725,7 @@ describe("RecordsApplicationStack", () => {
       FunctionName: "shittim-chest-production-records-activity",
       Environment: {
         Variables: {
+          MEDIA_BUCKET_NAME: "shittim-chest-production-records-media-000000000000",
           OAUTH_CLIENT_SECRET_PARAMETER_NAME: Match.absent(),
           RUNTIME_CONFIG_PARAMETER_NAME: { "Fn::Join": ["", [runtimePath, runtimeVersion]] },
         },
@@ -738,16 +761,27 @@ describe("RecordsApplicationStack", () => {
       parameter("/shittim-chest/production/discord/moderator/token"),
       parameter(runtimePath, runtimeVersion),
     ]));
-    expect(JSON.stringify(statements)).not.toMatch(/session-hmac|identity-hmac|s3:Get|participant-/);
+    expect(JSON.stringify(statements)).not.toMatch(/session-hmac|identity-hmac|participant-/);
+    const media = statements.filter(s => actionsOf(s).some(a => a.startsWith("s3:")));
+    const objects = activityMediaKeys();
+    expect(media).toHaveLength(objects.length ? 1 : 0);
+    if (objects.length) {
+      expect(media.flatMap(actionsOf)).toEqual(["s3:GetObject"]);
+      expect(media[0]?.Resource).toEqual(objects.map(key => ({
+        "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" },
+          `:s3:::shittim-chest-production-records-media-000000000000/${key}`]],
+      })));
+    }
     template.hasResourceProperties("AWS::ApiGatewayV2::Stage", {
       RouteSettings: Match.objectLike({
         "POST /activity/api/join": { ThrottlingRateLimit: 3, ThrottlingBurstLimit: 10 },
         "POST /activity/api/token": { ThrottlingRateLimit: 3, ThrottlingBurstLimit: 10 },
         "POST /activity/api/state": { ThrottlingRateLimit: 120, ThrottlingBurstLimit: 60 },
+        "POST /activity/api/media": { ThrottlingRateLimit: 24, ThrottlingBurstLimit: 24 },
         "POST /activity/api/control": { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 5 },
       }),
     });
-    for (const name of ["token", "join", "state", "control", "leave"]) {
+    for (const name of ["token", "join", "state", "control", "leave", "media"]) {
       template.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: `POST /activity/api/${name}` });
     }
   });
@@ -767,7 +801,7 @@ describe("RecordsApplicationStack", () => {
     template.resourceCountIs("AWS::Lambda::Version", 8);
     template.resourceCountIs("AWS::Lambda::Alias", 8);
     template.resourceCountIs("AWS::ApiGatewayV2::Api", 1);
-    template.resourceCountIs("AWS::ApiGatewayV2::Route", 59);
+    template.resourceCountIs("AWS::ApiGatewayV2::Route", 60);
     template.resourceCountIs("AWS::ApiGatewayV2::Stage", 1);
     template.hasResourceProperties("AWS::ApiGatewayV2::Stage", {
       AutoDeploy: true,
