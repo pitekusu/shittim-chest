@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
-from enum import StrEnum
+from datetime import UTC, datetime, timedelta
 
 from shittim_chest.application.discord import PanelAction, PanelCustomId
 from shittim_chest.application.models import FollowUpParent, PendingDiscordImage
@@ -15,17 +15,15 @@ SHITTIM_COMMAND_NAME = "shittim"
 TV_COMMAND_NAME = "tv"
 TV_COMMAND_DESCRIPTION = "アロプラ安倍ちゃんねるを視聴します。"
 TV_ENTRY_NAMES = ("Launch", "launch")
-TV_INVITATION = (
-    "**アロプラ安倍ちゃんねる**\n"
-    "同じボイスチャンネルに入って「参加」を押してください。\n"
-    "`/tv` を実行した人もここから参加できます。"
-)
-TV_JOIN_BUTTON = "shittim:tv:v1:join"
-TV_VOICE_GUIDE = (
-    "ボイスチャンネルに参加して、メインチャットか通話中のチャットで /tv を実行してください。"
-)
+TV_BUTTON_PREFIX = "shittim:tv:"
+TV_JOIN_BUTTON_PREFIX = f"{TV_BUTTON_PREFIX}v2:join:"
+TV_JOIN_LABEL = "参加"
+TV_LAUNCH_GUIDE = "メインチャットかボイスチャンネルのチャットで /tv を実行してください。"
 TV_DISABLED = "同期視聴は現在準備中です。"
-TV_UNAVAILABLE = "ボイスチャンネルへの参加を確認できませんでした。少し待ってからお試しください。"
+_TV_JOIN_ENDED = "この案内の参加受付は終了しました。`/tv` からチャンネルを開けます。"
+_TV_JOIN_BUTTON = re.compile(
+    re.escape(TV_JOIN_BUTTON_PREFIX) + r"([1-9][0-9]{12}):([1-9][0-9]{12})"
+)
 FOLLOW_UP_CUSTOM_ID_PREFIX = "shittim:f1:"
 FOLLOW_UP_QUESTION_FIELD = "follow_up_question"
 
@@ -222,13 +220,22 @@ class DiscordFollowUpOperation:
     pending_attachments: tuple[PendingDiscordImage, ...] | None = ()
 
 
-class ActivityStatus(StrEnum):
-    """Voice-check response values retained for compatibility with older ingress versions."""
-
-    READY = "ready"
-    WRONG_VOICE = "wrong_voice"
-    DISABLED = "disabled"
-    UNAVAILABLE = "unavailable"
+def tv_join_denial(custom_id: str, *, received_at: datetime) -> str | None:
+    """Check the Records broadcast window against server time, with an exclusive end."""
+    if custom_id == "shittim:tv:v1:join":
+        return _TV_JOIN_ENDED
+    match = _TV_JOIN_BUTTON.fullmatch(custom_id)
+    if match is None:
+        return TV_LAUNCH_GUIDE
+    start_ms, end_ms = map(int, match.groups())
+    if start_ms % 60_000 or not 1 <= end_ms - start_ms <= 1_200_000:
+        return TV_LAUNCH_GUIDE
+    now_ms = (received_at - datetime(1970, 1, 1, tzinfo=UTC)) // timedelta(milliseconds=1)
+    if now_ms < start_ms - 180_000:
+        return "放送開始の3分前から参加できます。"
+    if now_ms >= end_ms:
+        return _TV_JOIN_ENDED
+    return None
 
 
 @dataclass(frozen=True, repr=False, slots=True)
@@ -239,7 +246,6 @@ class ActivityLaunch:
     guild_id: str | None
     channel_id: str
     channel_type: int | None
-    invite: bool = False
 
 
 type DiscordHttpInput = (
@@ -249,19 +255,19 @@ type DiscordHttpInput = (
 
 __all__ = (
     "SHITTIM_COMMAND_NAME",
+    "TV_BUTTON_PREFIX",
     "TV_COMMAND_DESCRIPTION",
     "TV_COMMAND_NAME",
     "TV_DISABLED",
     "TV_ENTRY_NAMES",
-    "TV_INVITATION",
-    "TV_JOIN_BUTTON",
-    "TV_UNAVAILABLE",
-    "TV_VOICE_GUIDE",
+    "TV_JOIN_BUTTON_PREFIX",
+    "TV_JOIN_LABEL",
+    "TV_LAUNCH_GUIDE",
     "ActivityLaunch",
-    "ActivityStatus",
     "DiscordFollowUpOperation",
     "DiscordHttpInput",
     "DiscordHttpOperation",
     "DiscordHttpPing",
     "FollowUpCustomId",
+    "tv_join_denial",
 )

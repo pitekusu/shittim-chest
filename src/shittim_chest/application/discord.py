@@ -152,7 +152,7 @@ class DiscordRuntimeConfig:
         return guild_id == self.guild_id and channel_id in self.allowed_channel_ids
 
     def allows_activity(self, *, guild_id: str, channel_id: str, channel_type: int | None) -> bool:
-        """Allow normal chat or a voice channel. Both still require a live voice check."""
+        """Allow configured text channels or a regular voice channel in this Guild."""
 
         if channel_type == 2:
             return guild_id == self.guild_id

@@ -151,7 +151,7 @@ export async function createStage(canvas, signal, events) {
         actor.light = portraitLights(renderer, scene, materials);
         actor.light.preset("light");
       } else {
-        actor.light = viewRig(root, renderer, fabric, id === "plana");
+        actor.light = viewRig(root, fabric, id === "plana");
       }
       scene.add(root);
     }

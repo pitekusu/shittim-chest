@@ -204,30 +204,11 @@ export class Stage {
       this.player = new Player(gltf, shoes, plana);
       this.projectShore = shoreProjection(this.scene, shoes, plana);
       this.fabric = gltf.fabric;
-      this.correct = viewRig(this.scene, this.renderer, this.fabric, plana);
-      this.hair = this.scene.getObjectByName("Hair").material;
-      this.celMap = this.hair.map;
+      this.correct = viewRig(this.scene, this.fabric, plana);
     } else {
       this.player = new ClassicPlayer(gltf, model);
       this.projectShore = classicShore(model);
     }
-  }
-  async setFinish(finish, png, signal) {
-    if (finish === "studio" && !this.studioMap) {
-      const response = await fetch(png, { signal });
-      if (!response.ok) throw Error("Texture unavailable");
-      const map = await decodeTexture(await response.arrayBuffer(), "image/png");
-      if (signal.aborted) {
-        releaseTexture(map);
-        return;
-      }
-      map.colorSpace = T.SRGBColorSpace;
-      map.anisotropy = this.celMap.anisotropy;
-      this.studioMap = map;
-    }
-    const studio = finish === "studio";
-    this.hair.map = studio ? this.studioMap : this.celMap;
-    this.correct.lighting.strength.value = studio ? 1 : 0;
   }
   resize(w, h, oversample = 1.6) {
     this.width = Math.round(w);
@@ -460,8 +441,6 @@ export class Stage {
   release() {
     if (!this.scene) return;
     this.correct?.dispose();
-    if (this.hair) this.hair.map = this.celMap;
-    releaseTexture(this.studioMap);
     this.player?.dispose();
     for (const arm of this.arms.values()) for (const mesh of arm.children) mesh.geometry.dispose();
     this.arms.clear();
@@ -469,7 +448,7 @@ export class Stage {
     releaseScene(this.scene, this.fabric, this.ties);
     this.portrait = this.ties = null;
     this.player = this.scene = this.projectShore = this.bones = this.studyFrame = null;
-    this.fabric = this.correct = this.hair = this.celMap = this.studioMap = null;
+    this.fabric = this.correct = null;
     this.renderer.renderLists.dispose();
   }
   dispose() {

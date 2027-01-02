@@ -14,18 +14,10 @@ from botocore.config import Config
 from pydantic import ValidationError
 from shittim_chest.adapters.tls import create_public_tls_context
 from shittim_chest.application.discord import DiscordBotSlot
-from shittim_chest.application.discord_http import ActivityStatus
 from shittim_chest.config import parse_discord_runtime_config
 
-from shittim_records.activity import (
-    Control,
-    Failure,
-    Join,
-    Session,
-    WatchParty,
-    load_episode,
-)
-from shittim_records.activity_adapters import DiscordAPI, DynamoRooms, RateLimit, VoiceCheck
+from shittim_records.activity import Broadcast, Failure, Join, Session, load_catalog
+from shittim_records.activity_adapters import DiscordAPI, DynamoSessions, RateLimit
 from shittim_records.auth import RecordsOAuthConfig
 from shittim_records.lambda_support import environment
 
@@ -35,7 +27,7 @@ def _now() -> int:
 
 
 @lru_cache(maxsize=1)
-def service() -> WatchParty:
+def service() -> Broadcast:
     for name in ("httpx2", "httpcore", "authlib"):
         logging.getLogger(name).setLevel(logging.WARNING)
     config = Config(connect_timeout=1, read_timeout=2, retries={"total_max_attempts": 1})
@@ -60,8 +52,8 @@ def service() -> WatchParty:
         or oauth.client_id != runtime.application_id_for(DiscordBotSlot.MODERATOR)
     ):
         raise Failure(503)
-    return WatchParty(
-        DynamoRooms(boto3.client("dynamodb", config=config), environment("SESSION_TABLE_NAME")),
+    return Broadcast(
+        DynamoSessions(boto3.client("dynamodb", config=config), environment("SESSION_TABLE_NAME")),
         DiscordAPI(
             httpx2.Client(
                 headers={
@@ -76,7 +68,7 @@ def service() -> WatchParty:
             values[moderator_name],
             text_channels=runtime.allowed_channel_ids,
         ),
-        load_episode(),
+        load_catalog(),
         _now,
     )
 
@@ -100,48 +92,27 @@ def handle(event: dict[str, Any]) -> dict[str, object]:
         or event.get("headers", {}).get("content-type", "").split(";")[0] != "application/json"
     ):
         raise Failure(400)
-    if route == "POST /activity/api/token":
-        # A cached client must reopen the Activity. Never exchange or return a bearer.
+    if route in ("POST /activity/api/token", "POST /activity/api/control"):
+        # Retain the old routes only to reject cached clients without side effects.
         raise Failure(410)
     try:
         data = json.loads(body, object_pairs_hook=_unique)
         request: Join | Session
         if route == "POST /activity/api/join":
             request = Join.model_validate(data)
-        elif route == "POST /activity/api/control":
-            request = Control.model_validate(data)
         elif route in ("POST /activity/api/state", "POST /activity/api/leave"):
             request = Session.model_validate(data)
         else:
             raise Failure(404)
     except ValidationError, ValueError, RecursionError:
         raise Failure(400) from None
-    party = service()
+    broadcast = service()
     if isinstance(request, Join):
-        return party.join(request)
-    return party.sync(request, leave=route == "POST /activity/api/leave")
+        return broadcast.join(request)
+    return broadcast.sync(request, leave=route == "POST /activity/api/leave")
 
 
 def handler(event: dict[str, Any], _context: object) -> dict[str, Any]:
-    # Keep the previous ingress's private voice check during a Records-first rollout
-    # and rollback. API Gateway always wraps input. The new ingress has no Invoke grant.
-    if set(event) == {"voice"}:
-        try:
-            check = VoiceCheck.model_validate(event["voice"])
-            discord = service().discord
-            if not isinstance(discord, DiscordAPI) or discord.voice_channel(check) is None:
-                return {"status": ActivityStatus.WRONG_VOICE}
-            return {
-                "status": ActivityStatus.READY if discord.enabled() else ActivityStatus.DISABLED
-            }
-        except Failure as error:
-            return {
-                "status": ActivityStatus.WRONG_VOICE
-                if error.status == 403
-                else ActivityStatus.UNAVAILABLE
-            }
-        except Exception:
-            return {"status": ActivityStatus.UNAVAILABLE}
     retry = {}
     started = time.monotonic_ns()
     try:

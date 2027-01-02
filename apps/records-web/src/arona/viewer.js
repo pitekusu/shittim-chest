@@ -1,5 +1,5 @@
 import { controls } from "./controls.js";
-import { motionsOf, readModel, studioTexture } from "./models.js";
+import { motionsOf, readModel } from "./models.js";
 import { Stage } from "./rig/stage.js";
 
 // One WebGL context for the lifetime of this page. No model or animation
@@ -9,7 +9,7 @@ export function createViewer(canvas, events) {
   const { signal } = lifetime;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const stage = new Stage(canvas);
-  let options, applied, motions, hd, finishRequest;
+  let options, applied, motions;
   let running = false,
     suspended = false,
     frame = 0,
@@ -137,17 +137,6 @@ export function createViewer(canvas, events) {
       if (next.expression !== applied?.expression || next.halo !== applied?.halo) {
         player.express(next.expression, instant || !next.playing, next.halo || null);
       }
-      if (next.finish !== applied?.finish) {
-        finishRequest?.abort();
-        const request = new AbortController();
-        finishRequest = request;
-        stage
-          .setFinish(next.finish, studioTexture(stage.model, hd), request.signal)
-          .then(cue)
-          .catch(() => {
-            if (!request.signal.aborted) events.textureFailed();
-          });
-      }
     }
     applied = next;
     cue();
@@ -156,7 +145,6 @@ export function createViewer(canvas, events) {
   function unload() {
     running = false;
     pauseFrames();
-    finishRequest?.abort();
     orbit.detach();
     stage.release();
     applied = null;
@@ -164,8 +152,7 @@ export function createViewer(canvas, events) {
   return {
     async open(model, detailed, requestSignal) {
       unload();
-      hd = detailed;
-      const gltf = await readModel(model, hd, requestSignal, events.download);
+      const gltf = await readModel(model, detailed, requestSignal, events.download);
       requestSignal.throwIfAborted();
       motions = motionsOf(gltf);
       stage.attach(gltf, model);

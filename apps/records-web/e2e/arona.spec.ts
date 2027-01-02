@@ -26,6 +26,13 @@ async function openPublicViewer(page: Page) {
   const api: string[] = [];
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (message) => {
+    if (
+      message.type() === "error" &&
+      /WebGL|Shader Error|Content Security Policy/i.test(message.text())
+    )
+      errors.push(message.text());
+  });
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
     if (path.endsWith(".bin")) assets.push(path);
@@ -295,6 +302,8 @@ test("the public viewer opens on the first model and renders all generations on 
   await model(page, "表示設定").click();
   await expect(option(page, "3代目のモデル")).toHaveValue("hd");
   await expect(option(page, "描画品質")).toHaveValue("fine");
+  await expect(option(page, "質感")).toHaveCount(0);
+  await expect(option(page, "布の織り目")).toHaveValue("1");
   await page.keyboard.press("Escape");
   await page.locator("canvas").press("b");
   await model(page, "カメラ").click();
@@ -357,6 +366,8 @@ test("switching between Arona and Plana keeps shared settings and resets model-s
   await model(page, "刻印").click();
   await model(page, "表示設定").click();
   await expect(option(page, "プラナのモデル")).toHaveValue("hd");
+  await expect(option(page, "質感")).toHaveCount(0);
+  await expect(option(page, "布の織り目")).toHaveValue("1");
   await option(page, "プラナのモデル").selectOption("lite");
   await page.keyboard.press("Escape");
   await drawn(page, "プラナ");
@@ -380,13 +391,6 @@ test("switching between Arona and Plana keeps shared settings and resets model-s
 
 async function openPortrait(page: Page) {
   const { assets, api, errors } = await openPublicViewer(page);
-  page.on("console", (message) => {
-    if (
-      message.type() === "error" &&
-      /WebGL|Shader Error|Content Security Policy/i.test(message.text())
-    )
-      errors.push(message.text());
-  });
   const canvas = page.locator("canvas");
   await option(page, "再生速度").selectOption("0.5");
   await option(page, "背景").selectOption("2");
@@ -415,6 +419,7 @@ test("the walking portrait keeps the jacket in frame and accepts clothing change
   await model(page, "表示設定").click();
   await option(page, "ネクタイ").selectOption("1");
   await option(page, "襟章").selectOption("hide");
+  await expect(option(page, "照明")).toHaveValue("studio");
   await option(page, "照明").selectOption("rim");
   await expect(option(page, "ネクタイ")).toHaveValue("1");
   await expect(option(page, "襟章")).toHaveValue("hide");

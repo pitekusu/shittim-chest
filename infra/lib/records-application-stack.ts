@@ -23,6 +23,7 @@ import {
   aws_sqs as sqs,
 } from "aws-cdk-lib";
 import { Construct } from "constructs";
+import { scheduleActivityNotices } from "./activity-schedule";
 
 export interface RecordsApplicationStackProps extends StackProps {}
 
@@ -47,6 +48,7 @@ const MEMORIAL_WORKER_FUNCTION_NAME = "shittim-chest-production-records-memorial
 const RANKING_FUNCTION_NAME = "shittim-chest-production-records-ranking";
 const READ_FUNCTION_NAME = "shittim-chest-production-records-read";
 const ACTIVITY_FUNCTION_NAME = "shittim-chest-production-records-activity";
+const ACTIVITY_NOTICE_FUNCTION_NAME = "shittim-chest-production-records-tv-notice";
 const OGP_FUNCTION_NAME = "shittim-chest-production-records-ogp";
 const MOBILE_PUSH_FUNCTION_NAME = "shittim-chest-production-records-mobile-push-worker";
 const ILLUSTRATION_WORKER_NAME = "shittim-chest-production-records-illustration-worker";
@@ -1582,9 +1584,10 @@ export class RecordsApplicationStack extends Stack {
         }),
       ],
     });
+    const runtimeParameterName = `/shittim-chest/production/runtime/${legacyRuntimeConfigVersion.valueAsString}`;
     const announcementParameters = [
       MODERATOR_TOKEN_PARAMETER_NAME,
-      `/shittim-chest/production/runtime/${legacyRuntimeConfigVersion.valueAsString}`,
+      runtimeParameterName,
     ].map((name) => this.formatArn({
       service: "ssm", resource: "parameter", resourceName: name.slice(1),
     }));
@@ -1659,6 +1662,32 @@ export class RecordsApplicationStack extends Stack {
         arnFormat: ArnFormat.SLASH_RESOURCE_NAME,
       })),
     });
+    const tvNotice = this.httpFunctionWithRole({
+      id: "ActivityNoticeFunction", functionName: ACTIVITY_NOTICE_FUNCTION_NAME,
+      handler: "shittim_records.activity_announcements.handler", code,
+      timeout: Duration.minutes(3), reservedConcurrentExecutions: 1,
+      environment: {
+        SESSION_TABLE_NAME: sessionTable.tableName,
+        RECORDS_PUBLIC_HOSTNAME: "shittim.pitekusu.dev",
+        SHITTIM_RUNTIME_CONFIG_PARAMETER: runtimeParameterName,
+      },
+      policyStatements: [
+        new iam.PolicyStatement({
+          actions: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"],
+          resources: [sessionTable.tableArn],
+          conditions: {
+            "ForAllValues:StringEquals": { "dynamodb:LeadingKeys": ["TV#ANNOUNCEMENTS"] },
+            Null: { "dynamodb:LeadingKeys": "false" },
+          },
+        }),
+        new iam.PolicyStatement({
+          actions: ["ssm:GetParameter"], resources: announcementParameters,
+        }),
+      ],
+    });
+    // Allow a closing edit to recover after waiting for the exact end time.
+    tvNotice.configureAsyncInvoke({ retryAttempts: 2, maxEventAge: Duration.minutes(6) });
+    scheduleActivityNotices(this, tvNotice);
     const momotalkAnnouncement = this.httpFunctionWithRole({
       id: "MomotalkAnnouncementFunction", functionName: MOMOTALK_ANNOUNCEMENT_FUNCTION_NAME,
       handler: "shittim_records.momotalk_announcements.handler", code,
@@ -1839,11 +1868,13 @@ export class RecordsApplicationStack extends Stack {
       records_read: READ_FUNCTION_NAME,
       records_ogp: OGP_FUNCTION_NAME,
       records_activity: ACTIVITY_FUNCTION_NAME,
+      records_tv_notice: ACTIVITY_NOTICE_FUNCTION_NAME,
       records_admin_config: ADMIN_CONFIG_FUNCTION_NAME,
       records_admin_status: ADMIN_STATUS_FUNCTION_NAME,
     } as const;
     const memorialStatusFunctionNames = [
       ACTIVITY_FUNCTION_NAME,
+      ACTIVITY_NOTICE_FUNCTION_NAME,
       ILLUSTRATION_WORKER_NAME,
       DEBATE_ATTACHMENT_CLEANUP_FUNCTION_NAME,
       MOBILE_DEBATE_FUNCTION_NAME,
@@ -2285,8 +2316,7 @@ export class RecordsApplicationStack extends Stack {
       );
     }
 
-    const runtimeParameterName = `/shittim-chest/production/runtime/${legacyRuntimeConfigVersion.valueAsString}`;
-    // Dedicated OAuth/voice boundary. Activity cannot read any Records session or archive.
+    // The player cannot read Records sessions, TV notice receipts or the Records archive.
     const activity = this.httpFunctionWithRole({
       id: "ActivityFunction", functionName: ACTIVITY_FUNCTION_NAME,
       handler: "shittim_records.activity_handler.handler", code,

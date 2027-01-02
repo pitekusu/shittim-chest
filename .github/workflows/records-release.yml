@@ -968,32 +968,42 @@ jobs:
           ! grep -iq '^x-frame-options:' "${headers}" || exit 1
           grep -iq '^x-frame-options: DENY' "${RUNNER_TEMP}/records-terms.headers"
           manifest=services/records/src/shittim_records/assets/activity.json
-          for field in videoObjectKey subtitleObjectKey posterObjectKey; do
-            asset=$(jq -er --arg key "$field" '.[$key]' "$manifest")
-            [[ "$asset" =~ ^assets/[a-zA-Z0-9_-]+\.(mp4|webp|vtt)$ ]]
-            case "$field" in
-              videoObjectKey) mime=video/mp4 ;;
-              subtitleObjectKey) mime=text/vtt ;;
-              posterObjectKey) mime=image/webp ;;
-            esac
-            file="${RUNNER_TEMP}/records-web-dist/$asset"
-            size=$(stat -c %s "$file")
-            test "$size" -gt 0
-            last=$((size > 1024 ? 1023 : size - 1))
-            status=$(curl --silent --show-error --max-time 20 --range "0-$last" \
-              --dump-header "$headers" --output "${RUNNER_TEMP}/activity-sample" \
-              --write-out '%{http_code}' "${endpoint}/activity/$asset")
-            test "$status" = 206
-            grep -iq "^content-type: $mime" "$headers"
-            grep -iq "^content-range: bytes 0-$last/$size" "$headers"
-            cmp -n "$((last + 1))" "$file" "${RUNNER_TEMP}/activity-sample"
+          count=$(jq -er '.episodes | arrays | length | select(. > 0)' "$manifest")
+          for ((i=0; i<count; i++)); do
+            for field in videoObjectKey subtitleObjectKey posterObjectKey; do
+              asset=$(jq -er --argjson index "$i" --arg key "$field" '.episodes[$index][$key]' "$manifest")
+              [[ "$asset" =~ ^assets/[a-zA-Z0-9_-]+\.(mp4|webp|vtt)$ ]]
+              case "$field" in
+                videoObjectKey) mime=video/mp4 ;;
+                subtitleObjectKey) mime=text/vtt ;;
+                posterObjectKey) mime=image/webp ;;
+              esac
+              file="${RUNNER_TEMP}/records-web-dist/$asset"
+              size=$(stat -c %s "$file")
+              test "$size" -gt 0
+              last=$((size > 1024 ? 1023 : size - 1))
+              status=$(curl --silent --show-error --max-time 20 --range "0-$last" \
+                --dump-header "$headers" --output "${RUNNER_TEMP}/activity-sample" \
+                --write-out '%{http_code}' "${endpoint}/activity/$asset")
+              test "$status" = 206
+              grep -iq "^content-type: $mime" "$headers"
+              grep -iq "^content-range: bytes 0-$last/$size" "$headers"
+              cmp -n "$((last + 1))" "$file" "${RUNNER_TEMP}/activity-sample"
+            done
           done
           status=$(curl --silent --show-error --max-time 20 -H 'Content-Type: application/json' \
             --data '{}' --dump-header "$headers" --output /dev/null --write-out '%{http_code}' \
             "${endpoint}/activity/api/state")
           test "$status" = 400
           grep -iq '^cache-control: private, no-store' "$headers"
-          # A nonexistent room reaches SSM, episode validation and a strongly consistent
+          for route in control token; do
+            status=$(curl --silent --show-error --max-time 20 -H 'Content-Type: application/json' \
+              --data '{}' --dump-header "$headers" --output /dev/null --write-out '%{http_code}' \
+              "${endpoint}/activity/api/$route")
+            test "$status" = 410
+            grep -iq '^cache-control: private, no-store' "$headers"
+          done
+          # An unknown session reaches SSM, programme validation and a strongly consistent
           # DynamoDB read. It cannot create a session or invoke Discord.
           status=$(jq -nc '{instanceId:"release-health",token:("0"*43)}' | \
             curl --silent --show-error --max-time 20 -H 'Content-Type: application/json' \

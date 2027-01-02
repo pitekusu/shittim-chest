@@ -18,7 +18,7 @@ assert.equal(
 );
 
 const dist = new URL("../dist/", import.meta.url);
-const episode = JSON.parse(
+const catalog = JSON.parse(
   await readFile(
     new URL("../../../services/records/src/shittim_records/assets/activity.json", import.meta.url),
     "utf8",
@@ -33,18 +33,21 @@ assert.ok(
   !/Failed to parse["']|Missing nonce|console\.(?:error|log|warn)\(/.test(bundle),
   "Activity must not log RPC responses",
 );
-for (const [key, extension] of [
-  ["videoObjectKey", "mp4"],
-  ["subtitleObjectKey", "vtt"],
-  ["posterObjectKey", "webp"],
-]) {
-  assert.match(episode[key], /^assets\/[\w-]+\.(mp4|vtt|webp)$/);
-  assert.ok(episode[key].endsWith("." + extension));
-  const media = await readFile(new URL(episode[key], dist));
-  if (extension === "mp4") {
-    assert.equal(createHash("sha256").update(media).digest("hex"), episode.checksum);
+assert.ok(Array.isArray(catalog.episodes) && catalog.episodes.length);
+for (const episode of catalog.episodes) {
+  for (const [key, extension] of [
+    ["videoObjectKey", "mp4"],
+    ["subtitleObjectKey", "vtt"],
+    ["posterObjectKey", "webp"],
+  ]) {
+    assert.match(episode[key], /^assets\/[\w-]+\.(mp4|vtt|webp)$/);
+    assert.ok(episode[key].endsWith("." + extension));
+    const media = await readFile(new URL(episode[key], dist));
+    if (extension === "mp4") {
+      assert.equal(createHash("sha256").update(media).digest("hex"), episode.checksum);
+    }
+    if (extension === "vtt") assert.equal(media.toString("ascii", 0, 6), "WEBVTT");
+    if (extension === "webp") assert.equal(media.toString("ascii", 8, 12), "WEBP");
   }
-  if (extension === "vtt") assert.equal(media.toString("ascii", 0, 6), "WEBVTT");
-  if (extension === "webp") assert.equal(media.toString("ascii", 8, 12), "WEBP");
 }
-console.log("Verified Activity entry and published episode assets");
+console.log("Verified Activity entry and all published episode assets");

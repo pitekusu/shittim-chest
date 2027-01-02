@@ -4,7 +4,7 @@ aliases:
 tags: [project, shittim-chest, aws, cdk, ecs, detailed-design]
 status: current
 created: 2026-07-16
-updated: 2027-01-01
+updated: 2027-01-02
 ---
 
 # AWS・CDK詳細設計
@@ -50,7 +50,7 @@ flowchart TD
 | Operations | 東京 | メトリクス、アラーム、ダッシュボード、SNS、EventBridge | 通常のCore配信で更新 |
 | CostGovernance | バージニア北部 | Budgets、費用異常通知 | 通常のCore配信で更新 |
 | RecordsStateful | 東京 | Archive／Statistics／Session、画像・一時アップロード、勝者イラスト・メモリアル・モモトーク生成とAndroid通知のキュー | 終了保護。テーブル・画像・生成キューを保持 |
-| RecordsApplication | 東京 | 認証・閲覧・集計・管理・同期視聴のAPI、Projector、勝者イラスト・メモリアル・モモトーク・Android通知の処理 | 終了保護。アプリケーションを更新 |
+| RecordsApplication | 東京 | 認証・閲覧・集計・管理・同期視聴のAPI、放送案内、Projector、勝者イラスト・メモリアル・モモトーク・Android通知の処理 | 終了保護。アプリケーションを更新 |
 | RecordsEdge | バージニア北部 | Web用S3、CloudFront、証明書、DNSレコード、セキュリティヘッダー | 終了保護。Webバケットを保持 |
 
 Core配信の変更セット実行順はStateful → Runtime → Operations → CostGovernance。
@@ -112,7 +112,8 @@ Runtimeは配信で検証された`RecordsPublicHostname`から`SHITTIM_RECORDS_
 | Runtime Reconciler | 永続状態に従いECSの希望タスク数を0/1へ収束 |
 | Image Admission | タスク定義、イメージ、署名、アテステーションを検証 |
 | Records Auth | Discord認証。予約同時実行数2 |
-| Records Activity | [Discord同期視聴](31_Discord同期視聴設計.md)の本人・VC・インスタンス照合と状態更新。ARM64、1,024MB、12秒、予約同時実行数8 |
+| Records Activity | [Discord同期視聴](31_Discord同期視聴設計.md)の本人・起動元・インスタンス照合と番組表取得。ARM64、1,024MB、12秒、予約同時実行数8 |
+| Records 放送案内 | EventBridge Schedulerから放送前と終了時に起動。Discordの案内を投稿・更新する。512MB、180秒、予約同時実行数1。番組表が空ならスケジュールを無効化 |
 | Records Read | 議事録、集計、生徒図鑑、モモトークの閲覧で予約同時実行数8を共有。公開OGPは専用Lambdaで生成 |
 | Records Projector | 新しい完了討論を勝者イラストのFIFOへ渡す。導入前の完了記録は従来の投影・通知経路で処理 |
 | 勝者イラストWorker | 勝者の最終案の静止画を生成し、確定した版と本文、Android通知のoutboxを同時に保存。公開後に元チャットへWeb記録リンクを投稿 |

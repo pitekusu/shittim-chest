@@ -1,25 +1,34 @@
-export interface Timeline {
-  readonly playbackState: "waiting" | "playing" | "paused" | "ended";
-  readonly anchorPosition: number;
-  readonly anchorServerTime: number;
-  readonly revision: number;
-  readonly serverTime: number;
-  readonly processingMs: number;
-  readonly viewerCount: number;
-  readonly hostSeat: number;
-  readonly seat: number;
-}
-
-export interface Episode {
+export interface Program {
   readonly title: string;
   readonly description: string;
   readonly durationMs: number;
-  readonly videoObjectKey: string;
-  readonly subtitleObjectKey: string;
   readonly posterObjectKey: string;
 }
 
-export type Action = "play" | "pause" | "restart" | "seek";
+export interface Episode extends Program {
+  readonly episodeId: string;
+  readonly version: number;
+  readonly videoObjectKey: string;
+  readonly subtitleObjectKey: string;
+}
+
+export interface Broadcast {
+  readonly startsAt: number;
+  readonly episode: Episode;
+}
+
+export interface Timeline {
+  readonly serverTime: number;
+  readonly processingMs: number;
+  readonly next: (Program & { readonly startsAt: number }) | null;
+  readonly live: Broadcast | null;
+  readonly thanksUntil: number | null;
+  readonly archives: readonly Episode[];
+}
+
+export function edition(episode: Episode) {
+  return episode.episodeId + "/" + episode.version;
+}
 
 // Use monotonic time on this device. Subtract work at the server before halving the
 // remaining round trip. Keep the least congested sample in a small moving window.
@@ -45,33 +54,29 @@ export class ServerClock {
   }
 }
 
-export function newer(state: Timeline, next: Timeline) {
-  return (
-    next.revision > state.revision ||
-    (next.revision === state.revision && next.serverTime > state.serverTime)
-  );
+export function targetMs(live: Broadcast, now: number) {
+  return Math.max(0, Math.min(live.episode.durationMs, now - live.startsAt));
 }
 
-export function targetMs(state: Timeline, now: number, duration: number) {
-  const elapsed = state.playbackState === "playing" ? Math.max(0, now - state.anchorServerTime) : 0;
-  return Math.min(duration, state.anchorPosition + elapsed);
+// Refresh at the programme boundaries. No host commands to propagate between
+// viewers, so the other reads only calibrate time and keep admission current.
+export function pollDelay(state: Timeline, now: number) {
+  const boundary = state.live
+    ? state.live.startsAt + state.live.episode.durationMs
+    : (state.thanksUntil ?? state.next?.startsAt ?? Infinity);
+  return Math.max(100, Math.min(boundary - now, state.live ? 3_000 : 8_000));
 }
 
 const driftLimitMs = 360;
 
-export function correction(
-  differenceMs: number,
-  playing: boolean,
-  force: boolean,
-  sinceSeekMs = Infinity,
-) {
+export function correction(differenceMs: number, force: boolean, sinceSeekMs = Infinity) {
   const error = Math.abs(differenceMs);
-  if (error > (force || !playing ? 45 : driftLimitMs)) {
+  if (error > (force ? 45 : driftLimitMs)) {
     // A slow decoder can still be behind when seeked fires. Give it time to show
-    // frames before another automatic jump. Explicit commands always take priority.
-    return { seek: force || !playing || sinceSeekMs >= 1500, speed: 1 };
+    // frames before another automatic jump. A return from suspension always realigns.
+    return { seek: force || sinceSeekMs >= 1500, speed: 1 };
   }
-  if (!playing || error < 80) return { seek: false, speed: 1 };
+  if (error < 80) return { seek: false, speed: 1 };
   return { seek: false, speed: 1 + Math.max(-0.035, Math.min(0.035, differenceMs / 5000)) };
 }
 

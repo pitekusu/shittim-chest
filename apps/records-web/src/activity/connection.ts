@@ -1,5 +1,5 @@
 import { DiscordSDK } from "@discord/embedded-app-sdk";
-import { type Action, type Episode, type Timeline, newer, ServerClock } from "./sync";
+import { type Episode, type Program, type Timeline, pollDelay, ServerClock } from "./sync";
 
 type Denial = "auth" | "voice" | "denied";
 
@@ -77,41 +77,64 @@ async function authorize(sdk: DiscordSDK) {
   return { code, verifier };
 }
 
-function timeline(value: Record<string, unknown>): Timeline {
-  const fields = [
-    "anchorPosition",
-    "anchorServerTime",
-    "revision",
-    "serverTime",
-    "processingMs",
-    "viewerCount",
-    "seat",
-    "hostSeat",
-  ];
-  if (
-    !fields.every((key) => Number.isSafeInteger(value[key]) && Number(value[key]) >= 0) ||
-    !["waiting", "playing", "paused", "ended"].includes(String(value.playbackState))
-  ) {
-    throw new Error("Invalid timeline");
-  }
-  return value as unknown as Timeline;
+function validProgram(value: unknown): value is Program {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Program;
+  return (
+    typeof item.title === "string" &&
+    item.title.length > 0 &&
+    item.title.length <= 80 &&
+    typeof item.description === "string" &&
+    item.description.length > 0 &&
+    item.description.length <= 160 &&
+    Number.isSafeInteger(item.durationMs) &&
+    item.durationMs > 0 &&
+    item.durationMs <= 1_200_000 &&
+    typeof item.posterObjectKey === "string" &&
+    /^assets\/[\w-]+\.webp$/.test(item.posterObjectKey)
+  );
 }
 
-function episode(value: unknown): Episode {
-  if (!value || typeof value !== "object") throw new Error("Missing episode");
+function validEpisode(value: unknown): value is Episode {
+  if (!validProgram(value)) return false;
   const item = value as Episode;
+  return (
+    typeof item.episodeId === "string" &&
+    /^[a-z0-9-]{1,64}$/.test(item.episodeId) &&
+    Number.isSafeInteger(item.version) &&
+    item.version > 0 &&
+    typeof item.videoObjectKey === "string" &&
+    /^assets\/[\w-]+\.mp4$/.test(item.videoObjectKey) &&
+    typeof item.subtitleObjectKey === "string" &&
+    /^assets\/[\w-]+\.vtt$/.test(item.subtitleObjectKey)
+  );
+}
+
+export function timeline(response: Record<string, unknown>) {
+  const state = response as unknown as Timeline;
+  const { live, next, thanksUntil, archives, serverTime, processingMs } = state;
   if (
-    typeof item.title !== "string" ||
-    typeof item.description !== "string" ||
-    !Number.isSafeInteger(item.durationMs) ||
-    item.durationMs < 1 ||
-    item.durationMs > 1_200_000 ||
-    !/^assets\/[\w-]+\.mp4$/.test(item.videoObjectKey) ||
-    !/^assets\/[\w-]+\.vtt$/.test(item.subtitleObjectKey) ||
-    !/^assets\/[\w-]+\.webp$/.test(item.posterObjectKey)
+    !Number.isSafeInteger(serverTime) ||
+    serverTime <= 0 ||
+    !Number.isSafeInteger(processingMs) ||
+    processingMs < 0 ||
+    (live !== null &&
+      (!live ||
+        !Number.isSafeInteger(live.startsAt) ||
+        !validEpisode(live.episode) ||
+        live.startsAt > serverTime ||
+        serverTime >= live.startsAt + live.episode.durationMs)) ||
+    (next !== null &&
+      (!validProgram(next) ||
+        !Number.isSafeInteger(next.startsAt) ||
+        next.startsAt <= serverTime)) ||
+    (thanksUntil !== null &&
+      (live || !Number.isSafeInteger(thanksUntil) || thanksUntil <= serverTime)) ||
+    !Array.isArray(archives) ||
+    !archives.every(validEpisode)
   )
-    throw new Error("Invalid episode");
-  return item;
+    throw new Error("Invalid programme");
+  return state;
 }
 
 async function join(sdk: DiscordSDK) {
@@ -122,12 +145,11 @@ async function join(sdk: DiscordSDK) {
   ]);
   const sent = performance.now();
   // We use no privileged SDK commands. The server verifies the user, instance and
-  // voice channel in one request, keeping Discord tokens out of the iframe.
+  // launch channel in one request, keeping Discord tokens out of the iframe.
   const result = await post("join", { instanceId, ...grant }, 15_000);
   if (typeof result.token !== "string") throw new RequestFailure(403);
   return {
     session: { instanceId, token: result.token },
-    episode: episode(result.episode),
     state: timeline(result),
     sent,
   };
@@ -147,32 +169,30 @@ export async function connect() {
     sdk.ready(),
     new Promise<never>((_, reject) => setTimeout(() => reject(new RequestFailure(408)), 12_000)),
   ]);
-  const { session, episode, state, sent } = await join(sdk);
+  const { session, state, sent } = await join(sdk);
   const clock = new ServerClock();
   clock.observe(state, sent, performance.now());
-  return new Party(sdk, session, episode, clock, state);
+  return new Connection(sdk, session, clock, state);
 }
 
 export type ConnectionStatus = "online" | "reconnecting" | Denial | "expired";
 
-// Poll and control responses may cross in flight. Never optimistically advance
-// a revision and never replay a command after an ambiguous network failure.
-export class Party {
+// Only one read in flight. The client never submits playback state.
+export class Connection {
   private timer = 0;
   private stopped = false;
   private failures = 0;
   private retryAfter = 0;
-  private renewing = false;
   private lastRenewal = -Infinity;
   // Wall time includes suspension on mobile. Playback timing stays monotonic.
   private lastSuccess = Date.now();
   private polling = false;
+  private refreshPending = false;
   private report: (state: Timeline, status: ConnectionStatus) => void = () => {};
 
   constructor(
     private readonly sdk: DiscordSDK,
     private session: { instanceId: string; token: string },
-    readonly episode: Episode,
     readonly clock: ServerClock,
     private state: Timeline,
   ) {}
@@ -196,19 +216,12 @@ export class Party {
     };
   }
 
-  async control(action: Action, positionMs?: number) {
-    if (
-      !this.stopped &&
-      performance.now() >= this.retryAfter &&
-      this.state.seat === this.state.hostSeat
-    ) {
-      return this.send("control", { action, revision: this.state.revision, positionMs });
-    }
-    return false;
-  }
-
   refresh = () => {
     if (!document.hidden && !this.stopped) {
+      if (this.polling) {
+        this.refreshPending = true;
+        return;
+      }
       this.clock.reset();
       this.schedule(0);
     }
@@ -243,83 +256,62 @@ export class Party {
   private async poll() {
     if (this.stopped || this.polling) return;
     this.polling = true;
-    const sent = performance.now();
-    await this.send("state", {});
-    this.polling = false;
-    if (this.stopped) return;
-    // Leave headroom for control and join requests as the room grows.
-    const interval = document.hidden ? 4000 : Math.max(420, this.state.viewerCount * 16);
-    this.schedule(
-      this.failures
-        ? Math.min(8000, 500 * 2 ** Math.min(4, this.failures - 1))
-        : Math.max(80, interval - (performance.now() - sent)),
-    );
-  }
-
-  private async renew() {
-    this.renewing = true;
-    this.lastRenewal = Date.now();
-    this.report(this.state, "reconnecting");
     try {
-      // The old credential is never replayed after expiry. Discord must prove both
-      // identity and current participation again, even after a suspended WebView.
-      const next = await join(this.sdk);
+      const sent = performance.now();
+      const next = timeline(await post("state", this.session));
       if (this.stopped) return;
-      if (next.episode.videoObjectKey !== this.episode.videoObjectKey)
-        throw new RequestFailure(410);
-      this.session = next.session;
-      this.state = next.state;
-      this.clock.reset();
-      this.lastSuccess = Date.now();
-      this.clock.observe(next.state, next.sent, performance.now());
-      this.failures = 0;
-      this.report(next.state, "online");
-      this.schedule(420);
+      this.accept(next, sent);
     } catch (error) {
       if (this.stopped) return;
-      this.stop();
-      this.report(this.state, denial(error) ?? "expired");
-    } finally {
-      this.renewing = false;
-    }
-  }
-
-  private async send(path: "control" | "state", data: object) {
-    if (this.renewing) return false;
-    const sent = performance.now();
-    const session = this.session;
-    try {
-      const next = timeline(await post(path, { ...session, ...data }));
-      if (this.stopped || session !== this.session || this.renewing || !newer(this.state, next))
-        return false;
-      this.lastSuccess = Date.now();
-      this.clock.observe(next, sent, performance.now());
-      this.state = next;
-      this.failures = 0;
-      this.report(next, "online");
-      return true;
-    } catch (error) {
-      if (this.stopped || session !== this.session || this.renewing) return false;
       const code = error instanceof RequestFailure ? error.status : 0;
-      if (error instanceof RequestFailure && error.retryMs) {
-        this.retryAfter = performance.now() + error.retryMs;
-        this.report(this.state, "reconnecting");
-        this.schedule(error.retryMs);
-        return false;
-      }
       const stale = Date.now() - this.lastSuccess >= 30_000;
       if ((code === 401 || (code === 403 && stale)) && Date.now() - this.lastRenewal > 30_000) {
         await this.renew();
-      } else if (code === 401 || code === 403 || code === 410) {
+      } else if (code === 401 || code === 403 || code === 410 || stale) {
         this.stop();
         this.report(this.state, denial(error) ?? "expired");
-      } else if (code === 409 || (path === "control" && code === 429)) {
-        this.schedule(0);
       } else {
         this.failures++;
+        if (error instanceof RequestFailure && error.retryMs)
+          this.retryAfter = performance.now() + error.retryMs;
         this.report(this.state, "reconnecting");
       }
-      return false;
+    } finally {
+      this.polling = false;
+      if (!this.stopped && this.refreshPending) {
+        this.refreshPending = false;
+        this.clock.reset();
+        this.schedule(0);
+      } else if (!this.stopped)
+        this.schedule(
+          this.failures
+            ? Math.min(8000, 500 * 2 ** Math.min(4, this.failures - 1))
+            : pollDelay(this.state, this.clock.now()),
+        );
+    }
+  }
+
+  private accept(next: Timeline, sent: number) {
+    this.lastSuccess = Date.now();
+    this.clock.observe(next, sent, performance.now());
+    this.state = next;
+    this.failures = 0;
+    this.report(next, "online");
+  }
+
+  private async renew() {
+    this.lastRenewal = Date.now();
+    this.report(this.state, "reconnecting");
+    try {
+      // Renewal verifies the same Discord user and launch again after suspension.
+      const next = await join(this.sdk);
+      if (this.stopped) return;
+      this.session = next.session;
+      this.clock.reset();
+      this.accept(next.state, next.sent);
+    } catch (error) {
+      this.stop();
+      this.report(this.state, denial(error) ?? "expired");
     }
   }
 }

@@ -13,7 +13,7 @@ from typing import cast
 from urllib.parse import urlsplit
 from uuid import NAMESPACE_URL, uuid5
 
-from discord import ButtonStyle, InteractionResponseType, ui
+from discord import ButtonStyle, InteractionResponseType, MessageFlags
 from nacl.exceptions import BadSignatureError
 from nacl.signing import VerifyKey
 
@@ -22,17 +22,18 @@ from shittim_chest.application.discord_http import (
     FOLLOW_UP_CUSTOM_ID_PREFIX,
     FOLLOW_UP_QUESTION_FIELD,
     SHITTIM_COMMAND_NAME,
+    TV_BUTTON_PREFIX,
     TV_COMMAND_NAME,
     TV_ENTRY_NAMES,
-    TV_INVITATION,
-    TV_JOIN_BUTTON,
-    TV_VOICE_GUIDE,
+    TV_JOIN_LABEL,
+    TV_LAUNCH_GUIDE,
     ActivityLaunch,
     DiscordFollowUpOperation,
     DiscordHttpInput,
     DiscordHttpOperation,
     DiscordHttpPing,
     FollowUpCustomId,
+    tv_join_denial,
 )
 from shittim_chest.application.ingress import IngressOutcome
 from shittim_chest.application.models import PendingDiscordImage
@@ -95,6 +96,7 @@ _CHAT_INPUT_COMMAND = 1
 _STRING_OPTION = 3
 _BUTTON_COMPONENT = 2
 _ACTION_ROW_COMPONENT = 1
+_INVALID_TV_MESSAGE_FLAGS = MessageFlags(ephemeral=True, forwarded=True, components_v2=True).value
 _ADMINISTRATOR_PERMISSION = 1 << 3
 _VIEW_AND_SEND_MESSAGES_PERMISSIONS = (1 << 10) | (1 << 11)
 _MANAGE_MESSAGES_PERMISSION = 1 << 13
@@ -130,7 +132,11 @@ class _DiscordHttpAttachmentMetadataError(DiscordHttpPayloadError):
 
 
 class _InvalidTvInvitation(DiscordHttpPayloadError):
-    """A signed click that cannot be bound to our public invitation."""
+    """A signed click that cannot open a current broadcast."""
+
+    def __init__(self, guide: str = TV_LAUNCH_GUIDE) -> None:
+        super().__init__()
+        self.guide = guide
 
 
 class DiscordHttpPayloadTooLargeError(DiscordHttpPayloadError):
@@ -383,15 +389,17 @@ def parse_verified_interaction(
                 _snowflake(_mapping(payload.get("user")).get("id"))
             else:
                 raise DiscordHttpPayloadError
-            return ActivityLaunch(
-                application_id,
-                launch_guild,
-                channel_id,
-                channel_type,
-                invite=kind == _CHAT_INPUT_COMMAND and channel_type == 0,
-            )
+            return ActivityLaunch(application_id, launch_guild, channel_id, channel_type)
 
-    if interaction_type == _MESSAGE_COMPONENT and data.get("custom_id") == TV_JOIN_BUTTON:
+    button_id = data.get("custom_id")
+    if (
+        interaction_type == _MESSAGE_COMPONENT
+        and isinstance(button_id, str)
+        and button_id.startswith(TV_BUTTON_PREFIX)
+    ):
+        denial = tv_join_denial(button_id, received_at=received_at)
+        if denial is not None:
+            raise _InvalidTvInvitation(denial)
         try:
             if (
                 channel_type != 0
@@ -403,6 +411,7 @@ def parse_verified_interaction(
             guild_id = _snowflake(payload.get("guild_id"))
             _require_tv_invitation(
                 _mapping(payload.get("message")),
+                custom_id=button_id,
                 application_id=application_id,
                 guild_id=guild_id,
                 channel_id=channel_id,
@@ -465,36 +474,52 @@ def parse_verified_interaction(
     )
 
 
-def is_tv_publisher(app: str, *, author: str, application: str | None, webhook: str | None) -> bool:
-    # Interaction responses can have a webhook ID. The Bot user ID may differ
-    # from its application ID, so use it only when both optional IDs are absent.
-    if application is None and webhook is None:
-        return author == app
-    return application in (None, app) and webhook in (None, app)
+def has_tv_join_button(components: object, custom_id: str) -> bool:
+    """Match the single enabled action sent by the scheduled broadcast publisher."""
+    try:
+        rows = _sequence(components)
+        if len(rows) != 1:
+            return False
+        row = _mapping(rows[0])
+        buttons = _sequence(row.get("components"))
+        if _integer(row.get("type")) != _ACTION_ROW_COMPONENT or len(buttons) != 1:
+            return False
+        button = _mapping(buttons[0])
+        return (
+            _integer(button.get("type")) == _BUTTON_COMPONENT
+            and _integer(button.get("style")) == ButtonStyle.primary.value
+            and button.get("custom_id") == custom_id
+            and button.get("label") == TV_JOIN_LABEL
+            and button.get("disabled", False) is False
+            and button.get("url") is None
+            and button.get("sku_id") is None
+        )
+    except DiscordHttpPayloadError:
+        return False
 
 
 def _require_tv_invitation(
-    message: Mapping[str, object], *, application_id: str, guild_id: str, channel_id: str
+    message: Mapping[str, object],
+    *,
+    custom_id: str,
+    application_id: str,
+    guild_id: str,
+    channel_id: str,
 ) -> None:
     _snowflake(message.get("id"))
     author = _mapping(message.get("author"))
-    metadata = message.get("interaction_metadata")
     if (
-        _snowflake(message.get("channel_id")) != channel_id
+        _integer(message.get("type")) != 0
+        or _snowflake(message.get("channel_id")) != channel_id
         or _optional_snowflake(message.get("guild_id")) not in (None, guild_id)
         or author.get("bot") is not True
-        or not is_tv_publisher(
-            application_id,
-            author=_snowflake(author.get("id")),
-            application=_optional_snowflake(message.get("application_id")),
-            webhook=_optional_snowflake(message.get("webhook_id")),
-        )
-        or _integer(message.get("flags", 0)) & 64
-        or (
-            metadata is not None
-            and _integer(_mapping(metadata).get("type")) != _APPLICATION_COMMAND
-        )
-        or not _has_enabled_button(message, TV_JOIN_BUTTON)
+        or _snowflake(author.get("id")) != application_id
+        or _optional_snowflake(message.get("application_id")) not in (None, application_id)
+        or message.get("webhook_id") is not None
+        or message.get("interaction_metadata") is not None
+        or message.get("interaction") is not None
+        or _integer(message.get("flags", 0)) & _INVALID_TV_MESSAGE_FLAGS
+        or not has_tv_join_button(message.get("components"), custom_id)
     ):
         raise DiscordHttpPayloadError
 
@@ -912,7 +937,7 @@ def error_response(error: DiscordHttpBoundaryError) -> ApiGatewayV2Response:
     """Map a content-free boundary error to its stable public status code."""
 
     if isinstance(error, _InvalidTvInvitation):
-        return _ephemeral_response(TV_VOICE_GUIDE)
+        return _ephemeral_response(error.guide)
     if isinstance(error, DiscordHttpAuthenticationError):
         public_code = "invalid_request_signature"
     elif isinstance(error, DiscordHttpPayloadTooLargeError):
@@ -970,28 +995,10 @@ def ingress_response(outcome: IngressOutcome, *, received_at: datetime) -> ApiGa
     return _ephemeral_response(content)
 
 
-def tv_invite_view() -> ui.View:
-    view = ui.View()
-    view.add_item(ui.Button(label="参加", style=ButtonStyle.primary, custom_id=TV_JOIN_BUTTON))
-    return view
-
-
-def activity_response(*, allowed: bool, invite: bool) -> ApiGatewayV2Response:
-    """One initial response per interaction. Only the button launches from a chat invite."""
+def activity_response(*, allowed: bool) -> ApiGatewayV2Response:
+    """Acknowledge the caller without sending a channel message."""
     if not allowed:
-        return _ephemeral_response(TV_VOICE_GUIDE)
-    if invite:
-        return _json_response(
-            200,
-            {
-                "type": InteractionResponseType.channel_message.value,
-                "data": {
-                    "content": TV_INVITATION,
-                    "allowed_mentions": {"parse": []},
-                    "components": tv_invite_view().to_components(),
-                },
-            },
-        )
+        return _ephemeral_response(TV_LAUNCH_GUIDE)
     return _json_response(200, {"type": InteractionResponseType.launch_activity.value})
 
 
@@ -1335,11 +1342,10 @@ __all__ = (
     "activity_response",
     "error_response",
     "extract_api_gateway_v2_request",
+    "has_tv_join_button",
     "ingress_response",
     "ingress_unavailable_response",
-    "is_tv_publisher",
     "parse_verified_interaction",
     "pong_response",
-    "tv_invite_view",
     "verified_ingress_unavailable_response",
 )

@@ -88,6 +88,7 @@ ADMIN_STATUS_FUNCTION_NAMES: Mapping[str, str] = MappingProxyType(
         ),
         "records_read": "shittim-chest-production-records-read",
         "records_activity": "shittim-chest-production-records-activity",
+        "records_tv_notice": "shittim-chest-production-records-tv-notice",
         "records_ogp": "shittim-chest-production-records-ogp",
         "records_admin_config": "shittim-chest-production-records-admin-config",
         "records_admin_status": "shittim-chest-production-records-admin-status",

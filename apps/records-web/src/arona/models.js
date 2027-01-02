@@ -3,12 +3,8 @@ import original from "../assets/arona/original.bin?url";
 import second from "../assets/arona/second.bin?url";
 import standard from "../assets/arona/third.bin?url";
 import detailed from "../assets/arona/third-hd.bin?url";
-import studio from "../assets/arona/Arona-Lite-Studio.png?url";
-import studioHD from "../assets/arona/Arona-Studio.png?url";
 import plana from "../assets/plana/plana.bin?url";
 import planaHD from "../assets/plana/plana-hd.bin?url";
-import planaStudio from "../assets/plana/Plana-Lite-Studio.png?url";
-import planaStudioHD from "../assets/plana/Plana-Studio.png?url";
 import { loadModel, releaseScene } from "./rig/stage.js";
 
 // Representative seconds for paused playback and reduced motion.
@@ -44,18 +40,14 @@ export function motionsOf(gltf) {
   });
 }
 
-// Only the selected model is fetched. The studio atlas is optional.
+// Only the selected model is fetched.
 const sources = {
   1: { standard: original },
   abe: { standard: abe },
   2: { standard: second },
-  3: { standard, detailed, studio, studioHD },
-  plana: { standard: plana, detailed: planaHD, studio: planaStudio, studioHD: planaStudioHD },
+  3: { standard, detailed },
+  plana: { standard: plana, detailed: planaHD },
 };
-
-export function studioTexture(model, hd) {
-  return hd ? sources[model].studioHD : sources[model].studio;
-}
 
 export async function readPacked(url, signal, progress) {
   const response = await fetch(url, { signal });

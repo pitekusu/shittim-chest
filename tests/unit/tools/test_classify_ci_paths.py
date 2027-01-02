@@ -45,6 +45,10 @@ def test_dependency_changes_require_web_signature_audit(path: str) -> None:
     ("paths", "expected"),
     (
         (("apps/records-web/src/styles/home.module.css",), {"records_web"}),
+        (
+            ("services/records/src/shittim_records/assets/activity.json",),
+            {"records_python", "records_web", "infra"},
+        ),
         (("tools/run_dynamodb_local.py",), {"core_tests", "records_python", "runtime_container"}),
         (
             ("apps/records-web/index.html",),

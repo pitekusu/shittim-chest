@@ -705,7 +705,7 @@ class DiscordRestStatusGateway:
             raise StatusDeliveryError(
                 StatusDeliveryErrorCode.RATE_LIMITED,
                 retryable=True,
-                retry_after_seconds=_retry_after(response),
+                retry_after_seconds=discord_retry_after(response),
             ) from None
         if response.status_code in {408, 409} or response.status_code >= 500:
             if write_may_succeed:
@@ -1036,7 +1036,8 @@ def _validate_checkpoint(
         raise ValueError("Discord history cursor must follow its lower bound")
 
 
-def _retry_after(response: httpx.Response) -> float | None:
+def discord_retry_after(response: httpx.Response) -> float | None:
+    """Use the longest positive wait supplied by Discord's 429 response."""
     candidates: list[object] = [response.headers.get("Retry-After")]
     try:
         body = response.json()
@@ -1087,4 +1088,5 @@ __all__ = (
     "DISCORD_API_BASE_URL",
     "DiscordRestStatusGateway",
     "create_discord_status_http_client",
+    "discord_retry_after",
 )
