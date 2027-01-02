@@ -3,6 +3,7 @@ import {
   catchUpMs,
   correction,
   formatTime,
+  nextRegularStart,
   pollDelay,
   ServerClock,
   targetMs,
@@ -30,6 +31,15 @@ const playing: Timeline = {
 };
 
 describe("Activity broadcast", () => {
+  it("shows the next Saturday slot between shows even before the programme is registered", () => {
+    const first = Date.parse("2027-01-09T22:30:00+09:00");
+    const second = Date.parse("2027-01-16T22:30:00+09:00");
+    expect(nextRegularStart(Date.parse("2027-01-03T21:23:58+09:00"))).toBe(first);
+    expect(nextRegularStart(first - 1)).toBe(first);
+    expect(nextRegularStart(first)).toBe(second);
+    expect(nextRegularStart(first + 25 * 60_000)).toBe(second);
+  });
+
   it("derives position from a fixed start time and clamps at each edge", () => {
     expect(targetMs(live, 500)).toBe(0);
     expect(targetMs(live, 6250)).toBe(5250);

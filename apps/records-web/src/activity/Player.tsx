@@ -5,7 +5,7 @@ import intermission from "../assets/activity/intermission.webp";
 import closing from "../assets/activity/closing.webp";
 import seal from "../assets/shittim-s/seal-navy.svg";
 import { type ConnectionStatus, type Connection } from "./connection";
-import { edition, formatTime, type Timeline } from "./sync";
+import { edition, formatTime, nextRegularStart, type Timeline } from "./sync";
 import { Theater } from "./Theater";
 
 export const channel = "アロプラ安倍ちゃんねる";
@@ -54,22 +54,24 @@ const previewWindowMs = 30 * 60_000;
 
 function Studio({
   next,
+  startsAt,
   thanks,
   preview,
 }: {
   readonly next: Timeline["next"];
+  readonly startsAt: number;
   readonly thanks: boolean;
   readonly preview: boolean;
 }) {
   const [failedPoster, setFailedPoster] = useState<string>();
   const poster =
     preview && next && next.posterObjectKey !== failedPoster ? next.posterObjectKey : null;
-  const start = next && (
+  const start = (
     <>
-      {dateFormat.format(next.startsAt)} <strong>{timeFormat.format(next.startsAt)}</strong>
+      {dateFormat.format(startsAt)} <strong>{timeFormat.format(startsAt)}</strong>
     </>
   );
-  const when = next && <time dateTime={new Date(next.startsAt).toISOString()}>{start}</time>;
+  const when = <time dateTime={new Date(startsAt).toISOString()}>{start}</time>;
   return (
     <section className={poster ? "screen preview" : "screen"} aria-live="polite">
       <div className="studio">
@@ -90,29 +92,31 @@ function Studio({
               </h2>
             ) : (
               <>
-                <p className="eyebrow">次回放送</p>
-                {next ? (
-                  <>
-                    {when}
-                    <h2 className="upcoming" title={next.title}>
-                      {next.title}
-                    </h2>
-                  </>
-                ) : (
-                  <h2>準備中です</h2>
+                <p className="eyebrow">{next ? "次回放送" : "次回放送予定"}</p>
+                {when}
+                {next && (
+                  <h2 className="upcoming" title={next.title}>
+                    {next.title}
+                  </h2>
                 )}
               </>
             )}
           </div>
         )}
       </div>
-      {next && !thanks && (
+      {!thanks && (
         <div className="listing">
-          <p>
-            {poster ? when : start} 開始　放送時間 {formatTime(next.durationMs)}
-          </p>
-          <p>{next.title}</p>
-          <span>放送時刻に自動で始まります</span>
+          {next ? (
+            <>
+              <p>
+                {poster ? when : start} 開始　放送時間 {formatTime(next.durationMs)}
+              </p>
+              <p>{next.title}</p>
+              <span>放送時刻に自動で始まります</span>
+            </>
+          ) : (
+            <p>次回放送予定　{start}</p>
+          )}
         </div>
       )}
     </section>
@@ -148,8 +152,9 @@ export function Player({ connection }: { readonly connection: Connection }) {
   const until = end === null ? state.thanksUntil : end + 300_000;
   const live = end !== null && now < end ? state.live : null;
   const thanks = until !== null && now < until;
+  const startsAt = state.next?.startsAt ?? nextRegularStart(now);
   const previewAt = state.next && state.next.startsAt - previewWindowMs;
-  const boundary = live ? end : thanks ? until : previewAt;
+  const boundary = live ? end : thanks ? until : (previewAt ?? startsAt);
   useEffect(() => {
     if (boundary === null || now >= boundary) return;
     const timer = window.setTimeout(
@@ -231,6 +236,7 @@ export function Player({ connection }: { readonly connection: Connection }) {
       ) : (
         <Studio
           next={state.next}
+          startsAt={startsAt}
           thanks={thanks}
           preview={!thanks && previewAt !== null && now >= previewAt}
         />
