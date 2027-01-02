@@ -261,9 +261,23 @@ test("Broadcast stays in sync across six screens and independent instances after
     const other = await join(1);
     other.network.latency = 80;
     await other.click("日本語字幕");
-    await other.frame.getByRole("slider", { name: "音量" }).fill("0.25");
-    await expect(other.video).toHaveJSProperty("volume", 0.25);
-    await expect(first.video).toHaveJSProperty("volume", 1);
+    const firstVolume = first.frame.getByRole("slider", { name: "音量" });
+    const initial = await first.video.evaluate((v: HTMLVideoElement) =>
+      v.muted ? 0 : Math.round(v.volume * 100) / 100,
+    );
+    await expect(firstVolume).toHaveValue(String(initial));
+    await firstVolume.fill("0.75");
+    const volume = other.frame.getByRole("slider", { name: "音量" });
+    await volume.fill("0.25");
+    await expect(volume).toHaveValue("0.25");
+    // WebKit round-trips the gain through the audio backend with slight rounding.
+    await expect
+      .poll(() => other.video.evaluate((v: HTMLVideoElement) => v.volume))
+      .toBeCloseTo(0.25, 4);
+    await expect(firstVolume).toHaveValue("0.75");
+    await expect
+      .poll(() => first.video.evaluate((v: HTMLVideoElement) => v.volume))
+      .toBeCloseTo(0.75, 4);
     await expect(other.frame.locator(".cue")).toBeVisible({ timeout: 12_000 });
     await expect(first.frame.locator(".cue")).toHaveCount(0);
     await Promise.all([2, 3, 4].map(join));

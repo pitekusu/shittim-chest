@@ -682,6 +682,13 @@ TLS検査60件が成功した。署名済みInteractionへの応答とボタン�
 事前承認に基づき、実測config `sha256:ebcc457b2cf6625fa78614997c0d75c94370cfaa72d51f9b9f103dfdad238a56` のみに切り替えた。
 失効は2027年1月7日09:00（日本時間）から延長せず、検出解消時に削除する。
 
+PR #1062の定時放送への切替で完成イメージが変わったため、[ARM64のSBOM・署名付きVEX・TLS検査](https://github.com/pitekusu/shittim-chest/actions/runs/53226791790/artifacts/18435519619)と
+[Grype原本とVEX適用後の結果](https://github.com/pitekusu/shittim-chest/actions/runs/53226791790/artifacts/18436427011)を再確認した。
+[修正を取り込んだ](https://github.com/docker-hardened-images/catalog/commit/efd6982218a06b00f9eda1801bb4abf5997c5eb7) `3.5.10-1~deb13u1+dhi2` の3パッケージで、2027年1月1日20:22 UTC更新のDHIの署名付きVEXはCVE-2026-72896を `fixed` と判定した。
+同日00:22 UTC取得のGrypeのDHIデータは適用前後とも41組、Criticalは0組、Highは同じ3組で修正版の記載がない。検査では `fixed` を `not_affected` に変換しない。
+TLS検査60件が成功し、CoreにCCMを直接指定する処理の追加はない。
+事前承認に基づいて実測config `sha256:dfa1d18acd48f1f60a9a84d98ab94923caf6c193a9585d15c8881b59c537c39f` のみに切り替え、2027年1月7日09:00（日本時間）の失効を維持する。再検査で解消した場合は受容を削除する。
+
 `fault-test` イメージと強制停止・復旧訓練は明示的なRuntime検証に限る。
 現在のリスク判定では、設定ファイルと実測したconfig digest、検出項目、UTC期限を照合する。Python 3.15.2への移行時に承認した15組の内訳と期限は[PR #791の受容記録](https://github.com/pitekusu/shittim-chest/blob/d90665b0fc369b30f4960095bbb88dfa5bcc36ea/docs/15_GitHub・CI-CD詳細設計.md#python-3152の完成arm64イメージの受容)を参照する。
 

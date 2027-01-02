@@ -149,13 +149,18 @@ export function Theater({
     return () => track.removeEventListener("cuechange", update);
   }, [captions, failed]);
 
+  function readSound(media: HTMLMediaElement) {
+    // The device can supply an initial gain other than 1. Match the slider's 1% steps.
+    setVolume(Math.round(media.volume * 100) / 100);
+    setMuted(media.muted);
+  }
+
   function sound(value: number, silent: boolean) {
     const media = video.current;
     if (!media) return;
     setQuiet(false);
     setSound(media, value, silent);
-    setVolume(value);
-    setMuted(silent);
+    readSound(media);
     if (broadcast && media.paused) resume(media);
   }
 
@@ -231,7 +236,9 @@ export function Theater({
             setEnded(true);
             archivePaused.current = true;
           }}
-          onPlaying={() => {
+          onVolumeChange={(event) => readSound(event.currentTarget)}
+          onPlaying={(event) => {
+            readSound(event.currentTarget);
             setBlocked(false);
             setWaiting(false);
           }}
